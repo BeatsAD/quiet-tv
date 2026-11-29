@@ -2,9 +2,12 @@ package home.quiet.tv;
 
 import android.content.Context;
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** Inspects and clears only rebuildable caches and stale temporary files. */
 final class AppCacheCleaner {
@@ -12,6 +15,7 @@ final class AppCacheCleaner {
     static final long STALE_EXPORT_MS=60L*60*1000;
     private static final long POLL_CACHE_MS=3000L;
     private static final Object LOCK=new Object();
+    private static final Set<File> ACTIVE_PHONE_IMAGES=new HashSet<>();
     private static volatile Snapshot cachedSnapshot;
     private static volatile long cachedAt;
 
@@ -45,6 +49,22 @@ final class AppCacheCleaner {
     }
 
     private AppCacheCleaner(){}
+
+    static File createPhoneImageUpload(File cacheDir)throws IOException{
+        synchronized(LOCK){
+            File file=File.createTempFile("phone-image-",".tmp",cacheDir);
+            ACTIVE_PHONE_IMAGES.add(file);
+            return file;
+        }
+    }
+
+    static void finishPhoneImageUpload(File file){
+        if(file==null)return;
+        synchronized(LOCK){
+            try{deleteIfPresent(file);}
+            finally{ACTIVE_PHONE_IMAGES.remove(file);}
+        }
+    }
 
     static String formatMb(long bytes){
         if(bytes<=0L)return "0.0 MB";
@@ -155,7 +175,8 @@ final class AppCacheCleaner {
             for(File file:top){
                 if(!file.isFile())continue;
                 String name=file.getName();
-                if(isImmediateCacheFile(name)||(isStaleExportFile(name)&&stale(file,nowMs,STALE_EXPORT_MS))){
+                if(isImmediateCacheFile(name)||(isStaleExportFile(name)&&stale(file,nowMs,STALE_EXPORT_MS))
+                        ||stalePhoneImage(file,nowMs)){
                     out.add(file);
                 }
             }
@@ -213,8 +234,14 @@ final class AppCacheCleaner {
                 ||"diagnostic-export.txt".equals(name)
                 ||name.matches("diagnostic-export-.*\\.zip")
                 ||name.matches("QuietTV-inputs-.*\\.zip")
-                ||name.matches("quiet-incident-.*\\.zip")
-                ||name.matches("phone-image-.*\\.tmp");
+                ||name.matches("quiet-incident-.*\\.zip");
+    }
+
+    private static boolean stalePhoneImage(File file,long nowMs){
+        if(!file.getName().matches("phone-image-.*\\.tmp"))return false;
+        synchronized(LOCK){
+            return !ACTIVE_PHONE_IMAGES.contains(file)&&stale(file,nowMs,STALE_UPLOAD_MS);
+        }
     }
 
     private static boolean isStaleExportFile(String name){

@@ -84,7 +84,7 @@ final class PhoneSettingsMedia {
                 result.put("mediaId",entry.id).put("saved",true).put("applied",applied).put("requiresReview",upload.apply&&!applied).put("width",entry.width).put("height",entry.height).put("bytes",entry.bytes).put("durationMs",entry.durationMs);
                 message=upload.apply&&!applied?"素材已保存，电视背景已变化或连接已结束，请从素材库选择应用":applied?"壁纸已应用":"素材已保存";
             }else{
-                incoming=File.createTempFile("phone-image-",".tmp",context.getCacheDir());
+                incoming=AppCacheCleaner.createPhoneImageUpload(context.getCacheDir());
                 try(FileOutputStream output=new FileOutputStream(incoming)){WallpaperImport.copy(progress,output,length,"avatar".equals(upload.kind)?GreetingAvatarStore.MAX_UPLOAD:AppCoverStore.MAX_UPLOAD,valid);output.getFD().sync();}
                 job.stage("正在校验图片",100);job.check();
                 if("avatar".equals(upload.kind)){
@@ -127,7 +127,7 @@ final class PhoneSettingsMedia {
         finally{
             receiving.set(false);synchronized(tickets){tickets.remove(id);}
             if(prepared!=null&&!"unknown".equals(job.state))prepared.discard();
-            if(incoming!=null&&incoming.isFile())incoming.delete();
+            AppCacheCleaner.finishPhoneImageUpload(incoming);
             if(ready!=null&&ready.isFile()&&!"unknown".equals(job.state)){if("avatar".equals(upload.kind))GreetingAvatarStore.discard(ready);else AppCoverStore.get(context).discardCandidate(ready);}
         }
     }
