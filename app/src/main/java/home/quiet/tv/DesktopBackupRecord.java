@@ -15,14 +15,14 @@ final class DesktopBackupRecord {
     private static final java.util.regex.Pattern COVER_ASSET=java.util.regex.Pattern.compile("app-covers/cover-[a-f0-9-]{36}\\.png");
     private static final java.util.regex.Pattern STORED_ASSET=java.util.regex.Pattern.compile("desktop-backups/assets/[a-f0-9]{64}");
     private static final java.util.regex.Pattern SHORTCUT=java.util.regex.Pattern.compile("quiet:[a-z-]{1,48}");
-    static final int VERSION=6,MAX_CONFIG_BYTES=2*1024*1024;
+    static final int VERSION=7,MAX_CONFIG_BYTES=2*1024*1024;
     static final String FORMAT="quiet-tv-desktop";
     static final Set<String> DESKTOP_BOOLEAN=names("show-home-quote show-screensaver-quote show-time show-date show-seconds show-lunar-date show-movie-info greeting-enabled greeting-avatar-enabled key-sounds show-app-title show-home-apps top-shelf hide-home-apps-on-second-screen show-watch-tv show-dock-background show-all-apps-names dock-magnify dock-glass global-glass show-buttons show-input show-network show-settings");
     static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape home-blur-mode home-buttons app-title-position key-sound-theme clock-style quick-control-visibility");
     static final Set<String> DESKTOP_INTEGER=names("icon-radius dock-radius dock-scale dock-limit dock-magnification home-wallpaper-blur second-wallpaper-blur home-wallpaper-brightness second-wallpaper-brightness home-wallpaper-fade second-wallpaper-fade");
     static final Set<String> DESKTOP_KEYS=union(DESKTOP_BOOLEAN,DESKTOP_STRING,DESKTOP_INTEGER);
     static final Set<String> WEATHER_KEYS=names("enabled adcode city place provider meteo-fallback");
-    static final Set<String> DOCK_KEYS=names("packages hidden-apps app-names"),ORDER_KEYS=names("packages");
+    static final Set<String> DOCK_KEYS=names("packages hidden-apps app-names app-folders"),ORDER_KEYS=names("packages");
     final JSONObject json,config;
     final JSONArray assets;
     final String id,kind,fingerprint;
@@ -67,7 +67,7 @@ final class DesktopBackupRecord {
     private static void choice(JSONObject value,String name,String... options)throws IOException,JSONException{if(value.has(name))require(value.get(name) instanceof String&&Arrays.asList(options).contains(value.getString(name)),"备份选项无效");}
     private static void string(JSONObject value,String name,int maximum)throws IOException,JSONException{if(value.has(name))require(value.get(name) instanceof String&&value.getString(name).length()<=maximum,"备份文字无效");}
     private static List<String> strings(JSONArray values,int maximum,Collection<String> allowed,boolean packages)throws IOException,JSONException{
-        List<String> result=new ArrayList<>();Set<String> seen=new HashSet<>();require(values.length()<=maximum,"备份列表过长");for(int i=0;i<values.length();i++){Object raw=values.get(i);require(raw instanceof String,"备份列表类型无效");String id=(String)raw;require(seen.add(id)&&(allowed==null||allowed.contains(id))&&(!packages||AppCoverStore.packageName(id)||SHORTCUT.matcher(id).matches()),"备份列表内容无效");result.add(id);}return result;
+        List<String> result=new ArrayList<>();Set<String> seen=new HashSet<>();require(values.length()<=maximum,"备份列表过长");for(int i=0;i<values.length();i++){Object raw=values.get(i);require(raw instanceof String,"备份列表类型无效");String id=(String)raw;require(seen.add(id)&&(allowed==null||allowed.contains(id))&&(!packages||AppCoverStore.packageName(id)||SHORTCUT.matcher(id).matches()||AppFolderStore.validId(id)),"备份列表内容无效");result.add(id);}return result;
     }
     static void validateConfig(JSONObject config)throws IOException,JSONException{validateConfig(config,VERSION);}
     private static void validateConfig(JSONObject config,int version)throws IOException,JSONException{
@@ -83,6 +83,15 @@ final class DesktopBackupRecord {
         JSONObject weather=config.getJSONObject("weather");only(weather,WEATHER_KEYS);bool(weather,"enabled");bool(weather,"meteo-fallback");string(weather,"adcode",200);string(weather,"city",120);string(weather,"place",4096);choice(weather,"provider","auto","uapi","qweather","openweather","openmeteo");if(weather.has("place")&&!weather.getString("place").isEmpty())WeatherRegions.readPlace(new JSONObject(weather.getString("place")));
         JSONObject dock=config.getJSONObject("dock");only(dock,DOCK_KEYS);if(dock.has("packages"))strings(new JSONArray(dock.getString("packages")),DockStore.CAPACITY,null,true);if(dock.has("hidden-apps")){JSONObject hidden=new JSONObject(dock.getString("hidden-apps"));for(Iterator<String> keys=hidden.keys();keys.hasNext();){String pkg=keys.next();require(AppCoverStore.packageName(pkg),"备份隐藏应用无效");integer(hidden,pkg,-1,DockStore.CAPACITY);}}
         if(dock.has(AppNameStore.KEY)){require(dock.get(AppNameStore.KEY) instanceof String,"备份应用名称类型无效");AppNameStore.validate(dock.getString(AppNameStore.KEY));}
+        AppFolderStore.State folders=dock.has(AppFolderStore.KEY)?AppFolderStore.parse(dock.getString(AppFolderStore.KEY)):new AppFolderStore.State();
+        if(dock.has("packages")){
+            JSONArray pinned=new JSONArray(dock.getString("packages"));
+            for(int i=0;i<pinned.length();i++){
+                String id=pinned.getString(i);
+                require(!AppFolderStore.isFolder(id)||folders.enabled&&folders.folders.containsKey(id),"备份文件夹位置无效");
+                require(!folders.enabled||folders.member(id)==null,"备份首页应用与文件夹重复");
+            }
+        }
         JSONObject order=config.getJSONObject("order");only(order,ORDER_KEYS);if(order.has("packages"))strings(new JSONArray(order.getString("packages")),MAX_CONFIG_BYTES,null,true);
         strings(config.getJSONArray("shortcuts"),QuickControlStore.ALL.size(),QuickControlStore.ALL,false);
         JSONObject walls=config.getJSONObject("wallpaper");WallpaperCatalog catalog=WallpaperCatalog.read(walls);JSONObject normalizedWalls=catalog.json();

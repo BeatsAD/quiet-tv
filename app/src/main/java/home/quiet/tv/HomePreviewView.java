@@ -147,6 +147,8 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     private HomePreviewCache.Key sceneKey(){
         HomePreviewCache.Key key=HomePreviewCache.Key.read(getContext(),chinese,cache.packages());DesktopSettingsStore settings=new DesktopSettingsStore(getContext());
         String context=coverPreviewPackage.isEmpty()?"":coverPreviewPackage+":"+string(settings,"icon-size")+":"+string(settings,"icon-shape");
+        String shape=string(settings,"icon-shape");
+        if(!shape.equals(settings.iconShape()))context+=":icon-shape:"+shape;
         if(settings.hideHomeAppsOnSecondScreen()&&appearancePreview.containsKey("dock-limit"))context+=":dock-limit:"+number(settings,"dock-limit");
         return context.isEmpty()?key:new HomePreviewCache.Key(key.apps,key.wallpaper,key.configuration,context);
     }
@@ -165,12 +167,12 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
                 if(request!=generation)return;
                 ArrayList<String> packages=new DockStore(context).load();
                 List<Bitmap> art=new ArrayList<>(),gridArt=new ArrayList<>();List<String> names=new ArrayList<>(),gridNames=new ArrayList<>(),ids=new ArrayList<>(),gridIds=new ArrayList<>();
-                ArrayList<HomeAppCatalog.Entry> catalogApps=new HomeAppCatalog(context).load(packages);Map<String,Bitmap> artwork=new HashMap<>();
-                for(String pkg:packages)for(HomeAppCatalog.Entry app:catalogApps)if(pkg.equals(app.id)){ids.add(pkg);names.add(app.label);Bitmap image=app.info==null?HomeEntryArtwork.render(context,app.label,app.id):previewArtwork(context,app);art.add(image);artwork.put(pkg,image);break;}
+                ArrayList<HomeAppCatalog.Entry> catalogApps=new HomeAppCatalog(context).desktop(packages);Map<String,Bitmap> artwork=new HashMap<>();
+                for(String pkg:packages)for(HomeAppCatalog.Entry app:catalogApps)if(pkg.equals(app.id)){ids.add(pkg);names.add(app.label);Bitmap image=previewEntry(context,app,shape);art.add(image);artwork.put(pkg,image);break;}
                 ArrayList<String> orderedIds=HomeOrderStore.project(new HomeOrderStore(context).load(),HomeAppCatalog.gridIds(catalogApps));
                 orderedIds=HomeAppCatalog.gridIds(orderedIds,packages,dockLimit,settings.showHomeApps(),settings.hideHomeAppsOnSecondScreen());
                 for(String id:previewGridIds(orderedIds,previewPackage,size,shape))for(HomeAppCatalog.Entry app:catalogApps)if(id.equals(app.id)){
-                    gridIds.add(id);gridNames.add(app.label);Bitmap image=artwork.get(id);gridArt.add(image!=null?image:app.info==null?HomeEntryArtwork.render(context,app.label,app.id):previewArtwork(context,app));break;
+                    gridIds.add(id);gridNames.add(app.label);Bitmap image=artwork.get(id);gridArt.add(image!=null?image:previewEntry(context,app,shape));break;
                 }
                 HomePreviewCache.Scene ready=new HomePreviewCache.Scene(key,art,names,gridArt,gridNames,ids,gridIds);main.post(()->{
                     if(destroyed||request!=generation){if(DiagnosticProbe.allow("preview.stale",2000))DiagnosticLog.info("preview.stale","reason=superseded");return;}
@@ -179,6 +181,13 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
                 });
             }catch(RuntimeException|OutOfMemoryError failure){if(failure instanceof OutOfMemoryError)cache.clear();DiagnosticLog.error("home.preview.load_failed",failure);main.post(()->{if(request==generation&&!destroyed){pendingKey=null;failedKey=key;sync.failed(sync.request(),chinese?"桌面预览无法读取":"Unable to load desktop preview");invalidate();}});}
         });
+    }
+    private static Bitmap previewEntry(Context context,HomeAppCatalog.Entry entry,String shape){
+        if(AppFolderStore.isFolder(entry.id)){
+            Bitmap folder=AppFolderArtwork.forId(context,entry.id,AppFolderArtwork.Shape.from(shape));
+            if(folder!=null)return folder;
+        }
+        return entry.info==null?HomeEntryArtwork.render(context,entry.label,entry.id):previewArtwork(context,entry);
     }
     private static Bitmap previewArtwork(Context context,HomeAppCatalog.Entry app){
         Bitmap shared=HomeActivity.previewArtwork(context,app.id);
@@ -248,7 +257,9 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         if(dockLayoutChanged!=null)dockLayoutChanged.run();
     }
     private TextView appName(String value,float size){TextView label=new TextView(getContext());label.setText(value);label.setTextColor(UiPalette.TEXT);label.setShadowLayer(2.25f,0,1,UiPalette.INK);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);label.setGravity(Gravity.CENTER);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setIncludeFontPadding(false);return label;}
-    private ImageView artCard(Bitmap art,String shape,String pkg){boolean draft=coverPreview!=null&&pkg.equals(coverPreviewPackage);ImageView image=new ImageView(getContext());boolean circle="circle".equals(shape);image.setImageDrawable(draft?new AppShapeDrawable(coverPreview,circle,true):AppShapeDrawable.desktop(art,circle,AppArtwork.displayedAsContain(getContext(),pkg)));image.setScaleType(ImageView.ScaleType.FIT_XY);return image;}
+    private ImageView artCard(Bitmap art,String shape,String pkg){boolean draft=coverPreview!=null&&pkg.equals(coverPreviewPackage);ImageView image=new ImageView(getContext());
+        if(AppFolderStore.isFolder(pkg)){image.setImageBitmap(art);image.setScaleType(ImageView.ScaleType.FIT_CENTER);return image;}
+        boolean circle="circle".equals(shape);image.setImageDrawable(draft?new AppShapeDrawable(coverPreview,circle,true):AppShapeDrawable.desktop(art,circle,AppArtwork.displayedAsContain(getContext(),pkg)));image.setScaleType(ImageView.ScaleType.FIT_XY);return image;}
     void previewCover(String pkg,Bitmap image){coverPreviewPackage=pkg==null?"":pkg;coverPreview=image;appearanceSignature="";refresh();}
     boolean containsHomeApp(String pkg){DesktopSettingsStore settings=new DesktopSettingsStore(getContext());int index=applied==null?-1:applied.ids.indexOf(pkg);return settings.showHomeApps()&&index>=0&&index<number(settings,"dock-limit");}
     boolean showingSecondScreen(){return secondScreen;}

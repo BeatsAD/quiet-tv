@@ -71,7 +71,7 @@ final class DesktopSettingsStore {
     boolean topShelf(){return preferences.getBoolean(TOP_SHELF,false);}
     boolean showHomeApps(){return preferences.getBoolean("show-home-apps",true);}
     boolean hideHomeAppsOnSecondScreen(){return preferences.getBoolean("hide-home-apps-on-second-screen",false);}
-    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+hideHomeAppsOnSecondScreen();}
+    String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+hideHomeAppsOnSecondScreen()+":"+iconShape();}
     boolean showWatchTv(){return preferences.getBoolean("show-watch-tv",false);}
     static final String[] CONTROL_VISIBILITY={"always","focus"};
     String quickControlVisibility(){return "focus".equals(preferences.getString("quick-control-visibility","always"))?"focus":"always";}

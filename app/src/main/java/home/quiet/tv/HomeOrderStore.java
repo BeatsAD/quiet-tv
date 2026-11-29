@@ -28,7 +28,15 @@ final class HomeOrderStore {
         synchronized(LOCK){
             if(!custom())return new ArrayList<>(defaults);
             ArrayList<String> saved=load(),known=new ArrayList<>(saved);
-            for(Iterator<String> items=known.iterator();items.hasNext();){String id=items.next();if(id.startsWith("quiet:"))continue;
+            AppFolderStore.State folders=null;
+            for(Iterator<String> items=known.iterator();items.hasNext();){
+                String id=items.next();
+                if(AppFolderStore.isFolder(id)){
+                    if(folders==null)folders=new AppFolderStore(context).read();
+                    if(!folders.folders.containsKey(id))items.remove();
+                    continue;
+                }
+                if(id.startsWith("quiet:"))continue;
                 try{if(!AppAvailability.installed(context.getPackageManager(),context.getPackageManager().getApplicationInfo(id,0)))items.remove();}
                 catch(PackageManager.NameNotFoundException e){items.remove();}
             }

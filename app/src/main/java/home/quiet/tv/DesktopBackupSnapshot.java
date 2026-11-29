@@ -29,6 +29,8 @@ final class DesktopBackupSnapshot {
             QuickControlStore quick=new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));
             JSONObject saver=ScreensaverStore.get(context).backupSnapshot(catalog).json();
             JSONObject result=new JSONObject().put("desktop",preferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS)).put("weather",preferences("weather",DesktopBackupRecord.WEATHER_KEYS)).put("dock",preferences("dock",DesktopBackupRecord.DOCK_KEYS)).put("order",preferences("home-order",DesktopBackupRecord.ORDER_KEYS)).put("wallpaper",walls).put("screensaver",saver).put("shortcuts",new JSONArray(quick.read().ids)).put("covers",AppCoverStore.get(context).backupSnapshot());
+            JSONObject dock=result.getJSONObject("dock");
+            if(!dock.has(AppFolderStore.KEY))dock.put(AppFolderStore.KEY,new AppFolderStore.State().json().toString());
             DesktopBackupRecord.validateConfig(result);return result;
         }catch(JSONException|RuntimeException failure){throw new IOException("当前桌面配置无法读取，已有备份保留",failure);}
     }
@@ -78,11 +80,39 @@ final class DesktopBackupSnapshot {
         if(buttons){long revision=prefs.getLong("home-buttons-revision",0);DesktopBackupRecord.require(revision<Long.MAX_VALUE,"首页按钮版本无法更新");edit.putLong("home-buttons-revision",revision+1);}
         if(!edit.commit())throw new IOException("桌面配置写入失败，正在保留原配置");
     }
+    private JSONObject preserveFolders(JSONObject config)throws JSONException{
+        JSONObject dock=config.getJSONObject("dock");
+        if(dock.has(AppFolderStore.KEY))return config;
+        AppFolderStore.State folders=new AppFolderStore(context).read();
+        JSONObject restored=new JSONObject(config.toString());
+        JSONObject restoredDock=restored.getJSONObject("dock");
+        restoredDock.put(AppFolderStore.KEY,folders.json().toString());
+        if(!folders.enabled||folders.folders.isEmpty())return restored;
+        List<String> current=new DockStore(context).load();
+        JSONArray saved=new JSONArray(dock.optString("packages","[]"));
+        ArrayList<String> pins=new ArrayList<>();
+        for(int i=0;i<saved.length();i++){
+            String id=saved.getString(i);
+            if(folders.member(id)==null)pins.add(id);
+        }
+        int capacity=restored.getJSONObject("desktop").optInt("dock-limit",DockStore.CAPACITY);
+        for(int i=0;i<current.size()&&pins.size()<Math.min(capacity,DockStore.CAPACITY);i++){
+            String id=current.get(i);
+            if(folders.folders.containsKey(id))pins.add(Math.min(i,pins.size()),id);
+        }
+        if(dock.has("packages")||!pins.isEmpty())restoredDock.put("packages",new JSONArray(pins).toString());
+        return restored;
+    }
     void apply(JSONObject config)throws IOException{
         try{
             DesktopBackupRecord.validateConfig(config);
-            synchronized(DesktopSettingsStore.MUTATIONS){applyPreferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS,config.getJSONObject("desktop"),true);}
-            applyPreferences("weather",DesktopBackupRecord.WEATHER_KEYS,config.getJSONObject("weather"),false);applyPreferences("dock",DesktopBackupRecord.DOCK_KEYS,config.getJSONObject("dock"),false);applyPreferences("home-order",DesktopBackupRecord.ORDER_KEYS,config.getJSONObject("order"),false);
+            synchronized(DesktopSettingsStore.MUTATIONS){
+                config=preserveFolders(config);
+                applyPreferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS,config.getJSONObject("desktop"),true);
+                applyPreferences("dock",DesktopBackupRecord.DOCK_KEYS,config.getJSONObject("dock"),false);
+                applyPreferences("home-order",DesktopBackupRecord.ORDER_KEYS,config.getJSONObject("order"),false);
+            }
+            applyPreferences("weather",DesktopBackupRecord.WEATHER_KEYS,config.getJSONObject("weather"),false);
             QuickControlStore quick=new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));JSONArray ids=config.getJSONArray("shortcuts");List<String> values=new ArrayList<>();for(int i=0;i<ids.length();i++)values.add(ids.getString(i));quick.restore(quick.read().revision,values);
             WallpaperStore.get(context).restoreBackup(config.getJSONObject("wallpaper"));
             ScreensaverStore.get(context).save(ScreensaverSettings.read(config.getJSONObject("screensaver")));AppCoverStore.get(context).restoreBackup(config.getJSONObject("covers"));

@@ -45,8 +45,9 @@ final class HomeSortPanel extends ManagementPanel {
         LinearLayout.LayoutParams grid=new LinearLayout.LayoutParams(-1,0,1);grid.leftMargin=px(-10);grid.rightMargin=px(-10);body.addView(list,grid);
         IntentFilter filter=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);filter.addAction(Intent.ACTION_PACKAGE_REMOVED);filter.addAction(Intent.ACTION_PACKAGE_CHANGED);filter.addDataScheme("package");registerReceiver(packagesChanged,filter);
     }
-    private final Runnable namesChanged=()->{if(showing&&!visibilitySnapshot.equals(new HomeVisibilityStore(this).signature()+new AppNameStore(this).signature()))refresh();};
-    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(namesChanged);if(!loaded||!new DockStore(this).load().equals(pinnedSnapshot)||coverRevision!=AppCoverStore.get(this).revision()||childRevision!=new ChildModeStore(this).revision()||!visibilitySnapshot.equals(new HomeVisibilityStore(this).signature()+new AppNameStore(this).signature()))refresh();}
+    private String artworkSignature(){return new HomeVisibilityStore(this).signature()+new AppNameStore(this).signature()+new AppFolderStore(this).signature()+new DesktopSettingsStore(this).iconShape();}
+    private final Runnable namesChanged=()->{if(showing&&!visibilitySnapshot.equals(artworkSignature()))refresh();};
+    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(namesChanged);if(!loaded||!new DockStore(this).load().equals(pinnedSnapshot)||coverRevision!=AppCoverStore.get(this).revision()||childRevision!=new ChildModeStore(this).revision()||!visibilitySnapshot.equals(artworkSignature()))refresh();}
     @Override void focusManagementContent(){list.requestFocus();if(loaded)focusEntry(selected);}
     @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(namesChanged);stopMoving();super.onPause();}
     @Override protected void onDestroy(){unregisterReceiver(packagesChanged);worker.shutdown();super.onDestroy();}
@@ -56,23 +57,26 @@ final class HomeSortPanel extends ManagementPanel {
         worker.execute(()->{
             try{
                 long covers=AppCoverStore.get(this).revision(),children=new ChildModeStore(this).revision();
-                ArrayList<String> pinned=new DockStore(this).load();ArrayList<HomeAppCatalog.Entry> available=new HomeAppCatalog(this).load(pinned);
+                ArrayList<String> pinned=new DockStore(this).load();ArrayList<HomeAppCatalog.Entry> available=new HomeAppCatalog(this).desktop(pinned);
                 ArrayList<String> ids=HomeAppCatalog.gridIds(available),saved=store.order(ids);
+                String signature=artworkSignature();
+                AppFolderArtwork.Shape shape=AppFolderArtwork.currentShape(this);
                 HashMap<String,Bitmap> pictures=new HashMap<>();
                 for(HomeAppCatalog.Entry entry:available){
                     if(entry.info!=null)pictures.put(entry.id,AppArtwork.load(this,entry.info));
+                    else if(AppFolderStore.isFolder(entry.id))pictures.put(entry.id,AppFolderArtwork.forId(this,entry.id,shape));
                     else pictures.put(entry.id,HomeEntryArtwork.render(this,entry.label,entry.id));
                 }
                 runOnUiThread(()->{
                     if(isDestroyed() || isFinishing())return;
-                    coverRevision=covers;childRevision=children;visibilitySnapshot=new HomeVisibilityStore(this).signature()+new AppNameStore(this).signature();pinnedSnapshot=new ArrayList<>(pinned);defaults.clear();defaults.addAll(ids);order.clear();order.addAll(saved);lastSaved.clear();lastSaved.addAll(saved);
+                    coverRevision=covers;childRevision=children;visibilitySnapshot=signature;pinnedSnapshot=new ArrayList<>(pinned);defaults.clear();defaults.addAll(ids);order.clear();order.addAll(saved);lastSaved.clear();lastSaved.addAll(saved);
                     entries.clear();for(HomeAppCatalog.Entry entry:available)entries.put(entry.id,entry);artwork.clear();artwork.putAll(pictures);
                     if(restored!=null){selected=restored.getString("selected","");restored=null;}
                     if(!order.contains(moving))moving="";
                     if(!order.contains(selected))selected=order.isEmpty()?"":order.get(0);
                     boolean listFocused=list.hasFocus();loaded=true;refreshing=false;adapter.notifyDataSetChanged();updateHint();
                     if(listFocused)focusEntry(selected,true);
-                    if(refreshAgain){refreshAgain=false;refresh();}
+                    if(refreshAgain||!visibilitySnapshot.equals(artworkSignature()))refresh();
                 });
             }catch(Exception e){runOnUiThread(()->{if(isDestroyed() || isFinishing())return;refreshing=false;error("无法读取应用，请重新进入");});}
         });

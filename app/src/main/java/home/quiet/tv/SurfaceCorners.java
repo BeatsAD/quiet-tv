@@ -21,6 +21,13 @@ final class SurfaceCorners {
         return (logical<=8?CONTROL:logical<=16?CARD:PANEL)*unit;
     }
     static float artworkRadius(float width,float height){return Math.min(width,height)*.22f;}
+    static void artworkEdge(Canvas canvas,RectF bounds,float radius,float width,int color,Paint paint,RectF rim){
+        rim.set(bounds);rim.inset(width/2,width/2);
+        paint.setColor(color);paint.setStrokeWidth(width);paint.setStyle(Paint.Style.STROKE);
+        float corner=Math.max(0,radius-width/2);
+        draw(canvas,rim,corner,corner,paint);
+        paint.setStyle(Paint.Style.FILL);
+    }
     static void path(Path path,RectF b,float radius){
         path.reset();if(b.isEmpty())return;
         float half=Math.min(b.width(),b.height())/2;

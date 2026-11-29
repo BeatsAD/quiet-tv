@@ -33,9 +33,10 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private ScrollView menuScroll;
     // Retain the entry pixels while glass is off so the same menu can restore them.
     private Bitmap backdrop;
-    private String pkg,mode="menu",pickerMode="",candidate="";
+    private String pkg,mode="menu",candidate="";
     private boolean fromDock,pickerFromMenu,waitingForDelete;
     private int generation;
+    private AppFolderSheets folderSheets;
     private final HashMap<String,Bitmap> pictures=new HashMap<>();
     @Override boolean unifiedSettings(){return true;}
     @Override boolean loadWallpaper(){return false;}
@@ -44,7 +45,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);
         pkg=getIntent().getStringExtra("package");if(pkg==null)pkg="";fromDock=getIntent().getBooleanExtra("dock",false);backdrop=entryBackdrop();
-        if(state!=null){pkg=state.getString("app-menu-package",pkg);fromDock=state.getBoolean("app-menu-dock",fromDock);mode=state.getString("app-menu-mode","menu");pickerMode=state.getString("app-menu-picker","");pickerFromMenu=state.getBoolean("app-menu-from-menu");candidate=state.getString("app-menu-candidate","");retainedFocus=state.getString("app-menu-focus","");retainedScroll=state.getFloat("app-menu-scroll");waitingForDelete=state.getBoolean("app-menu-waiting-delete");}
+        if(state!=null){pkg=state.getString("app-menu-package",pkg);fromDock=state.getBoolean("app-menu-dock",fromDock);mode=state.getString("app-menu-mode","menu");pickerFromMenu=state.getBoolean("app-menu-from-menu");candidate=state.getString("app-menu-candidate","");retainedFocus=state.getString("app-menu-focus","");retainedScroll=state.getFloat("app-menu-scroll");waitingForDelete=state.getBoolean("app-menu-waiting-delete");}
         sheetContent=new FrameLayout(this){
             @Override protected void onMeasure(int widthSpec,int heightSpec){
                 int width=MeasureSpec.getSize(widthSpec),height=MeasureSpec.getSize(heightSpec);
@@ -58,15 +59,27 @@ public final class HomeAppActionsActivity extends ManagementUi {
         // Keep one full-screen surface and dim layer while switching menu and sheet content.
         dialog.getWindow().setLayout(-1,-1);dialog.getWindow().getDecorView().setSystemUiVisibility(5894);
         dialog.setOnCancelListener(d->{endMenu("cancel");finish();});dialog.setOnKeyListener((d,key,event)->{if(key!=KeyEvent.KEYCODE_BACK&&key!=KeyEvent.KEYCODE_ESCAPE)return false;if(event.getAction()==KeyEvent.ACTION_UP)handleBack();return true;});
-        if(state!=null&&mode.equals("picker"))picker(pickerMode,pickerFromMenu);
+        String memberFolder=getIntent().getStringExtra("member-folder");
+        if(memberFolder!=null){
+            mode="folder-member";
+            folderSheets=new AppFolderSheets(this,()->{if(!closing)changed("");});
+            if(pkg.isEmpty())folderSheets.addApps(memberFolder,null,folderSheets::dismiss);
+            else folderSheets.member(memberFolder,pkg,null,true);
+            return;
+        }
+        if(state!=null&&mode.equals("picker"))picker(pickerFromMenu);
         else if(state!=null&&mode.equals("cover"))coverMenu();
         else if(state!=null&&mode.equals("unpin"))confirmUnpin();
         else if(state!=null&&mode.equals("uninstall"))confirmUninstall();
         else if(state!=null&&mode.equals("auth"))authorizeUninstall();
-        else if(getIntent().getBooleanExtra("add",false))picker("add",false);else menu();
+        else if(getIntent().getBooleanExtra("add",false))picker(false);else menu();
         if(waitingForDelete)dialog.hide();
     }
     private String name(String id){
+        if(AppFolderStore.isFolder(id)){
+            AppFolderStore.Folder folder=new AppFolderStore(this).read().folders.get(id);
+            return folder==null?"应用文件夹":folder.name;
+        }
         if(HomeAppCatalog.WATCH_TV.equals(id))return "看电视";
         if(HomeAppCatalog.WALLPAPER.equals(id))return "壁纸设置";
         if(HomeAppCatalog.DESKTOP_SETTINGS.equals(id))return "桌面设置";
@@ -135,16 +148,44 @@ public final class HomeAppActionsActivity extends ManagementUi {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(39.3574f));if(box.getChildCount()>0)p.topMargin=px(7.2f);box.addView(b,p);return b;
     }
     private void menu(){
-        pickerMode="";content("menu",name(pkg));boolean real=!pkg.startsWith("quiet:")&&!pkg.isEmpty();String protectedReason=protection();Button first;
+        content("menu",name(pkg));boolean real=!pkg.startsWith("quiet:")&&!pkg.isEmpty();String protectedReason=protection();Button first;
         first=option("移动","move",()->{setResult(RESULT_OK,new Intent().putExtra("action","move").putExtra("package",pkg).putExtra("dock",fromDock));finish();});
         boolean canAdd=new DockStore(this).loadAvailable().size()<new DockStore(this).capacity();
-        if(fromDock){option("替换应用","replace",()->picker("replace",true));Button add=option("添加应用","plus",()->picker("add",true));add.setEnabled(canAdd);}
+        if(AppFolderStore.isFolder(pkg)){
+            Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{
+                if(fromDock)confirmUnpin();else pin(pkg);
+            });
+            home.setEnabled(fromDock||canAdd);
+            option("管理文件夹","folder",()->{
+                openFolderSheet("管理文件夹");
+                folderSheets.desktopDetails(pkg);
+            });
+            show(200,first,true);return;
+        }
+        AppFolderStore folders=new AppFolderStore(this);
+        if(folders.canGroup(folders.read(),pkg))option("移到文件夹","folder",()->{
+            openFolderSheet("移到文件夹");
+            folderSheets.destination(pkg,null,(id,notice)->{
+                closing=true;
+                folderSheets.dismiss();setResult(RESULT_OK,new Intent().putExtra("action","folder-moved").putExtra("package",id).putExtra("feedback",notice).putExtra("feedback-success",true));finish();
+            });
+        });
+        if(fromDock){Button add=option("添加应用","plus",()->picker(true));add.setEnabled(canAdd);}
         Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{if(fromDock)confirmUnpin();else pin(pkg);});home.setEnabled(fromDock||canAdd);
         Button hide=option("隐藏","eye-off",this::hide);hide.setEnabled(canHide());
         Button cover=option("更换图标","image",this::coverMenu);cover.setEnabled(AppCoverPolicy.allowed(this,pkg));option("管理此应用","layout-grid",()->{startActivity(new Intent(this,AppManagementActivity.class).putExtra("management-page",SettingsPages.APPS).putExtra("selected-package",pkg).putExtra("backdrop",backdrop));finish();});
         Button uninstall=option("卸载应用","trash",this::authorizeUninstall);uninstall.setEnabled(real&&protectedReason.isEmpty());
         show(200,first,true);
     }
+    private void openFolderSheet(String action){
+        View source=menuBox.findViewWithTag("app-menu-"+action);
+        endMenu("open_folder_sheet");
+        dialog.hide();
+        folderSheets=new AppFolderSheets(this,()->{
+            if(!closing&&!isFinishing())showMenu(source);
+        });
+    }
+
     private SurfaceDrawable menuSurface(int top,int bottom,int stroke,float radius){
         SurfaceDrawable shape=new SurfaceDrawable(unit,GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});
         shape.setCornerRadius(radius*unit);
@@ -370,44 +411,54 @@ public final class HomeAppActionsActivity extends ManagementUi {
         sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);cancel.setTag("app-unpin-cancel");
         Button confirm=sheet.action("移除首页位置",this::unpin);confirm.setTag("app-unpin-confirm");confirm.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));show(560,cancel,false);
     }
-    private void unpin(){ArrayList<String> values=new DockStore(this).load();if(!values.remove(pkg)){failure("首页位置已变化，请重新选择");return;}if(new DockStore(this).saveOrder(values))changed("","已从首页移除，应用保留",true);else failure("保存失败，请重试");}
-    private void pin(String id){
+    private void unpin(){
+        synchronized(DesktopSettingsStore.MUTATIONS){
+            ArrayList<String> values=new DockStore(this).load();
+            if(!values.remove(pkg)){failure("首页位置已变化，请重新选择");return;}
+            if(new DockStore(this).saveOrder(values)){
+                PhoneSettingsSession.get(this).configurationChanged();
+                changed("","已从首页移除，应用保留",true);
+            }else failure("保存失败，请重试");
+        }
+    }
+    private void pin(String id){synchronized(DesktopSettingsStore.MUTATIONS){
+        if(AppFolderStore.isFolder(id)){
+            try{new AppFolderStore(this).change("pin",id,"");PhoneSettingsSession.get(this).configurationChanged();changed(id,"已添加到首页",true);}
+            catch(java.io.IOException failure){failure(failure.getMessage());}
+            return;
+        }
         ArrayList<String> values=new DockStore(this).loadAvailable();
         if(!available(id)){failure("应用状态已变化，请重新选择");return;}
         if(values.contains(id)){changed(id);return;}
         candidate=id;if(values.size()>=new DockStore(this).capacity()){menu();return;}
         values.add(id);if(new DockStore(this).saveOrder(values))changed(id,"已添加到首页",true);else failure("保存失败，请重试");
     }
-    private boolean available(String id){for(HomeAppCatalog.Entry entry:new HomeAppCatalog(this).load(new DockStore(this).load()))if(id.equals(entry.id))return true;return false;}
-    private void picker(String choice,boolean fromMenu){
+    }
+    private boolean available(String id){for(HomeAppCatalog.Entry entry:new HomeAppCatalog(this).desktop(new DockStore(this).load()))if(id.equals(entry.id))return true;return false;}
+    private void picker(boolean fromMenu){
         // Keep the current surface until the complete picker is ready; no short loading window.
-        pickerMode=choice;pickerFromMenu=fromMenu;int request=++generation;
+        pickerFromMenu=fromMenu;int request=++generation;
         worker.execute(()->{
             ArrayList<HomeAppCatalog.Entry> choices=new ArrayList<>();HashMap<String,Bitmap> artwork=new HashMap<>();String error=null;
-            try{ArrayList<String> pinned=new DockStore(this).load();for(HomeAppCatalog.Entry entry:new HomeAppCatalog(this).load(pinned))if(!pinned.contains(entry.id)||"replace".equals(pickerMode)&&entry.id.equals(pkg)){choices.add(entry);artwork.put(entry.id,entry.info==null?HomeEntryArtwork.render(this,entry.label,entry.id):AppArtwork.load(this,entry.info));}}
+            try{ArrayList<String> pinned=new DockStore(this).load();for(HomeAppCatalog.Entry entry:new HomeAppCatalog(this).desktop(pinned))if(!AppFolderStore.isFolder(entry.id)&&!pinned.contains(entry.id)){choices.add(entry);artwork.put(entry.id,entry.info==null?HomeEntryArtwork.render(this,entry.label,entry.id):AppArtwork.load(this,entry.info));}}
             catch(RuntimeException e){error="无法读取应用列表";}
             String problem=error;runOnUiThread(()->{if(isFinishing()||UiCompat.destroyed(this)||request!=generation)return;if(problem!=null){failure(problem);return;}pictures.putAll(artwork);pickerGrid(choices);});
         });
     }
     private void pickerGrid(List<HomeAppCatalog.Entry> choices){
-        content("picker","replace".equals(pickerMode)?"替换应用":"添加应用");LinearLayout grid=column();grid.setClipChildren(false);grid.setClipToPadding(false);box.addView(grid,new LinearLayout.LayoutParams(-1,-2));LinearLayout line=null;View first=null;DesktopSettingsStore appearance=new DesktopSettingsStore(this);boolean rectangle="rectangle".equals(appearance.iconShape());
+        content("picker","添加应用");LinearLayout grid=column();grid.setClipChildren(false);grid.setClipToPadding(false);box.addView(grid,new LinearLayout.LayoutParams(-1,-2));LinearLayout line=null;View first=null;DesktopSettingsStore appearance=new DesktopSettingsStore(this);boolean rectangle="rectangle".equals(appearance.iconShape());
         for(int i=0;i<choices.size();i++){
             HomeAppCatalog.Entry entry=choices.get(i);if(i%4==0){line=row();line.setGravity(Gravity.TOP);line.setClipChildren(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);if(i>0)rp.topMargin=px(10.56f);grid.addView(line,rp);}
             LinearLayout card=column();card.setGravity(Gravity.CENTER_HORIZONTAL);card.setFocusable(true);card.setFocusableInTouchMode(true);card.setClickable(true);card.setTag("app-choice-"+entry.id);card.setId(androidx.core.view.ViewCompat.generateViewId());card.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);card.setPadding(px(10.35f),px(10.35f),px(10.35f),px(10.35f));card.setBackgroundDrawable(new SettingsFocusDrawable(unit,8.64f,0x06ffffff,false,0x22ffffff));card.setContentDescription("选择 "+entry.label);
             ImageView image=new ImageView(this);image.setImageDrawable(new AppShapeDrawable(pictures.get(entry.id),"circle".equals(appearance.iconShape()),AppArtwork.displayedAsContain(this,entry.id)));image.setScaleType(ImageView.ScaleType.FIT_XY);card.addView(image,new LinearLayout.LayoutParams(-1,px(rectangle?78.164f:138.96f)));
             TextView title=center(entry.label,12);QuickControlPreviewView.type(title,15.36f,21.5f,unit,UiPalette.TEXT);title.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));title.setDuplicateParentStateEnabled(true);title.setSingleLine();title.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,px(16.125f));tp.topMargin=px(7.68f);card.addView(title,tp);
-            card.setOnClickListener(v->KeyFeedback.clicked(v,()->select(entry.id)));SettingsTouchClick.attach(card);
+            card.setOnClickListener(v->KeyFeedback.clicked(v,()->pin(entry.id)));SettingsTouchClick.attach(card);
             LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);if(i%4>0)cp.leftMargin=px(10.56f);line.addView(card,cp);if(first==null||entry.id.equals(candidate))first=card;
             if(i==choices.size()-1)for(int n=i%4+1;n<4;n++){LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(0,1,1);sp.leftMargin=px(10.56f);line.addView(new View(this),sp);}
         }
         if(choices.isEmpty())box.addView(center("所有可用应用已在首页",16));show(707.82f,first,false);
     }
-    private void select(String id){
-        if(!available(id)||new DockStore(this).loadAvailable().contains(id)&&!("replace".equals(pickerMode)&&id.equals(pkg))){failure("应用状态已变化，请重新选择");return;}
-        if(!pickerMode.equals("replace")){pin(id);return;}
-        ArrayList<String> values=new DockStore(this).loadAvailable();int index=values.indexOf(pkg);if(index<0){failure("原位置已变化，请重新选择");return;}
-        values.set(index,id);if(new DockStore(this).saveOrder(values))changed(id,"首页应用已替换",true);else failure("保存失败，请重试");
-    }
+
     private void authorizeUninstall(){
         if(!protection().isEmpty()){failure(protection());return;}
         confirmUninstall();
@@ -447,7 +498,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         else{endMenu("back");finish();}
     }
     @Override public void finish(){endMenu("finish");super.finish();}
-    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("app-menu-package",pkg);state.putBoolean("app-menu-dock",fromDock);state.putString("app-menu-mode",mode);state.putString("app-menu-picker",pickerMode);state.putBoolean("app-menu-from-menu",pickerFromMenu);state.putString("app-menu-candidate",candidate);state.putBoolean("app-menu-waiting-delete",waitingForDelete);View focus=dialog.getCurrentFocus();state.putString("app-menu-focus",focus!=null&&focus.getTag() instanceof String?(String)focus.getTag():"");state.putFloat("app-menu-scroll",(mode.equals("menu")?menuScroll:sheet.scroll).getScrollY()/unit);}
+    @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putString("app-menu-package",pkg);state.putBoolean("app-menu-dock",fromDock);state.putString("app-menu-mode",mode);state.putBoolean("app-menu-from-menu",pickerFromMenu);state.putString("app-menu-candidate",candidate);state.putBoolean("app-menu-waiting-delete",waitingForDelete);View focus=dialog.getCurrentFocus();state.putString("app-menu-focus",focus!=null&&focus.getTag() instanceof String?(String)focus.getTag():"");state.putFloat("app-menu-scroll",(mode.equals("menu")?menuScroll:sheet.scroll).getScrollY()/unit);}
     @Override protected void onStop(){super.onStop();if(!waitingForDelete&&!isChangingConfigurations())finish();}
-    @Override protected void onDestroy(){endMenu("destroy");closing=true;++generation;ChildModeAuth.dismiss(this);if(dialog!=null)dialog.dismiss();worker.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){endMenu("destroy");closing=true;if(folderSheets!=null)folderSheets.dismiss();++generation;ChildModeAuth.dismiss(this);if(dialog!=null)dialog.dismiss();worker.shutdown();super.onDestroy();}
 }

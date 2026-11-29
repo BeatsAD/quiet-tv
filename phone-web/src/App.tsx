@@ -1,3 +1,4 @@
+import { AppFolderSettings, folderState } from './AppFolderSettings';
 import { isPage, lastPage, readSettingsHistory, viewKey, writeSettingsHistory, type View } from './settingsNavigation';
 import type { FormDrafts } from './formDraft';
 import { MovieWallSettings, MovieWallSourceSettings, movieSourceTitles, movieWall } from './MovieWallSettings';
@@ -835,10 +836,13 @@ export function App(){
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
         onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
     </Group></>;}
-  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/><Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
+  const appFolders=folderState(client);
+  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){return <><Group><Row title="软件更新" value={metadata?.device.version} icon="DownloadIcon" navigate onClick={()=>open({kind:'update',title:'软件更新'})}/></Group><Group title="问题与反馈">{actionExists('diagnostics.export')&&<Row title="诊断日志" icon="FileTextIcon" navigate onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'})}/>}<Row title="加入交流群" value="提反馈  提建议" icon="PersonIcon" navigate onClick={()=>open({kind:'community',title:'加入交流群'})}/></Group><Group title="关于"><Row title="关于 Quiet TV" value="版本与设备信息" icon="InfoCircledIcon" navigate onClick={()=>open({kind:'about',title:'关于 Quiet TV'})}/></Group></>;}
   function sheet(view:View){switch(view.kind){
     case 'tool':
+      if(view.id==='app-folders'||view.id?.startsWith('app-folder-'))return <AppFolderSettings key={viewKey(view)} client={client} view={view}
+        open={next=>open(next,true)} back={back} run={perform} busy={busy} canWrite={canWrite}/>;
       if(view.id==='files'||view.id==='file-browser')return <FileTransfer key={viewKey(view)} client={client} view={view}
         open={open} run={perform} busy={busy||!!upload} canWrite={canWrite} setLocation={(source:FileSource,id='')=>{
           const next:View={kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:source==='received'?undefined:[source,id]};
@@ -1031,7 +1035,11 @@ export function App(){
       if(!app)return <EmptyState icon={v.appsLoaded?'DashboardIcon':'ReloadIcon'}
         title={v.appsLoaded?'应用已不可用':'正在读取电视应用…'}
         description={v.appsLoaded?'请返回列表。':undefined}/>;
-      return <ManagedAppDetail app={app} image={managedAppImage(app)} busy={busy} onAction={action=>{
+      const folder=appFolders.folders.find(item=>item.apps.includes(app.id));
+      const folderAction=appFolders.enabled&&appFolders.apps.some(item=>item.id===app.id)&&
+        <Row title="移到文件夹" icon="FolderIcon" value={folder?.name} navigate disabled={busy||!canWrite}
+          onClick={()=>open({kind:'tool',id:'app-folder-destination',title:'移到文件夹',keys:[folder?.id||'',app.id]},true)}/>;
+      return <ManagedAppDetail app={app} folderAction={folderAction} image={managedAppImage(app)} busy={busy} onAction={action=>{
         if(action.id==='rename')open({kind:'app-rename',title:'重命名应用',id:app.id},true);
         else if(action.id==='cover')open({kind:'app-icons',title:'更换图标',id:app.id},true);
         else{
@@ -1212,7 +1220,9 @@ export function App(){
   const actionPage=pageView?.kind==='app-icon-batch'||pageView?.kind==='app-icons'||pageView?.kind==='weather-component';
   const mediaTarget=pageView?.id==='screensaver'?'screensaver':'';
   const mediaPickerDisabled=!!upload||!canWrite;
-  const pageTitle=pageView?viewTitle(pageView):'';
+  const currentFolderName=pageView?.id==='app-folder-detail'
+    ?appFolders.folders.find(folder=>folder.id===pageView.keys?.[0])?.name:undefined;
+  const pageTitle=currentFolderName||(pageView?viewTitle(pageView):'');
   const syncControl=<button type="button" className={`sync-status ${syncStatus}`} aria-label={`同步状态  ${syncLabels[syncStatus]}`} aria-disabled={!reviewSync}
     onClick={()=>reviewSync&&open({kind:'sync',title:'核对设置'},true)}>
     <Icon name={syncStatus==='synced'?'CheckCircledIcon':syncStatus==='saving'?'UpdateIcon':'ExclamationTriangleIcon'}/>{syncLabels[syncStatus]}

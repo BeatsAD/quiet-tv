@@ -16,8 +16,8 @@ const installationActions:Record<string,string>={
 
 const groupedActionIds=new Set([...Object.keys(commonActions),...Object.keys(desktopActions),...Object.keys(installationActions)]);
 
-export function ManagedAppDetail({app,image,busy,onAction}:{
-  app:App; image:ReactNode; busy:boolean; onAction:(action:ApplicationAction)=>void;
+export function ManagedAppDetail({app,image,busy,onAction,folderAction}:{
+  app:App; image:ReactNode; folderAction?:ReactNode; busy:boolean; onAction:(action:ApplicationAction)=>void;
 }){
   const actions=app.actions||[];
   const section=(icons:Record<string,string>,others:ApplicationAction[]=[])=>{
@@ -52,6 +52,7 @@ export function ManagedAppDetail({app,image,busy,onAction}:{
     </Group>
     {section(commonActions,otherActions)}
     {section(desktopActions)}
+    {folderAction&&<Group>{folderAction}</Group>}
     {section(installationActions)}
   </div>;
 }
