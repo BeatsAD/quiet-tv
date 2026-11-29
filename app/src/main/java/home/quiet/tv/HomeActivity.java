@@ -2073,7 +2073,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             LinearLayout.LayoutParams dividerLp=new LinearLayout.LayoutParams(-1,Math.max(1,px(.5f)));dividerLp.setMargins(px(8),px(5),px(8),px(5));menu.addView(divider,dividerLp);
             addInputChoice(menu,choices,tr("信号源配置","Input settings"),HomeActivity.this::openInputPairingSettings);
             if(snapshot.itemFailures>0){TextView note=text(tr("部分输入信息读取失败","Some inputs could not be read"),12,400,UiPalette.SECONDARY);note.setPadding(px(12),px(8),px(12),px(8));menu.addView(note);}
-            ScrollView scroll=new ScrollView(HomeActivity.this);scroll.setVerticalScrollBarEnabled(false);scroll.setBackgroundDrawable(surface(0xfa000000,18));scroll.addView(menu,new FrameLayout.LayoutParams(-1,-2));
+            ScrollView scroll=new ScrollView(HomeActivity.this);scroll.setVerticalScrollBarEnabled(false);scroll.addView(menu,new FrameLayout.LayoutParams(-1,-2));
+            SettingsSheetBackdrop backdrop=new SettingsSheetBackdrop(scroll,unit,wallpapers::drawDockBackground,loader).translucentFallback();
+            scroll.setBackgroundDrawable(backdrop);backdrop.followWindowFocus();
             int maxHeight=root!=null&&root.getHeight()>px(160)?root.getHeight()-px(108):-2;
             int estimated=choices.size()*px(40)+px(28)+(snapshot.itemFailures>0?px(34):0);
             int popupHeight=maxHeight>0&&estimated>maxHeight?maxHeight:-2;
@@ -2086,7 +2088,13 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     if(key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN){if(event.getAction()==KeyEvent.ACTION_DOWN)choices.get(Math.max(0,Math.min(choices.size()-1,index+(key==KeyEvent.KEYCODE_DPAD_UP?-1:1)))).requestFocus();return true;}return false;
                 });
             }
-            if(inputButton!=null&&inputButton.getVisibility()==View.VISIBLE)inputPopup.showAsDropDown(inputButton,0,px(9));else inputPopup.showAtLocation(root,Gravity.TOP|Gravity.RIGHT,px(48),px(77));choices.get(0).requestFocus();updateTopShelf();
+            int top=px(77);
+            if(inputButton!=null&&inputButton.isShown()){
+                int[] position=new int[2];inputButton.getLocationInWindow(position);
+                top=position[1]+inputButton.getHeight()+px(9);
+            }
+            inputPopup.showAtLocation(root,Gravity.TOP|Gravity.RIGHT,px(HomeHeaderView.RIGHT_BUTTON_MARGIN),top);
+            choices.get(0).requestFocus();updateTopShelf();
         }
 
         private void addInputChoice(LinearLayout menu,ArrayList<TextView> choices,String title,Runnable action){
