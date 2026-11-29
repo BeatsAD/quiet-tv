@@ -28,6 +28,7 @@ final class HomeCatalogRefresh {
     }
     private Input applied,inFlight;
     boolean loading(){return inFlight!=null;}
+    boolean inFlight(Input requested){return requested!=null && requested.equals(inFlight);}
     boolean current(Input requested){return requested.equals(applied);}
     boolean start(Input requested){
         if(loading()||requested.equals(applied))return false;

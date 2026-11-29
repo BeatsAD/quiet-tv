@@ -13,7 +13,7 @@ const labels:Record<string,Record<string,string>>={
   bootAds:{check:'检查广告设置',apply:'应用广告设置',restore:'恢复广告设置'},
   systemSettings:{open:'打开电视原设置',next:'尝试其他打开方式',detect:'重新检测入口',remember:'保存原设置入口'},
   guard:{pause:'暂停桌面接管',restore:'恢复原桌面',system:'打开默认桌面设置',repair:'修复守护',repairAccessibility:'打开无障碍设置'},desktopSwitch:{switch:'切换桌面',manage:'桌面管理',verify:'记录使用验证'},
-  inputs:{autoEnter:'设置信号源开机自动进入',calibrate:'发送端口名称校正测试',search:'搜索信号源',test:'发送信号源测试',confirm:'保存配对结果',restore:'恢复配对配置',defaults:'恢复配对默认设置',observe:'记录信号源',cancel:'结束信号源任务'},
+  inputs:{open:'切换信号源',autoEnter:'设置信号源开机自动进入',calibrate:'发送端口名称校正测试',search:'搜索信号源',test:'发送信号源测试',confirm:'保存配对结果',restore:'恢复配对配置',defaults:'恢复配对默认设置',observe:'记录信号源',cancel:'结束信号源任务'},
   update:{check:'检查更新',download:'下载安装包',install:'准备安装更新',cancelCheck:'取消更新检查',cancelDownload:'取消安装包下载',reconcile:'核对电视版本'},components:{start:'下载天气资源',cancel:'取消组件下载',uninstall:'卸载天气资源'}
 };
 export function operationLabel(domain:string,field:string,metadata:Metadata|null){return labels[domain]?.[field]||metadata?.fields[field]?.title||'保存设置';}

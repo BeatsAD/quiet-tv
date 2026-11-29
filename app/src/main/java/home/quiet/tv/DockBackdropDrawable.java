@@ -94,11 +94,13 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
     }
     private void drawFlat(Canvas canvas){
+        boolean focused=this.focused&&!SettingsFocusDrawable.backdropSampling();
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setColor(capsule&&focused?UiPalette.TEXT:capsule&&selected?UiPalette.SELECTED:0xff202124);canvas.drawPath(clip,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(outlineWidth);paint.setColor(capsule&&focused?0xb8ffffff:0x4dffffff);canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
     }
     private void drawCapsule(Canvas canvas){
         if(capsuleSample==null)return;
+        boolean focused=this.focused&&!SettingsFocusDrawable.backdropSampling();
         // Composite the wallpaper and tint before applying the circular edge once.
         // Re-clipping each opaque background pass leaves a dark anti-alias fringe.
         capsuleCanvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);

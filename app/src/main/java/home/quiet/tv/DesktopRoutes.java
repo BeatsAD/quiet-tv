@@ -228,6 +228,9 @@ final class DesktopRoutes {
             && prefs.getString("vendorFirmware","").equals(Build.FINGERPRINT)
             && prefs.getString("vendorRevision","").equals(revision()) && vendorProblem().isEmpty();}
     void reconcileVendor(){if(prefs.getBoolean("vendorBoot",false) && !vendorReady())disableVendor(context);}
+    static void reconcileVendorIfEnabled(Context context){
+        if(new HomeGuardState(context,false).preferences.getBoolean("vendorBoot",false))new DesktopRoutes(context).reconcileVendor();
+    }
     String configureVendor(){
         if(!state.automatic()){disableVendor(context);return "中转已暂停，跳板保持关闭";}
         String problem=vendorProblem();if(!problem.isEmpty()){disableVendor(context);return problem;}

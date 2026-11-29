@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.graphics.*;
+import android.media.MediaMetadataRetriever;
 import android.os.Build;
 import androidx.exifinterface.media.ExifInterface;
 import java.io.*;
@@ -31,6 +32,10 @@ final class WallpaperImages {
             if(!store.cached(state.dailyImages.get(state.dailySource))){
                 entry=state.find(state.dailyFallback());
             }
+        }
+        if(entry.custom()&&entry.video()&&!store.poster(entry.id).isFile()){
+            Bitmap extracted=extractVideoPoster(store,entry,width,height);
+            if(extracted!=null)return extracted;
         }
         if(entry.custom()&&!entry.video()){
             int memoryEdge=memoryEdge(context);
@@ -233,6 +238,89 @@ final class WallpaperImages {
             return display;
         }catch(RuntimeException|OutOfMemoryError failure){if(display!=null)display.recycle();throw failure;}
         finally{source.recycle();}
+    }
+    private static Bitmap extractVideoPoster(WallpaperStore store,WallpaperCatalog.Entry entry,int width,int height){
+        File source=store.file(entry.id);
+        if(!source.isFile()||source.length()==0)return null;
+        int target=Math.max(320,Math.min(960,Math.max(width,height)));
+        MediaMetadataRetriever retriever=new MediaMetadataRetriever();
+        Bitmap frame=null;
+        try{
+            retriever.setDataSource(source.getPath());
+            long durationMs=videoDurationMs(retriever,entry.durationMs);
+            frame=retrieveScaledFrame(retriever,entry,0L,target);
+            if((frame==null||mostlyBlack(frame))&&durationMs>500){
+                long sampleUs=videoSampleTimeUs(durationMs);
+                if(sampleUs>0){
+                    Bitmap alternate=retrieveScaledFrame(retriever,entry,sampleUs,target);
+                    if(alternate!=null){
+                        if(frame==null||!mostlyBlack(alternate)){
+                            if(frame!=null)frame.recycle();
+                            frame=alternate;
+                        }else alternate.recycle();
+                    }
+                }
+            }
+            if(frame!=null){
+                try{store.saveVideoPoster(entry.id,frame);}
+                catch(IOException|RuntimeException failure){DiagnosticLog.info("wallpaper.video.poster_extract_save_failed","wallpaper="+entry.id+" reason="+failure.getClass().getSimpleName());}
+            }
+            return frame;
+        }catch(RuntimeException|OutOfMemoryError unavailable){
+            if(frame!=null)frame.recycle();
+            DiagnosticLog.info("wallpaper.video.poster_extract_failed","wallpaper="+entry.id+" reason="+unavailable.getClass().getSimpleName());
+            return null;
+        }finally{
+            try{retriever.release();}catch(IOException|RuntimeException ignored){}
+        }
+    }
+    static long videoSampleTimeUs(long durationMs){
+        return durationMs>500?Math.min(1_000_000L,durationMs*500L):0L;
+    }
+    static boolean mostlyBlack(Bitmap bitmap){
+        int w=bitmap.getWidth(),h=bitmap.getHeight();
+        if(w<=0||h<=0)return true;
+        int cols=Math.min(8,w),rows=Math.min(6,h);
+        for(int y=0;y<rows;y++){
+            int py=(y*2+1)*h/(rows*2);
+            for(int x=0;x<cols;x++){
+                int px=(x*2+1)*w/(cols*2);
+                int c=bitmap.getPixel(px,py);
+                if(((c>>16)&255)>=12||((c>>8)&255)>=12||(c&255)>=12)return false;
+            }
+        }
+        return true;
+    }
+    private static long videoDurationMs(MediaMetadataRetriever retriever,long fallbackMs){
+        try{
+            String value=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if(value!=null){long parsed=Long.parseLong(value);if(parsed>0)return parsed;}
+        }catch(RuntimeException ignored){}
+        return Math.max(0L,fallbackMs);
+    }
+    private static Bitmap retrieveScaledFrame(MediaMetadataRetriever retriever,WallpaperCatalog.Entry entry,long timeUs,int target){
+        if(Build.VERSION.SDK_INT>=27)return Api27.scaledFrame(retriever,timeUs,target,target);
+        int vw=entry.width,vh=entry.height;
+        try{
+            String sw=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+            String sh=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+            if(sw!=null&&sh!=null){vw=Integer.parseInt(sw);vh=Integer.parseInt(sh);}
+        }catch(RuntimeException ignored){}
+        if(vw>0&&vh>0&&(long)vw*vh>3840L*2160)return null;
+        Bitmap raw=retriever.getFrameAtTime(timeUs,MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+        if(raw==null)return null;
+        int edge=Math.max(raw.getWidth(),raw.getHeight());
+        if(edge<=target)return raw;
+        float scale=target/(float)edge;
+        Bitmap scaled=Bitmap.createScaledBitmap(raw,Math.max(1,Math.round(raw.getWidth()*scale)),Math.max(1,Math.round(raw.getHeight()*scale)),true);
+        if(scaled!=raw)raw.recycle();
+        return scaled;
+    }
+    @androidx.annotation.RequiresApi(27)
+    private static class Api27 {
+        static Bitmap scaledFrame(MediaMetadataRetriever retriever,long timeUs,int width,int height){
+            return retriever.getScaledFrameAtTime(timeUs,MediaMetadataRetriever.OPTION_CLOSEST_SYNC,width,height);
+        }
     }
     @androidx.annotation.RequiresApi(28)
     private static class Api28 {

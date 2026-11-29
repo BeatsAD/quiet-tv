@@ -52,6 +52,46 @@ final class PhoneSettingsSession {
         else if(!failure.isEmpty())tasks.fail(job,failure);
         else tasks.complete(job,new JSONObject(),"电视已确认读取权限");
     }
+    private PhoneSettingsServer createServer(String network,int job)throws IOException {
+        boolean chinese;
+        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            byte[] bytes=new byte[4096];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);
+            JSONObject launcher=new JSONObject(output.toString("UTF-8"));
+            chinese=!"en".equals(launcher.optString("language"));
+            fallback="home".equals(launcher.optString("greeting"))?(chinese?"欢迎回家":"Welcome home"):"";
+        }catch(JSONException problem){throw new IOException("桌面配置不可用",problem);}
+        boolean language=chinese;
+        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire);
+        candidate.listen();
+        return candidate;
+    }
+    synchronized JSONObject openAdbSession()throws IOException {
+        String network=WallpaperUploadPanel.lanAddress(context);
+        if(network==null||network.isEmpty())network="127.0.0.1";
+        PhoneSettingsServer current=server;
+        if(current!=null&&(current.isClosed()||!network.equals(host))){current.stop();server=null;current=null;}
+        if(current==null){
+            int job=++generation;
+            PhoneSettingsServer created=null;
+            try{
+                created=createServer(network,job);
+                server=created;host=network;failure="";
+                main.post(()->{main.removeCallbacks(check);main.postDelayed(check,2000);fire();});
+                current=created;
+            }catch(IOException|RuntimeException problem){
+                if(created!=null)created.stop();
+                throw new IOException("电视手机设置服务启动失败，请检查局域网和端口",problem);
+            }
+        }
+        String token=current.openAdbSession();
+        try{
+            return new JSONObject()
+                .put("host",current.host())
+                .put("port",current.getListeningPort())
+                .put("token",token)
+                .put("origin","http://"+current.host()+":"+current.getListeningPort());
+        }catch(JSONException e){throw new IOException(e);}
+    }
     void start(){
         if(starting)return;
         if(server!=null){

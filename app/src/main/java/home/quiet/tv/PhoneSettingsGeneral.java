@@ -92,6 +92,13 @@ final class PhoneSettingsGeneral {
             if(domain.equals("inputs"))return actions.onMain(()->{
                 SourcePairing pairing=SourcePairing.get(context);JSONObject result=new JSONObject();
                 if(field.equals("search")&&Boolean.TRUE.equals(value))result.put("searchId",pairing.search(scope));
+                else if(field.equals("open")&&value instanceof String){
+                    if(pairing.blocksExternalInput())throw new PhoneSettingsServer.Rejected("另一项信号源任务尚未结束，请先确认或停止");
+                    SourceSearch.Candidate candidate=pairing.candidate((String)value);
+                    if(candidate==null)throw new PhoneSettingsServer.Rejected("信号源列表已变化，请重新检测");
+                    if(!HomeActivity.phoneAction(context,"input:"+candidate.id,active))throw new PhoneSettingsServer.Rejected("桌面尚未就绪，请先在电视打开 QuietTV 首页");
+                    return new JSONObject().put("message","已请求切换到 "+candidate.label+"，请核对电视画面和声音").put("state","waitingTelevision");
+                }
                 else if(field.equals("cancel")&&Boolean.TRUE.equals(value)){if(!scope.equals(pairing.owner()))throw new PhoneSettingsServer.Rejected("当前信号源任务属于电视或其他连接");pairing.cancel(scope,true);}
                 else if((field.equals("test")||field.equals("calibrate"))&&value instanceof JSONObject){JSONObject request=(JSONObject)value;if(request.length()!=3)throw new IllegalArgumentException();String id=request.getString("id"),expected=request.getString("revision"),label=request.getString("label");SourceSearch.Candidate candidate=pairing.candidate(id);if(candidate==null)throw new PhoneSettingsServer.Rejected("搜索入口已变化，请重新搜索");if(field.equals("calibrate")){HdmiTarget saved=HdmiTarget.decode(new BootAppStore(context).watchTarget()),target=candidate.target;if(saved==null||target==null||!saved.kind.equals(target.kind)||!saved.id.equals(target.id)||!saved.scope.equals(target.scope))throw new PhoneSettingsServer.Rejected("请选择当前保存的信号源，再测试并校正名称");}result.put("request",pairing.request(scope,id,candidate.scope,expected,label));}
                 else if(field.equals("confirm")&&value instanceof JSONObject){JSONObject request=(JSONObject)value;if(request.length()!=3||!(request.opt("worked") instanceof Boolean)||!(request.opt("physical") instanceof Boolean))throw new IllegalArgumentException();pairing.confirm(scope,request.getString("request"),request.getBoolean("worked"),request.getBoolean("physical"),"user",request.getBoolean("worked")?"用户从手机确认实际端口、画面和声音":"用户从手机报告入口或画面异常");}

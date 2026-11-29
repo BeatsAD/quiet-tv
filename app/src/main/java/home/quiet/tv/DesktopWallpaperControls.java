@@ -240,6 +240,7 @@ final class DesktopWallpaperControls {
     boolean back(){if(modeChoice.back()||sourceChoice.back())return true;if(intervalOpen){intervalOpen=false;refresh();intervalRow.requestFocusFromTouch();return true;}if(busy){++generation;busy=false;daily.cancel();}if(expanded){expanded=false;refresh();choose.requestFocusFromTouch();return true;}if(touched&&pending()){reset();refresh();scene();return true;}return false;}
     void cancel(){++generation;busy=false;daily.cancel();expanded=false;intervalOpen=false;reset();refresh();scene();}
     void refreshNames(){media.refreshNames();WallpaperCatalog.Entry entry=store.snapshot().find(candidate);if(choose!=null&&entry!=null)choose.value(entry.label(ui.chinese()));}
+    void refreshLibrary(){if(media!=null&&expanded)media.refreshThumbnails();}
     private void refreshComponent(){if(destroyed||component==null)return;org.json.JSONObject status=home.quiet.components.ComponentRepository.get(ui).state("weather");component.value(OptionalComponentsUi.label(status));if((status.optString("state").equals("removing")||status.optString("state").equals("remove_failed"))&&mode.equals("weather")){reset();if(mode.equals("weather"))mode="fixed";refresh();scene();}}
     void focusComponent(){component.requestFocusFromTouch();}
     void resume(){if(!componentsListening){componentsListening=true;home.quiet.components.ComponentRepository.get(ui).add(componentsChanged);}store.observeDaily(dailyStateChanged);daily.resume();media.resume();refresh();}

@@ -54,7 +54,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     // A critically damped spring settles without bouncing past the target.
     private static final android.animation.TimeInterpolator FOCUS_MOTION = t -> (float)((1-(1+8*t)*Math.exp(-8*t))/(1-9*Math.exp(-8)));
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService loader = Executors.newSingleThreadExecutor();
+    private final ExecutorService loader = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            r.run();
+        }, "quiet-home-loader");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final ArrayList<App> dock = new ArrayList<>(), apps = new ArrayList<>();
     private final ArrayList<String> fullAppOrder=new ArrayList<>();
     private final ArrayList<Tile> dockTiles = new ArrayList<>();
@@ -156,7 +163,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private static int observedInputKinds;
     private Typeface outfit;
-    private boolean chinese = true, fixedGreeting = false, ready = false, resumed = false, requestedLocation = false;
+    private boolean chinese = true, fixedGreeting = false, ready = false, dockPreviewReady = false, resumed = false, requestedLocation = false;
+    private boolean interactiveReady(){return ready || dockPreviewReady && row<=0 && !dock.isEmpty();}
     private final Runnable checkHomeUpdates=()->{
         if(!resumed || !ready || !homeReadyDrawn)return;
         long started=SystemClock.uptimeMillis();
@@ -278,7 +286,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         registerReceiver(packageReceiver,packages);
         if(LegacyIconRecovery.supported()){
             LegacyIconRecovery policy=LegacyIconRecovery.get(this);
-            loader.execute(()->{policy.prepare();main.post(()->{if(!legacyIconsDestroyed&&!UiCompat.destroyed(this)){legacyIcons=policy;loadApps("create");}});});
+            if(policy.prepared()){legacyIcons=policy;loadApps("create");}
+            else loader.execute(()->{policy.prepare();main.post(()->{if(!legacyIconsDestroyed&&!UiCompat.destroyed(this)){legacyIcons=policy;loadApps("create");}});});
         }else loadApps("create");
         loader.execute(()->{try{new QuickControlStore(new java.io.File(getFilesDir(),"quick-controls")).read();}catch(java.io.IOException error){DiagnosticLog.info("quick.controls.preload_failed","use checked read on open");}});
     }
@@ -499,7 +508,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         homeFrameWindow=DiagnosticFrameWindow.watch(getWindow(),homeResumeOperation);
         homeWatchScheduled=homeResumeStarted;main.removeCallbacks(homeTransitionWatch);main.postAtTime(homeTransitionWatch,homeWatchScheduled+700);
         long lifecycleReadyAt=SystemClock.uptimeMillis();
-        new DesktopRoutes(this).reconcileVendor();
+        DesktopRoutes.reconcileVendorIfEnabled(this);
         if(!new HomeProxy(this).allowed(getIntent())){new HomeProxy(this).original(this);finish();}
         if(!systemEntryPending.isEmpty()){systemEntryLifecycle(systemEntryDispatched?"resume_return_unverified":"resume_before_dispatch");systemEntryPending="";}
         BootAppLifecycle.visible(this);
@@ -782,6 +791,38 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 +(legacyIcons==null?"":":legacy-art:"+(legacyArtworkStarted?legacyIcons.signature():"stock_start")));
     }
 
+    private App buildApp(HomeAppCatalog.Entry entry,PackageManager pm,LegacyIconRecovery recovery,boolean allowLegacyArtwork,HashMap<String,App> freshCache){
+        ResolveInfo info=entry.info;if(info==null)return null;
+        String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
+        try { key += ":" + pm.getPackageInfo(info.activityInfo.packageName,0).lastUpdateTime; }
+        catch (PackageManager.NameNotFoundException e) { return null; }
+        String pkg=info.activityInfo.packageName;
+        AppCoverStore covers=AppCoverStore.get(this);
+        String coverKey=covers.key(pkg);
+        boolean custom=recovery!=null&&allowLegacyArtwork&&recovery.allowed(pkg,coverKey);
+        boolean trial=custom&&recovery.trial(pkg,coverKey);
+        key+=":cover:"+coverKey+(recovery==null?"":trial?":trial":custom?":confirmed":":stock");
+        App cached=artworkCache.get(key);
+        if(cached!=null){cached.label=entry.label;freshCache.put(key,cached);return cached;}
+        App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;
+        app.component=new ComponentName(pkg,info.activityInfo.name);
+        if(recovery==null){
+            app.libraryCover=covers.contain(pkg);app.banner=AppArtwork.load(this,info);
+        }else{
+            app.banner=custom?AppArtwork.custom(this,pkg,coverKey):null;
+            if(app.banner==null){
+                if(trial)recovery.completed(pkg,coverKey,false);
+                app.banner=AppArtwork.load(this,info,false);
+            }else{
+                app.libraryCover=covers.contain(pkg);app.trialArtwork=trial;
+            }
+        }
+        app.color=sampleColor(app.banner);
+        if(app.libraryCover)app.banner=AppArtwork.desktopCover(this,pkg,app.banner);
+        freshCache.put(key,app);
+        return app;
+    }
+
     private void loadApps(String reason) {
         final LegacyIconRecovery recovery=legacyIcons;
         if(LegacyIconRecovery.supported()&&recovery==null)return;
@@ -790,6 +831,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!catalogRefresh.start(requested))return;
         final int sequence=++catalogSequence;
         final long started=SystemClock.uptimeMillis();
+        final boolean previewFirstDock=!ready&&homeAppsVisible&&dock.isEmpty();
+        final int dockLimitSnapshot=desktopSettings.appearance("dock-limit");
         DiagnosticLog.info("home.catalog.begin","request="+sequence+" reason="+reason);
         final List<String> savedPinned=requested.pinned;
         loader.execute(()->{
@@ -799,41 +842,52 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             ArrayList<HomeAppCatalog.Entry> catalog=new HomeAppCatalog(this).load(savedPinned);
             final List<String> pinned=HomeAppCatalog.pinnedIds(catalog,savedPinned);
             final long catalogLoadedAt=SystemClock.uptimeMillis();
+            boolean includeWatchTv=desktopSettings.showWatchTv();
+            App watchApp=null;
             ArrayList<App> found=new ArrayList<>();
             HashMap<String,App> freshCache=new HashMap<>();
-            for(HomeAppCatalog.Entry entry:catalog) {
-                ResolveInfo info=entry.info;if(info==null)continue;
-                String key=new ComponentName(info.activityInfo.packageName,info.activityInfo.name).flattenToString();
-                try { key += ":" + pm.getPackageInfo(info.activityInfo.packageName,0).lastUpdateTime; }
-                catch (PackageManager.NameNotFoundException e) { continue; }
-                String pkg=info.activityInfo.packageName;
-                AppCoverStore covers=AppCoverStore.get(this);
-                String coverKey=covers.key(pkg);
-                boolean custom=recovery!=null&&allowLegacyArtwork&&recovery.allowed(pkg,coverKey);
-                boolean trial=custom&&recovery.trial(pkg,coverKey);
-                key+=":cover:"+coverKey+(recovery==null?"":trial?":trial":custom?":confirmed":":stock");
-                App cached=artworkCache.get(key);
-                if(cached!=null){cached.label=entry.label;found.add(cached);freshCache.put(key,cached);continue;}
-                App app=new App();app.pkg=pkg;app.label=entry.label;app.artworkKey=key;app.coverKey=coverKey;
-                app.component=new ComponentName(pkg,info.activityInfo.name);
-                if(recovery==null){
-                    app.libraryCover=covers.contain(pkg);app.banner=AppArtwork.load(this,info);
-                }else{
-                    app.banner=custom?AppArtwork.custom(this,pkg,coverKey):null;
-                    if(app.banner==null){
-                        if(trial)recovery.completed(pkg,coverKey,false);
-                        app.banner=AppArtwork.load(this,info,false);
-                    }else{
-                        app.libraryCover=covers.contain(pkg);app.trialArtwork=trial;
+            HashMap<String,App> prebuilt=new HashMap<>();
+            if(previewFirstDock&&dockLimitSnapshot>0&&!pinned.isEmpty()){
+                HashMap<String,HomeAppCatalog.Entry> entriesById=new HashMap<>(catalog.size());
+                for(HomeAppCatalog.Entry entry:catalog)if(entry.info!=null)entriesById.put(entry.id,entry);
+                ArrayList<App> previewDock=new ArrayList<>(Math.min(pinned.size(),dockLimitSnapshot));
+                for(String pkg:pinned){
+                    if(previewDock.size()>=dockLimitSnapshot)break;
+                    if(HomeAppCatalog.WATCH_TV.equals(pkg)&&includeWatchTv){
+                        if(watchApp==null){watchApp=new App();watchApp.pkg=HomeAppCatalog.WATCH_TV;watchApp.label=tr("看电视","Watch TV");watchApp.banner=HomeEntryArtwork.render(this,watchApp.label,watchApp.pkg);watchApp.color=HomeEntryArtwork.WATCH_TV_COLOR;}
+                        previewDock.add(watchApp);continue;
                     }
+                    HomeAppCatalog.Entry entry=entriesById.get(pkg);
+                    if(entry==null)continue;
+                    App app=buildApp(entry,pm,recovery,allowLegacyArtwork,freshCache);
+                    if(app!=null){prebuilt.put(pkg,app);previewDock.add(app);}
                 }
-                app.color=sampleColor(app.banner);
-                if(app.libraryCover)app.banner=AppArtwork.desktopCover(this,pkg,app.banner);
-                found.add(app);freshCache.put(key,app);
+                if(!previewDock.isEmpty()){
+                    final long previewReadyAt=SystemClock.uptimeMillis();
+                    main.post(()->{
+                        if(UiCompat.destroyed(this)||ready||catalogSequence!=sequence||!catalogRefresh.inFlight(requested))return;
+                        cancelFocusRestore("dock_preview");
+                        dock.clear();dock.addAll(previewDock);dockPreviewReady=true;
+                        appAdapter.notifyItemChanged(0);
+                        if(row==0){
+                            if(!activePackage.isEmpty())for(int n=0;n<dock.size();n++)if(activePackage.equals(dock.get(n).pkg)){column=n;break;}
+                            column=Math.max(0,Math.min(column,dock.size()-1));
+                        }
+                        if(resumed&&row<=0)focusCurrent(false);
+                        DiagnosticLog.info("home.catalog.dock_preview","request="+sequence+" elapsedMs="+(previewReadyAt-started)+" dockCount="+previewDock.size());
+                    });
+                }
+            }
+            for(HomeAppCatalog.Entry entry:catalog) {
+                if(entry.info==null)continue;
+                App app=prebuilt.get(entry.id);
+                if(app==null)app=buildApp(entry,pm,recovery,allowLegacyArtwork,freshCache);
+                if(app!=null)found.add(app);
             }
             artworkCache.clear();artworkCache.putAll(freshCache);
-            if(desktopSettings.showWatchTv()){
-                App watch=new App();watch.pkg=HomeAppCatalog.WATCH_TV;watch.label=tr("看电视","Watch TV");watch.banner=HomeEntryArtwork.render(this,watch.label,watch.pkg);watch.color=HomeEntryArtwork.WATCH_TV_COLOR;found.add(0,watch);
+            if(includeWatchTv){
+                if(watchApp==null){watchApp=new App();watchApp.pkg=HomeAppCatalog.WATCH_TV;watchApp.label=tr("看电视","Watch TV");watchApp.banner=HomeEntryArtwork.render(this,watchApp.label,watchApp.pkg);watchApp.color=HomeEntryArtwork.WATCH_TV_COLOR;}
+                found.add(0,watchApp);
             }
             // Keep the complete saved order; visibility is projected only when drawing the grid.
             ArrayList<String> defaults=appIds(found);
@@ -889,7 +943,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     row=Math.max(0,Math.min(row,gridRows()));column=Math.min(column,maxColumn(row));
                 }
                 pendingAppFocus="";keepAppActionPositionUntilRefresh=false;
-                boolean first=!ready;ready=true;
+                boolean first=!ready;dockPreviewReady=false;ready=true;
                 appAdapter.notifyItemChanged(1);
                 if(screensaver!=null)screensaver.availabilityChanged();
                 if(resumed&&(first||dockChanged||gridChanged||appFocusPending))focusCurrent(false);
@@ -902,7 +956,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 Log.i(TAG,"Loaded dock="+dock.size()+" apps="+apps.size());
             });
             } catch (RuntimeException e) {
-                main.post(()->{catalogRefresh.failed();pendingAppFocus="";if(resumed&&ready)focusCurrent(false);Log.w(TAG,"App refresh failed; retaining current tiles",e);DiagnosticLog.error("app.catalog.failed",e);});
+                main.post(()->{catalogRefresh.failed();if(!ready)dockPreviewReady=false;pendingAppFocus="";if(resumed&&ready)focusCurrent(false);Log.w(TAG,"App refresh failed; retaining current tiles",e);DiagnosticLog.error("app.catalog.failed",e);});
             }
         });
     }
@@ -1132,7 +1186,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(confirm && (!ready || row<0) && event.getRepeatCount()==0)
             DiagnosticLog.info("home.action.key","entry="+topEntry()+" key="+key+" phase="+event.getAction()+" ready="+ready+" popup="+(inputPopup!=null && inputPopup.isShowing()));
         if(inputPopup!=null && inputPopup.isShowing()){cancelConfirm();return super.dispatchKeyEvent(event);}
-        if(!ready)return super.dispatchKeyEvent(event);
+        if(!interactiveReady())return super.dispatchKeyEvent(event);
         if(ScreensaverController.systemKey(key))return super.dispatchKeyEvent(event);
         if(quickControls!=null){cancelConfirm();return quickControls.key(event)||super.dispatchKeyEvent(event);}
         if(!confirm&&key!=KeyEvent.KEYCODE_UNKNOWN)cancelConfirm();
@@ -1144,6 +1198,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         String remoteAction=new RemoteKeyMap(this).action(event);
         if("system".equals(remoteAction))return super.dispatchKeyEvent(event);
         if(remoteAction.isEmpty()&&key==KeyEvent.KEYCODE_MENU){
+            if(!ready)return true;
             if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){
                 if(row<0){
                     String id=topEntry();
@@ -1207,7 +1262,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(event.getAction()==KeyEvent.ACTION_DOWN){
                 if(!pendingConfirmFocus.isEmpty()&&!pendingConfirmFocus.equals(confirmFocus()))cancelConfirm();
                 if(pendingConfirm!=null){main.removeCallbacks(pendingConfirm);pendingConfirm=null;}
-                if(event.getRepeatCount()==0){pressDock(true);confirmLong=false;App app=currentApp();heldPackage=row>=0&&app!=null?app.pkg:row<0?"button:"+topEntry():"";if(!heldPackage.isEmpty())main.postDelayed(confirmHold,600);}
+                if(event.getRepeatCount()==0){pressDock(true);confirmLong=false;App app=currentApp();heldPackage=ready?(row>=0&&app!=null?app.pkg:row<0?"button:"+topEntry():""):"";if(!heldPackage.isEmpty())main.postDelayed(confirmHold,600);}
                 confirmGesture.down(key,event.getDownTime(),event.getRepeatCount());
                 if(event.getRepeatCount()>0){if(pendingConfirm!=null)main.removeCallbacks(pendingConfirm);pendingConfirm=null;}
             }else if(event.getAction()==KeyEvent.ACTION_UP){
@@ -1238,7 +1293,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         return super.dispatchKeyEvent(event);
     }
 
-    private boolean confirmAllowed(){return quickControls==null&&ready&&resumed&&!moveSaving&&movingPackage.isEmpty()&&!isFinishing()&&wallpapers!=null&&!wallpapers.pickerShowing()&&(inputPopup==null||!inputPopup.isShowing())&&!(getCurrentFocus() instanceof EditText);}
+    private boolean confirmAllowed(){return quickControls==null&&interactiveReady()&&resumed&&!moveSaving&&movingPackage.isEmpty()&&!isFinishing()&&wallpapers!=null&&!wallpapers.pickerShowing()&&(inputPopup==null||!inputPopup.isShowing())&&!(getCurrentFocus() instanceof EditText);}
     private boolean screensaverAllowed(){return confirmAllowed()&&hasWindowFocus();}
     private String confirmFocus(){App app=currentApp();return row+":"+column+":"+topColumn+":"+(app==null?"":app.pkg);}
     private void cancelConfirm(){main.removeCallbacks(confirmHold);heldPackage="";if(pendingConfirm!=null)main.removeCallbacks(pendingConfirm);pendingConfirm=null;pendingConfirmFocus="";confirmGesture.cancel();}
@@ -1246,7 +1301,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         updateTopShelf();
         if(quickControls!=null){quickControls.syncHeader();return;}
         if(pendingConfirm!=null&&!pendingConfirmFocus.equals(confirmFocus()))cancelConfirm();
-        if(!ready)return;
+        if(!interactiveReady())return;
         // HOME arrives between pause and resume; wait to start the existing page motion.
         if(animateHomeReturn){if(!resumed)return;animate=true;animateHomeReturn=false;}
         AppAdapter adapter=(AppAdapter)list.getAdapter();
@@ -1472,7 +1527,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private void updateHeaderFocus() {
-        if(!ready)return;
+        if(!interactiveReady())return;
         if(quickControls!=null){quickControls.syncHeader();return;}
         View header=layout.findViewByPosition(0);boolean visible=row<0 && header!=null && header.getTop()==0;
         homeHeader.focusButton(visible&&!visiblePills.isEmpty()?pills.indexOf(visiblePills.get(topColumn)):-1);
@@ -1486,7 +1541,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private final class DockBand extends FrameLayout {
         boolean restoreLayout;DockBackdropDrawable material;ValueAnimator geometryAnimation;final RectF surfaceBounds=new RectF();float surfaceRadius;
         DockBand(){super(HomeActivity.this);setVisibility(View.GONE);setWillNotDraw(false);}
-        void surface(DockLayout target,boolean animate){if(geometryAnimation!=null)geometryAnimation.cancel();RectF end=new RectF(px(target.left-CONTENT_MARGIN),px(target.top),px(target.left-CONTENT_MARGIN+target.width),px(target.top+target.height));float radius=target.radius*unit;material=new DockBackdropDrawable(wallpapers::drawDockBackground,this,root,unit,false,true);
+        void surface(DockLayout target,boolean animate){if(geometryAnimation!=null)geometryAnimation.cancel();RectF end=new RectF(px(target.left-CONTENT_MARGIN),px(target.top),px(target.left-CONTENT_MARGIN+target.width),px(target.top+target.height));float radius=target.radius*unit;if(material==null)material=new DockBackdropDrawable(wallpapers::drawDockBackground,this,root,unit,false,true);
             if(!animate||surfaceBounds.isEmpty()){surfaceBounds.set(end);surfaceRadius=radius;invalidate();return;}RectF start=new RectF(surfaceBounds);float startRadius=surfaceRadius;geometryAnimation=ValueAnimator.ofFloat(0,1);geometryAnimation.setDuration(180);geometryAnimation.setInterpolator(DockCurve.value());geometryAnimation.addUpdateListener(a->{float f=(float)a.getAnimatedValue();surfaceBounds.set(start.left+(end.left-start.left)*f,start.top+(end.top-start.top)*f,start.right+(end.right-start.right)*f,start.bottom+(end.bottom-start.bottom)*f);surfaceRadius=startRadius+(radius-startRadius)*f;for(Tile tile:dockTiles)tile.invalidate();invalidate();});geometryAnimation.start();}
         @Override protected void onDraw(Canvas c){super.onDraw(c);boolean empty=dock.size()==1&&ADD_DOCK_ENTRY.equals(dock.get(0).pkg);if(material==null||empty||!desktopSettings.showDockBackground())return;material.setBounds(Math.round(surfaceBounds.left),Math.round(surfaceBounds.top),Math.round(surfaceBounds.right),Math.round(surfaceBounds.bottom));material.radiusPixels(surfaceRadius);material.draw(c);}
         @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){super.onLayout(changed,left,top,right,bottom);if(restoreLayout&&dockBand==this){restoreLayout=false;updateDock(false);}}
@@ -1640,7 +1695,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     // A transparent tools Activity pauses HOME while its Dock remains visible underneath.
     private void phoneConfigurationChanged(){if(waitingForUnlock||wallpapers==null||UiCompat.destroyed(this))return;if(!getSharedPreferences("desktop-settings",0).getAll().equals(appliedDesktopValues)){applyDesktopSettings(false);updateClock();updateNetwork();}WeatherStore phoneWeather=new WeatherStore(this);WeatherData cachedWeather=phoneWeather.cached(chinese);String weatherKey=phoneWeather.key(chinese)+phoneWeather.enabled()+":"+(cachedWeather==null?0:cachedWeather.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}if(ready&&(resumed||root.getWindowVisibility()==View.VISIBLE))loadApps("phone_settings");WallpaperStore media=WallpaperStore.get(this);WallpaperCatalog catalog=media.snapshot();String key=catalog.current+catalog.rotating+catalog.sound+catalog.weather+catalog.weatherDayNight+":"+catalog.rotationSeconds+":"+media.imageKey(catalog.current)+":"+media.manualVersion();if(!key.equals(phoneWallpaperKey)){phoneWallpaperKey=key;wallpapers.settingsChanged();}if(screensaver!=null)screensaver.settingsChanged();updateTopShelf();DiagnosticLog.info("home.configuration.applied","parent="+DiagnosticOperation.current()+" evidence=configuration_callback_not_presentation");}
-    static boolean phoneAction(Context context,String id,PhoneSettingsServer.Active authority){HomeActivity home=liveHome.get();if(home==null||!home.ready||UiCompat.destroyed(home)||(!"screensaver".equals(id)&&!"source".equals(id)&&!(id.startsWith("app:")&&AppCoverStore.packageName(id.substring(4))))||!home.pendingHomeAction.isEmpty()||!authority.valid())return false;home.pendingHomeAction=id;home.phoneActionAuthority=authority;try{context.startActivity(new Intent(context,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));home.main.post(home::runPendingHomeAction);return true;}catch(RuntimeException unavailable){home.pendingHomeAction="";home.phoneActionAuthority=null;return false;}}
+    static boolean phoneAction(Context context,String id,PhoneSettingsServer.Active authority){HomeActivity home=liveHome.get();if(home==null||!home.ready||UiCompat.destroyed(home)||(!"screensaver".equals(id)&&!"source".equals(id)&&!(id.startsWith("input:")&&id.length()>6)&&!(id.startsWith("app:")&&AppCoverStore.packageName(id.substring(4))))||!home.pendingHomeAction.isEmpty()||!authority.valid())return false;home.pendingHomeAction=id;home.phoneActionAuthority=authority;try{context.startActivity(new Intent(context,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));home.main.post(home::runPendingHomeAction);return true;}catch(RuntimeException unavailable){home.pendingHomeAction="";home.phoneActionAuthority=null;return false;}}
     static Bitmap previewArtwork(Context context,String pkg){HomeActivity home=liveHome.get();if(home==null||home.previewCatalogRevision!=home.packageRevision||UiCompat.destroyed(home))return null;App app=home.previewCatalog.get(pkg);return app!=null&&!app.trialArtwork&&AppCoverStore.get(context).key(pkg).equals(app.coverKey)&&!app.banner.isRecycled()?app.banner:null;}
     static byte[] phoneBackground()throws java.io.IOException {HomeActivity home=liveHome.get();if(home==null||home.root==null||home.root.getWidth()<1)throw new java.io.IOException("背景预览不可用");Bitmap image=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,85,output);image.recycle();return output.toByteArray();}
     static void capturePhoneBackground(WallpaperGpuView.Capture callback){HomeActivity home=liveHome.get();if(home==null||home.wallpapers==null||home.waitingForUnlock||UiCompat.destroyed(home)){callback.ready(null);return;}home.wallpapers.phoneBackground(callback);}
@@ -1675,7 +1730,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(QuickControlStore.SETTINGS.equals(id)){quickSettingsOpening=true;leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));KeyFeedback.confirm(this);return;}
         closeQuickControls(false);
         KeyFeedback.confirm(this);
-        if("source".equals(id)){openSource();return;}
+        if("source".equals(id)){showInputs();return;}
         if("screensaver".equals(id)){screensaver.enter();return;}
         if("child".equals(id)||"apps".equals(id)||"clock".equals(id)||"weather".equals(id)||"wallpaper".equals(id)){
             int page="child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:"weather".equals(id)?SettingsPages.WEATHER:SettingsPages.DESKTOP;
@@ -1705,7 +1760,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!pendingFeedback.isEmpty()){String text=pendingFeedback;pendingFeedback="";operationFeedback.show(pendingFeedbackSuccess?OperationFeedback.Kind.SUCCESS:OperationFeedback.Kind.INFO,text);}
         if(pendingDockFocus){pendingDockFocus=false;pendingButtonFocus="";quickReturn="";applyDesktopSettings();row=0;column=Math.min(restoreColumn,maxColumn(0));activePackage="";focusCurrent(false);}
         else if(!pendingButtonFocus.isEmpty()){applyDesktopSettings();int index=homeHeader.buttonIds.indexOf(pendingButtonFocus);pendingButtonFocus="";if(index>=0){row=-1;topColumn=index;focusCurrent(false);}}
-        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();ExternalActivityLauncher.open(this,"phone.app.open",launch);});return;}executeHomeButton(action);
+        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("input:")){openPhoneInputCandidate(action.substring(6));return;}if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();ExternalActivityLauncher.open(this,"phone.app.open",launch);});return;}executeHomeButton(action);
     }
     private void returnToQuick(){
         if(quickReturn.isEmpty()&&restoredQuickControls==null||pendingHomeAction!=null&&!pendingHomeAction.isEmpty()||!resumed||!ready||!hasWindowFocus()||inputDiscoveryPending||screensaver.showing()||wallpapers.pickerShowing()||inputPopup!=null&&inputPopup.isShowing())return;
@@ -1714,7 +1769,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void executeHomeButton(String id){
         if(quickControls!=null){activateQuickHeader(id);return;}
         if("settings".equals(id))ManagementUi.performanceAction("desktop_settings");
-        switch(id){case "settings":leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));break;case "systemSettings":openSettings(Settings.ACTION_SETTINGS);break;case "network":openSettings(Settings.ACTION_WIFI_SETTINGS);break;case "source":openSource();break;case "screensaver":screensaver.enter();break;case "wallpaper":wallpapers.showPicker();break;
+        switch(id){case "settings":leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));break;case "systemSettings":openSettings(Settings.ACTION_SETTINGS);break;case "network":openSettings(Settings.ACTION_WIFI_SETTINGS);break;case "source":showInputs();break;case "screensaver":screensaver.enter();break;case "wallpaper":wallpapers.showPicker();break;
             case "keySounds":desktopSettings.keySounds(!desktopSettings.keySounds());break;
             case "mute":try{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.rotating){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,"轮换背景保持静音");return;}store.sound(!state.sound);}catch(java.io.IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}break;
             default:openHomeTools(false,"control".equals(id)?"":id);break;
@@ -1798,39 +1853,70 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         });
     }
 
-    private void openInputPairingSettings(){leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class).putExtra("management-page",SettingsPages.STARTUP)));}
+    private void openInputPairingSettings(){openHomeTools(false,"source");}
+    private void openPhoneInputCandidate(String candidateId){
+        Context app=getApplicationContext();
+        HomeGuardService.bootSourceUserAction(this,"phone_switch");
+        leaveSystemEntry("input.phone_switch",()->inputWork.submit(()->{
+            SourceSearch.Candidate candidate=SourcePairing.get(app).candidate(candidateId);
+            return candidate==null?null:candidate.prepare(app,null);
+        },(launch,failure)->dispatchSavedHdmi(launch,failure,false)));
+    }
+    private void openPairedAdbEntry(JSONObject paired){
+        Context app=getApplicationContext();
+        HomeGuardService.bootSourceUserAction(this);
+        leaveSystemEntry("input.paired_adb",()->inputWork.submit(()->{
+            SourceSearch.Candidate candidate=SourcePairing.preferred(app,paired);
+            return candidate==null?null:candidate.prepare(app,null);
+        },(launch,failure)->{
+            if(!inputActive())return;
+            if(launch==null){systemEntryResult(false);wallpapers.resume();showInputIssue(tr("入口需要重新确认","Input needs confirmation"),tr("请进入信号源配置重新配对。","Open input settings to pair again."));return;}
+            inputWork.submit(()->launch.dispatch(app),(opened,error)->{
+                if(!inputActive())return;
+                systemEntryResult(Boolean.TRUE.equals(opened));
+                if(!Boolean.TRUE.equals(opened)){wallpapers.resume();showInputIssue(tr("信号源入口暂不可用","Input entry unavailable"),tr("请检查本机调试连接，或进入信号源配置重新配对。","Check local ADB or open input settings to pair again."));}
+            });
+        }));
+    }
+    private String pairedAdbPanelLabel(TvInputPanels.Snapshot panels,JSONObject paired){
+        String id=paired.optString("id");
+        for(TvInputPanels.Panel panel:panels.panels)if(panel.component!=null&&id.equals(SystemEntryMaintenance.panelId(panel)))return panel.profile.label(chinese);
+        return tr("原厂信号源菜单","Native input panel");
+    }
     private void showInputs(){
         if(inputDiscoveryPending)return;
         HomeGuardService.bootSourceUserAction(this);
         DiagnosticLog.info("input.request","api="+Build.VERSION.SDK_INT+" standardSupported="+(Build.VERSION.SDK_INT>=21));
         cancelInputWork();inputDiscoveryPending=true;int request=++inputDiscoveryGeneration;
-        org.json.JSONObject paired=new SourcePairingStore(this).entry();
-        if(paired!=null&&"adb".equals(paired.optString("transport"))){Context app=getApplicationContext();
-            inputWork.submit(()->{SourceSearch.Candidate candidate=SourcePairing.preferred(app,paired);return candidate==null?null:candidate.prepare(app,null);},(launch,failure)->{
-                if(!finishInputDiscovery(request))return;
-                if(launch==null){showInputIssue("入口需要重新确认","请进入看电视重新配对。");return;}
-                leaveSystemEntry("input.paired_adb",()->inputWork.submit(()->launch.dispatch(app),(opened,error)->{
-                    systemEntryResult(Boolean.TRUE.equals(opened));if(!Boolean.TRUE.equals(opened)){wallpapers.resume();showInputIssue("信号源入口暂不可用","请检查本机调试连接，或进入看电视重新配对。");}
-                }));
-            });return;
-        }
         if(Build.VERSION.SDK_INT>=21){if(tvInputs==null)tvInputs=new TvInputs();tvInputs.show(request);return;}
         Context app=getApplicationContext();
         inputWork.submit(()->new android.util.Pair<>(new TvInputPanels(app).inspect(),VendorTvInputs.legacySources(app)),(result,failure)->{
             if(!finishInputDiscovery(request))return;
             if(failure!=null){showInputIssue(tr("信号源读取失败","Input discovery failed"),tr("请重新检测","Detect again"));return;}
             TvInputPanels.Snapshot snapshot=result.first;List<VendorTvInputs.Source> sources=result.second;
-            TvInputPanels.Panel direct=snapshot.directPanel(true);
-            if(direct!=null&&!direct.confirmedPreference&&!sources.isEmpty())direct=null;
-            if(direct!=null){openNativeInputs(direct);return;}
             List<TvInputPanels.Panel> panels=snapshot.availablePanels();
-            if(!sources.isEmpty()||!panels.isEmpty()){
+            JSONObject paired=new SourcePairingStore(this).entry();
+            boolean pairedAdb=paired!=null&&"adb".equals(paired.optString("transport"));
+            String pairedId=pairedAdb?paired.optString("id"):"";
+            if(!sources.isEmpty()||!panels.isEmpty()||pairedAdb){
                 ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
+                boolean adbAdded=false;
+                for(TvInputPanels.Panel panel:panels)if(panel.profile.preferred){
+                    boolean useAdb=pairedAdb&&panel.component!=null&&pairedId.equals(SystemEntryMaintenance.panelId(panel));
+                    if(useAdb)adbAdded=true;
+                    labels.add(panel.profile.label(chinese));actions.add(useAdb?()->openPairedAdbEntry(paired):()->openNativeInputs(panel));
+                }
                 for(VendorTvInputs.Source source:sources){labels.add(source.label);actions.add(()->openLegacyInput(source.key));}
-                for(TvInputPanels.Panel panel:panels){labels.add(panel.profile.label(chinese));actions.add(()->openNativeInputs(panel));}
+                for(TvInputPanels.Panel panel:panels)if(!panel.profile.preferred){
+                    boolean useAdb=pairedAdb&&panel.component!=null&&pairedId.equals(SystemEntryMaintenance.panelId(panel));
+                    if(useAdb)adbAdded=true;
+                    labels.add(panel.profile.label(chinese));actions.add(useAdb?()->openPairedAdbEntry(paired):()->openNativeInputs(panel));
+                }
+                if(pairedAdb&&!adbAdded){labels.add(pairedAdbPanelLabel(snapshot,paired));actions.add(()->openPairedAdbEntry(paired));}
+                labels.add(tr("信号源配置","Input settings"));actions.add(this::openInputPairingSettings);
                 android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
                     .setItems(labels.toArray(new String[0]),(d,index)->actions.get(index).run()).create();
-                showSettingsDialog(dialog,tr("系统信号源","System inputs"));return;
+                showSettingsDialog(dialog,tr("信号源","Inputs"));return;
             }
             showInputIssue(tr("信号源入口不可用","Input entry unavailable"),tr("当前安卓版本不提供标准输入列表。","This Android version has no standard TV input list.")+"\n\n"+snapshot.problem(chinese));
         });
@@ -1951,28 +2037,47 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         private void present(TvInputController.Snapshot snapshot,VendorTvInputs.Discovery discovery){
             List<VendorTvInputs.Source> vendor=discovery.sources;
-            TvInputPanels.Panel direct=snapshot.directPanel();
-            if(direct!=null&&!direct.confirmedPreference&&!vendor.isEmpty())direct=null;
-            DiagnosticLog.info("input.menu.inspect","standard="+snapshot.state+" inputs="+snapshot.inputs.size()+" vendor="+vendor.size()+" panels="+snapshot.nativePanels.panels.size()+" profilesUnavailable="+snapshot.nativePanels.profilesUnavailable+" direct="+(direct!=null));
-            if(direct!=null){openNativeInputs(direct);return;}
+            JSONObject paired=new SourcePairingStore(HomeActivity.this).entry();
+            boolean pairedAdb=paired!=null&&"adb".equals(paired.optString("transport"));
+            String pairedId=pairedAdb?paired.optString("id"):"";
+            DiagnosticLog.info("input.menu.inspect","standard="+snapshot.state+" inputs="+snapshot.inputs.size()+" vendor="+vendor.size()+" panels="+snapshot.nativePanels.panels.size()+" profilesUnavailable="+snapshot.nativePanels.profilesUnavailable+" pairedAdb="+pairedAdb);
             ArrayList<TvInputInfo> inputs=snapshot.inputs;
             Collections.sort(inputs,(a,b)->{
                 int ar=a.getType()==TvInputInfo.TYPE_HDMI?0:a.isPassthroughInput()?1:2;
                 int br=b.getType()==TvInputInfo.TYPE_HDMI?0:b.isPassthroughInput()?1:2;
                 return ar==br?inputName(a).compareTo(inputName(b)):Integer.compare(ar,br);
             });
-            LinearLayout menu=new KeyFeedback.Menu(HomeActivity.this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(7),px(7),px(7),px(7));menu.setBackgroundDrawable(surface(0xfa000000,18));
+            LinearLayout menu=new KeyFeedback.Menu(HomeActivity.this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(7),px(7),px(7),px(7));
             ArrayList<TextView> choices=new ArrayList<>();HashSet<String> tuners=new HashSet<>();
+            List<TvInputPanels.Panel> panels=snapshot.availablePanels();
+            boolean adbAdded=false;
+            for(TvInputPanels.Panel nativeChoice:panels)if(nativeChoice.profile.preferred){
+                boolean useAdb=pairedAdb&&nativeChoice.component!=null&&pairedId.equals(SystemEntryMaintenance.panelId(nativeChoice));
+                if(useAdb)adbAdded=true;
+                addInputChoice(menu,choices,nativeChoice.profile.label(chinese),useAdb?()->openPairedAdbEntry(paired):()->openNativeInputs(nativeChoice));
+            }
             for(TvInputInfo info:inputs){
                 if(!info.isPassthroughInput() && !tuners.add("live"))continue;
                 addInputChoice(menu,choices,inputName(info),()->openInput(info));
             }
             for(VendorTvInputs.Source source:vendor)addInputChoice(menu,choices,source.label,()->launch(source.key,true,""));
-            for(TvInputPanels.Panel nativeChoice:snapshot.availablePanels())addInputChoice(menu,choices,nativeChoice.profile.label(chinese),()->openNativeInputs(nativeChoice));
+            for(TvInputPanels.Panel nativeChoice:panels)if(!nativeChoice.profile.preferred){
+                boolean useAdb=pairedAdb&&nativeChoice.component!=null&&pairedId.equals(SystemEntryMaintenance.panelId(nativeChoice));
+                if(useAdb)adbAdded=true;
+                addInputChoice(menu,choices,nativeChoice.profile.label(chinese),useAdb?()->openPairedAdbEntry(paired):()->openNativeInputs(nativeChoice));
+            }
+            if(pairedAdb&&!adbAdded)addInputChoice(menu,choices,pairedAdbPanelLabel(snapshot.nativePanels,paired),()->openPairedAdbEntry(paired));
             DiagnosticLog.info("input.menu","choices="+choices.size());
             if(choices.isEmpty()){showUnavailableInputs(snapshot,discovery);return;}
+            View divider=new View(HomeActivity.this);divider.setBackgroundColor(UiPalette.EDGE);
+            LinearLayout.LayoutParams dividerLp=new LinearLayout.LayoutParams(-1,Math.max(1,px(.5f)));dividerLp.setMargins(px(8),px(5),px(8),px(5));menu.addView(divider,dividerLp);
+            addInputChoice(menu,choices,tr("信号源配置","Input settings"),HomeActivity.this::openInputPairingSettings);
             if(snapshot.itemFailures>0){TextView note=text(tr("部分输入信息读取失败","Some inputs could not be read"),12,400,UiPalette.SECONDARY);note.setPadding(px(12),px(8),px(12),px(8));menu.addView(note);}
-            inputPopup=new KeyFeedback.Popup(HomeActivity.this,menu,px(222),-2);inputPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));inputPopup.setElevation(px(14));inputPopup.setOutsideTouchable(true);
+            ScrollView scroll=new ScrollView(HomeActivity.this);scroll.setVerticalScrollBarEnabled(false);scroll.setBackgroundDrawable(surface(0xfa000000,18));scroll.addView(menu,new FrameLayout.LayoutParams(-1,-2));
+            int maxHeight=root!=null&&root.getHeight()>px(160)?root.getHeight()-px(108):-2;
+            int estimated=choices.size()*px(40)+px(28)+(snapshot.itemFailures>0?px(34):0);
+            int popupHeight=maxHeight>0&&estimated>maxHeight?maxHeight:-2;
+            inputPopup=new KeyFeedback.Popup(HomeActivity.this,scroll,px(222),popupHeight);inputPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));inputPopup.setElevation(px(14));inputPopup.setOutsideTouchable(true);
             inputPopup.setOnDismissListener(()->main.post(()->{updateHeaderFocus();updateTopShelf();}));
             for(int n=0;n<choices.size();n++){
                 final int index=n;TextView choice=choices.get(n);

@@ -7,7 +7,7 @@ export function AppFilterMenu({options,value,onChange,title='应用筛选',disab
   const [open,setOpen]=useState(false),id=useId();
   const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement>(null);
   const label=options[value];
-  const longest=Math.max(...options.map(option=>Array.from(option).length));
+  const longest=Math.max(...options.map(option=>Array.from(option).reduce((sum,ch)=>sum+(/[\x00-\x7f]/.test(ch)?0.6:1),0)));
 
   useEffect(()=>{
     if(disabled){if(open)setOpen(false);return;}

@@ -18,8 +18,8 @@ import java.util.concurrent.*;
 
 final class AppListPanel extends ManagementPanel {
     @Override boolean useSettingListStyle(){return false;}
-    private static final String[] FILTERS={"全部","用户应用","预装应用","隐藏应用","已禁用","可恢复"};
-    private static final int HIDDEN_FILTER=3;
+    private static final String[] FILTERS={"用户应用","预装应用","隐藏应用","已禁用","可恢复"};
+    private static final int USER_FILTER=0,SYSTEM_FILTER=1,HIDDEN_FILTER=2,DISABLED_FILTER=3,RECOVERABLE_FILTER=4;
     private final ManagementAdb session;
     private final AppListCache cache;
     private long cacheVersion=-1;
@@ -172,7 +172,10 @@ final class AppListPanel extends ManagementPanel {
             requestedPackage=state.getString("app-open-package","");
             requestedPicker=state.getBoolean("app-open-picker",false);
         }
-        if(!cache.available())updateEmpty();
+        if(!cache.available()){
+            for(int i=0;i<filterButtons.size();i++){filterButtons.get(i).setSelected(i==filter);filterButtons.get(i).setTypeface(activity.navigationTypeface(i==filter));}
+            updateEmpty();
+        }
         if(cache.available()){readCache();namesChanged();applyFilter();}
         pageRoot.getViewTreeObserver().addOnGlobalFocusChangeListener(focusChanged);
         IntentFilter packages=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);packages.addAction(Intent.ACTION_PACKAGE_REMOVED);packages.addAction(Intent.ACTION_PACKAGE_CHANGED);packages.addDataScheme("package");registerReceiver(packagesChanged,packages);
@@ -276,9 +279,22 @@ final class AppListPanel extends ManagementPanel {
         int previousPosition=position(selected);
         ArrayList<AppRepository.App> before=new ArrayList<>(filtered);
         filtered.clear();
+        boolean showCounts=cache.available();
+        int[] counts=new int[FILTERS.length];
         HomeVisibilityStore visibility=new HomeVisibilityStore(this);ChildModeStore children=new ChildModeStore(this);
-        for(AppRepository.App app:all){boolean match=filter==0 || filter==1 && !app.system && app.installed || filter==2 && app.system || filter==4 && app.installed && !app.enabled || filter==5 && app.recoverable && !app.installed || filter==HIDDEN_FILTER && app.installed && visibility.hidden(app.pkg) && !children.hidden(app.pkg);if(match)filtered.add(app);}
-        for(int i=0;i<filterButtons.size();i++){filterButtons.get(i).setSelected(i==filter);filterButtons.get(i).setTypeface(activity.navigationTypeface(i==filter));}
+        for(AppRepository.App app:all){
+            for(int i=0;i<FILTERS.length;i++){
+                if(!matchesFilter(i,app,visibility,children))continue;
+                counts[i]++;
+                if(i==filter)filtered.add(app);
+            }
+        }
+        for(int i=0;i<filterButtons.size();i++){
+            Button button=filterButtons.get(i);
+            button.setText(showCounts?FILTERS[i]+" ("+counts[i]+")":FILTERS[i]);
+            button.setSelected(i==filter);
+            button.setTypeface(activity.navigationTypeface(i==filter));
+        }
         if(position(selected)<0)selected=filtered.isEmpty()?"":filtered.get(Math.min(Math.max(0,previousPosition),filtered.size()-1)).pkg;
         DiffUtil.calculateDiff(new DiffUtil.Callback(){public int getOldListSize(){return before.size();}public int getNewListSize(){return filtered.size();}public boolean areItemsTheSame(int old,int next){return before.get(old).pkg.equals(filtered.get(next).pkg);}public boolean areContentsTheSame(int old,int next){return keepDetails&&before.get(old).same(filtered.get(next));}}).dispatchUpdatesTo(adapter);
         if(restoreScroll!=null){list.getLayoutManager().onRestoreInstanceState(restoreScroll);restoreScroll=null;}
@@ -298,18 +314,38 @@ final class AppListPanel extends ManagementPanel {
         empty.setVisibility(filtered.isEmpty()?View.VISIBLE:View.GONE);
         empty.setText(reading||!cache.available()&&!active?activity.tr("正在读取应用…","Loading apps…"):activity.tr("没有符合条件的应用","No matching apps"));
     }
+    private boolean matchesFilter(int index,AppRepository.App app,HomeVisibilityStore visibility,ChildModeStore children){
+        if(index==USER_FILTER)return !app.system&&app.installed;
+        if(index==SYSTEM_FILTER)return app.system;
+        if(index==HIDDEN_FILTER)return app.installed&&visibility.hidden(app.pkg)&&!children.hidden(app.pkg);
+        if(index==DISABLED_FILTER)return app.installed&&!app.enabled;
+        if(index==RECOVERABLE_FILTER)return app.recoverable&&!app.installed;
+        return false;
+    }
+    private int filterForPackage(String pkg){
+        HomeVisibilityStore visibility=new HomeVisibilityStore(this);ChildModeStore children=new ChildModeStore(this);
+        for(AppRepository.App app:all){
+            if(!app.pkg.equals(pkg))continue;
+            for(int i=0;i<FILTERS.length;i++)if(matchesFilter(i,app,visibility,children))return i;
+        }
+        return -1;
+    }
     void openAppEntry(String pkg,boolean icons){
         requestedPackage=pkg;
         requestedPicker=icons;
-        if(filter!=0){filter=0;applyFilter();}
-        else openRequestedApp();
+        openRequestedApp();
     }
     private void openRequestedApp(){
         if(!active||busy||!cache.available()||requestedPackage.isEmpty())return;
         String pkg=requestedPackage;
-        requestedPackage="";
         int index=position(pkg);
-        if(index<0){error(activity.tr("此应用已不可用，请重新选择","The app is no longer available"));return;}
+        if(index<0){
+            int target=filterForPackage(pkg);
+            if(target>=0&&target!=filter){filter=target;applyFilter();return;}
+            requestedPackage="";
+            error(activity.tr("此应用已不可用，请重新选择","The app is no longer available"));return;
+        }
+        requestedPackage="";
         selected=pkg;
         list.scrollToPosition(index);
         AppRepository.App app=filtered.get(index);

@@ -48,6 +48,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
         final Backend backend;long touched=System.nanoTime();BrowserConnection(Backend backend){this.backend=backend;}
     }
     private final Map<String,BrowserConnection> connections=new HashMap<>();
+    private final Set<String> adbTokens=new HashSet<>();
     private String pairingCode="",state="waiting";
     private long codeCreated,blockedAt;
     private int failedPairings;
@@ -56,12 +57,26 @@ final class PhoneSettingsServer extends NanoHTTPD {
         this(host,port,pairing,assets,()->backend,changed);
     }
     PhoneSettingsServer(String host,int port,PhonePairing pairing,Assets assets,BackendFactory backends,Runnable changed){
-        super(host,port);this.host=host;this.pairing=pairing;this.assets=assets;this.backends=backends;this.changed=changed;
+        super(null,port);this.host=host;this.pairing=pairing;this.assets=assets;this.backends=backends;this.changed=changed;
         diagnosticState();
         setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(closed||clients.size()>=4){handler.close();return;}clients.add(handler);}Thread thread=new Thread(handler,"phone-settings-http");thread.setDaemon(true);thread.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
     }
     void listen()throws IOException {start(15000,true);}
     String address(){return origin()+"/";}
+    String host(){return host;}
+    boolean isClosed(){return closed;}
+    synchronized String openAdbSession(){
+        if(closed)throw new IllegalStateException("手机设置服务已关闭");
+        expire();
+        byte[] bytes=new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        StringBuilder hex=new StringBuilder(64);
+        for(byte b:bytes)hex.append(String.format(Locale.ROOT,"%02x",b&255));
+        String token=hex.toString();
+        adbTokens.add(token);
+        connect(token);
+        return token;
+    }
     private String origin(){return "http://"+host+":"+getListeningPort();}
     synchronized String pairingCode(){
         if(closed)return "";
@@ -81,13 +96,16 @@ final class PhoneSettingsServer extends NanoHTTPD {
     synchronized void revokePairing()throws IOException {pairing.revoke();reopen();}
     private void expire(){
         long now=System.nanoTime();boolean expired=false;
-        for(Iterator<BrowserConnection> values=connections.values().iterator();values.hasNext();){BrowserConnection value=values.next();if((now-value.touched)/1000000>IDLE_MS){values.remove();value.backend.connectionEnded();expired=true;}}
+        for(Iterator<Map.Entry<String,BrowserConnection>> entries=connections.entrySet().iterator();entries.hasNext();){
+            Map.Entry<String,BrowserConnection> entry=entries.next();
+            if((now-entry.getValue().touched)/1000000>IDLE_MS){entries.remove();adbTokens.remove(entry.getKey());entry.getValue().backend.connectionEnded();expired=true;}
+        }
         if(expired){if(connections.isEmpty())state="expired";diagnosticState();changed.run();}
     }
     synchronized void end(){end("ended");}
-    synchronized void end(String reason){for(BrowserConnection value:connections.values())value.backend.connectionEnded();connections.clear();pairingCode="";state=reason;diagnosticState();changed.run();}
+    synchronized void end(String reason){for(BrowserConnection value:connections.values())value.backend.connectionEnded();connections.clear();adbTokens.clear();pairingCode="";state=reason;diagnosticState();changed.run();}
     @Override public void stop(){synchronized(this){closed=true;if(!connections.isEmpty()||"waiting".equals(state))end();}super.stop();}
-    private synchronized boolean authorized(String browser,BrowserConnection expected){expire();return !closed&&expected!=null&&connections.get(browser)==expected&&pairing.accepts(browser);}
+    private synchronized boolean authorized(String browser,BrowserConnection expected){expire();return !closed&&expected!=null&&connections.get(browser)==expected&&(pairing.accepts(browser)||adbTokens.contains(browser));}
     private String browser(IHTTPSession session){String cookie=session.getHeaders().get("cookie");if(cookie!=null)for(String item:cookie.split(";")){String value=item.trim();if(value.startsWith("quiet_phone="))return value.substring(12);}return "";}
     @Override public Response serve(IHTTPSession session){
         if(closed)return error(Response.Status.GONE,"连接已结束，请重新扫码");

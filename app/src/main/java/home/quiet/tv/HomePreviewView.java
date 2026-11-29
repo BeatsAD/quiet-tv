@@ -82,6 +82,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(header!=null)header.clockActive(active&&focused);if(backgrounds!=null&&active){if(focused){backgrounds.resume();refresh();}else{sync.invalidate();backgrounds.pause();backgrounds.hidden();}}}
     private void refreshQuote(boolean retry){if(header!=null)header.refreshQuote(active&&!secondScreen&&isShown()&&hasWindowFocus(),retry);}
     void observeMessages(WallpaperController.Message listener){backgrounds.observeMessages(listener);}
+    void observePoster(Runnable listener){backgrounds.observePoster(listener);}
     void observeDockLayout(Runnable listener){dockLayoutChanged=listener;listener.run();}
     int availablePinnedCount(){return applied==null?-1:applied.ids.size();}
     int maximumDockScale(){

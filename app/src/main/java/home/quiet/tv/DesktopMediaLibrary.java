@@ -250,6 +250,7 @@ final class DesktopMediaLibrary {
                 thumbnailLoading=false;
                 if(!destroyed&&request==generation&&thumbnail.wanted&&key.equals(thumbnail.key)){
                     thumbnail.requested=true;
+                    if(ready!=null&&thumbnail.entry.video())thumbnail.key=media.imageKey(thumbnail.entry.id);
                     thumbnail.art.setImageBitmap(ready);
                 }else if(ready!=null)ready.recycle();
                 loadNextThumbnail();

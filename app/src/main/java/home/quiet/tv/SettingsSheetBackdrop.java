@@ -20,15 +20,16 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private Shader shade;
     private float shadeBottom,cornerRadius=SurfaceCorners.PANEL;
     private boolean prepared,light,capsule,translucentFallback,coolTint;
-    private Runnable firstFrameReady;
+    private Runnable firstFrameReady,pendingReady;
     private volatile int generation;
+    private final ManagementUi host;
     private final GlassStyle glassStyle;
     private final DockBackdropDrawable.Background background;
     private final java.util.concurrent.Executor filter;
     private final float unit,screenWidth,screenHeight;
     private final int[] position=new int[2];
     private final Handler main=new Handler(Looper.getMainLooper());
-    private boolean followFocus,watchingFocus,windowFocused;
+    private boolean followFocus,watchingFocus,windowFocused,refreshOnHostBlur;
     private final ViewTreeObserver.OnPreDrawListener focus=this::windowFrame;
     // Legacy controls may not invalidate on window focus; keep the first capture pending until it arrives.
     private boolean windowFrame(){
@@ -38,11 +39,14 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         return true;
     }
     SettingsSheetBackdrop(ManagementUi ui,View panel){
-        this(panel,ui.unit,(canvas,paint)->ui.drawSheetBackdrop(canvas),ui::filterSheetBackdrop);
+        this(ui,panel,ui.unit,(canvas,paint)->ui.drawSheetBackdrop(canvas),ui::filterSheetBackdrop);
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){@Override public void onViewAttachedToWindow(View view){ui.watchBackdrop(SettingsSheetBackdrop.this,true);}@Override public void onViewDetachedFromWindow(View view){ui.watchBackdrop(SettingsSheetBackdrop.this,false);}});
     }
     SettingsSheetBackdrop(View panel,float unit,DockBackdropDrawable.Background background,java.util.concurrent.Executor filter){
-        this.glassStyle=GlassStyle.get(panel.getContext());glassStyle.observe(this);this.panel=panel;this.unit=unit;this.background=background;this.filter=filter;screenWidth=panel.getResources().getDisplayMetrics().widthPixels;screenHeight=panel.getResources().getDisplayMetrics().heightPixels;
+        this(null,panel,unit,background,filter);
+    }
+    private SettingsSheetBackdrop(ManagementUi host,View panel,float unit,DockBackdropDrawable.Background background,java.util.concurrent.Executor filter){
+        this.host=host;this.glassStyle=GlassStyle.get(panel.getContext());glassStyle.observe(this);this.panel=panel;this.unit=unit;this.background=background;this.filter=filter;screenWidth=panel.getResources().getDisplayMetrics().widthPixels;screenHeight=panel.getResources().getDisplayMetrics().heightPixels;
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             @Override public void onViewAttachedToWindow(View view){if(followFocus)watchFocus();}
             @Override public void onViewDetachedFromWindow(View view){if(watchingFocus&&view.getViewTreeObserver().isAlive())view.getViewTreeObserver().removeOnPreDrawListener(focus);watchingFocus=false;windowFocused=false;release();}
@@ -51,7 +55,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     // Plain dialogs and AlertDialogs keep their layouts/listeners; observe their window through the panel.
     void followWindowFocus(){followFocus=true;if(panel.getWindowToken()!=null)watchFocus();}
     private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(image==null&&glassStyle.rendering())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
-    void release(){++generation;firstFrameReady=null;shaderImage=null;imageShader=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
+    void release(){++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
     @Override public void glassChanged(){
         Runnable pending=firstFrameReady;
         release();
@@ -65,6 +69,11 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         invalidateSelf();
     }
     void refresh(){prepare(true,null);}
+    void hostWindowFocusLost(){
+        if(!refreshOnHostBlur)return;
+        refreshOnHostBlur=false;
+        if(glassStyle.rendering()&&panel.getWindowToken()!=null&&panel.isShown()&&panel.hasWindowFocus())prepare(true,null);
+    }
     void light(){light=true;shade=null;invalidateSelf();}
     void coolTint(boolean enabled){if(coolTint!=enabled){coolTint=enabled;shade=null;invalidateSelf();}}
     SettingsSheetBackdrop cornerRadius(float radius){cornerRadius=radius;invalidateSelf();return this;}
@@ -82,7 +91,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         try{
             Canvas canvas=new Canvas(snapshot);
             canvas.scale(width/screenWidth,height/screenHeight);
-            background.draw(canvas,paint);
+            SettingsFocusDrawable.sampleBackdrop(()->background.draw(canvas,paint));
             return snapshot;
         }catch(RuntimeException|OutOfMemoryError error){
             snapshot.recycle();
@@ -93,10 +102,13 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     // focus row must have disappeared before it becomes part of the glass.
     void prepareForFocusedWindow(Runnable ready){prepare(true,ready);}
     private void prepare(boolean refresh,Runnable complete){
-        if(!glassStyle.rendering()){release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(complete!=null)complete.run();return;}
-        if(image!=null&&!refresh){if(complete!=null)complete.run();return;}
+        if(complete!=null)pendingReady=complete;
+        if(!glassStyle.rendering()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
+        if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
+        boolean hostFocused=host!=null&&host.hasWindowFocus();
         Bitmap captured;
-        try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){prepared=true;if(complete!=null)complete.run();return;}
+        try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
+        refreshOnHostBlur=hostFocused;
         Bitmap snapshot=captured;int version=++generation,styleRevision=glassStyle.revision();
         filter.execute(()->{
             if(version!=generation){snapshot.recycle();return;}
@@ -114,7 +126,8 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
                 if(!valid&&!translucentFallback)return;
                 prepared=true;
                 invalidateSelf();
-                if(complete!=null)complete.run();
+                Runnable notify=pendingReady;pendingReady=null;
+                if(notify!=null)notify.run();
             });
         });
     }

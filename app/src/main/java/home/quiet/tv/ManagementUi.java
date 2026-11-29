@@ -211,6 +211,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void filterSheetBackdrop(Runnable work){if(backdropClosed)return;if(backdropLoader==null)backdropLoader=Executors.newSingleThreadExecutor();backdropLoader.execute(work);}
     private void refreshSheetBackdrops(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.refresh();}
+    private void refreshBackdropsAfterFocusLoss(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.hostWindowFocusLost();}
     // The settings backdrop follows the prototype's 2cqw overscan and 20px blur on a 1280px canvas.
     // Decode the selected image/poster rather than reusing HOME's blur, brightness and Dock tint.
     static Bitmap settingsBackdrop(Bitmap source,int width,int height,boolean reduced){return settingsBackdrop(source,width,height,reduced,null,0);}
@@ -223,7 +224,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         if(!reduced&&!SettingsSheetBackdrop.gaussian(expanded,20f*width/1280f,glass,revision)){expanded.recycle();return null;}
         Bitmap result=Bitmap.createBitmap(expanded,inset,inset,width,height);if(result!=expanded)expanded.recycle();return result;
     }
-    void drawSheetBackdrop(Canvas canvas){stage.draw(canvas);}
+    void drawSheetBackdrop(Canvas canvas){SettingsFocusDrawable.sampleBackdrop(()->stage.draw(canvas));}
     void emphasize(Button button,boolean primary){StateListDrawable background=new StateListDrawable();background.addState(new int[]{android.R.attr.state_enabled,android.R.attr.state_focused,android.R.attr.state_window_focused},new SettingsFocusDrawable(unit,12,Color.TRANSPARENT));int fill=primary?0xe6ffffff:Color.TRANSPARENT;background.addState(new int[0],surface(fill,fill,0,12));button.setBackgroundDrawable(background);button.setTextColor(SettingsFocusDrawable.textColors(primary?UiPalette.INK:UiPalette.TEXT));}
     boolean loadWallpaper(){return true;}
     boolean managementChrome(){return true;}
@@ -236,7 +237,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     @Override protected void onPause(){cancelSettingsEvidence();super.onPause();}
     @Override protected void onStop(){if(operationFeedback!=null)operationFeedback.hide();UpdateRepository.get(this).remove(updateListener);if(managementMorePopup!=null)managementMorePopup.closeQuietly();super.onStop();}
     @Override protected void onDestroy(){cancelSettingsEvidence();OperationFeedback.clear(this);backdropClosed=true;if(glassStyle!=null)glassStyle.forget(this);clearBackdrop();settingsWriter.shutdown();afterContent=null;if(contentDraw!=null){contentDraw.run();contentDraw=null;}if(backdropLoader!=null)backdropLoader.shutdownNow();super.onDestroy();}
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(unifiedSettings())SettingsFocusMotion.update(getCurrentFocus(),focused);DiagnosticLog.info("input.window","page="+getClass().getSimpleName()+" "+InputDiagnostics.focus(this));if(focused){if(settingsEntryOperation!=null&&settingsFrameWindow==null)settingsFrameWindow=DiagnosticFrameWindow.watch(getWindow(),settingsEntryOperation);finishSettingsEvidence();reportContentReady();}}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(unifiedSettings())SettingsFocusMotion.update(getCurrentFocus(),focused);if(!focused)refreshBackdropsAfterFocusLoss();DiagnosticLog.info("input.window","page="+getClass().getSimpleName()+" "+InputDiagnostics.focus(this));if(focused){if(settingsEntryOperation!=null&&settingsFrameWindow==null)settingsFrameWindow=DiagnosticFrameWindow.watch(getWindow(),settingsEntryOperation);finishSettingsEvidence();reportContentReady();}}
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){InputDiagnostics.pointer(this,event);return super.dispatchTouchEvent(event);}
     void managementConnected(){}
     @android.annotation.SuppressLint("RestrictedApi")
