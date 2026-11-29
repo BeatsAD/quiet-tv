@@ -17,7 +17,7 @@ final class PhoneSettingsSession {
     private final PhonePairing pairing;
     private final Set<BrowserBackend> browserBackends=new CopyOnWriteArraySet<>();private volatile String offeredFile="";
     private final PhoneSettingsTasks tasks=new PhoneSettingsTasks();
-    private final Set<Runnable> observers=new HashSet<>(),configurationObservers=new HashSet<>(),mediaNameObservers=new HashSet<>();private volatile PhoneSettingsServer server;private boolean starting;private volatile int generation;private String failure="",host="",fallback="";
+    private final Set<Runnable> observers=new HashSet<>(),configurationObservers=new HashSet<>(),mediaNameObservers=new HashSet<>();private volatile PhoneSettingsServer server;private boolean starting;private volatile int generation;private String failure="",fallback="";
     private PhoneSettingsSession(Context context){
         this.context=context;SharedPreferences preferences=context.getSharedPreferences("phone-pairing",0);
         pairing=new PhonePairing(new PhonePairing.Storage(){public String get(String key){return preferences.getString(key,"");}public boolean put(String key,String value){return preferences.edit().putString(key,value).commit();}});
@@ -65,17 +65,20 @@ final class PhoneSettingsSession {
         candidate.listen();
         return candidate;
     }
-    synchronized JSONObject openAdbSession()throws IOException {
+    private String lanOrLoopbackAddress(){
         String network=WallpaperUploadPanel.lanAddress(context);
-        if(network==null||network.isEmpty())network="127.0.0.1";
+        return network==null||network.isEmpty()?"127.0.0.1":network;
+    }
+    synchronized JSONObject openAdbSession()throws IOException {
+        String network=lanOrLoopbackAddress();
         PhoneSettingsServer current=server;
-        if(current!=null&&(current.isClosed()||!network.equals(host))){current.stop();server=null;current=null;}
+        if(current!=null&&(current.isClosed()||!network.equals(current.host()))){current.stop();server=null;current=null;}
         if(current==null){
-            int job=++generation;
+            int job=generation+1;
             PhoneSettingsServer created=null;
             try{
                 created=createServer(network,job);
-                server=created;host=network;failure="";
+                generation=job;server=created;failure="";
                 main.post(()->{main.removeCallbacks(check);main.postDelayed(check,2000);fire();});
                 current=created;
             }catch(IOException|RuntimeException problem){
@@ -92,11 +95,11 @@ final class PhoneSettingsSession {
                 .put("origin","http://"+current.host()+":"+current.getListeningPort());
         }catch(JSONException e){throw new IOException(e);}
     }
-    void start(){
+    synchronized void start(){
         if(starting)return;
         if(server!=null){
             String state=server.state();
-            if(host.equals(WallpaperUploadPanel.lanAddress(context))){
+            if(server.host().equals(lanOrLoopbackAddress())){
                 if(!"waiting".equals(state)&&!"connected".equals(state))server.reopen();
                 return;
             }
@@ -117,21 +120,28 @@ final class PhoneSettingsSession {
                 candidate=null;error="手机设置服务启动失败，请检查局域网和端口后重试";
             }
             PhoneSettingsServer ready=candidate;String message=error;
-            main.post(()->{
-                starting=false;
-                if(!android.text.TextUtils.equals(network,WallpaperUploadPanel.lanAddress(context))){
-                    if(ready!=null)ready.stop();
-                    start();return;
-                }
-                server=ready;host=network;failure=message;fire();
-                main.removeCallbacks(check);if(ready!=null)main.postDelayed(check,2000);
-            });
+            main.post(()->finishStart(job,network,ready,message));
         });
     }
+    private synchronized void finishStart(int job,String network,PhoneSettingsServer ready,String message){
+        starting=false;
+        if(job!=generation){if(ready!=null)ready.stop();fire();return;}
+        if(!android.text.TextUtils.equals(network,WallpaperUploadPanel.lanAddress(context))){
+            if(ready!=null)ready.stop();
+            start();return;
+        }
+        server=ready;failure=message;fire();
+        main.removeCallbacks(check);if(ready!=null)main.postDelayed(check,2000);
+    }
     void end(){if(server!=null)server.end();fire();}
-    void restart(){failure="";if(server!=null&&host.equals(WallpaperUploadPanel.lanAddress(context))){server.reopen();fire();}else start();}
+    synchronized void restart(){failure="";if(server!=null&&server.host().equals(lanOrLoopbackAddress())){server.reopen();fire();}else start();}
     private void revokeForRestore(int expected){if(generation!=expected)return;PhoneSettingsServer current=server;if(current==null)return;current.end();main.post(()->{if(generation==expected&&server==current)end();});}
-    private final Runnable check=new Runnable(){public void run(){if(server==null)return;if(!host.equals(WallpaperUploadPanel.lanAddress(context))){start();return;}server.state();main.postDelayed(this,5000);}};
+    private final Runnable check=this::checkNetwork;
+    private synchronized void checkNetwork(){
+        if(server==null)return;
+        if(!server.host().equals(lanOrLoopbackAddress())){start();return;}
+        server.state();main.postDelayed(check,5000);
+    }
     private <T>T onMain(Callable<T> operation)throws IOException {
         if(Looper.myLooper()==Looper.getMainLooper())try{return operation.call();}catch(IOException error){throw error;}catch(Exception error){throw new IOException(error);}
         FutureTask<T> task=new FutureTask<>(operation);main.post(task);
