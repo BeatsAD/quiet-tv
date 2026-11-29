@@ -18,7 +18,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     private final PhoneSettingsFiles files;private final PhoneSettingsBackups backups;private final PhoneSettingsUpdates updates;private final PhoneSettingsHelp help;private final PhoneSettingsGeneral general;private final PhoneSettingsChildren children;private final PhoneSettingsApplications applications;private final PhoneSettingsActions actions;private final PhoneSettingsTasks tasks;private final PhoneSettingsMedia media;
     PhoneSettingsConfiguration(Context context,boolean chinese,String fallback,PhoneSettingsTasks tasks,Runnable changed,Runnable mediaNamesChanged,Runnable ended){this.context=context;this.chinese=chinese;this.fallback=fallback;this.tasks=tasks;this.changed=changed;this.mediaNamesChanged=mediaNamesChanged;icons=new PhoneSettingsIcons(context,tasks,scope,changed);actions=new PhoneSettingsActions(context);children=new PhoneSettingsChildren(context,changed);applications=new PhoneSettingsApplications(context,tasks,scope,changed,children.parent);general=new PhoneSettingsGeneral(context,tasks,scope,changed);preview=PhoneSettingsPreview.get(context);files=new PhoneSettingsFiles(context,tasks,scope,changed);backups=new PhoneSettingsBackups(context,tasks,scope,changed,ended,files);updates=new PhoneSettingsUpdates(context);help=new PhoneSettingsHelp(context,tasks,scope);media=new PhoneSettingsMedia(context,tasks,scope,fallback,changed,files,backups);}
     void offerFile(String id)throws IOException{files.offer(id);}
-    public String[] domains(){return new String[]{"appearance","feedback","greeting","wallpaper","dock","buttons","weather","catalog","quick","screensaver","movieWall","uploads","tasks","audio","power","apps","child","childUsage","quiz","parent","weatherInfo","boot","guard","management","inputs","systemSettings","files","memos","backup","update","diagnostics","components","desktopSwitch","bootAds","icons"};}
+    public String[] domains(){return new String[]{"appearance","feedback","greeting","wallpaper","dock","buttons","weather","catalog","quick","screensaver","movieWall","uploads","tasks","audio","power","apps","child","childUsage","quiz","parent","weatherInfo","boot","guard","management","inputs","systemSettings","files","memos","appFolders","backup","update","diagnostics","components","desktopSwitch","bootAds","icons"};}
     public Object lock(String domain){switch(domain){case "icons":return AppCoverStore.get(context);case "desktopSwitch":return DesktopSwitch.get(context);case "bootAds":return BootAdSettings.get(context);case "boot":return BootAppStore.class;case "inputs":case "guard":case "management":case "systemSettings":return general;case "files":return files;case "memos":return MemoStore.LOCK;case "backup":return backups;case "update":return updates;case "diagnostics":return help;case "child":case "childUsage":case "parent":return ChildModeStore.LOCK;case "quiz":return ChildQuizStore.LOCK;case "wallpaper":case "screensaver":return WallpaperStore.get(context);case "buttons":return HomeButtonStore.LOCK;case "quick":return QuickControlStore.LOCK;case "movieWall":return FeiniuMovieWall.get(context);case "catalog":return preview;case "tasks":return tasks;default:return DesktopSettingsStore.MUTATIONS;}}
     public JSONObject read(String domain)throws IOException {
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
@@ -39,6 +39,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 }
                 case "dock":return new JSONObject().put("dockScale",desktop.appearance("dock-scale")).put("dockMagnification",desktop.appearance("dock-magnification")).put("dockLimit",desktop.appearance("dock-limit")).put("dockMagnify",desktop.dockMagnify()).put("globalGlass",desktop.globalGlass()).put("dockGlass",desktop.globalGlass()).put("dockBackground",desktop.showDockBackground()).put("dockApps",new JSONArray(new DockStore(context).load())).put("gridOrder",new JSONArray(new HomeOrderStore(context).load()));
                 case "buttons":return new JSONObject().put("homeButtons",new JSONArray(new HomeButtonStore(context).read().ids)).put("quickControlVisibility",desktop.quickControlVisibility());
+                case "appFolders":return new AppFolderStore(context).read().json().put("pinned",new JSONArray(new DockStore(context).load()));
                 case "files":return files.state();case "memos":return files.notes();case "backup":return backups.state();case "update":return updates.state();case "diagnostics":return help.diagnosticState();
                 case "weather":return general.weather();case "weatherInfo":return general.weatherInfo();case "boot":return general.startup();case "guard":return general.guard();case "systemSettings":return general.systemSettings();case "management":return general.management();case "inputs":return general.inputs();
                 case "components":return home.quiet.components.ComponentRepository.get(context).snapshot();
@@ -69,7 +70,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             for(String id:HomeButtonStore.EDITABLE)buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));
             mediaFields(fields);childFields(fields);generalFields(fields);JSONObject audio=actions.audio();range(fields,"volume","audio","音量",0,audio.getInt("maximum"),1,"",1);if(!audio.getBoolean("available"))fields.getJSONObject("volume").put("disabledReason","此电视音量由外部设备或系统控制");
             JSONObject metadata=new JSONObject().put("device",new JSONObject().put("name",android.os.Build.MODEL).put("version",BuildConfig.VERSION_NAME).put("build",BuildConfig.VERSION_CODE).put("sdk",android.os.Build.VERSION.SDK_INT).put("channel",BuildConfig.UPDATE_CHANNEL))
-                .put("fields",fields).put("wallpapers",library()).put("uploadLimits",media.limits()).put("homeApps",preview.entries()).put("apps",applications.entries()).put("childApps",children.apps()).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
+                .put("fields",fields).put("wallpapers",library()).put("uploadLimits",media.limits()).put("homeApps",preview.entries()).put("folderApps",preview.folderApps()).put("apps",applications.entries()).put("childApps",children.apps()).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
                 .put("iconLibrary",icons.metadata()).put("dailyWallpaper",dailyInfo()).put("actions",new JSONObject().put("backup.list",true).put("diagnostics.export",true).put("guard.open",true).put("bootAds.open",true).put("inputs.open",true).put("quick.run",true).put("quick.reset",true).put("quick.add",true).put("wallpaper.daily",true).put("files.preview",true)).put("pollIntervalMs",1000);
             JSONObject extra=help.metadata();
             for(Iterator<String> keys=extra.keys();keys.hasNext();){
@@ -267,6 +268,20 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             JSONObject operation=PhonePowerReceiver.command(context,field,value,active);
             return new PhoneSettingsState.Result(read(domain),operation);
         }
+        if("appFolders".equals(domain)){
+            String id="",argument;
+            if("enable".equals(field)&&value instanceof Boolean)argument=value.toString();
+            else if(value instanceof JSONObject&&Arrays.asList("create","createMove","rename","move","remove","earlier","later","pin","unpin","delete").contains(field)){
+                JSONObject input=(JSONObject)value;
+                id=input.optString("id","");
+                argument=input.optString("value","");
+            }else throw new PhoneSettingsServer.BadInput();
+            if(!active.valid())throw new PhoneSettingsServer.Ended();
+            try{new AppFolderStore(context).change(field,id,argument);}
+            catch(AppFolderStore.Rejected rejected){throw new PhoneSettingsServer.Rejected(rejected.getMessage());}
+            changed.run();
+            return new PhoneSettingsState.Result(read(domain));
+        }
         if("memos".equals(domain)){files.note(field,value,active);return new PhoneSettingsState.Result(read(domain));}
         if("backup".equals(domain)){JSONObject operation=backups.command(field,value,active);return new PhoneSettingsState.Result(read(domain),operation);}
         if("update".equals(domain)){JSONObject operation=updates.command(field,value,active);return new PhoneSettingsState.Result(read(domain),operation);}
@@ -413,7 +428,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             case "dockScale":{
                 int requested=integer(value,70,130);
                 List<String> pinned=new DockStore(context).load();
-                int count=Math.min(desktop.appearance("dock-limit"),HomeAppCatalog.pinnedIds(new HomeAppCatalog(context).load(pinned),pinned).size());
+                int count=Math.min(desktop.appearance("dock-limit"),HomeAppCatalog.pinnedIds(new HomeAppCatalog(context).desktop(pinned),pinned).size());
                 int maximum=DockLayout.maximumScale(count,desktop.iconSize(),desktop.iconShape(),desktop.dockMagnify(),desktop.appearance("dock-magnification"),desktop.appTitlePosition());
                 if(!active.valid())throw new PhoneSettingsServer.Ended();
                 desktop.saveAppearance("dock-scale",Math.min(requested,Math.max(70,maximum)));return;
@@ -421,11 +436,11 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             case "dockMagnification":desktop.saveAppearance("dock-magnification",integer(value,100,160));return;case "dockLimit":desktop.saveAppearance("dock-limit",integer(value,5,12));return;
             case "dockMagnify":desktop.saveAppearance("dock-magnify",value);return;case "globalGlass":case "dockGlass":desktop.saveAppearance(GlassStyle.KEY,value);return;case "dockBackground":desktop.savePhoneValue("show-dock-background",value);return;
             case "dockApps":{
-                DockStore store=new DockStore(context);List<String> existing=store.load();List<HomeAppCatalog.Entry> available=new HomeAppCatalog(context).load(existing);List<String> allowed=new ArrayList<>(existing);for(HomeAppCatalog.Entry app:available)if(!allowed.contains(app.id))allowed.add(app.id);
+                DockStore store=new DockStore(context);List<String> existing=store.load();List<HomeAppCatalog.Entry> available=new HomeAppCatalog(context).desktop(existing);List<String> allowed=new ArrayList<>(existing);for(HomeAppCatalog.Entry app:available)if(!allowed.contains(app.id))allowed.add(app.id);
                 List<String> next=ids(value,allowed,DockStore.CAPACITY);if(next.size()>store.capacity()&&!new HashSet<>(existing).containsAll(next))throw new IllegalArgumentException();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!store.saveOrder(next))throw new IOException("Dock 顺序保存未确认");return;
             }
             case "gridOrder":{
-                List<String> available=HomeAppCatalog.gridIds(new HomeAppCatalog(context).load(new DockStore(context).load()));List<String> next=ids(value,available,available.size());if(next.size()!=available.size())throw new PhoneSettingsServer.Conflict();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!new HomeOrderStore(context).save(next,available,false))throw new IOException("应用顺序保存未确认");return;
+                List<String> available=HomeAppCatalog.gridIds(new HomeAppCatalog(context).desktop(new DockStore(context).load()));List<String> next=ids(value,available,available.size());if(next.size()!=available.size())throw new PhoneSettingsServer.Conflict();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!new HomeOrderStore(context).save(next,available,false))throw new IOException("应用顺序保存未确认");return;
             }
             default:throw new IllegalArgumentException();
         }

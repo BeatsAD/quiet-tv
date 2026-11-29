@@ -3,6 +3,7 @@ import type { Metadata, Task, Value } from './api';
 export type OperationNotice={kind:'success'|'error'|'info';title:string;detail?:string};
 export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot']);
 const labels:Record<string,Record<string,string>>={
+  appFolders:{enable:'应用文件夹',create:'新建文件夹',createMove:'移到文件夹',rename:'重命名',move:'移到文件夹',remove:'移出文件夹',earlier:'前移',later:'后移',pin:'显示在首页',unpin:'移除首页位置',delete:'删除文件夹'},
   catalog:{renameMedia:'重命名'},apps:{renameApp:'重命名',refresh:'刷新应用列表',open:'打开应用',restoreCover:'恢复默认封面',boot:'设置开机应用',hide:'隐藏应用',show:'恢复应用显示',dockAdd:'添加到首页',dockRemove:'移除首页位置',UNINSTALL:'卸载应用',systemUninstall:'卸载应用',DISABLE:'停用应用',ENABLE:'启用应用',RESTORE:'恢复应用'},
   wallpaper:{removeMedia:'删除素材',builtinMediaVisible:'更新默认素材',dailyRefresh:'刷新壁纸',dailySource:'切换壁纸来源',wallpaper:'应用壁纸'},screensaver:{saverMedia:'应用屏保素材',builtinMediaVisible:'更新默认素材'},greeting:{greeting:'保存问候语'},
   quick:{quickControls:'保存快捷控制',reset:'恢复默认快捷控制',run:'发送电视操作'},buttons:{homeButtons:'保存首页按钮'},dock:{dockApps:'保存 Dock 应用',gridOrder:'保存应用顺序'},

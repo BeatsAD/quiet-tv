@@ -32,7 +32,7 @@ final class DockStore {
     // Keep raw preferences until an explicit edit; missing or hidden entries consume no slot.
     ArrayList<String> loadAvailable(){
         ArrayList<String> pinned=load();
-        return HomeAppCatalog.pinnedIds(new HomeAppCatalog(context).load(pinned),pinned);
+        return HomeAppCatalog.pinnedIds(new HomeAppCatalog(context).desktop(pinned),pinned);
     }
     void save(List<String> packages){synchronized(DesktopSettingsStore.MUTATIONS){
         if(packages.size()>CAPACITY || new HashSet<>(packages).size()!=packages.size())throw new IllegalArgumentException("Dock 最多 "+CAPACITY+" 个且不能重复");
@@ -45,5 +45,10 @@ final class DockStore {
         DiagnosticLog.info("dock.order.failed","preferences write failed");
         preferences.edit().putString("packages",previous).apply();return false;
     }}
-    void remove(String pkg){ArrayList<String> packages=load();if(packages.remove(pkg))save(packages);}
+    void remove(String pkg){
+        synchronized(DesktopSettingsStore.MUTATIONS){
+            ArrayList<String> packages=load();
+            if(packages.remove(pkg))save(packages);
+        }
+    }
 }

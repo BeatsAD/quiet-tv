@@ -73,6 +73,7 @@ final class QuickControlIcon extends Drawable {
         case "arrow-left":size=24;outlined=true;data="M 0 0 m 12 19 -7 -7 7 -7 M 19 12 H 5";break; // Lucide: arrow-left
         case "chevron-up":size=24;outlined=true;data="M 0 0 m 18 15 -6 -6 -6 6";break; // Lucide: chevron-up
         case "move":size=24;outlined=true;data="M 12 2 v 20 M 0 0 m 15 19 -3 3 -3 -3 M 0 0 m 19 9 3 3 -3 3 M 2 12 h 20 M 0 0 m 5 9 -3 3 3 3 M 0 0 m 9 5 3 -3 3 3";break; // Lucide: move
+        case "folder":size=24;outlined=true;data="M 3 6 Q 3 4 5 4 H 9 L 12 7 H 19 Q 21 7 21 9 V 18 Q 21 20 19 20 H 5 Q 3 20 3 18 Z";break;
         case "replace":size=24;outlined=true;data="M 14 4 a 1 1 0 0 1 1 -1 M 15 10 a 1 1 0 0 1 -1 -1 M 21 4 a 1 1 0 0 0 -1 -1 M 21 9 a 1 1 0 0 1 -1 1 M 0 0 m 3 7 3 3 3 -3 M 6 10 V 5 a 2 2 0 0 1 2 -2 h 2 M 4 14 H 9 A 1 1 0 0 1 10 15 V 20 A 1 1 0 0 1 9 21 H 4 A 1 1 0 0 1 3 20 V 15 A 1 1 0 0 1 4 14 Z";break; // Lucide: replace
         case "pin-off":size=24;outlined=true;data="M 12 17 v 5 M 15 9.34 V 7 a 1 1 0 0 1 1 -1 2 2 0 0 0 0 -4 H 7.89 M 0 0 m 2 2 20 20 M 9 9 v 1.76 a 2 2 0 0 1 -1.11 1.79 l -1.78 .9 A 2 2 0 0 0 5 15.24 V 16 a 1 1 0 0 0 1 1 h 11";break; // Lucide: pin-off
         case "pin":size=24;outlined=true;data="M 12 17 v 5 M 9 10.76 a 2 2 0 0 1 -1.11 1.79 l -1.78 .9 A 2 2 0 0 0 5 15.24 V 16 a 1 1 0 0 0 1 1 h 12 a 1 1 0 0 0 1 -1 v -.76 a 2 2 0 0 0 -1.11 -1.79 l -1.78 -.9 A 2 2 0 0 1 15 10.76 V 7 a 1 1 0 0 1 1 -1 2 2 0 0 0 0 -4 H 8 a 2 2 0 0 0 0 4 1 1 0 0 1 1 1 z";break; // Lucide: pin

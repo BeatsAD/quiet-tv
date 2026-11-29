@@ -26,8 +26,10 @@ function savedPages(trail: View[]) {
   return trail.filter(view=>isPage(view)&&view.kind!=='upload-options').map(view=>{
     const {kind,id,title,mediaType,keys}=view;
     // Titles and messages can contain personal filenames or draft text.
-    return {kind,id,mediaType,keys:kind==='desktop-fields'||kind==='tool'&&['files','file-browser','file-detail','file-preview','backup-detail','backup-download'].includes(id||'')?keys:undefined,title:
-      kind==='tool'&&['file-detail','input-test'].includes(id||'')?'文件详情':kind==='app'?'应用详情':title};
+    const folderPage=kind==='tool'&&id?.startsWith('app-folder-');
+    const retainKeys=kind==='desktop-fields'||folderPage||kind==='tool'&&['files','file-browser','file-detail','file-preview','backup-detail','backup-download'].includes(id||'');
+    return {kind,id,mediaType,keys:retainKeys?keys:undefined,title:
+      kind==='tool'&&['file-detail','input-test'].includes(id||'')?'文件详情':kind==='app'?'应用详情':id==='app-folder-detail'?'应用文件夹':title};
   }).filter(view=>!(view.kind==='tool'&&['input-test','backup-draft'].includes(view.id||'')));
 }
 

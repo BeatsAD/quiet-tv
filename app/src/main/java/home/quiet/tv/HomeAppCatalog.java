@@ -18,6 +18,10 @@ final class HomeAppCatalog {
     }
     private final Context context;
     HomeAppCatalog(Context context){this.context=context;}
+    ArrayList<Entry> desktop(List<String> pinned){
+        AppFolderStore.State folders=new AppFolderStore(context).read();
+        return folders.project(load(folders.catalogPins(pinned)));
+    }
     ArrayList<Entry> load(List<String> pinned){
         return load(pinned,false);
     }
