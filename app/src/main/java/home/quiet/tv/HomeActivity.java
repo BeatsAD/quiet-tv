@@ -2098,7 +2098,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
 
         private void addInputChoice(LinearLayout menu,ArrayList<TextView> choices,String title,Runnable action){
-            TextView choice=text(title,15,400,UiPalette.TEXT);choice.setPadding(px(16),0,px(12),0);choice.setGravity(Gravity.CENTER_VERTICAL);choice.setFocusable(true);choice.setFocusableInTouchMode(true);choice.setBackgroundDrawable(ControlStyle.listRow(unit,11));
+            TextView choice=text(title,15,400,UiPalette.TEXT);
+            choice.setPadding(px(16),0,px(12),0);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setFocusable(true);
+            choice.setFocusableInTouchMode(true);
+            ControlStyle.useCustomFocus(choice);
+            choice.setBackgroundDrawable(new SettingsFocusDrawable(unit,SurfaceCorners.CARD,Color.TRANSPARENT));
+            choice.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));
             final int choiceIndex=choices.size();choice.setOnClickListener(v->{DiagnosticLog.info("input.menu.select","index="+choiceIndex);inputPopup.closeQuietly();action.run();KeyFeedback.confirm(HomeActivity.this);});
             choices.add(choice);menu.addView(choice,new LinearLayout.LayoutParams(-1,px(40)));
         }
