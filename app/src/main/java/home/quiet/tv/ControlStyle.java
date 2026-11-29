@@ -86,7 +86,7 @@ final class ControlStyle extends Drawable {
         rect.set(getBounds());float radius=SurfaceCorners.radius(rect,this.radius,unit);
         boolean enabled=state(android.R.attr.state_enabled);
         // HOME supplies activated from its existing directional-navigation model.
-        boolean focused=enabled&&(state(android.R.attr.state_focused)||state(android.R.attr.state_activated))&&state(android.R.attr.state_window_focused);
+        boolean focused=!SettingsFocusDrawable.backdropSampling()&&enabled&&(state(android.R.attr.state_focused)||state(android.R.attr.state_activated))&&state(android.R.attr.state_window_focused);
         boolean selected=choice&&state(android.R.attr.state_selected),pressed=enabled&&state(android.R.attr.state_pressed);
         if(list){
             rect.set(getBounds());float stroke=Math.max(1,unit);rect.inset(stroke/2,stroke/2);

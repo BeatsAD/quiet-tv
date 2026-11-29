@@ -37,6 +37,29 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
   const v=client.values(),[query,setQuery]=useState(''),[places,setPlaces]=useState<{code:string;name:string;area:string}[]>(),[problem,setProblem]=useState('');
   useEffect(()=>{requestEpoch.current++;setQuery(drafts[draftKey]||'');setPlaces(undefined);setProblem('');return()=>{requestEpoch.current++;};},[draftKey]);
   const confirm=(title:string,domain:string,field:string,value:Value,message:string)=>open({kind:'tool-confirm',title,id:domain,keys:[field],message:JSON.stringify({value,message})},true);
+  if(view.id==='power'){
+    const power=client.frame?.domains.power;
+    const enabled=power?.timerAvailable===true&&!busy;
+    const daily=Number(power?.dailySleepMinute??-1),once=Number(power?.sleepAt||0);
+    return <>
+      <Group>
+        <Row title="待机" disabled={!enabled} onClick={()=>confirm('电视待机？','power','standby',true,'待机后网页连接可能中断。')}/>
+        <Row title="重启" disabled={!enabled} onClick={()=>confirm('重启电视？','power','restart',true,'重启后需要重新连接电视。')}/>
+      </Group>
+      {!enabled&&<p className="section-note">请在电视上连接本机 ADB。</p>}
+      <Group title="睡眠定时">
+        {once>0&&<Row title="单次待机" value={new Date(once).toLocaleTimeString('zh-CN',{timeZone:client.metadata?.timeZone||'UTC'})}/>}
+        {[15,30,60].map(minutes=><Row key={minutes} title={minutes+' 分钟后待机'} disabled={!enabled} onClick={()=>run('power','sleepMinutes',minutes)}/>)}
+        {once>0&&<Row title="取消单次定时" disabled={busy} onClick={()=>run('power','sleepMinutes',0)}/>}
+        <label className="setting-row">每日待机（电视时间）<input type="time" aria-label="每日待机时间" disabled={!enabled}
+          value={daily<0?'':String(Math.floor(daily/60)).padStart(2,'0')+':'+String(daily%60).padStart(2,'0')}
+          onChange={e=>{const match=/^(\d{2}):(\d{2})$/.exec(e.target.value);if(match)run('power','dailySleepMinute',Number(match[1])*60+Number(match[2]));}}/></label>
+        {daily>=0&&<Row title="取消每日定时" disabled={busy} onClick={()=>run('power','dailySleepMinute',-1)}/>}
+      </Group>
+      <p className="section-note">电视按本地时间执行。系统节电可能延迟待机。</p>
+      {!!power?.lastSleepResult&&<p className="section-note">{String(power.lastSleepResult)}</p>}
+    </>;
+  }
   if(view.id==='city')return <>
     <form onSubmit={async event=>{
       event.preventDefault();

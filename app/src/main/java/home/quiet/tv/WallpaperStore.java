@@ -150,8 +150,19 @@ final class WallpaperStore {
     File preparedDestination(String id,boolean video){return mediaFile(id,video);}
     private void persist(WallpaperCatalog next) throws IOException {
         FileOutputStream stream=null;
-        try { byte[] bytes=next.json().toString().getBytes(Charsets.UTF_8);stream=catalogFile.startWrite();stream.write(bytes);stream.getFD().sync();catalogFile.finishWrite(stream);stream=null;if(!java.util.Arrays.equals(bytes,catalogFile.readFully()))throw new IOException("Wallpaper write was not confirmed");catalog=next;WallpaperBackdropCache.retainPreparedImage(fixedBackdropImageKey());DiagnosticLog.info("wallpaper.saved","current="+next.current+" rotating="+next.rotating); }
+        try { byte[] bytes=next.json().toString().getBytes(Charsets.UTF_8);stream=catalogFile.startWrite();stream.write(bytes);stream.getFD().sync();catalogFile.finishWrite(stream);stream=null;syncDirectory(directory);if(!java.util.Arrays.equals(bytes,catalogFile.readFully()))throw new IOException("Wallpaper write was not confirmed");catalog=next;WallpaperBackdropCache.retainPreparedImage(fixedBackdropImageKey());DiagnosticLog.info("wallpaper.saved","current="+next.current+" rotating="+next.rotating); }
         catch(JSONException|IOException e) { if(stream!=null) catalogFile.failWrite(stream); DiagnosticLog.error("wallpaper.save.failed",e);throw new IOException("Unable to save wallpaper settings",e); }
+    }
+    private static void syncDirectory(File dir){
+        if(android.os.Build.VERSION.SDK_INT>=21)Api21.syncDirectory(dir);
+    }
+    @androidx.annotation.RequiresApi(21) private static final class Api21 {
+        static void syncDirectory(File dir){
+            FileDescriptor fd=null;
+            try{fd=android.system.Os.open(dir.getPath(),android.system.OsConstants.O_RDONLY,0);android.system.Os.fsync(fd);}
+            catch(android.system.ErrnoException|RuntimeException ignored){DiagnosticLog.info("wallpaper.dir_sync.skipped","reason="+ignored.getClass().getSimpleName());}
+            finally{if(fd!=null)try{android.system.Os.close(fd);}catch(android.system.ErrnoException|RuntimeException ignored){}}
+        }
     }
     synchronized boolean rename(String id,String originalName,String value,PhoneSettingsServer.Active active)throws IOException {
         String name=PhoneSettingsMediaName.read(value);WallpaperCatalog.Entry entry=catalog.find(id);

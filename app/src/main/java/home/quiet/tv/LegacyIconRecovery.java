@@ -17,7 +17,7 @@ final class LegacyIconRecovery {
     private static LegacyIconRecovery instance;
     private final AtomicFile stateFile;
     private volatile State state=new State(new JSONObject(),"","",0,false);
-    private boolean prepared;
+    private volatile boolean prepared;
     private static final class State {
         final JSONObject records;
         final String pkg,key;
@@ -43,29 +43,32 @@ final class LegacyIconRecovery {
 
     LegacyIconRecovery(File path){stateFile=new AtomicFile(path);}
 
+    boolean prepared(){return prepared;}
+
     /** Called on the catalog worker. Never replay an interrupted candidate at startup. */
     synchronized void prepare(){
         if(prepared)return;
-        prepared=true;
-        File base=stateFile.getBaseFile();
-        if(!base.isFile()&&!new File(base.getPath()+".bak").isFile()){
-            state=new State(new JSONObject(),"","",1,true);return;
-        }
         try{
-            if(base.length()>256*1024)throw new IOException("Legacy icons state size");
-            JSONObject saved=new JSONObject(new String(stateFile.readFully(),Charsets.UTF_8));
-            JSONObject records=saved.getJSONObject("records");
-            String pkg=saved.optString("pkg"),key=saved.optString("key");
-            State loaded=new State(records,pkg,key,1,true);
-            if(!loaded.inFlight()){state=loaded;return;}
-            if(!valid(pkg,key))throw new IOException("Legacy icon trial identity");
-            State recovered=finish(loaded,pkg,key,SKIPPED);
-            // This is not a crash diagnosis: Android 4.x cannot tell why that process stopped.
-            if(!write(recovered))return;
-            state=recovered;log(pkg,"previous_trial_not_confirmed");
-        }catch(IOException|JSONException|RuntimeException failure){
-            DiagnosticLog.info("icons.legacy","stage=state_unavailable");
-        }
+            File base=stateFile.getBaseFile();
+            if(!base.isFile()&&!new File(base.getPath()+".bak").isFile()){
+                state=new State(new JSONObject(),"","",1,true);return;
+            }
+            try{
+                if(base.length()>256*1024)throw new IOException("Legacy icons state size");
+                JSONObject saved=new JSONObject(new String(stateFile.readFully(),Charsets.UTF_8));
+                JSONObject records=saved.getJSONObject("records");
+                String pkg=saved.optString("pkg"),key=saved.optString("key");
+                State loaded=new State(records,pkg,key,1,true);
+                if(!loaded.inFlight()){state=loaded;return;}
+                if(!valid(pkg,key))throw new IOException("Legacy icon trial identity");
+                State recovered=finish(loaded,pkg,key,SKIPPED);
+                // This is not a crash diagnosis: Android 4.x cannot tell why that process stopped.
+                if(!write(recovered))return;
+                state=recovered;log(pkg,"previous_trial_not_confirmed");
+            }catch(IOException|JSONException|RuntimeException failure){
+                DiagnosticLog.info("icons.legacy","stage=state_unavailable");
+            }
+        }finally{prepared=true;}
     }
 
     boolean confirmed(String pkg,String key){State s=state;return s.available&&VERIFIED.equals(s.status(pkg,key));}

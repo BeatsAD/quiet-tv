@@ -21,7 +21,8 @@ final class UiCompat {
         else {android.view.accessibility.AccessibilityEvent event=android.view.accessibility.AccessibilityEvent.obtain(android.view.accessibility.AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED);event.getText().add(text);event.setPackageName(view.getContext().getPackageName());event.setClassName(view.getClass().getName());view.sendAccessibilityEventUnchecked(event);}
     }
     static Runnable onDraw(View view,Runnable draw){
-        if(Build.VERSION.SDK_INT>=16)return Api16.onDraw(view,draw);
+        // API16-18 ViewTreeObserver.merge drops OnDrawListeners added before window attach.
+        if(Build.VERSION.SDK_INT>=19)return Api16.onDraw(view,draw);
         android.view.ViewTreeObserver tree=view.getViewTreeObserver();
         android.view.ViewTreeObserver.OnPreDrawListener listener=()->{draw.run();return true;};
         tree.addOnPreDrawListener(listener);

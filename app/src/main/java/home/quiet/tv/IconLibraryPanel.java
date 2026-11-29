@@ -142,7 +142,7 @@ final class IconLibraryPanel extends ManagementPanel {
         @Override public boolean isStateful(){return true;}
         @Override protected boolean onStateChange(int[] values){invalidateSelf();return true;}
         @Override public void draw(Canvas canvas){
-            boolean focused=state(android.R.attr.state_enabled)&&state(android.R.attr.state_focused)&&state(android.R.attr.state_window_focused);area.set(getBounds());float radius=px(12);
+            boolean focused=!SettingsFocusDrawable.backdropSampling()&&state(android.R.attr.state_enabled)&&state(android.R.attr.state_focused)&&state(android.R.attr.state_window_focused);area.set(getBounds());float radius=px(12);
             paint.setStyle(Paint.Style.FILL);paint.setColor(focused?UiPalette.TEXT:UiPalette.CONTROL);SurfaceCorners.draw(canvas,area,radius,radius,paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(px(.5f));paint.setColor(UiPalette.EDGE_STRONG);area.inset(paint.getStrokeWidth()/2,paint.getStrokeWidth()/2);SurfaceCorners.draw(canvas,area,radius,radius,paint);paint.setStyle(Paint.Style.FILL);
         }

@@ -10,6 +10,7 @@ import android.view.animation.PathInterpolator;
 /** Settings-only lifted surface. HOME keeps its existing artwork and feedback. */
 final class SettingsFocusDrawable extends Drawable {
     private static final SettingsFocusShadow SHADOW = new SettingsFocusShadow();
+    private static int backdropSampleDepth;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF area=new RectF();
     private final float unit,radius;
@@ -24,6 +25,12 @@ final class SettingsFocusDrawable extends Drawable {
     SettingsFocusDrawable(float unit,float radius,int fill,boolean row,int border){this(unit,radius,fill,row,border,false);}
     SettingsFocusDrawable(float unit,float radius,int fill,boolean row,int border,boolean primary){this.unit=unit;this.radius=radius*unit;this.fill=fill;this.row=row;this.border=border;this.primary=primary;}
     boolean row(){return row;}
+    static boolean backdropSampling(){return backdropSampleDepth>0;}
+    static void sampleBackdrop(Runnable draw){
+        backdropSampleDepth++;
+        try{draw.run();}
+        finally{backdropSampleDepth--;}
+    }
     SettingsFocusDrawable outlineOnFocus(){focusOutline=true;invalidateSelf();return this;}
     SettingsFocusDrawable frosted(){frosted=true;invalidateSelf();return this;}
     static Shader focusFill(float top,float bottom){return new LinearGradient(0,top,0,bottom,UiPalette.TEXT,UiPalette.TEXT,Shader.TileMode.CLAMP);}
@@ -51,6 +58,7 @@ final class SettingsFocusDrawable extends Drawable {
     @Override public void draw(Canvas canvas){
         area.set(getBounds());
         float corner=SurfaceCorners.radius(area,radius,unit);
+        boolean focused=this.focused&&!backdropSampling();
         if(row){if(focused&&!SettingsFocusMotion.reduced())area.inset(3*unit-(3*unit+Math.min(area.width()*.01f,3*unit))*lift,3*unit-(3*unit+area.height()*.01f)*lift);else area.inset(3*unit,3*unit);}
         paint.setAlpha(alpha);
         if(focused){

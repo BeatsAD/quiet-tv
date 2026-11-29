@@ -524,20 +524,25 @@ export function App(){
         <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
           navigate onClick={()=>fields('首页背景',home)}/>
       </Group>;
-    case 'home':return <Group>
+    case 'home':{
+      const greetingSummary=v.showGreeting===undefined?String(v.greeting||''):!v.showGreeting?(v.showAvatar?'仅头像':'已关闭'):(String(v.greeting||'')||'跟随时间');
+      return <Group>
         {controls(['layout'])}
-        {metadata?.fields.showGreeting&&controls(['showGreeting'])}
         {metadata?.fields.showTime?<>
-          <Row title="问候语与头像" icon="PersonIcon" value={String(v.greeting||'')}
+          <Row title="问候语与头像" icon="PersonIcon" value={greetingSummary}
             navigate onClick={()=>open({kind:'greeting',title:'问候语与头像'})}/>
           {controls(['showTime',...['clockStyle','showSeconds'].filter(key=>!!metadata.fields[key]),
             'showDate',...['showLunarDate'].filter(key=>!!metadata.fields[key]),'weatherEnabled'])}
           <Row title="首页按钮" icon="SquareMousePointerIcon" value={homeButtons.length?`${homeButtons.length} 个按钮`:'未添加'}
             navigate onClick={()=>open({kind:'buttons',title:'首页按钮'})}/>
           {metadata.fields.quickControlVisibility&&controls(['quickControlVisibility'])}
-        </>:<Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
-          navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>}
+        </>:<>
+          {metadata?.fields.showGreeting&&controls(['showGreeting'])}
+          <Row title="问候语" icon={desktopFieldIcons.showGreeting} value={String(v.greeting||'')}
+            navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'})}/>
+        </>}
       </Group>;
+    }
     case 'apps':return <Group>
         {metadata?.fields.homeApps&&controls(['homeApps','appNames'])}
         {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
@@ -557,12 +562,17 @@ export function App(){
     case 'feedback':return <Group>{controls(['keySounds','keySoundTheme'])}</Group>;
     }
   }
+  const appFilterNames=['用户应用','预装应用','隐藏应用','已禁用','可恢复'];
+  function matchesAppFilter(app:TvApp,filter:number){
+    return filter===0&&!app.system&&app.installed!==false||
+      filter===1&&app.system||
+      filter===2&&app.hidden&&!app.childHidden&&app.installed!==false||
+      filter===3&&app.disabled||
+      filter===4&&app.recoverable&&app.installed===false;
+  }
   function appOrderContext(){
     const query=appQuery.trim().toLocaleLowerCase();
-    const filtered=allApps.filter(app=>(!query||app.name.toLocaleLowerCase().includes(query))&&
-      (appFilter===0||appFilter===1&&!app.system&&app.installed!==false||appFilter===2&&app.system||
-       appFilter===3&&app.hidden&&!app.childHidden&&app.installed!==false||appFilter===4&&app.disabled||
-       appFilter===5&&app.recoverable&&app.installed===false));
+    const filtered=allApps.filter(app=>(!query||app.name.toLocaleLowerCase().includes(query))&&matchesAppFilter(app,appFilter));
     const available=homeApps.map(app=>app.id),availableIds=new Set(available);
     const saved=((v.gridOrder||[]) as string[]).filter(id=>availableIds.has(id)),savedIds=new Set(saved);
     const fullOrder=[...saved,...available.filter(id=>!savedIds.has(id))];
@@ -579,10 +589,11 @@ export function App(){
   }
   function openApp(app:TvApp){open({kind:'app',title:'应用详情',id:app.id});}
   function apps(){
-    const names=['全部','用户应用','预装应用','隐藏应用','已禁用','可恢复'];
+    const counts=appFilterNames.map((_,index)=>allApps.filter(app=>matchesAppFilter(app,index)).length);
     const latest=client.tasks().filter(task=>task.domain==='apps'&&task.kind==='refresh').at(-1);
     const loading=latest&&['queued','running','ready'].includes(latest.state);
     const failed=latest&&['failed','unknown'].includes(latest.state),loaded=!!v.appsLoaded;
+    const names=loaded?appFilterNames.map((name,index)=>`${name} (${counts[index]})`):appFilterNames;
     const {filtered,fullOrder,order}=appOrderContext(),revision=client.frame?.revisions.dock||'';
     return <>
       <div className="app-search-tools">
@@ -611,9 +622,10 @@ export function App(){
           canSort={!!revision&&canWrite&&!busy&&!loading} image={managedAppImage}
           onOpen={openApp} onActions={app=>open({kind:'app-actions',title:app.name,id:app.id})}
           onCommit={(next,expected)=>saveAppOrder(fullOrder,next,expected)}/></Group>:
-          <EmptyState icon={appFilter||appQuery?'MagnifyingGlassIcon':'DashboardIcon'}
-            title={appFilter||appQuery?'没有符合条件的应用':'电视应用列表为空'}
-            action={(appFilter>0||appQuery)&&<button className="secondary-button" onClick={()=>{setAppFilter(0);setAppQuery('');}}>查看全部应用</button>}/>):
+          <EmptyState icon={allApps.length?'MagnifyingGlassIcon':'DashboardIcon'}
+            title={allApps.length?'没有符合条件的应用':'电视应用列表为空'}
+            action={appQuery?<button className="secondary-button" onClick={()=>setAppQuery('')}>清除搜索</button>:
+              allApps.length&&appFilter>0?<button className="secondary-button" onClick={()=>setAppFilter(0)}>查看用户应用</button>:undefined}/>):
           loading?<EmptyState icon="ReloadIcon" title="正在读取电视应用…"/>:
           <EmptyState icon="DashboardIcon" title={failed||v.appsProblem?'尚未取得应用列表':'应用列表尚未读取'}
             description={failed||v.appsProblem?String(v.appsProblem||latest?.message||'应用读取未完成，请重试'):undefined}
@@ -823,7 +835,7 @@ export function App(){
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
         onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
     </Group></>;}
-  function tools(){return <Group><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/><Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
+  function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/><Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){return <><Group><Row title="软件更新" value={metadata?.device.version} icon="DownloadIcon" navigate onClick={()=>open({kind:'update',title:'软件更新'})}/></Group><Group title="问题与反馈">{actionExists('diagnostics.export')&&<Row title="诊断日志" icon="FileTextIcon" navigate onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'})}/>}<Row title="加入交流群" value="提反馈  提建议" icon="PersonIcon" navigate onClick={()=>open({kind:'community',title:'加入交流群'})}/></Group><Group title="关于"><Row title="关于 Quiet TV" value="版本与设备信息" icon="InfoCircledIcon" navigate onClick={()=>open({kind:'about',title:'关于 Quiet TV'})}/></Group></>;}
   function sheet(view:View){switch(view.kind){
     case 'tool':

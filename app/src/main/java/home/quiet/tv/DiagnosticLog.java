@@ -167,7 +167,9 @@ final class DiagnosticLog {
         // Mirror only vetted diagnostic channels so a computer stream survives APK replacement.
         if(event.equals("process.start")||event.startsWith("bluetooth.")||event.startsWith("system.operation.")||event.startsWith("system.configuration.")
                 ||event.startsWith("input.route.")||event.startsWith("install.evidence.")||event.startsWith("app.launch.")||event.startsWith("app.autostart.")||event.startsWith("external_activity.")
-                ||event.equals("input.window")||event.equals("home.window_focus")||event.startsWith("home.app_menu.")||event.equals("home_guard.key_filter")){
+                ||event.equals("input.window")||event.equals("home.window_focus")||event.equals("home.resume.begin")||event.equals("home.resume.end")
+                ||event.equals("home.first_draw")||event.equals("home.catalog.applied")||event.equals("home.catalog.dock_preview")
+                ||event.startsWith("legacy_window_guard.")||event.startsWith("home.app_menu.")||event.equals("home_guard.key_filter")){
             android.util.Log.i("QuietTVDiagnostics",DiagnosticJournal.clean("wallMs="+wall+" event="+event+" "+session.envelope(detail,elapsed)));
         }
         if(buffer.offer(level,event,detail,wall,elapsed))scheduleDrain();
