@@ -163,8 +163,8 @@ final class ScreensaverPreviewView extends FrameLayout {
         readyDraw=UiCompat.onDraw(this,()->post(()->{if(operation!=sync.request()||!active)return;if(readyDraw!=null){readyDraw.run();readyDraw=null;}sync.ready(operation,PreviewSyncState.BACKGROUND);}));invalidate();
     }
     private void capturePoster(WallpaperCatalog.Entry entry){
-        if(destroyed||!active||!entry.custom()||store.poster(entry.id).isFile()||capturing.equals(entry.id))return;capturing=entry.id;int request=generation;
-        video.sourceSnapshot(bitmap->{if(bitmap==null){capturing="";return;}if(destroyed||!active||request!=generation){capturing="";bitmap.recycle();return;}worker.execute(()->{boolean saved=false;try{saved=store.saveVideoPoster(entry.id,bitmap);}catch(IOException|RuntimeException error){DiagnosticLog.error("screensaver.preview.poster_failed",error);}boolean ready=saved;main.post(()->{capturing="";if(destroyed||!active||request!=generation){bitmap.recycle();return;}if(ready){loaded=store.imageKey(entry.id);image.setImageBitmap(bitmap);mediaUpdated.run();}else bitmap.recycle();});});});
+        if(destroyed||!active||!entry.custom()||store.hasVideoPoster(entry.id)||capturing.equals(entry.id))return;capturing=entry.id;int request=generation;
+        video.sourceSnapshot(bitmap->{if(bitmap==null){capturing="";return;}if(destroyed||!active||request!=generation){capturing="";bitmap.recycle();return;}worker.execute(()->{boolean saved=false;try{if(!WallpaperImages.mostlyBlack(bitmap))saved=store.saveVideoPoster(entry.id,bitmap,true);}catch(IOException|RuntimeException error){DiagnosticLog.error("screensaver.preview.poster_failed",error);}boolean ready=saved;main.post(()->{capturing="";if(destroyed||!active||request!=generation){bitmap.recycle();return;}if(ready){loaded=store.imageKey(entry.id);image.setImageBitmap(bitmap);mediaUpdated.run();}else bitmap.recycle();});});});
     }
     void resume(){
         if(active)return;

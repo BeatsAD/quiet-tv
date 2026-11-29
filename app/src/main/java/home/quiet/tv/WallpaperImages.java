@@ -9,6 +9,7 @@ import java.io.*;
 
 final class WallpaperImages {
     private static final int IMPORT_LONG_EDGE=3840,IMPORT_SHORT_EDGE=2160;
+    private static final java.util.Set<String> checkedBlackPosters=java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private WallpaperImages() {}
     static InputStream open(Context context,WallpaperStore store,WallpaperCatalog.Entry entry) throws IOException {
         if(entry.video()){
@@ -33,9 +34,28 @@ final class WallpaperImages {
                 entry=state.find(state.dailyFallback());
             }
         }
-        if(entry.custom()&&entry.video()&&!store.poster(entry.id).isFile()){
-            Bitmap extracted=extractVideoPoster(store,entry,width,height);
-            if(extracted!=null)return extracted;
+        if(entry.custom()&&entry.video()){
+            File poster=store.poster(entry.id);
+            if(poster.isFile()&&poster.length()==0&&!DesktopBackups.retains(poster))poster.delete();
+            if(!store.hasVideoPoster(entry.id)){
+                Bitmap extracted=extractVideoPoster(store,entry,width,height,true);
+                if(extracted!=null)return extracted;
+            }else{
+                Bitmap existing=decodePosterFile(poster,width,height);
+                if(existing!=null){
+                    if(mostlyBlack(existing)){
+                        String key=store.imageKey(entry.id);
+                        if(rememberBlackPosterCheck(key)){
+                            Bitmap replacement=extractVideoPoster(store,entry,width,height,true);
+                            if(replacement!=null){existing.recycle();return replacement;}
+                        }
+                    }
+                    return existing;
+                }
+                if(!DesktopBackups.retains(poster))poster.delete();
+                Bitmap extracted=extractVideoPoster(store,entry,width,height,true);
+                if(extracted!=null)return extracted;
+            }
         }
         if(entry.custom()&&!entry.video()){
             int memoryEdge=memoryEdge(context);
@@ -239,43 +259,72 @@ final class WallpaperImages {
         }catch(RuntimeException|OutOfMemoryError failure){if(display!=null)display.recycle();throw failure;}
         finally{source.recycle();}
     }
-    private static Bitmap extractVideoPoster(WallpaperStore store,WallpaperCatalog.Entry entry,int width,int height){
+    static void ensureVideoPoster(WallpaperStore store,WallpaperCatalog.Entry entry){
+        if(store==null||entry==null||!entry.custom()||!entry.video()||store.hasVideoPoster(entry.id))return;
+        Bitmap frame=extractVideoPoster(store,entry,640,360,true);
+        if(frame!=null)frame.recycle();
+    }
+    static void clearBlackPosterChecks(){checkedBlackPosters.clear();}
+    private static boolean rememberBlackPosterCheck(String key){
+        synchronized(checkedBlackPosters){
+            if(checkedBlackPosters.size()>128)checkedBlackPosters.clear();
+            return checkedBlackPosters.add(key);
+        }
+    }
+    private static Bitmap decodePosterFile(File poster,int width,int height){
+        try{
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
+            try(InputStream input=new FileInputStream(poster)){BitmapFactory.decodeStream(input,null,options);}
+            if(options.outWidth<=0||options.outHeight<=0)return null;
+            int sample=1;
+            while(options.outWidth/(sample*2)>=width&&options.outHeight/(sample*2)>=height)sample*=2;
+            options.inJustDecodeBounds=false;options.inSampleSize=sample;
+            try(InputStream input=new FileInputStream(poster)){return BitmapFactory.decodeStream(input,null,options);}
+        }catch(IOException|RuntimeException|OutOfMemoryError unavailable){return null;}
+    }
+    private static Bitmap extractVideoPoster(WallpaperStore store,WallpaperCatalog.Entry entry,int width,int height,boolean replace){
         File source=store.file(entry.id);
         if(!source.isFile()||source.length()==0)return null;
         int target=Math.max(320,Math.min(960,Math.max(width,height)));
         MediaMetadataRetriever retriever=new MediaMetadataRetriever();
-        Bitmap frame=null;
+        boolean sawBlack=false;
         try{
             retriever.setDataSource(source.getPath());
             long durationMs=videoDurationMs(retriever,entry.durationMs);
-            frame=retrieveScaledFrame(retriever,entry,0L,target);
-            if((frame==null||mostlyBlack(frame))&&durationMs>500){
-                long sampleUs=videoSampleTimeUs(durationMs);
-                if(sampleUs>0){
-                    Bitmap alternate=retrieveScaledFrame(retriever,entry,sampleUs,target);
-                    if(alternate!=null){
-                        if(frame==null||!mostlyBlack(alternate)){
-                            if(frame!=null)frame.recycle();
-                            frame=alternate;
-                        }else alternate.recycle();
-                    }
+            boolean within4k=videoWithin4k(retriever,entry);
+            for(long timeUs:videoSampleTimesUs(durationMs)){
+                Bitmap candidate=retrieveUsableFrame(retriever,timeUs,target,within4k);
+                if(candidate==null)continue;
+                if(!mostlyBlack(candidate)){
+                    try{store.saveVideoPoster(entry.id,candidate,replace);}
+                    catch(IOException|RuntimeException failure){DiagnosticLog.info("wallpaper.video.poster_extract_save_failed","wallpaper="+entry.id+" reason="+failure.getClass().getSimpleName());}
+                    return candidate;
                 }
+                sawBlack=true;
+                candidate.recycle();
             }
-            if(frame!=null){
-                try{store.saveVideoPoster(entry.id,frame);}
-                catch(IOException|RuntimeException failure){DiagnosticLog.info("wallpaper.video.poster_extract_save_failed","wallpaper="+entry.id+" reason="+failure.getClass().getSimpleName());}
-            }
-            return frame;
+            DiagnosticLog.info("wallpaper.video.poster_extract","wallpaper="+entry.id+" result="+(sawBlack?"all_black":"null")+" durationMs="+durationMs);
+            return null;
         }catch(RuntimeException|OutOfMemoryError unavailable){
-            if(frame!=null)frame.recycle();
             DiagnosticLog.info("wallpaper.video.poster_extract_failed","wallpaper="+entry.id+" reason="+unavailable.getClass().getSimpleName());
             return null;
         }finally{
             try{retriever.release();}catch(IOException|RuntimeException ignored){}
         }
     }
+    static long[] videoSampleTimesUs(long durationMs){
+        if(durationMs<=0)return new long[]{0L,1_000_000L};
+        if(durationMs<=500)return new long[]{0L};
+        long first=Math.max(250_000L,Math.min(1_000_000L,durationMs*100L));
+        if(durationMs>2500){
+            long second=Math.min(3_000_000L,durationMs*250L);
+            if(second>first)return new long[]{0L,first,second};
+        }
+        return new long[]{0L,first};
+    }
     static long videoSampleTimeUs(long durationMs){
-        return durationMs>500?Math.min(1_000_000L,durationMs*500L):0L;
+        long[] times=videoSampleTimesUs(durationMs);
+        return times.length>1?times[1]:0L;
     }
     static boolean mostlyBlack(Bitmap bitmap){
         int w=bitmap.getWidth(),h=bitmap.getHeight();
@@ -298,16 +347,58 @@ final class WallpaperImages {
         }catch(RuntimeException ignored){}
         return Math.max(0L,fallbackMs);
     }
-    private static Bitmap retrieveScaledFrame(MediaMetadataRetriever retriever,WallpaperCatalog.Entry entry,long timeUs,int target){
-        if(Build.VERSION.SDK_INT>=27)return Api27.scaledFrame(retriever,timeUs,target,target);
+    private static boolean videoWithin4k(MediaMetadataRetriever retriever,WallpaperCatalog.Entry entry){
         int vw=entry.width,vh=entry.height;
         try{
             String sw=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
             String sh=retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
             if(sw!=null&&sh!=null){vw=Integer.parseInt(sw);vh=Integer.parseInt(sh);}
         }catch(RuntimeException ignored){}
-        if(vw>0&&vh>0&&(long)vw*vh>3840L*2160)return null;
-        Bitmap raw=retriever.getFrameAtTime(timeUs,MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+        return vw<=0||vh<=0||(long)vw*vh<=3840L*2160;
+    }
+    private static Bitmap retrieveUsableFrame(MediaMetadataRetriever retriever,long timeUs,int target,boolean within4k){
+        Bitmap blackFallback=null;
+        if(Build.VERSION.SDK_INT>=27){
+            try{
+                Bitmap scaled=Api27.scaledFrame(retriever,timeUs,target,target);
+                if(scaled!=null){
+                    if(!mostlyBlack(scaled))return scaled;
+                    blackFallback=scaled;
+                }
+            }catch(RuntimeException|OutOfMemoryError ignored){}
+        }
+        if(!within4k)return blackFallback;
+        int[] options=new int[]{MediaMetadataRetriever.OPTION_CLOSEST_SYNC,MediaMetadataRetriever.OPTION_NEXT_SYNC};
+        for(int option:options){
+            Bitmap frame=scaleFrame(safeGetFrame(retriever,timeUs,option),target);
+            if(frame==null)continue;
+            if(!mostlyBlack(frame)){
+                if(blackFallback!=null)blackFallback.recycle();
+                return frame;
+            }
+            if(blackFallback==null)blackFallback=frame;else frame.recycle();
+        }
+        if(timeUs==0L){
+            Bitmap frame=scaleFrame(safeGetDefaultFrame(retriever),target);
+            if(frame!=null){
+                if(!mostlyBlack(frame)){
+                    if(blackFallback!=null)blackFallback.recycle();
+                    return frame;
+                }
+                if(blackFallback==null)blackFallback=frame;else frame.recycle();
+            }
+        }
+        return blackFallback;
+    }
+    private static Bitmap safeGetFrame(MediaMetadataRetriever retriever,long timeUs,int option){
+        try{return retriever.getFrameAtTime(timeUs,option);}
+        catch(RuntimeException|OutOfMemoryError ignored){return null;}
+    }
+    private static Bitmap safeGetDefaultFrame(MediaMetadataRetriever retriever){
+        try{return retriever.getFrameAtTime();}
+        catch(RuntimeException|OutOfMemoryError ignored){return null;}
+    }
+    private static Bitmap scaleFrame(Bitmap raw,int target){
         if(raw==null)return null;
         int edge=Math.max(raw.getWidth(),raw.getHeight());
         if(edge<=target)return raw;

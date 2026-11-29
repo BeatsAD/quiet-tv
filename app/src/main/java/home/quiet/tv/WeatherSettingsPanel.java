@@ -8,10 +8,13 @@ import android.widget.*;
 /** Lifecycle adapter for the existing weather editor and its permission callbacks. */
 final class WeatherSettingsPanel extends ManagementPanel {
     private DesktopWeatherPanel weather;
-    private DesktopSettingsRow hideHomeApps, bootAds;
+    private DesktopSettingsRow hideHomeApps, bootAds, clearCache;
     private android.app.Dialog originalSheet;
     private android.app.Dialog systemSettingsSheet;
-    private boolean systemSettingsKeyHeld;
+    private ManagementUi.Sheet cacheSheet;
+    private boolean systemSettingsKeyHeld, cacheBusy, destroyed;
+    private AppCacheCleaner.Snapshot cacheSnapshot=new AppCacheCleaner.Snapshot(0,0);
+    private final java.util.concurrent.ExecutorService cacheWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final SystemSettingsTrial systemSettingsTrial;
     private int scrollY;
     private String focusTag;
@@ -52,7 +55,14 @@ final class WeatherSettingsPanel extends ManagementPanel {
                 return true;
             });
             activity.addSetting(inputs,system);
-            Collections.addAll(rows,hideHomeApps,guard,backup,startup,bootAds,adb,source,system);
+            gap(weather.body,12);weather.body.addView(activity.section(activity.tr("存储与缓存","Storage and cache")));
+            LinearLayout storage=activity.group();weather.body.addView(storage);
+            clearCache=activity.setting(activity.tr("清除缓存","Clear cache"),"","general-clear-cache");
+            clearCache.value(activity.tr("计算中","Calculating"));
+            clearCache.tail("arrow");
+            clearCache.setOnClickListener(v->confirmClearCache());
+            activity.addSetting(storage,clearCache);
+            Collections.addAll(rows,hideHomeApps,guard,backup,startup,bootAds,adb,source,system,clearCache);
         }
         activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
         if(state!=null){scrollY=state.getInt("scroll");focusTag=state.getString("focus");weather.restore(state);}
@@ -61,11 +71,11 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private void remember(){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();scrollY=weather.view.getScrollY();}
     private final Runnable phoneChanged=this::phoneChanged;
     private String phoneWeatherKey="",phoneGeneralKey="";
-    private void phoneChanged(){if(!showing)return;refreshBootAds();refreshDesktopSwitch();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(general&&!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
-    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);weather.resume();refreshDesktopSwitch();if(general){ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();DesktopBackups.get(activity).listen(backupChanged);refreshBackup();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}weather.view.post(()->{if(showing)weather.view.scrollTo(0,scrollY);});}
+    private void phoneChanged(){if(!showing)return;refreshBootAds();refreshDesktopSwitch();refreshCache();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(general&&!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
+    @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);weather.resume();refreshDesktopSwitch();if(general){ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();refreshCache();DesktopBackups.get(activity).listen(backupChanged);refreshBackup();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}weather.view.post(()->{if(showing)weather.view.scrollTo(0,scrollY);});}
     @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);if(general){DesktopBackups.get(activity).unlisten(backupChanged);ManagementAdb.get(activity).removeListener(adbChanged);}remember();weather.pause();super.onPause();}
-    @Override protected void onStop(){if(originalSheet!=null)originalSheet.dismiss();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();super.onStop();}
-    @Override protected void onDestroy(){if(general){DesktopBackups.get(activity).unlisten(backupChanged);ManagementAdb.get(activity).removeListener(adbChanged);}weather.destroy();super.onDestroy();}
+    @Override protected void onStop(){if(originalSheet!=null)originalSheet.dismiss();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(cacheSheet!=null&&!cacheBusy)cacheSheet.dialog.dismiss();super.onStop();}
+    @Override protected void onDestroy(){destroyed=true;if(cacheSheet!=null){cacheSheet.dialog.setOnDismissListener(null);cacheSheet.dialog.dismiss();cacheSheet=null;}cacheWorker.shutdown();if(general){DesktopBackups.get(activity).unlisten(backupChanged);ManagementAdb.get(activity).removeListener(adbChanged);}weather.destroy();super.onDestroy();}
     @Override void permissionResult(int request,int[] results){weather.permissionResult(request);}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=weather.firstRow();target.requestFocus();}
     @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);weather.save(state);}
@@ -117,4 +127,61 @@ final class WeatherSettingsPanel extends ManagementPanel {
     }
     void adbToolReturned(){if(general){refreshAdb();pageRoot.findViewWithTag("adb-management").requestFocusFromTouch();}}
     void sourceToolReturned(){if(general){refreshSource();pageRoot.findViewWithTag("input-configuration").requestFocusFromTouch();}}
+    private void refreshCache(){
+        if(!general||clearCache==null||destroyed)return;
+        cacheWorker.execute(()->{
+            AppCacheCleaner.Snapshot snapshot=AppCacheCleaner.inspect(activity);
+            activity.runOnUiThread(()->{
+                if(destroyed||clearCache==null)return;
+                cacheSnapshot=snapshot;
+                clearCache.value(snapshot.label);
+            });
+        });
+    }
+    private void confirmClearCache(){
+        if(cacheSheet!=null||cacheBusy||destroyed)return;
+        ManagementUi.Sheet sheet=activity.new Sheet(activity.tr("清除缓存","Clear cache"));
+        cacheSheet=sheet;
+        sheet.confirmationLayout(()->{if(!cacheBusy)sheet.dialog.dismiss();});
+        sheet.settingsActions(true);
+        TextView sizeLine=activity.label(activity.tr("当前缓存占用 ","Current cache size: ")+cacheSnapshot.label,12);
+        sizeLine.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,activity.px(17.92f*.75f));
+        sizeLine.setTextColor(UiPalette.TEXT);
+        sheet.body.addView(sizeLine);
+        TextView noteLine=activity.label(activity.tr("仅清理壁纸缩略图、图标库缓存与过期临时文件，不会删除已上传壁纸、应用图标和桌面设置。","Clears only wallpaper thumbnails, icon library cache, and stale temporary files. Uploaded wallpapers, app icons, and desktop settings are kept."),12);
+        noteLine.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,activity.px(15.36f*.75f));
+        noteLine.setTextColor(UiPalette.SECONDARY);
+        sheet.body.addView(noteLine);
+        Button cancel=sheet.action(activity.tr("取消","Cancel"),()->{if(!cacheBusy)sheet.dialog.dismiss();});
+        Button confirm=sheet.action(activity.tr("清除缓存","Clear cache"),()->{
+            if(cacheBusy)return;
+            cacheBusy=true;
+            cancel.setEnabled(false);
+            for(int i=0;i<sheet.actions.getChildCount();i++)sheet.actions.getChildAt(i).setEnabled(false);
+            cacheWorker.execute(()->{
+                AppCacheCleaner.Result result=AppCacheCleaner.clear(activity);
+                activity.runOnUiThread(()->{
+                    if(destroyed||cacheSheet!=sheet)return;
+                    cacheBusy=false;
+                    cacheSnapshot=new AppCacheCleaner.Snapshot(result.remainingBytes,result.remainingFiles);
+                    if(clearCache!=null)clearCache.value(result.remainingLabel);
+                    PhoneSettingsSession.get(activity).configurationChanged();
+                    sheet.dialog.dismiss();
+                    success(result.freedBytes>0
+                            ?activity.tr("已清除缓存，释放 "+result.freedLabel,"Cache cleared, freed "+result.freedLabel)
+                            :activity.tr("缓存已清理","Cache cleared"));
+                });
+            });
+        });
+        sheet.dialog.setOnKeyListener((dialog,key,event)->KeyFeedback.backKey(activity,event,!cacheBusy,sheet.dialog::dismiss));
+        sheet.dialog.setOnDismissListener(d->{
+            if(cacheSheet==sheet){
+                cacheSheet=null;
+                cacheBusy=false;
+                focusTag="general-clear-cache";
+                if(showing&&!isFinishing()&&clearCache!=null)clearCache.post(clearCache::requestFocusFromTouch);
+            }
+        });
+        sheet.show(cancel);
+    }
 }

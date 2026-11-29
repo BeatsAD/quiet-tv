@@ -38,7 +38,7 @@ final class ManagementAdb {
             public boolean retryable(){return adb.failure()==AdbController.Failure.PORT || adb.failure()==AdbController.Failure.NONE;}
         },worker,()->{main.removeCallbacks(dispatch);main.post(dispatch);});
         if(preferences.getBoolean("managementPaused",false))keeper.pause();
-        ContentObserver observer=new ContentObserver(main){@Override public void onChange(boolean selfChange){request();}};
+        ContentObserver observer=new ContentObserver(main){@Override public void onChange(boolean selfChange){requestFromSettings();}};
         try{context.getContentResolver().registerContentObserver(Build.VERSION.SDK_INT>=17?Api17.uri():Settings.Secure.getUriFor("adb_enabled"),false,observer);}
         catch(SecurityException unavailable){/* Startup, resume and wake still verify the actual connection. */}
     }
@@ -49,6 +49,7 @@ final class ManagementAdb {
         static android.net.Uri uri(){return Settings.Global.getUriFor("adb_enabled");}
     }
     void request(){keeper.request();}
+    void requestFromSettings(){keeper.requestFromSettings();}
     void requestAuthorization(){preferences.edit().putBoolean("managementPaused",false).apply();keeper.requestAuthorization();}
     void pause(){preferences.edit().putBoolean("managementPaused",true).apply();keeper.pause();}
     void check(){keeper.checkConnected();main.removeCallbacks(dispatch);main.post(dispatch);}

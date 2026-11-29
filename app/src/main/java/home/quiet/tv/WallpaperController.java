@@ -157,7 +157,7 @@ final class WallpaperController implements GlassStyle.Listener {
         background.setPivotX(0);background.setPivotY(0);
         root.addView(background,new FrameLayout.LayoutParams(-1,-1));
         // Compose video and cover in the same View frame; ready waits for the texture update.
-        video=new VideoWallpaperPlayer(activity,background,true);
+        video=new VideoWallpaperPlayer(activity,background,true,previewOnly?"desktop_preview":"home");
         current=image();current.setBackgroundColor(Color.BLACK);incoming=image();incoming.setAlpha(0f);background.addView(current,new FrameLayout.LayoutParams(-1,-1));background.addView(incoming,new FrameLayout.LayoutParams(-1,-1));
         weatherCover=image();weatherCover.setVisibility(View.GONE);background.addView(weatherCover,new FrameLayout.LayoutParams(-1,-1));
         if(WallpaperGpuSupport.available(activity))createGpu();
@@ -1016,13 +1016,13 @@ final class WallpaperController implements GlassStyle.Listener {
         });
     }
     private void captureVideoPoster(String id,int version){
-        if(!id.startsWith("user-")||store.poster(id).isFile())return;
+        if(!id.startsWith("user-")||store.hasVideoPoster(id))return;
         video.sourceSnapshot(image->{
             if(image==null)return;
             if(version!=videoRequest||destroyed){image.recycle();return;}
             decoder.execute(()->{
                 try{
-                    if(!store.saveVideoPoster(id,image)){image.recycle();return;}
+                    if(WallpaperImages.mostlyBlack(image)||!store.saveVideoPoster(id,image,true)){image.recycle();return;}
                     android.util.DisplayMetrics screen=activity.getResources().getDisplayMetrics();
                     Bitmap blur=DockBackdropDrawable.prepare(image,screen.widthPixels,screen.heightPixels,glassStyle);
                     main.post(()->{

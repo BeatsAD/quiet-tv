@@ -23,10 +23,21 @@ final class AdbConnectionKeeper {
     private int generation;
     private volatile State state=State.DISCONNECTED;
     private volatile String detail="";
+    private volatile long lastFailureElapsed;
     AdbConnectionKeeper(Client client,ScheduledExecutorService worker,Runnable changed){this.client=client;this.worker=worker;this.changed=changed;}
     State state(){return state==State.CONNECTED && !client.connected()?State.DISCONNECTED:state;}
     String detail(){return detail;}
     void request(){requestConnection(false);}
+    /** Settings observers may flip at daemon-restart pace; a recent failed attempt backs off instead of restorming. */
+    void requestFromSettings(){
+        long failed=lastFailureElapsed;
+        long remaining=failed<=0?0:30000-(android.os.SystemClock.elapsedRealtime()-failed);
+        if(remaining<=0){request();return;}
+        synchronized(this){
+            if(paused || running || next!=null)return;
+            next=worker.schedule(this::request,remaining,TimeUnit.MILLISECONDS);
+        }
+    }
     void requestAuthorization(){synchronized(this){paused=false;requestConnection(true);}}
     boolean paused(){return paused;}
     synchronized void pause(){paused=true;disconnect();}
@@ -63,6 +74,7 @@ final class AdbConnectionKeeper {
                 result=State.CONNECTED;explanation="已核对本机与当前用户";retry=true;
             }
         }catch(Exception failure){
+            lastFailureElapsed=android.os.SystemClock.elapsedRealtime();
             retry=client.retryable();client.disconnect();result=State.DISCONNECTED;
             explanation=failure.getMessage()==null?"ADB 连接未完成":failure.getMessage();
         }finally{synchronized(this){connecting=false;}}

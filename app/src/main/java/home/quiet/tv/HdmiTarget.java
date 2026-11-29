@@ -10,7 +10,11 @@ import java.util.*;
 /** Saved identity, not an executable Intent. Re-resolve the current firmware on every use. */
 final class HdmiTarget {
     final String kind,id,label,scope;
-    private HdmiTarget(String kind,String id,String label,String scope){this.kind=kind;this.id=id;this.label=label;this.scope=scope;}
+    final boolean systemPassthrough;
+    private HdmiTarget(String kind,String id,String label,String scope){this(kind,id,label,scope,false);}
+    private HdmiTarget(String kind,String id,String label,String scope,boolean systemPassthrough){
+        this.kind=kind;this.id=id;this.label=label;this.scope=scope;this.systemPassthrough=systemPassthrough;
+    }
     String encode(){
         try{return new JSONObject().put("kind",kind).put("id",id).put("label",label).put("scope",scope).toString();}
         catch(JSONException impossible){throw new IllegalStateException(impossible);}
@@ -43,7 +47,12 @@ final class HdmiTarget {
                 if(input.getType()!=TvInputInfo.TYPE_HDMI)continue;
                 Intent route=controller.hdmiIntent(input);if(route==null)continue;
                 String scope=DeviceInputProfile.digest(Build.FINGERPRINT+"\n"+route.toUri(0)+"\n"+stamp(context,input.getServiceInfo().packageName)+"\n"+stamp(context,route.getComponent().getPackageName()));
-                result.add(new HdmiTarget("standard",input.getId(),controller.inputLabel(input),scope));
+                // The resolver has already required an enabled, callable system activity.
+                String id=input.getId();
+                boolean passthrough=Intent.ACTION_VIEW.equals(route.getAction())
+                    &&android.media.tv.TvContract.buildChannelUriForPassthroughInput(id).equals(route.getData())
+                    &&id.equals(route.getStringExtra(TvInputInfo.EXTRA_INPUT_ID));
+                result.add(new HdmiTarget("standard",id,controller.inputLabel(input),scope,passthrough));
             }catch(Exception failure){DiagnosticLog.info("input.saved.inspect","standard route unavailable");}
             result.addAll(nativeTargets(context,snapshot.vendor.sources));
             return unique(result);
@@ -70,7 +79,7 @@ final class HdmiTarget {
     }
     static HdmiTarget adb(String id,String label,String scope){return new HdmiTarget("adb",id,label,scope);}
     static HdmiTarget vendor(String id,String label,String scope){return new HdmiTarget("vendor",id,label,scope);}
-    HdmiTarget withLabel(String name){return new HdmiTarget(kind,id,name,scope);}
+    HdmiTarget withLabel(String name){return new HdmiTarget(kind,id,name,scope,systemPassthrough);}
     boolean matches(HdmiTarget current){return current!=null&&kind.equals(current.kind)&&id.equals(current.id)&&scope.equals(current.scope);}
     boolean availableNow(Context context){if("adb".equals(kind)){try{return AdbHdmi.prepare(context,this,null)!=null;}catch(Exception unavailable){return false;}}for(HdmiTarget current:available(context))if(matches(current))return true;return false;}
     /** Worker-only compatibility helper; UI callers keep the prepared dispatch receipt. */

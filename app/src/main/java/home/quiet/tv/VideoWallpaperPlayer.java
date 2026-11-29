@@ -49,6 +49,7 @@ final class VideoWallpaperPlayer {
     }
     private static final String TAG="QuietTVWallpaper";
     private final Activity activity;
+    private final String diagnosticScope;
     private boolean compositeOutput,progressiveBlur,focusPaused;
     private int progressiveStrength;
     private File sourceFile;
@@ -62,6 +63,7 @@ final class VideoWallpaperPlayer {
     private int lastDisplayState;
     // Only the playback Looper reads or writes the decoder and its Surface.
     private static final PlaybackHandoff handoff=new PlaybackHandoff();
+    private static final java.util.concurrent.atomic.AtomicInteger outputIds=new java.util.concurrent.atomic.AtomicInteger();
     private static Decoder decoder;
     // A grace period allows ordinary switches; a stalled native call must not collect new requests.
     private static volatile long releasingSince=-1;
@@ -74,9 +76,9 @@ final class VideoWallpaperPlayer {
         final WallpaperPlayback player;
         final Surface output;
         final boolean ownsOutput;
-        final String context;
-        Decoder(Object owner,PlaybackHandoff.Output outputId,CountDownLatch detached,WallpaperPlayback player,Surface output,boolean ownsOutput,String context){
-            this.owner=owner;this.outputId=outputId;this.detached=detached;this.player=player;this.output=output;this.ownsOutput=ownsOutput;this.context=context;
+        final String context,outputEvidence;
+        Decoder(Object owner,PlaybackHandoff.Output outputId,CountDownLatch detached,WallpaperPlayback player,Surface output,boolean ownsOutput,String context,String outputEvidence){
+            this.owner=owner;this.outputId=outputId;this.detached=detached;this.player=player;this.output=output;this.ownsOutput=ownsOutput;this.context=context;this.outputEvidence=outputEvidence;
         }
     }
     private WallpaperCatalog.Entry entry;
@@ -181,7 +183,10 @@ final class VideoWallpaperPlayer {
     }
     VideoWallpaperPlayer(Activity activity,FrameLayout host){this(activity,host,false);}
     VideoWallpaperPlayer(Activity activity,FrameLayout host,boolean compositeOutput){
-        this.activity=activity;this.host=host;this.compositeOutput=compositeOutput;
+        this(activity,host,compositeOutput,null);
+    }
+    VideoWallpaperPlayer(Activity activity,FrameLayout host,boolean compositeOutput,String diagnosticScope){
+        this.activity=activity;this.host=host;this.compositeOutput=compositeOutput;this.diagnosticScope=diagnosticScope;
         frame=new FrameLayout(activity){
             @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(visibility==View.VISIBLE)main.post(VideoWallpaperPlayer.this::resumeOutput);}
             @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);VideoWallpaperPlayer.this.windowFocusChanged(focused);}
@@ -331,6 +336,7 @@ final class VideoWallpaperPlayer {
         int request;
         final View view;
         final boolean textureOutput;
+        final String outputEvidence;
         volatile boolean retired,released;
         volatile SurfaceTexture texture;
         volatile Surface surface;
@@ -344,8 +350,19 @@ final class VideoWallpaperPlayer {
             // API17+ platform playback supplies a rendering-start event for native output.
             // Composited previews and legacy rotation retain their texture path.
             textureOutput=textureOutput(compositeOutput);
+            outputEvidence=diagnosticScope==null?"":" outputId="+outputIds.incrementAndGet()+" scope="+diagnosticScope
+                +" outputPath="+(textureOutput?(progressiveBlur?"gles":"texture_view"):"surface_view");
             if(!BuildConfig.LEGACY_19&&VideoGeometry.manualRotation(Build.VERSION.SDK_INT,entry.rotation))unappliedRotation=entry.rotation;
-            if(textureOutput&&progressiveBlur){WallpaperGpuView gpu=new WallpaperGpuView(activity,new WallpaperGpuView.Listener(){public void ready(){}public void failed(String detail){}},new WallpaperGpuView.VideoSurface(){public void available(SurfaceTexture input,int width,int height){onSurfaceTextureAvailable(input,width,height);}public void presented(SurfaceTexture input){onSurfaceTextureUpdated(input);}public void destroyed(SurfaceTexture input){onSurfaceTextureDestroyed(input);}public void failed(String detail){if(current(Target.this)){DiagnosticLog.info("wallpaper.video.gpu_unavailable",detail);fail(Target.this.request,Failure.OUTPUT);}}});gpu.strength(progressiveStrength);gpu.active(!paused);view=gpu;}
+            if(textureOutput&&progressiveBlur){
+                WallpaperGpuView gpu=new WallpaperGpuView(activity,new WallpaperGpuView.Listener(){public void ready(){}public void failed(String detail){}},new WallpaperGpuView.VideoSurface(){
+                    public void available(SurfaceTexture input,int width,int height){onSurfaceTextureAvailable(input,width,height);}
+                    public void presented(SurfaceTexture input){onSurfaceTextureUpdated(input);}
+                    public void destroyed(SurfaceTexture input){onSurfaceTextureDestroyed(input);}
+                    public void failed(String detail){if(current(Target.this)){DiagnosticLog.info("wallpaper.video.gpu_unavailable",detail);fail(Target.this.request,Failure.OUTPUT);}}
+                    public void lifecycle(String phase,String resource,SurfaceTexture texture,int width,int height){textureLifecycle(phase,resource,texture,width,height);}
+                });
+                gpu.strength(progressiveStrength);gpu.active(!paused);view=gpu;
+            }
             else if(textureOutput){TextureView textureView=new TextureView(activity);textureView.setSurfaceTextureListener(this);view=textureView;}
             else{SurfaceView surfaceView=new SurfaceView(activity);if(Build.VERSION.SDK_INT>=34)Api34.attachedLifecycle(surfaceView);surfaceView.getHolder().addCallback(this);view=surfaceView;}
             view.setKeepScreenOn(false);view.setFocusable(false);androidx.core.view.ViewCompat.setImportantForAccessibility(view,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -367,9 +384,10 @@ final class VideoWallpaperPlayer {
                 if(!outputId.retire().await(3,TimeUnit.SECONDS))DiagnosticLog.info("wallpaper.video.detach_timeout","surface destroyed before detachment confirmed");
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
         }
-        private void surfaceEvent(String phase){DiagnosticLog.info("wallpaper.video.surface",context(request)+" epoch="+epoch+" phase="+phase+" view="+view.getWidth()+"x"+view.getHeight()+" holder="+surfaceWidth+"x"+surfaceHeight+" evidence=holder_callback_not_buffer_or_presentation");}
+        private void surfaceEvent(String phase){DiagnosticLog.info("wallpaper.video.surface",context(request)+outputEvidence+" epoch="+epoch+" phase="+phase+" view="+view.getWidth()+"x"+view.getHeight()+" holder="+surfaceWidth+"x"+surfaceHeight+" evidence=holder_callback_not_buffer_or_presentation");}
         @Override public void onSurfaceTextureAvailable(SurfaceTexture texture,int width,int height){
             this.texture=texture;
+            textureLifecycle("texture_available","decoder_input",texture,width,height);
             if(!current(this)){retire(this);return;}
             if(!view.isHardwareAccelerated()){DiagnosticLog.info("wallpaper.video.output_failed",context(request)+" reason=hardware_acceleration_unavailable");fail(request,Failure.OUTPUT);return;}
             begin(this,entry);
@@ -377,6 +395,7 @@ final class VideoWallpaperPlayer {
         @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture,int width,int height){}
         @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture){
             // Returning false keeps the producer's queue alive until its owning Looper has released it.
+            textureLifecycle("texture_destroy_callback","decoder_input",texture,0,0);
             detached();return false;
         }
         private void detached(){
@@ -398,7 +417,21 @@ final class VideoWallpaperPlayer {
             updated=true;firstFrame(this);if(framesChanged!=null)framesChanged.run();
         }
         void releaseTexture(){
-            if(released||texture==null)return;released=true;if(view instanceof WallpaperGpuView)((WallpaperGpuView)view).releaseInput(texture);else texture.release();
+            SurfaceTexture retiring=texture;
+            if(released||retiring==null)return;
+            released=true;
+            if(view instanceof WallpaperGpuView)((WallpaperGpuView)view).releaseInput(retiring);
+            else{
+                retiring.release();
+                textureLifecycle("texture_release_returned","decoder_input",retiring,0,0);
+            }
+        }
+        void textureLifecycle(String phase,String resource,SurfaceTexture texture,int width,int height){
+            if(outputEvidence.isEmpty()||!DiagnosticLog.recording())return;
+            String detail="phase="+phase+outputEvidence+" resource="+resource;
+            if(texture!=null)detail+=" textureId="+Integer.toHexString(System.identityHashCode(texture));
+            if(width>0&&height>0)detail+=" viewSize="+width+"x"+height;
+            DiagnosticLog.info("wallpaper.output.lifecycle",detail);
         }
     }
     @androidx.annotation.RequiresApi(34) private static final class Api34 {
@@ -407,7 +440,7 @@ final class VideoWallpaperPlayer {
     private void begin(Target next,WallpaperCatalog.Entry selected){
         if(!current(next)||next.preparing||paused||!outputAllowed())return;
         if(releaseBlocked()){fail(generation,Failure.RELEASING);return;}
-        next.preparing=true;final int request=next.request;final String diagnosticContext="request="+request+" wallpaper="+VideoDiagnostics.wallpaper(selected.id);
+        next.preparing=true;final int request=next.request;final String diagnosticContext="request="+request+" wallpaper="+VideoDiagnostics.wallpaper(selected.id)+next.outputEvidence;
         File file=sourceFile!=null?sourceFile:selected.custom()?WallpaperStore.get(activity).file(selected.id):null;
         Log.i(TAG,"prepare request="+next.request);DiagnosticLog.info("media.evidence.use",diagnosticContext+" transfer="+selected.diagnosticTransfer+" fingerprint="+selected.diagnosticFingerprint+" fingerprintStage=imported_source_bytes actualFileContent=not_rehashed");DiagnosticLog.info("wallpaper.video.prepare",diagnosticContext+" mime="+VideoDiagnostics.mime(selected.videoMime)+" size="+selected.width+"x"+selected.height+" fps="+selected.fps+" backend="+(BuildConfig.LEGACY_19?"platform":"media3")+" output="+(next.textureOutput?"texture":"surface")+" source="+(file==null?"asset":"local")+" filePresent="+(file==null?"unknown":file.isFile())+" bytes="+(file==null?-1:file.length()));
         worker.post(()->handoff.submit(done->{
@@ -419,6 +452,7 @@ final class VideoWallpaperPlayer {
                 Surface output=null;
                 try{
                     output=next.textureOutput?new Surface(next.texture):next.surface;
+                    if(next.textureOutput)surfaceLifecycle("surface_created",next.outputEvidence);
                     if(output==null||!output.isValid()){DiagnosticLog.info("wallpaper.video.output_failed",diagnosticContext+" reason=invalid_surface");main.post(()->fail(request,Failure.OUTPUT));return;}
                     WallpaperPlayback player=new WallpaperPlayback(activity.getApplicationContext(),worker,output,file,selected,diagnosticContext,new PlaybackEvents(){
                         @Override public void ready(){main.post(()->{if(current(next,request)){next.started=true;firstFrame(next);}});}
@@ -431,11 +465,11 @@ final class VideoWallpaperPlayer {
                         });}
                         @Override public void size(int width,int height,float pixelRatio){main.post(()->{if(current(next,request)&&width>0&&height>0){DiagnosticLog.info("wallpaper.video.output_size",diagnosticContext+" size="+width+"x"+height+" pixelRatio="+pixelRatio+" evidence=video_size_callback_only");next.aspect=VideoGeometry.aspect(width,height,pixelRatio,0);layout();}});}
                     });
-                    decoder=new Decoder(owner,next.outputId,detached,player,output,next.textureOutput,diagnosticContext);
+                    decoder=new Decoder(owner,next.outputId,detached,player,output,next.textureOutput,diagnosticContext,next.outputEvidence);
                     main.post(()->{if(current(next,request)&&!paused){main.removeCallbacks(timeout);main.postDelayed(timeout,8000);}});
                     player.setSound(sound);player.setPaused(paused);player.prepare();
                 }catch(IOException|RuntimeException e){DiagnosticLog.error("wallpaper.video.prepare_failed",diagnosticContext+" "+VideoDiagnostics.failureDetails(e),e);main.post(()->fail(request,e instanceof IOException?Failure.FILE:Failure.DECODE));}
-                finally{if(decoder==null){detached.countDown();if(next.textureOutput&&output!=null)output.release();}done.run();}
+                finally{if(decoder==null){detached.countDown();if(next.textureOutput&&output!=null)releaseSurface(output,next.outputEvidence);}done.run();}
             });
         }));
     }
@@ -444,7 +478,7 @@ final class VideoWallpaperPlayer {
         if(!outputAllowed()){diagnosticState("frame_deferred");return;}
         boolean outputReady=next.textureOutput?next.updated:next.surfaceWidth>0&&next.surfaceHeight>0&&next.surface!=null&&next.surface.isValid();
         if(!outputReady)return;
-        rendered=true;main.removeCallbacks(timeout);Log.i(TAG,"first frame request="+next.request);DiagnosticLog.info("wallpaper.video.rendered",context(next.request)+" output="+(next.textureOutput?"texture":"surface")+" epoch="+next.epoch+" holder="+next.surfaceWidth+"x"+next.surfaceHeight+" evidence="+(next.softwareFallback?"software_rendered_first_frame_callback":BuildConfig.LEGACY_19?(Build.VERSION.SDK_INT>=17?"platform_rendering_start_callback":"platform_prepared_and_texture_updated"):"rendered_first_frame_callback"));
+        rendered=true;main.removeCallbacks(timeout);Log.i(TAG,"first frame request="+next.request);DiagnosticLog.info("wallpaper.video.rendered",context(next.request)+next.outputEvidence+" output="+(next.textureOutput?"texture":"surface")+" epoch="+next.epoch+" holder="+next.surfaceWidth+"x"+next.surfaceHeight+" evidence="+(next.softwareFallback?"software_rendered_first_frame_callback":BuildConfig.LEGACY_19?(Build.VERSION.SDK_INT>=17?"platform_rendering_start_callback":"platform_prepared_and_texture_updated"):"rendered_first_frame_callback"));
         diagnosticState("first_frame");
         final int request=next.request;
         main.post(()->{if(current(next,request)&&rendered&&listener!=null)listener.ready();});
@@ -493,9 +527,16 @@ final class VideoWallpaperPlayer {
         Decoder old=decoder;decoder=null;
         if(old==null){completed.run();return;}
         releasingSince=SystemClock.elapsedRealtime();
-        Runnable retired=()->{old.detached.countDown();try{if(old.ownsOutput)old.output.release();}finally{DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=release_complete");releasingSince=-1;completed.run();}};
+        Runnable retired=()->{old.detached.countDown();try{if(old.ownsOutput)releaseSurface(old.output,old.outputEvidence);}finally{DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=release_complete");releasingSince=-1;completed.run();}};
         // A failed release must not be treated as acknowledgement of Surface ownership.
         try{boolean acknowledged=old.player.detachOutput();if(acknowledged)old.detached.countDown();DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=detach_result acknowledged="+acknowledged);old.player.release(retired);}
         catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.release_failed",old.context+" "+VideoDiagnostics.failureDetails(e),e);}
+    }
+    private static void releaseSurface(Surface surface,String outputEvidence){
+        surface.release();
+        surfaceLifecycle("surface_release_returned",outputEvidence);
+    }
+    private static void surfaceLifecycle(String phase,String outputEvidence){
+        if(!outputEvidence.isEmpty()&&DiagnosticLog.recording())DiagnosticLog.info("wallpaper.output.lifecycle","phase="+phase+outputEvidence+" resource=decoder_surface");
     }
 }

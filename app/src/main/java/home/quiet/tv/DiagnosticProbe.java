@@ -8,6 +8,7 @@ import org.json.*;
 
 /** Bounded extra evidence. The existing user incident starts one 30-second probe window. */
 final class DiagnosticProbe {
+    private static final long PREVIEW_WINDOW_MS=60000,PREVIEW_SAMPLE_MS=2000;
     private static final DiagnosticBudget budget=new DiagnosticBudget();
     private static final ScheduledThreadPoolExecutor watchdog=new ScheduledThreadPoolExecutor(1,r->{
         Thread t=new Thread(r,"quiet-stall-watch");t.setDaemon(true);return t;
@@ -22,6 +23,8 @@ final class DiagnosticProbe {
     private static volatile long until,lastScreenOnUptime=-1;
     private static volatile int beats;
     private static volatile long maxDelay,totalDelay;
+    private static long previewMemoryUntil;
+    private static int previewMemoryEpoch=-1;
     static void init(Context value){context=value.getApplicationContext();if(main==null)main=new Handler(Looper.getMainLooper());}
     static boolean active(){return DiagnosticLog.recording()&&context!=null&&SystemClock.elapsedRealtime()<until;}
     static long remaining(){return until-SystemClock.elapsedRealtime();}
@@ -87,6 +90,59 @@ final class DiagnosticProbe {
     static void slowResource(String stage,AutoDiagnosticOperation operation){if(allow("resource.stall",30000))sample(stage,operation);}
     static void failure(String event){if(allow("resource.failure",30000))sample("failure_"+event);}
     static void trim(int level){observed("diagnostic.memory","trimLevel="+level);if(allow("resource.trim",30000))sample("trim");}
+
+    static synchronized void startPreviewMemory(){
+        if(context==null||!DiagnosticLog.recording())return;
+        int epoch=DiagnosticLog.recordingEpoch();
+        long now=SystemClock.elapsedRealtime();
+        if(previewMemoryEpoch==epoch&&now<previewMemoryUntil)return;
+        previewMemoryEpoch=epoch;previewMemoryUntil=now+PREVIEW_WINDOW_MS;
+        DiagnosticLog.info("diagnostic.preview_memory.begin","window="+now+" durationMs="+PREVIEW_WINDOW_MS+" periodMs="+PREVIEW_SAMPLE_MS);
+        schedulePreviewMemory(now,epoch,0);
+    }
+    private static void schedulePreviewMemory(long window,int epoch,long delay){
+        watchdog.schedule(()->{
+            if(!DiagnosticLog.recording(epoch))return;
+            if(SystemClock.elapsedRealtime()-window>=PREVIEW_WINDOW_MS){
+                DiagnosticLog.info("diagnostic.preview_memory.result","window="+window+" status=complete");
+                return;
+            }
+            try{worker.execute(()->samplePreviewMemory(window,epoch));}
+            catch(RejectedExecutionException full){
+                DiagnosticLog.info("diagnostic.preview_memory.sample","window="+window+" status=queue_full");
+                schedulePreviewMemory(window,epoch,PREVIEW_SAMPLE_MS);
+            }
+        },delay,TimeUnit.MILLISECONDS);
+    }
+    private static void samplePreviewMemory(long window,int epoch){
+        if(!DiagnosticLog.recording(epoch))return;
+        long started=SystemClock.elapsedRealtime();
+        if(started-window>=PREVIEW_WINDOW_MS){
+            DiagnosticLog.info("diagnostic.preview_memory.result","window="+window+" status=complete");
+            return;
+        }
+        Runtime runtime=Runtime.getRuntime();
+        long javaBytes=runtime.totalMemory()-runtime.freeMemory(),nativeBytes=Debug.getNativeHeapAllocatedSize();
+        int pss=-1;
+        String graphics=null;
+        try{
+            Debug.MemoryInfo memory=new Debug.MemoryInfo();
+            Debug.getMemoryInfo(memory);
+            pss=memory.getTotalPss();
+            if(Build.VERSION.SDK_INT>=23)graphics=Api23.graphicsKiB(memory);
+        }catch(RuntimeException|OutOfMemoryError unavailable){/* Keep the heap counters even if the system summary fails. */}
+        long finished=SystemClock.elapsedRealtime();
+        if(!DiagnosticLog.recording(epoch))return;
+        DiagnosticLog.info("diagnostic.preview_memory.sample","window="+window+" sampleStartedElapsedMs="+started
+            +" captureMs="+(finished-started)+" javaUsedBytes="+javaBytes+" nativeAllocatedBytes="+nativeBytes
+            +" selfPssKiB="+(pss<0?"unavailable":pss)+" graphicsKiB="+(graphics==null?"unavailable":graphics));
+        // Keep only one pending read. A slow read must not queue a burst of samples.
+        schedulePreviewMemory(window,epoch,Math.max(0,PREVIEW_SAMPLE_MS-(finished-started)));
+    }
+    @android.annotation.TargetApi(23) private static final class Api23 {
+        static String graphicsKiB(Debug.MemoryInfo memory){return memory.getMemoryStat("summary.graphics");}
+    }
+
     private static void sample(String reason){sample(reason,null);}
     @android.annotation.SuppressLint("UsableSpace") // Observe the same filesystem measure as admission, not allocatable cache.
     private static void sample(String reason,AutoDiagnosticOperation operation){

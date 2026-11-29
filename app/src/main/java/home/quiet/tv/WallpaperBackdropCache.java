@@ -28,6 +28,7 @@ final class WallpaperBackdropCache {
         preparedKey=key;prepared=new Picture(image,blur,fullResolution);
     }}
     static void clearGlass(){synchronized(preparedLock){if(prepared!=null)prepared=new Picture(prepared.image,null,prepared.fullResolution);}}
+    static void clearAll(){synchronized(preparedLock){preparedKey=null;prepared=null;}}
     static void retainPreparedImage(String imageKey){
         synchronized(preparedLock){
             if(prepared!=null&&!matchesImage(preparedKey,imageKey)){

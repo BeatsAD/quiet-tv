@@ -1,7 +1,7 @@
 import type { Metadata, Task, Value } from './api';
 
 export type OperationNotice={kind:'success'|'error'|'info';title:string;detail?:string};
-export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot']);
+export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot','bootWaitNetwork','bootDelaySeconds']);
 const labels:Record<string,Record<string,string>>={
   appFolders:{enable:'应用文件夹',create:'新建文件夹',createMove:'移到文件夹',rename:'重命名',move:'移到文件夹',remove:'移出文件夹',earlier:'前移',later:'后移',pin:'显示在首页',unpin:'移除首页位置',delete:'删除文件夹'},
   catalog:{renameMedia:'重命名'},apps:{renameApp:'重命名',refresh:'刷新应用列表',open:'打开应用',restoreCover:'恢复默认封面',boot:'设置开机应用',hide:'隐藏应用',show:'恢复应用显示',dockAdd:'添加到首页',dockRemove:'移除首页位置',UNINSTALL:'卸载应用',systemUninstall:'卸载应用',DISABLE:'停用应用',ENABLE:'启用应用',RESTORE:'恢复应用'},
@@ -13,12 +13,13 @@ const labels:Record<string,Record<string,string>>={
   weather:{refresh:'刷新天气',cityCode:'保存天气城市'},diagnostics:{recording:'记录诊断日志',export:'下载日志',exportInputs:'下载信号源诊断包'},management:{connect:'连接 ADB',disconnect:'断开 ADB',check:'检查 ADB 状态'},
   bootAds:{check:'检查广告设置',apply:'应用广告设置',restore:'恢复广告设置'},
   systemSettings:{open:'打开电视原设置',next:'尝试其他打开方式',detect:'重新检测入口',remember:'保存原设置入口'},
+  cache:{clear:'清除缓存'},
   guard:{pause:'暂停桌面接管',restore:'恢复原桌面',system:'打开默认桌面设置',repair:'修复守护',repairAccessibility:'打开无障碍设置'},desktopSwitch:{switch:'切换桌面',manage:'桌面管理',verify:'记录使用验证'},
   inputs:{open:'切换信号源',autoEnter:'设置信号源开机自动进入',calibrate:'发送端口名称校正测试',search:'搜索信号源',test:'发送信号源测试',confirm:'保存配对结果',restore:'恢复配对配置',defaults:'恢复配对默认设置',observe:'记录信号源',cancel:'结束信号源任务'},
   update:{check:'检查更新',download:'下载安装包',install:'准备安装更新',cancelCheck:'取消更新检查',cancelDownload:'取消安装包下载',reconcile:'核对电视版本'},components:{start:'下载天气资源',cancel:'取消组件下载',uninstall:'卸载天气资源'}
 };
 export function operationLabel(domain:string,field:string,metadata:Metadata|null){return labels[domain]?.[field]||metadata?.fields[field]?.title||'保存设置';}
-export function quietResult(domain:string,field:string,value:Value){return domain==='icons'||domain==='uploads'||domain==='files'&&field==='browse'||domain==='memos'&&field==='toggle'||domain==='backup'&&field==='automatic'||domain==='quiz'&&field==='quizApp'||domain==='child'&&field==='rule'&&['enabled','locked'].includes(String((value as Record<string,unknown>)?.field));}
+export function quietResult(domain:string,field:string,value:Value){return domain==='icons'||domain==='uploads'||domain==='files'&&field==='browse'||domain==='memos'&&field==='toggle'||domain==='backup'&&field==='automatic'||domain==='quiz'&&field==='quizApp'||domain==='inputs'&&field==='setDefault'||domain==='child'&&field==='rule'&&['enabled','locked'].includes(String((value as Record<string,unknown>)?.field));}
 export function requiresTask(domain:string,field:string){return domain==='inputs'&&field==='autoEnter'||domain==='desktopSwitch'||domain==='bootAds'||domain==='guard'&&['pause','restore'].includes(field)||domain==='apps'&&field!=='renameApp'||domain==='wallpaper'&&['dailyRefresh','dailySource'].includes(field)||domain==='weather'&&field==='refresh'||domain==='backup'&&['create','export','prepareFromFile','admit','remove'].includes(field)||domain==='diagnostics'&&['export','exportInputs'].includes(field)||domain==='files'&&['receive','wallpaper','install'].includes(field);}
 export function completedNotice(label:string,operation?:Record<string,unknown>,domain='',field=''):OperationNotice{
   const detail=typeof operation?.message==='string'?operation.message:undefined;

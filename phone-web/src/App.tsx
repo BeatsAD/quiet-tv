@@ -835,7 +835,11 @@ export function App(){
   function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open} run={perform} busy={busy}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={client.restoring?client.restoreStatus.message:client.restoreStatus.canRetry||v.backupError?'读取待核对':((v.backups||[]) as unknown[]).length?`${((v.backups||[]) as unknown[]).length}份备份`:'尚未备份'} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':(client.frame?.domains.inputs?.configuration as Record<string,unknown>|undefined)?.entry?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
         onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
-    </Group></>;}
+    </Group>
+    {client.frame?.domains.cache&&<Group title="存储与缓存">
+      <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate
+        onClick={()=>open({kind:'tool',title:'清除缓存',id:'cache'})}/>
+    </Group>}</>;}
   const appFolders=folderState(client);
   function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){return <><Group><Row title="软件更新" value={metadata?.device.version} icon="DownloadIcon" navigate onClick={()=>open({kind:'update',title:'软件更新'})}/></Group><Group title="问题与反馈">{actionExists('diagnostics.export')&&<Row title="诊断日志" icon="FileTextIcon" navigate onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'})}/>}<Row title="加入交流群" value="提反馈  提建议" icon="PersonIcon" navigate onClick={()=>open({kind:'community',title:'加入交流群'})}/></Group><Group title="关于"><Row title="关于 Quiet TV" value="版本与设备信息" icon="InfoCircledIcon" navigate onClick={()=>open({kind:'about',title:'关于 Quiet TV'})}/></Group></>;}
@@ -861,6 +865,19 @@ export function App(){
             onClick={()=>void perform('systemSettings','remember',confirmation)}/>}
           {state?.hasTried&&<Row title="重新检测入口" disabled={disabled} onClick={()=>void perform('systemSettings','detect')}/>}
         </Group>;
+      }
+      if(view.id==='cache'){
+        const state=client.frame?.domains.cache;
+        const label=String(state?.label||'0.0 MB');
+        const bytes=Number(state?.bytes||0);
+        const disabled=busy||!canWrite||!state;
+        return <><Group>
+          <Row title="当前缓存占用" value={label}/>
+        </Group>
+        <p className="section-note">仅清理壁纸缩略图、图标库缓存与过期临时文件，不会删除已上传壁纸、应用图标和桌面设置。</p>
+        <button type="button" className="primary-button" disabled={disabled} onClick={()=>void perform('cache','clear',true)}>
+          {bytes>0?`清除缓存（${label}）`:'清除缓存'}
+        </button></>;
       }
       if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} newMemo={()=>{if(!memoDraftId.current)memoDraftId.current=newId();open({kind:'memo-edit',title:'新建备忘录',id:memoDraftId.current,message:''},true);}} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
     case 'memo-edit':
@@ -930,7 +947,7 @@ export function App(){
               const epoch=viewEpoch.current;
               if(await perform(domain,saver?'saverMedia':'wallpaper',item.id)&&epoch===viewEpoch.current)back();
             }}>
-              {item.bytes>0&&<ResourceImage src={client.resource(`wallpaper/${encodeURIComponent(item.id)}?v=${item.bytes}`)} alt=""/>}
+              {item.bytes>0&&<ResourceImage src={client.resource(`wallpaper/${encodeURIComponent(item.id)}?v=${encodeURIComponent(item.posterVersion||String(item.bytes))}`)} alt=""/>}
               <span><strong>{item.name}</strong><small>{mediaHint(item)}</small></span>
               {(saver?v.saverMedia:v.wallpaper)===item.id&&<Icon name="CheckIcon" className="blue"/>}
             </button>

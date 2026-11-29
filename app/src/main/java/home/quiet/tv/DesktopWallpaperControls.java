@@ -116,7 +116,7 @@ final class DesktopWallpaperControls {
         intervalEditor.setVisibility(rotating&&intervalOpen?View.VISIBLE:View.GONE);
         intervalEditor.refresh(seconds);
         rotationNote.setText(video()?tr("至少需要 2 个视频才能轮换","At least 2 videos are needed for rotation"):tr("至少需要 2 张图片才能轮换","At least 2 images are needed for rotation"));rotationNote.setVisibility(rotating&&store.snapshot().count(video())<2?View.VISIBLE:View.GONE);
-        sound.setVisibility(video()?View.VISIBLE:View.GONE);sound.available(!rotating&&!weather&&!busy);sound.checked(state.sound&&!rotating&&!weather);sound.displayDescription(rotating||weather?tr("当前方式保持静音","This mode stays muted"):"");modeChoice.refresh();media.refreshSelection();dailyStatus();rewired.run();
+        sound.setVisibility(video()?View.VISIBLE:View.GONE);sound.available(!rotating&&!weather&&!busy);sound.checked(state.sound&&!rotating&&!weather);sound.displayDescription(rotating||weather?tr("当前方式保持静音","This mode stays muted"):"");modeChoice.refresh();if(picking&&expanded)media.syncCatalog();media.refreshSelection();dailyStatus();rewired.run();
     }
     private void saveHomeContent(String key,boolean enabled){
         try{

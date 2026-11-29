@@ -28,12 +28,13 @@ final class WeatherSettingsSheet {
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
     private DesktopSettingsRow automatic,city,serviceRow;
     private TextView status,autoSummary,serviceCopy;
-    private String root="sources",error="";
+    private String root="sources",error="",lastWeatherState;
     private boolean active,destroyed,wallpaperPreview,serviceExpanded;
     private View origin;
     private int renderGeneration;
     WeatherSettingsSheet(AppManagementActivity ui,Runnable changed){this(ui,changed,()->{});}
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,busy)->{error=message;refresh();changed.run();});cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});}
+    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,busy)->{error=message;refresh();String signature=weatherState(data,message);if(!signature.equals(lastWeatherState)){lastWeatherState=signature;changed.run();}});cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});}
+    private static String weatherState(WeatherData data,String message){return (data==null?"":data.fetchedAt+"|"+data.city+"|"+data.description+"|"+data.icon+"|"+data.temperature+"|"+data.provider)+"|"+(message==null?"":message);}
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private TextView copy(String value){TextView text=ui.muted(value,14);text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.44f*ui.unit);text.setLineSpacing(ui.px(3.84f),1);return text;}
     private DesktopSettingsRow row(LinearLayout parent,String text,String tag,Runnable action,boolean toggle){DesktopSettingsRow row=new DesktopSettingsRow(ui,text,"",false);row.displayStyle();row.textSizes(14.016f,11.52f);row.hideIcon();row.setTag(tag);row.setOnClickListener(v->action.run());if(!toggle)row.tail("arrow");parent.addView(row,new LinearLayout.LayoutParams(-1,ui.px(toggle?42:45)));return row;}

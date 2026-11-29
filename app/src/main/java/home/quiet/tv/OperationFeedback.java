@@ -25,6 +25,7 @@ final class OperationFeedback {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ArrayList<Host> windows=new ArrayList<>();
     private LinearLayout capsule;
+    private TextView copyView;
     private SettingsSheetBackdrop backdrop;
     private Icon icon;
     private Host owner;
@@ -63,7 +64,8 @@ final class OperationFeedback {
     void show(Kind next,String message){
         if(message==null||message.trim().isEmpty())return;
         // Resolve after the caller has closed its sheet or returned to its parent window.
-        int request=++generation;main.postDelayed(()->{if(request==generation)present(next,message);},next==Kind.PROGRESS?200:0);
+        int request=++generation;long delay=next==Kind.PROGRESS&&!(capsule!=null&&kind==Kind.PROGRESS)?200:0;
+        main.postDelayed(()->{if(request==generation)present(next,message);},delay);
     }
     private Host currentWindow(){for(int i=windows.size()-1;i>=0;i--){Host host=windows.get(i);if(host.dialog.isShowing()&&host.box.getWindowToken()!=null)return host;}return null;}
     private void present(Kind next,String message){
@@ -71,11 +73,14 @@ final class OperationFeedback {
         long remaining=defer(kind,next,protectedUntil,SystemClock.uptimeMillis());
         if(capsule!=null&&remaining>0){if(queued!=null)main.removeCallbacks(queued);queued=()->{queued=null;present(next,message);};main.postDelayed(queued,remaining);return;}
         Host host=currentWindow();
-        if(capsule!=null&&owner==host&&kind==next&&text.equals(message)){scheduleHide(next,message);return;}
+        if(capsule!=null&&owner==host&&kind==next){
+            if(text.equals(message)){scheduleHide(next,message);return;}
+            if(next==Kind.PROGRESS&&copyView!=null){text=message;copyView.setText(message);scheduleHide(next,message);return;}
+        }
         dismissVisible();owner=host;kind=next;text=message;protectedUntil=next==Kind.ERROR?SystemClock.uptimeMillis()+1500:0;
         capsule=new LinearLayout(activity);capsule.setTag("operation-feedback");capsule.setOrientation(LinearLayout.HORIZONTAL);capsule.setGravity(Gravity.CENTER_VERTICAL);capsule.setPadding(px(20),px(10),px(20),px(10));capsule.setMinimumHeight(px(42));capsule.setFocusable(false);capsule.setClickable(false);capsule.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         icon=new Icon(activity,next);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(px(18),px(18));ip.rightMargin=px(12);capsule.addView(icon,ip);
-        TextView copy=new TextView(activity);copy.setText(message);copy.setTextColor(UiPalette.TEXT);copy.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14*unit);copy.setIncludeFontPadding(false);copy.setMaxLines(2);copy.setMaxWidth(px(host==null?360:Math.max(100,Math.min(360,host.box.getWidth()/unit-90))));capsule.addView(copy,new LinearLayout.LayoutParams(-2,-2));
+        TextView copy=new TextView(activity);copyView=copy;copy.setText(message);copy.setTextColor(UiPalette.TEXT);copy.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14*unit);copy.setIncludeFontPadding(false);copy.setMaxLines(2);copy.setMaxWidth(px(host==null?360:Math.max(100,Math.min(360,host.box.getWidth()/unit-90))));capsule.addView(copy,new LinearLayout.LayoutParams(-2,-2));
         backdrop=new SettingsSheetBackdrop(capsule,unit,(canvas,paint)->drawBackground(canvas),filter).capsule();capsule.setBackgroundDrawable(backdrop);
         if(host!=null){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.gravity=Gravity.CENTER_HORIZONTAL;lp.topMargin=px(8);lp.bottomMargin=px(8);int index=host.box.indexOfChild(host.actions);host.box.addView(capsule,index<0?host.box.getChildCount():index,lp);}
         else{
@@ -107,6 +112,7 @@ final class OperationFeedback {
         main.removeCallbacks(dismiss);if(queued!=null){main.removeCallbacks(queued);queued=null;}
         if(owner!=null)owner.space.reserve(0);
         if(icon!=null){icon.stop();icon=null;}if(capsule!=null){ViewParent parent=capsule.getParent();if(parent instanceof ViewGroup)((ViewGroup)parent).removeView(capsule);capsule=null;}
+        copyView=null;
         if(backdrop!=null){backdrop.release();backdrop=null;}owner=null;text="";
     }
     @android.annotation.TargetApi(29) private static final class Api29 {
