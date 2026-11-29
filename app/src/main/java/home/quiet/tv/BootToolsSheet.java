@@ -33,7 +33,7 @@ final class BootToolsSheet {
     private String focus="boot-home",pending,expected="",error="";
     private String phoneKey="";
     private final Runnable phoneChanged=this::phoneChanged;
-    private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested();if(key.equals(phoneKey))return;phoneKey=key;load();}
+    private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested()+":"+store.waitNetwork()+":"+store.delaySeconds();if(key.equals(phoneKey))return;phoneKey=key;load();}
 
     BootToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;store=new BootAppStore(ui);}
     private boolean open(){return !destroyed&&sheet!=null;}
@@ -124,9 +124,27 @@ final class BootToolsSheet {
             LinearLayout.LayoutParams empty=new LinearLayout.LayoutParams(0,1,1);
             empty.leftMargin=ui.px(8);row.addView(new View(ui),empty);
         }
+        DesktopSettingsRow waitRow=null,delayRow=null;
+        if(store.appBoot()){
+            waitRow=new DesktopSettingsRow(ui,"等待联网后启动","",false);
+            waitRow.hideIcon();waitRow.textSizes(13.92f,11.52f);waitRow.checked(store.waitNetwork());
+            identify(waitRow,"boot-wait-network");
+            waitRow.setOnClickListener(v->toggleWaitNetwork());
+            LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,ui.px(42));
+            wp.topMargin=ui.px(10);sheet.body.addView(waitRow,wp);
+
+            delayRow=new DesktopSettingsRow(ui,"启动延迟","",false);
+            delayRow.hideIcon();delayRow.textSizes(13.92f,11.52f);delayRow.value(BootAppStore.delayLabel(store.delaySeconds(),true));
+            identify(delayRow,"boot-delay-seconds");
+            delayRow.setOnClickListener(v->cycleDelay());
+            LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,ui.px(42));
+            dp.topMargin=ui.px(6);sheet.body.addView(delayRow,dp);
+        }
+        View lastEnabled=null;
         for(int i=0;i<choices.size();i++){
             View card=choices.get(i);
             if(!card.isEnabled())continue;
+            lastEnabled=card;
             int start=i/COLUMNS*COLUMNS,end=Math.min(start+COLUMNS,choices.size());
             int left=i-1,right=i+1;
             while(left>=start&&!choices.get(left).isEnabled())left--;
@@ -134,7 +152,36 @@ final class BootToolsSheet {
             card.setNextFocusLeftId(left>=start?choices.get(left).getId():card.getId());
             card.setNextFocusRightId(right<end?choices.get(right).getId():card.getId());
             card.setNextFocusUpId(gridNeighbor(choices,i,-COLUMNS,close.getId()));
-            card.setNextFocusDownId(gridNeighbor(choices,i,COLUMNS,card.getId()));
+            card.setNextFocusDownId(gridNeighbor(choices,i,COLUMNS,waitRow!=null?waitRow.getId():card.getId()));
+        }
+        if(waitRow!=null&&delayRow!=null){
+            waitRow.setNextFocusLeftId(waitRow.getId());waitRow.setNextFocusRightId(waitRow.getId());
+            waitRow.setNextFocusUpId(lastEnabled!=null?lastEnabled.getId():close.getId());
+            waitRow.setNextFocusDownId(delayRow.getId());
+            delayRow.setNextFocusLeftId(delayRow.getId());delayRow.setNextFocusRightId(delayRow.getId());
+            delayRow.setNextFocusUpId(waitRow.getId());delayRow.setNextFocusDownId(delayRow.getId());
+        }
+    }
+    private void toggleWaitNetwork(){
+        if(loading||!store.appBoot())return;error="";
+        try{
+            boolean next=!store.waitNetwork();
+            store.waitNetwork(next);
+            focus="boot-wait-network";render();
+            ui.success(next?"已开启等待联网后启动":"已关闭等待联网后启动");
+        }catch(IOException|RuntimeException failure){
+            error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
+        }
+    }
+    private void cycleDelay(){
+        if(loading||!store.appBoot())return;error="";
+        try{
+            int next=BootAppStore.nextDelay(store.delaySeconds());
+            store.delaySeconds(next);
+            focus="boot-delay-seconds";render();
+            ui.success("启动延迟已设为 "+BootAppStore.delayLabel(next,true));
+        }catch(IOException|RuntimeException failure){
+            error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
         }
     }
     private int gridNeighbor(List<View> choices,int index,int step,int fallback){

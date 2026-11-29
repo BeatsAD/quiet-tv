@@ -13,17 +13,24 @@ final class SourceSearch {
         final HdmiTarget target;
         final TvInputPanels.Panel panel;
         final VendorTvInputs.Source vendor;
-        final boolean standard;
+        final boolean standard,hdmi;
         final int connection;
         Candidate(String key,String scope,String label,String owner,String sourceId,HdmiTarget target,
-                  TvInputPanels.Panel panel,VendorTvInputs.Source vendor,boolean standard,String transport,int connection){
+                  TvInputPanels.Panel panel,VendorTvInputs.Source vendor,boolean standard,boolean hdmi,String transport,int connection){
             this.key=key;this.scope=scope;this.label=label;this.owner=owner;this.sourceId=sourceId;this.target=target;
-            this.panel=panel;this.vendor=vendor;this.standard=standard;this.transport=transport;this.connection=connection;
+            this.panel=panel;this.vendor=vendor;this.standard=standard;this.hdmi=hdmi;this.transport=transport;this.connection=connection;
             id=SettingsRouteMemory.identity(key+"\n"+transport);
         }
         JSONObject json()throws JSONException{
             return new JSONObject().put("id",id).put("group",key).put("scope",scope).put("label",label).put("kind",panel==null?"input":"panel")
-                .put("sourceId",sourceId).put("transport",transport).put("directHdmi",target!=null).put("connection",connection);
+                .put("sourceId",sourceId).put("transport",transport).put("method",methodLabel())
+                .put("directHdmi",target!=null).put("connection",connection);
+        }
+        boolean canSetDefault(boolean hasHdmiDefault){return hdmi||panel!=null&&!hasHdmiDefault;}
+        String methodLabel(){
+            if("adb".equals(transport))return "ADB 调用";
+            if(panel!=null)return "原厂菜单";
+            return standard?"系统调用":"厂商调用";
         }
         SavedInputLaunch prepare(Context context,InputPairingState receipt)throws Exception{
             if(panel!=null)return new PanelLaunch(context,this,receipt);
@@ -76,14 +83,13 @@ final class SourceSearch {
                 &&saved.optString("id").equals(SystemEntryMaintenance.panelId(candidate.panel))&&saved.optString("scope").equals(candidate.scope)
                 &&saved.optString("transport","native").equals(candidate.transport);
         }
-        BootAppStore store=new BootAppStore(context);HdmiTarget target=HdmiTarget.decode(store.watchTarget());
-        return store.tested()&&target!=null&&target.matches(candidate.target);
+        return new SourcePairingStore(context).verified(candidate.target);
     }
     static boolean service(String services,String name){return java.util.regex.Pattern.compile("(?m)^\\s*"+name+"\\s*$").matcher(services).find();}
     static JSONObject quality(Exception failure)throws JSONException{return new JSONObject().put("state",InputAdb.quality(failure)).put("errorType",failure.getClass().getSimpleName());}
     static Candidate panel(Context context,TvInputPanels.Panel panel,String transport)throws Exception{
         return new Candidate("panel:"+SystemEntryMaintenance.panelId(panel),SystemEntryMaintenance.panelScope(context,panel),panel.profile.label(true),
-            panel.component.getPackageName(),"",null,panel,null,false,transport,-1);
+            panel.component.getPackageName(),"",null,panel,null,false,false,transport,-1);
     }
     private static void vendors(Context context,List<VendorTvInputs.Source> sources,List<HdmiTarget> targets,List<Candidate> result)throws Exception{
         Map<String,HdmiTarget> direct=new HashMap<>();for(HdmiTarget target:targets)direct.put(target.id,target);
@@ -91,10 +97,10 @@ final class SourceSearch {
         for(VendorTvInputs.Source source:sources){
             String custom=names.label(source.key),label=custom.isEmpty()?source.label:custom;
             HdmiTarget target=direct.get(source.key);
-            result.add(new Candidate("vendor:"+source.key,VendorTvInputs.scope(context,source),label,source.owner,source.key,target,null,source,false,"native",-1));
+            result.add(new Candidate("vendor:"+source.key,VendorTvInputs.scope(context,source),label,source.owner,source.key,target,null,source,false,source.hdmi,"native",-1));
             if(target!=null&&source.intent!=null&&InputAdb.connected()){
                 HdmiTarget adb=AdbHdmi.target("vendor",target,source.intent);
-                result.add(new Candidate("vendor:"+source.key,adb.scope,label,source.owner,source.key,adb,null,source,false,"adb",-1));
+                result.add(new Candidate("vendor:"+source.key,adb.scope,label,source.owner,source.key,adb,null,source,false,source.hdmi,"adb",-1));
             }
         }
     }
@@ -115,11 +121,12 @@ final class SourceSearch {
                 try{if(manager!=null)connection=manager.getInputState(id);}catch(RuntimeException unavailable){/* Unknown is not disconnected. */}
                 String scope=DeviceInputProfile.digest(Build.FINGERPRINT+"\n"+id+"\n"+VendorTvInputs.packageStamp(context,owner));
                 HdmiTarget target=direct.get(id);if(target!=null)scope=target.scope;
-                result.add(new Candidate("standard:"+id,scope,controller.inputLabel(input),owner,id,target,null,null,true,"native",connection));
+                boolean hdmi=input.getType()==android.media.tv.TvInputInfo.TYPE_HDMI;
+                result.add(new Candidate("standard:"+id,scope,controller.inputLabel(input),owner,id,target,null,null,true,hdmi,"native",connection));
                 if(target!=null&&InputAdb.connected()){
                     android.content.Intent intent=controller.hdmiIntent(input);
                     if(intent!=null){HdmiTarget adb=AdbHdmi.target("standard",target,intent);
-                        result.add(new Candidate("standard:"+id,adb.scope,controller.inputLabel(input),owner,id,adb,null,null,true,"adb",connection));}
+                        result.add(new Candidate("standard:"+id,adb.scope,controller.inputLabel(input),owner,id,adb,null,null,true,hdmi,"adb",connection));}
                 }
             }catch(RuntimeException unavailable){DiagnosticLog.error("input.search.item_failed",unavailable);}
             if(!progress.publish("正在读取厂商输入",result,channels))return false;

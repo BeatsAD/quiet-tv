@@ -21,6 +21,8 @@ final class SourcePairing {
     private String searchId="",searchState="IDLE",stage="",owner="",error="";
     private Future<?> work;
     private InputPairingState test;
+    private DefaultSelection defaultSelection;
+    private final Set<String> failedRoutes=new HashSet<>();
     private boolean saving;
     private Runnable searchTimeout;
     private SourcePairing(Context context){this.context=context;store=new SourcePairingStore(context);}
@@ -41,7 +43,7 @@ final class SourcePairing {
     }
     synchronized String owner(){return owner;}
     synchronized String search(String actor)throws Exception{
-        requireIdle();owner=actor;error="";test=null;candidates.clear();channels=new JSONObject();
+        requireIdle();owner=actor;error="";test=null;defaultSelection=null;candidates.clear();channels=new JSONObject();
         searchId=UUID.randomUUID().toString();searchState="SEARCHING";stage="正在读取电视输入";final String id=searchId;
         if(searchTimeout!=null)main.removeCallbacks(searchTimeout);
         searchTimeout=()->{synchronized(SourcePairing.this){if(id.equals(searchId))cancelSearch("TIMEOUT");}};main.postDelayed(searchTimeout,30000);
@@ -69,6 +71,81 @@ final class SourcePairing {
         InputSourceObservation.stop("cancelled");record();
     }
     synchronized void cancelSearchFromUi(){if("tv".equals(owner))cancelSearch("CANCELLED");}
+    private static final class DefaultSelection {
+        final String group,label;
+        String candidate,state="CHECKING";
+        DefaultSelection(SourceSearch.Candidate selected){
+            group=selected.key;label=selected.label;candidate=selected.id;
+        }
+    }
+    private static String routeIdentity(HdmiTarget target){return target.kind+"\n"+target.id+"\n"+target.scope;}
+    synchronized void defaultFailed(String saved){rememberFailure(HdmiTarget.decode(saved));}
+    private synchronized boolean failedRoute(HdmiTarget target){return target!=null&&failedRoutes.contains(routeIdentity(target));}
+    private void rememberFailure(HdmiTarget target){if(target!=null)failedRoutes.add(routeIdentity(target));}
+    private void rememberTrialFailure(InputPairingState receipt){
+        SourceSearch.Candidate selected=candidate(receipt.candidate);
+        if(selected!=null)rememberFailure(selected.target);
+    }
+    synchronized SourceSearch.Candidate trialCandidate(String group,String avoid){
+        SourceSearch.Candidate first=null,next=null;
+        for(SourceSearch.Candidate item:candidates){
+            if(!item.key.equals(group))continue;
+            if(first==null||first.target==null&&item.target!=null)first=item;
+            if(!item.id.equals(avoid)&&!failedRoute(item.target)&&(next==null||next.target==null&&item.target!=null))next=item;
+        }
+        return next==null?first:next;
+    }
+    synchronized void selectDefault(String actor,String id,String expected)throws Exception{
+        requireIdle();
+        SourceSearch.Candidate selected=candidate(id);
+        if(selected==null||!store.revision().equals(expected))throw new IllegalStateException("信号源或配置已变化，请重新检测");
+        String savedHdmi=new BootAppStore(context).watchTarget();
+        if(!selected.canSetDefault(!savedHdmi.isEmpty()))throw new IllegalArgumentException("此入口可在信号源菜单中临时打开");
+        final DefaultSelection selection=new DefaultSelection(selected);
+        final List<SourceSearch.Candidate> methods=new ArrayList<>();
+        HdmiTarget saved=HdmiTarget.decode(savedHdmi);
+        boolean recovering=false;
+        for(SourceSearch.Candidate item:candidates)if(item.key.equals(selection.group)){
+            methods.add(item);recovering|=saved!=null&&saved.matches(item.target)&&failedRoute(item.target);
+        }
+        final boolean mustTry=recovering;
+        owner=actor;error="";test=null;defaultSelection=selection;saving=true;
+        worker.execute(()->{
+            try{
+                SourceSearch.Candidate direct=mustTry?null:directCandidate(methods);
+                synchronized(SourcePairing.this){
+                    if(!store.revision().equals(expected))throw new IllegalStateException("配置已变化，请重新检测");
+                    if(direct==null||failedRoute(direct.target)){
+                        SourceSearch.Candidate trial=trialCandidate(selection.group,"");
+                        if(trial==null)throw new IllegalStateException("信号源已变化，请重新检测");
+                        selection.candidate=trial.id;
+                        selection.state="TRIAL";
+                    }else{
+                        HdmiTarget current=HdmiTarget.decode(new BootAppStore(context).watchTarget());
+                        if(!direct.target.matches(current))store.commit(null,direct.target,direct.label,direct.sourceId,direct.owner,expected,store.verified(direct.target));
+                        selection.candidate=direct.id;
+                        selection.state="SAVED";
+                    }
+                }
+            }catch(Exception failure){
+                synchronized(SourcePairing.this){selection.state="FAILED";error=failure.getMessage()==null?"保存默认信号源失败":failure.getMessage();}
+                DiagnosticLog.error("input.default.save_failed",failure);
+            }finally{synchronized(SourcePairing.this){saving=false;record();}}
+        });
+    }
+    private SourceSearch.Candidate directCandidate(List<SourceSearch.Candidate> methods){
+        for(boolean verifiedOnly:new boolean[]{true,false})for(SourceSearch.Candidate item:methods){
+            HdmiTarget target=item.target;
+            if(target==null||failedRoute(target))continue;
+            boolean verified=store.verified(target);
+            if(verifiedOnly!=verified||!verified&&!target.systemPassthrough)continue;
+            try{
+                SavedInputLaunch launch=target.prepare(context);
+                if(launch!=null&&launch.current(context))return item;
+            }catch(Exception unavailable){DiagnosticLog.error("input.default.prepare_failed",unavailable);}
+        }
+        return null;
+    }
     synchronized String request(String actor,String id,String scope,String expected,String label)throws Exception{
         requireIdle();SourceSearch.Candidate selected=candidate(id);
         if(selected==null||!selected.scope.equals(scope)||!store.revision().equals(expected))throw new IllegalStateException("搜索结果或配置已变化，请重新读取");
@@ -91,7 +168,7 @@ final class SourcePairing {
             main.post(()->{
                 synchronized(SourcePairing.this){
                     receipt.expire(now());if(test!=receipt||!"PREPARING".equals(receipt.state))return;
-                    if(prepared==null){receipt.state="FAILED";error="入口暂不可用，请重新检测";record();return;}
+                    if(prepared==null){receipt.state="FAILED";rememberTrialFailure(receipt);error="入口暂不可用，请重新检测";record();return;}
                 }
                 callback.accept(receipt,prepared);
             });
@@ -129,8 +206,11 @@ final class SourcePairing {
     }
     private void completeDispatch(InputPairingState receipt,boolean opened,Runnable finished){
         synchronized(this){if(test==receipt){receipt.dispatched(opened,now());
-            if(!opened)error="ADB_UNAVAILABLE".equals(receipt.failure)?"本机调试连接不可用，原配置已保留":"RESTRICTED".equals(receipt.failure)?"系统拒绝此调用方式，原配置已保留"
-                :"PERMISSION".equals(receipt.failure)?"系统未授予电视频道读取权限，请使用原厂信号源菜单":"NO_CHANNELS".equals(receipt.failure)?"尚未配置电视频道，请在原厂设置中搜台":"此方式未能打开，请尝试其他候选";
+            if(!opened){
+                rememberTrialFailure(receipt);
+                error="ADB_UNAVAILABLE".equals(receipt.failure)?"本机调试连接不可用，原配置已保留":"RESTRICTED".equals(receipt.failure)?"系统拒绝此调用方式，原配置已保留"
+                    :"PERMISSION".equals(receipt.failure)?"系统未授予电视频道读取权限，请使用原厂信号源菜单":"NO_CHANNELS".equals(receipt.failure)?"尚未配置电视频道，请在原厂设置中搜台":"试切未能打开此信号源";
+            }
             record();}}
         if(Looper.myLooper()==Looper.getMainLooper())finished.run();else main.post(finished);
     }
@@ -153,7 +233,7 @@ final class SourcePairing {
         if(saving||test==null||!actor.equals(test.owner)||!token.equals(test.request))throw new IllegalStateException("测试已变化或正在保存");
         final InputPairingState receipt=test;receipt.expire(now());
         if(!"DISPATCHED_UNVERIFIED".equals(receipt.state))throw new IllegalStateException("此测试尚不能确认");
-        if(!worked){receipt.confirm(token,receipt.scope,store.revision(),false,source,observed,now());record();return;}
+        if(!worked){receipt.confirm(token,receipt.scope,store.revision(),false,source,observed,now());rememberTrialFailure(receipt);record();return;}
         SourceSearch.Candidate selected=candidate(receipt.candidate);
         if(selected==null)throw new IllegalStateException("候选已失效");
         if(selected.panel==null&&(!physical||!"user".equals(source)))throw new IllegalArgumentException("端口需要用户确认画面和声音");
@@ -175,9 +255,13 @@ final class SourcePairing {
                         if(labels!=null&&!receipt.label.isEmpty())for(Iterator<String> ids=labels.keys();ids.hasNext();){
                             String other=ids.next();if(!other.equals(fresh.sourceId)&&label.equals(store.label(other)))throw new IllegalStateException("此名称已由其他配对端口使用，请先校准该端口或恢复配对默认设置");
                         }
-                        store.commit(null,fresh.target,label,fresh.sourceId,fresh.owner,receipt.revision);
+                        store.commit(null,fresh.target,label,fresh.sourceId,fresh.owner,receipt.revision,true);
+                        failedRoutes.remove(routeIdentity(fresh.target));
                     }
                     receipt.savedKind=fresh.panel!=null?"entry":fresh.target!=null?"hdmi":"observed_input";receipt.state="SAVED";
+                    if(defaultSelection!=null&&defaultSelection.group.equals(fresh.key)){
+                        defaultSelection.state=fresh.target==null?"RECORDED":"SAVED";
+                    }
                 }
             }catch(Exception failure){synchronized(SourcePairing.this){if(test==receipt){receipt.state="FAILED";error=failure.getMessage()==null?"保存失败，原配置保留":failure.getMessage();}}DiagnosticLog.error("input.pairing.save_failed",failure);}
             finally{synchronized(SourcePairing.this){saving=false;record();}}
@@ -187,18 +271,34 @@ final class SourcePairing {
         requireIdle();owner=actor;return InputSourceObservation.start(context,raw);
     }
     void restore(String actor,String expected,boolean defaults)throws Exception{
-        synchronized(this){requireIdle();owner=actor;saving=true;error="";test=null;}
+        synchronized(this){requireIdle();owner=actor;saving=true;error="";test=null;defaultSelection=null;}
         worker.execute(()->{try{store.restore(expected,defaults);}catch(Exception failure){synchronized(this){error=failure.getMessage();}}
             finally{synchronized(this){saving=false;record();}}});
     }
     synchronized JSONObject snapshot()throws Exception{
-        if(test!=null)test.expire(now());JSONArray values=new JSONArray();for(SourceSearch.Candidate candidate:candidates)values.put(candidate.json().put("confirmed",SourceSearch.confirmed(context,candidate)));
+        if(test!=null)test.expire(now());
+        JSONArray values=new JSONArray();
+        String savedHdmi=new BootAppStore(context).watchTarget();
+        HdmiTarget current=HdmiTarget.decode(savedHdmi);
+        for(SourceSearch.Candidate candidate:candidates)values.put(candidate.json().put("confirmed",SourceSearch.confirmed(context,candidate))
+            .put("isDefault",current!=null&&current.matches(candidate.target))
+            .put("defaultEligible",candidate.canSetDefault(!savedHdmi.isEmpty())));
         JSONObject result=new JSONObject().put("schemaVersion",1).put("owner",owner).put("searchId",searchId).put("searchState",searchState)
             .put("stage",stage).put("channels",channels).put("candidates",values).put("revision",store.revision()).put("configuration",store.value())
             .put("watch",store.watchSnapshot()).put("previousConfiguration",store.previousSummary()).put("baseProfile",new DeviceInputProfile(context).snapshot())
             .put("saving",saving).put("error",error).put("observation",InputSourceObservation.status(context));
         if(test!=null)result.put("test",new JSONObject().put("request",test.request).put("candidate",test.candidate).put("state",test.state)
             .put("label",test.label).put("savedKind",test.savedKind).put("failure",test.failure).put("source",test.source).put("observed",test.observed).put("scope",test.scope));
+        if(defaultSelection!=null){
+            String trialId=defaultSelection.candidate;
+            if("TRIAL".equals(defaultSelection.state)&&test!=null&&("FAILED".equals(test.state)||"REJECTED".equals(test.state))){
+                SourceSearch.Candidate tested=candidate(test.candidate);
+                SourceSearch.Candidate alternative=tested!=null&&tested.key.equals(defaultSelection.group)?trialCandidate(tested.key,tested.id):null;
+                if(alternative!=null)trialId=alternative.id;
+            }
+            result.put("defaultSelection",new JSONObject().put("group",defaultSelection.group).put("label",defaultSelection.label)
+                .put("candidate",trialId).put("state",defaultSelection.state));
+        }
         return result;
     }
     private String notifiedRevision="";

@@ -119,7 +119,7 @@ final class ScreensaverDisplayControls {
     private void saveSettings(Edit edit)throws IOException{writeSettings(edit);draftMode="";refresh();scene();}
     void refresh(){
         if(settings==null||choose==null)return;ScreensaverSettings current=store.current();if(current!=null)settings=current;
-        boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(settings.doubleOk);choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);
+        boolean custom=ScreensaverSettings.CUSTOM.equals(settings.mode);doubleOk.checked(settings.doubleOk);choose.setVisibility(custom?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");library.setVisibility(custom&&expanded?View.VISIBLE:View.GONE);if(custom&&expanded&&materials!=null)materials.syncCatalog();time.setVisibility(settings.clockOnly()?View.GONE:View.VISIBLE);time.checked(settings.showTime);weather.checked(settings.showWeather);
         movieMedia.setVisibility(settings.movieWall()?View.VISIBLE:View.GONE);
         movieMedia.value(moviePanel.summary());
         boolean wall=settings.wall();

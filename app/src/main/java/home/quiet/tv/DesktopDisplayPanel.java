@@ -24,6 +24,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private ScreensaverPreviewView saverPreview;
     private FrameLayout previewHost;
     private boolean previewReady;
+    private boolean previewMemoryRequested;
     private ImageView previewPlaceholder;
     private androidx.core.view.OneShotPreDrawListener desktopNavigation;
     private TextView saverError;
@@ -73,13 +74,15 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private int scrollY;
     private final Map<String,DesktopSettingsRow> choices=new LinkedHashMap<>();
     private final android.os.Handler main=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable changed=()->{saverControls.refresh();refreshControls();};
+    private final Runnable refreshControlsTask=()->{if(showing)refreshControls();};
+    private final Runnable changed=()->{main.removeCallbacks(refreshControlsTask);saverControls.refresh();refreshControls();};
     private final Runnable mediaNamesChanged=()->{wallControls.refreshNames();saverControls.refreshNames();};
     DesktopDisplayPanel(AppManagementActivity activity){super(activity);}
     private String tr(String zh,String en){return activity.tr(zh,en);}
+    private void scheduleRefreshControls(){main.removeCallbacks(refreshControlsTask);main.post(refreshControlsTask);}
     @Override public void onCreate(Bundle state){
         chinese=activity.chinese();fixedGreeting=activity.fixedGreeting();desktopStore=new DesktopSettingsStore(this);weatherStore=new WeatherStore(this);LegacyHomeKeyService.prepare(this);
-        pageRoot=column();pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);mediaImport=new DesktopMediaImportPanel(activity);weatherEditor=new WeatherSettingsSheet(activity,this::refreshControls);makeDesktop();
+        pageRoot=column();pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);mediaImport=new DesktopMediaImportPanel(activity);weatherEditor=new WeatherSettingsSheet(activity,this::scheduleRefreshControls);makeDesktop();
         if(state!=null){
             selectSection(Section.fromSavedId(state.getInt("section")));
             focusTag=state.getString("focus");
@@ -378,15 +381,15 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         HomePreviewView previous=preview;
         if(previous==null)return;
         preview=null;
-        previewHost.removeView(previous);
         previous.destroy();
+        previewHost.removeView(previous);
     }
     private void releaseSaverPreview(){
         ScreensaverPreviewView previous=saverPreview;
         if(previous==null)return;
         saverPreview=null;
-        previewHost.removeView(previous);
         previous.destroy();
+        previewHost.removeView(previous);
     }
     private final Runnable releaseStoppedPreviews=()->{
         if(mediaResumed)return;
@@ -527,12 +530,14 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         preview.showSecondScreen(second);renderPreviewFeedback();
     }
     private void showWallpaperPreview(String id,boolean weather,boolean dayNight,boolean muted,String error){
-        if(!wallScene||!previewReady||!mediaResumed)return;weatherEditor.wallpaperPreview(weather);View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!wallControls.contains(focus))return;
-        releaseSaverPreview();previewSecond=false;ensureDesktopPreview();previewTitle.setText(tr("桌面预览","Desktop preview"));preview.showSecondScreen(false);preview.previewBackground(id,weather,dayNight,muted);resumeMediaPreview();previewNotice(error);renderPreviewFeedback();
+        if(!wallScene||!previewReady||!mediaResumed)return;View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!wallControls.contains(focus))return;
+        releaseSaverPreview();previewSecond=false;ensureDesktopPreview();weatherEditor.wallpaperPreview(weather);previewTitle.setText(tr("桌面预览","Desktop preview"));preview.showSecondScreen(false);preview.previewBackground(id,weather,dayNight,muted);resumeMediaPreview();previewNotice(error);renderPreviewFeedback();
     }
     private void showSaverPreview(ScreensaverSettings settings,String candidate){
-        if(!saverScene||previewHost==null)return;weatherEditor.wallpaperPreview(settings.showWeather||ScreensaverSettings.FOLLOW.equals(settings.mode)&&WallpaperStore.get(activity).snapshot().weather);View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!saverControls.contains(focus))return;ensureSaverPreview();
-        releaseDesktopPreview();previewTitle.setText(tr("屏保预览","Screensaver preview"));saverPreview.setVisibility(View.VISIBLE);saverPreview.show(settings,candidate);resumeMediaPreview();renderPreviewFeedback();
+        if(!saverScene||previewHost==null)return;View focus=getCurrentFocus();if(desktopScroll.hasFocus()&&!saverControls.contains(focus))return;
+        ensureSaverPreview();releaseDesktopPreview();
+        weatherEditor.wallpaperPreview(settings.showWeather||ScreensaverSettings.FOLLOW.equals(settings.mode)&&WallpaperStore.get(activity).snapshot().weather);
+        previewTitle.setText(tr("屏保预览","Screensaver preview"));saverPreview.setVisibility(View.VISIBLE);saverPreview.show(settings,candidate);resumeMediaPreview();renderPreviewFeedback();
     }
     private void previewNotice(String text){if(saverError!=null){saverError.setText(text);saverError.setVisibility(View.GONE);}renderPreviewFeedback();}
     private void previewSaveFailed(String text){saveError=text;error(text);renderPreviewFeedback();}
@@ -612,10 +617,17 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     @Override void managementMoreOptions(LinearLayout menu){managementMoreOption(menu,tr("设为桌面","Set as Home"),()->startActivity(new Intent(activity,MaintenanceHelpActivity.class)));super.managementMoreOptions(menu);}
     void weatherComponent(){selectSection(Section.WALLPAPER);revealSection();wallControls.focusComponent();OptionalComponentsUi.show(activity,"weather");}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=sectionTabs.get(section);target.requestFocus();}
-    @Override protected void onResume(){super.onResume();mediaResumed=true;mediaImport.resume();weatherEditor.resume();wallControls.resume();PhoneSettingsSession.get(activity).observeConfiguration(changed);PhoneSettingsSession.get(activity).observeMediaNames(mediaNamesChanged);mediaNamesChanged.run();getSharedPreferences("desktop-settings",0).registerOnSharedPreferenceChangeListener(this);getSharedPreferences("weather",0).registerOnSharedPreferenceChangeListener(this);resumeMediaPreview();saverControls.refresh();showCurrentPreview();refreshControls();desktopScroll.post(()->{if(showing){desktopScroll.scrollTo(0,scrollY);View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target!=null&&target.isShown()&&target.isEnabled())target.requestFocusFromTouch();}});greetingEditor.restoreFocus();}
-    @Override protected void onPause(){mediaResumed=false;if(previewFeedback!=null)previewFeedback.stop();mediaImport.pause();weatherEditor.pause();wallControls.pause();PhoneSettingsSession.get(activity).forgetConfiguration(changed);PhoneSettingsSession.get(activity).forgetMediaNames(mediaNamesChanged);if(saverPreview!=null)saverPreview.pause();saverControls.pause();cancelAdjustment();for(DisplayAppearanceChoice choice:appearanceChoices)choice.cancel(false);remember();getSharedPreferences("desktop-settings",0).unregisterOnSharedPreferenceChangeListener(this);getSharedPreferences("weather",0).unregisterOnSharedPreferenceChangeListener(this);main.removeCallbacks(changed);if(preview!=null)preview.pause();greetingEditor.pause();super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(!previewMemoryRequested&&DiagnosticLog.recording()){
+            previewMemoryRequested=true;
+            DiagnosticProbe.startPreviewMemory();
+        }
+        mediaResumed=true;mediaImport.resume();weatherEditor.resume();wallControls.resume();PhoneSettingsSession.get(activity).observeConfiguration(changed);PhoneSettingsSession.get(activity).observeMediaNames(mediaNamesChanged);mediaNamesChanged.run();getSharedPreferences("desktop-settings",0).registerOnSharedPreferenceChangeListener(this);getSharedPreferences("weather",0).registerOnSharedPreferenceChangeListener(this);resumeMediaPreview();saverControls.refresh();showCurrentPreview();refreshControls();desktopScroll.post(()->{if(showing){desktopScroll.scrollTo(0,scrollY);View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target!=null&&target.isShown()&&target.isEnabled())target.requestFocusFromTouch();}});greetingEditor.restoreFocus();
+    }
+    @Override protected void onPause(){mediaResumed=false;if(previewFeedback!=null)previewFeedback.stop();mediaImport.pause();weatherEditor.pause();wallControls.pause();PhoneSettingsSession.get(activity).forgetConfiguration(changed);PhoneSettingsSession.get(activity).forgetMediaNames(mediaNamesChanged);if(saverPreview!=null)saverPreview.pause();saverControls.pause();cancelAdjustment();for(DisplayAppearanceChoice choice:appearanceChoices)choice.cancel(false);remember();getSharedPreferences("desktop-settings",0).unregisterOnSharedPreferenceChangeListener(this);getSharedPreferences("weather",0).unregisterOnSharedPreferenceChangeListener(this);main.removeCallbacks(changed);main.removeCallbacks(refreshControlsTask);if(preview!=null)preview.pause();greetingEditor.pause();super.onPause();}
     @Override protected void onStop(){main.post(releaseStoppedPreviews);}
-    @Override protected void onDestroy(){main.removeCallbacks(releaseStoppedPreviews);desktopScroll.getViewTreeObserver().removeGlobalOnLayoutListener(desktopGeometry);if(desktopNavigation!=null){desktopNavigation.removeListener();desktopNavigation=null;}releaseDesktopPreview();releaseSaverPreview();saverControls.destroy();wallControls.destroy();weatherEditor.destroy();mediaImport.destroy();greetingEditor.destroy();homeButtons.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){main.removeCallbacks(releaseStoppedPreviews);main.removeCallbacks(changed);main.removeCallbacks(refreshControlsTask);desktopScroll.getViewTreeObserver().removeGlobalOnLayoutListener(desktopGeometry);if(desktopNavigation!=null){desktopNavigation.removeListener();desktopNavigation=null;}releaseDesktopPreview();releaseSaverPreview();saverControls.destroy();wallControls.destroy();weatherEditor.destroy();mediaImport.destroy();greetingEditor.destroy();homeButtons.destroy();super.onDestroy();}
     @Override protected void onSaveInstanceState(Bundle state){cancelAdjustment();remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);state.putInt("section",section.savedId);greetingEditor.saveState(state);homeButtons.saveState(state);saverControls.save(state);wallControls.save(state);weatherEditor.save(state);mediaImport.saveState(state);}
     @Override void activityResult(int request,int result,Intent data){super.activityResult(request,result,data);mediaImport.activityResult(request,result,data);}
     @Override void permissionResult(int request,int[] results){super.permissionResult(request,results);mediaImport.permissionResult(request);weatherEditor.permissionResult(request);}

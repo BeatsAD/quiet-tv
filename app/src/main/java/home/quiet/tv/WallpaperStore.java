@@ -259,9 +259,19 @@ final class WallpaperStore {
         long capacity=videoCapacity();DiagnosticLog.info("storage.decision","storage=internal_wallpaper step=video_admission incomingBytes="+incoming+" maximumBytes="+capacity+" accepted="+(incoming<=capacity));
         if(incoming>capacity)throw VideoDiagnostics.failure("capacity","storage_space_low","电视存储空间不足 / Not enough TV storage");
     }
-    boolean saveVideoPoster(String id,Bitmap image)throws IOException{
+    boolean hasVideoPoster(String id){
         File destination=poster(id);
-        synchronized(this){WallpaperCatalog.Entry entry=catalog.find(id);if(entry==null||!entry.video()||destination.isFile())return false;}
+        return destination.isFile()&&destination.length()>0;
+    }
+    boolean saveVideoPoster(String id,Bitmap image)throws IOException{return saveVideoPoster(id,image,false);}
+    boolean saveVideoPoster(String id,Bitmap image,boolean replace)throws IOException{
+        File destination=poster(id);
+        synchronized(this){
+            WallpaperCatalog.Entry entry=catalog.find(id);
+            if(entry==null||!entry.video())return false;
+            boolean exists=destination.isFile();
+            if(exists&&(destination.length()>0&&!replace||DesktopBackups.retains(destination)))return false;
+        }
         File pending=videoIncoming();
         try{
             try(FileOutputStream stream=new FileOutputStream(pending)){
@@ -269,7 +279,10 @@ final class WallpaperStore {
             }
             synchronized(this){
                 // Deletion and final publication share this lock; encoding never holds it.
-                WallpaperCatalog.Entry entry=catalog.find(id);if(entry==null||!entry.video()||destination.isFile())return false;
+                WallpaperCatalog.Entry entry=catalog.find(id);
+                if(entry==null||!entry.video())return false;
+                boolean exists=destination.isFile();
+                if(exists&&(destination.length()>0&&!replace||DesktopBackups.retains(destination)))return false;
                 if(!pending.renameTo(destination))throw new IOException("Unable to save video poster");return true;
             }
         }finally{if(pending.isFile()&&!pending.delete())Log.w("QuietTV","Video poster temporary file retained");}

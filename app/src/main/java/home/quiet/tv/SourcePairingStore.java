@@ -28,8 +28,19 @@ final class SourcePairingStore {
             .put("configuration",value()).put("watch",prefs.getString("watch-hdmi","")).put("label",prefs.getString("watch-label","HDMI"))
             .put("tested",prefs.getString("tested-hdmi","")).put("boot",prefs.getBoolean("hdmi-boot",false));
     }
-    void saveEntry(JSONObject entry,String expected)throws Exception{commit(entry,null,null,"","",expected);}
-    void commit(JSONObject entry,HdmiTarget target,String label,String sourceId,String owner,String expected)throws Exception{
+    private HdmiTarget verifiedDefault(){
+        String watch=prefs.getString("watch-hdmi","");
+        return !watch.isEmpty()&&watch.equals(prefs.getString("tested-hdmi",""))?HdmiTarget.decode(watch):null;
+    }
+    private static String routeKey(HdmiTarget target){return target.kind+":"+target.id;}
+    boolean verified(HdmiTarget target){
+        if(target==null)return false;
+        if(target.matches(verifiedDefault()))return true;
+        JSONObject routes=value().optJSONObject("verifiedRoutes");
+        return routes!=null&&target.scope.equals(routes.optString(routeKey(target)));
+    }
+    void saveEntry(JSONObject entry,String expected)throws Exception{commit(entry,null,null,"","",expected,false);}
+    void commit(JSONObject entry,HdmiTarget target,String label,String sourceId,String owner,String expected,boolean verified)throws Exception{
         synchronized(BootAppStore.class){
             if(!revision().equals(expected))throw new IllegalStateException("配置已变化，请重新读取");
             JSONObject next=value();SharedPreferences.Editor edit=prefs.edit().putString("source-pairing-before",backup().toString());
@@ -41,8 +52,14 @@ final class SourcePairingStore {
                 if(!sourceId.isEmpty())labels.put(sourceId,new JSONObject().put("label",name).put("owner",owner)
                     .put("fingerprint",Build.FINGERPRINT).put("packageStamp",VendorTvInputs.packageStamp(context,owner)));
                 next.put("labels",labels);
+                JSONObject routes=next.optJSONObject("verifiedRoutes");
+                if(routes==null)routes=new JSONObject();
+                HdmiTarget previous=verifiedDefault();
+                if(previous!=null)routes.put(routeKey(previous),previous.scope);
+                if(verified)routes.put(routeKey(target),target.scope);
+                if(routes.length()>0)next.put("verifiedRoutes",routes);
                 String saved=target.withLabel(name).encode();
-                edit.putString("watch-hdmi",saved).putString("watch-label",name).putString("tested-hdmi",saved)
+                edit.putString("watch-hdmi",saved).putString("watch-label",name).putString("tested-hdmi",verified?saved:"")
                     .putBoolean("hdmi-boot",false).remove("test-hdmi").putBoolean("cover-stopped",true).putBoolean("cover-armed",false);
             }
             next.put("schemaVersion",1);

@@ -172,6 +172,18 @@ final class DesktopMediaLibrary {
     void refreshNames(){
         for(WallpaperCatalog.Entry entry:media.snapshot().custom){TextView title=library.findViewWithTag(prefix+"title-"+entry.id);if(title!=null)title.setText(entry.label(ui.chinese()));View card=library.findViewWithTag(prefix+entry.id);if(card!=null)card.setContentDescription(tr(context.equals("屏保")?"应用屏保：":"应用壁纸：",context.equals("屏保")?"Apply screensaver: ":"Apply wallpaper: ")+entry.label(ui.chinese()));}
     }
+    void syncCatalog(){
+        if(destroyed||nextBatch!=null)return;
+        WallpaperCatalog catalog=media.snapshot();
+        ArrayList<WallpaperCatalog.Entry> entries=new ArrayList<>();
+        for(WallpaperCatalog.Entry entry:catalog.entries())if(!WallpaperCatalog.DAILY.equals(entry.id)&&!WallpaperCatalog.DEFAULT.equals(entry.id)
+                &&!catalog.builtinHidden(entry.id,saver())&&entry.video()==type.equals("video"))entries.add(entry);
+        boolean same=entries.size()==thumbnails.size();
+        for(int i=0;same&&i<entries.size();i++)if(!entries.get(i).id.equals(thumbnails.get(i).entry.id))same=false;
+        if(!same){render(false);return;}
+        refreshNames();
+        refreshThumbnails();
+    }
     void refreshThumbnails(){
         for(Thumbnail thumbnail:thumbnails){
             if(!thumbnail.entry.video())continue;

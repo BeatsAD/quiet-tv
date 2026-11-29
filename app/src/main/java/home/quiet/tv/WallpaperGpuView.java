@@ -22,6 +22,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         void presented(SurfaceTexture input);
         void destroyed(SurfaceTexture input);
         void failed(String detail);
+        void lifecycle(String phase,String resource,SurfaceTexture texture,int width,int height);
     }
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Engine engine;
@@ -90,7 +91,10 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(engine!=null)update();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(engine!=null)update();}
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(engine!=null)update();}
-    @Override public void onSurfaceTextureAvailable(SurfaceTexture output,int width,int height){presented=false;engine.attach(output,width,height);if(retained!=null)engine.image(retained);update();}
+    @Override public void onSurfaceTextureAvailable(SurfaceTexture output,int width,int height){
+        if(video!=null)video.lifecycle("texture_available","gl_output",output,width,height);
+        presented=false;engine.attach(output,width,height);if(retained!=null)engine.image(retained);update();
+    }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture output,int width,int height){engine.resize(width,height);}
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture output){SurfaceTexture input=engine.input;if(video!=null&&input!=null)video.destroyed(input);engine.detach(output);return false;}
     @Override public void onSurfaceTextureUpdated(SurfaceTexture output){SurfaceTexture input=engine.input;if(!destroyed&&!nativeMode&&engine.output==output&&engine.submitted&&scene.equals(engine.submittedScene)){if(!presented){presented=true;listener.ready();}if(video!=null&&input!=null)video.presented(input);}}
@@ -156,7 +160,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         private void upload(){if(gl==null)return;if(imageTexture!=0){gl.removeTexture(imageTexture);imageTexture=0;}if(image!=null&&!image.isRecycled())imageTexture=gl.bitmap(image);if(blur!=null)blur.sourceChanged();}
         void settings(boolean active,String key,int amount,WeatherIllumination light,WeatherAtmosphere air){worker.post(()->{if(closed)return;boolean changed=!weather.equals(key);visible=active;if(changed||!visible){cancelCapture();if(!visible)nativePresented=false;}if(changed){lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();if(weather.isEmpty()&&!key.isEmpty()){if(sky!=null)sky.restart();}}weather=key;lighting=light;observations=air;blurAmount=amount;if(!visible){cancelDraw();lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();return;}if(sky!=null&&!weather.isEmpty())try{sky.atmosphere(observations);sky.illumination(lighting);if(changed)sky.scene(weather);}catch(Exception error){fail(error);}request();});}
         void transform(Matrix transform){Matrix copy=transform==null?new Matrix():new Matrix(transform);worker.post(()->{videoTransform.set(copy);request();});}
-        void attach(SurfaceTexture texture,int w,int h){worker.post(()->{if(closed){texture.release();return;}teardown();output=texture;viewWidth=w;viewHeight=h;failed=ready=submitted=false;try{create();upload();request();}catch(Exception|OutOfMemoryError error){fail(error);}});}
+        void attach(SurfaceTexture texture,int w,int h){worker.post(()->{if(closed){releaseTexture(texture,"gl_output");return;}teardown();output=texture;viewWidth=w;viewHeight=h;failed=ready=submitted=false;try{create();upload();request();}catch(Exception|OutOfMemoryError error){fail(error);}});}
         void attachNative(Surface surface,int w,int h,int epoch){worker.post(()->{
             if(closed||epoch!=nativeGeneration||!nativeMode)return;
             teardown();output=null;nativeSurface=surface;nativeEpoch=epoch;viewWidth=w;viewHeight=h;failed=ready=submitted=false;
@@ -169,9 +173,16 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
             catch(InterruptedException error){Thread.currentThread().interrupt();}
         }
         void resize(int w,int h){worker.post(()->{viewWidth=w;viewHeight=h;size();if(blur!=null)blur.sourceChanged();request();});}
-        void detach(SurfaceTexture texture){worker.post(()->{if(output==texture){teardown();output=null;}texture.release();});}
-        void releaseInput(SurfaceTexture texture){if(!worker.post(texture::release))texture.release();}
-        void close(){worker.post(()->{closed=true;visible=false;frameReady=null;SurfaceTexture old=output;teardown();output=null;if(old!=null)old.release();if(image!=null&&!image.isRecycled())image.recycle();image=null;thread.quitSafely();});}
+        void detach(SurfaceTexture texture){worker.post(()->{if(output==texture){teardown();output=null;}releaseTexture(texture,"gl_output");});}
+        void releaseInput(SurfaceTexture texture){
+            Runnable release=()->releaseTexture(texture,"decoder_input");
+            if(!worker.post(release))release.run();
+        }
+        private void releaseTexture(SurfaceTexture texture,String resource){
+            texture.release();
+            if(video!=null)video.lifecycle("texture_release_returned",resource,texture,0,0);
+        }
+        void close(){worker.post(()->{closed=true;visible=false;frameReady=null;SurfaceTexture old=output;teardown();output=null;if(old!=null)releaseTexture(old,"gl_output");if(image!=null&&!image.isRecycled())image.recycle();image=null;thread.quitSafely();});}
         private void size(){width=Math.max(1,Math.min(1920,viewWidth));height=Math.max(1,Math.round(width*viewHeight/(float)Math.max(1,viewWidth)));if(output!=null)output.setDefaultBufferSize(width,height);}
         private void create()throws IOException{
             size();display=android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);int[] versions=new int[2];if(display==android.opengl.EGL14.EGL_NO_DISPLAY||!android.opengl.EGL14.eglInitialize(display,versions,0,versions,1))throw new IOException("GLES display unavailable");
@@ -179,7 +190,15 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
             if(!android.opengl.EGL14.eglChooseConfig(display,attributes,0,configurations,0,1,count,0)||count[0]==0)throw new IOException("GLES3 output unavailable");
             eglContext=android.opengl.EGL14.eglCreateContext(display,configurations[0],android.opengl.EGL14.EGL_NO_CONTEXT,new int[]{android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION,3,android.opengl.EGL14.EGL_NONE},0);ownsSurface=output!=null;outputSurface=ownsSurface?new Surface(output):nativeSurface;eglSurface=android.opengl.EGL14.eglCreateWindowSurface(display,configurations[0],outputSurface,new int[]{android.opengl.EGL14.EGL_NONE},0);if(eglContext==android.opengl.EGL14.EGL_NO_CONTEXT||eglSurface==android.opengl.EGL14.EGL_NO_SURFACE||!android.opengl.EGL14.eglMakeCurrent(display,eglSurface,eglSurface,eglContext))throw new IOException("GLES3 context unavailable");
             String extensions=android.opengl.EGL14.eglQueryString(display,android.opengl.EGL14.EGL_EXTENSIONS);presentationTime=extensions!=null&&extensions.contains("EGL_ANDROID_presentation_time");
-            gl=new WallpaperGl(context);timings=new WallpaperGpuTimings(context);if(video!=null){external=gl.new Program("vertex.glsl","external-copy.glsl");externalTexture=gl.texture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES);SurfaceTexture source=new SurfaceTexture(externalTexture);input=source;inputPublished=false;source.setOnFrameAvailableListener(st->{framePending=true;request();},worker);main.post(()->{if(!destroyed&&input==source){inputPublished=true;video.available(source,viewWidth,viewHeight);}else releaseInput(source);});}
+            gl=new WallpaperGl(context);timings=new WallpaperGpuTimings(context);
+            if(video!=null){
+                external=gl.new Program("vertex.glsl","external-copy.glsl");externalTexture=gl.texture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES);
+                SurfaceTexture source=new SurfaceTexture(externalTexture);
+                video.lifecycle("texture_created","decoder_input",source,0,0);
+                input=source;inputPublished=false;
+                source.setOnFrameAvailableListener(st->{framePending=true;request();},worker);
+                main.post(()->{if(!destroyed&&input==source){inputPublished=true;video.available(source,viewWidth,viewHeight);}else releaseInput(source);});
+            }
         }
         void interaction(int duration){worker.post(()->{if(closed||weather.isEmpty())return;interactionUntil=SystemClock.uptimeMillis()+duration;weatherFrameStartedAt=0;request();});}
         private void cancelDraw(){worker.removeCallbacks(draw);if(clockQueued){clock.removeFrameCallback(weatherFrame);clockQueued=false;}nextWeatherFrame=0;}
@@ -268,13 +287,15 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         }
         private void fail(Throwable error){if(nativeSurface!=null&&(nativeEpoch!=nativeGeneration||!nativeMode)){cancelDraw();cancelCapture();return;}if(failed)return;failed=true;cancelDraw();cancelCapture();DiagnosticLog.error("wallpaper.gpu.failed",error);main.post(()->{if(!destroyed){listener.failed(error.getMessage()==null?"GLES effect unavailable":error.getMessage());if(video!=null)video.failed(error.getMessage());}});}
         private void teardown(){
+            boolean logTeardown=video!=null&&display!=android.opengl.EGL14.EGL_NO_DISPLAY;
             cancelDraw();lastTick=0;framePending=false;submitted=hasVideoFrame=false;delayedPresentation=false;
             cancelCapture();if(readback!=null){readback.destroy();readback=null;}
             if(weatherFence!=0){android.opengl.GLES30.glDeleteSync(weatherFence);weatherFence=0;}
             frameBudget.reset();interactionUntil=0;weatherFrameStartedAt=0;
-            if(input!=null){try{input.setOnFrameAvailableListener(null);input.detachFromGLContext();}catch(RuntimeException ignored){}if(!inputPublished)input.release();input=null;}
+            if(input!=null){try{input.setOnFrameAvailableListener(null);input.detachFromGLContext();}catch(RuntimeException ignored){}if(!inputPublished)releaseTexture(input,"decoder_input");input=null;}
             if(timings!=null){timings.destroy();timings=null;}if(gl!=null)gl.destroy();gl=null;blur=null;if(sky!=null)cloudState=sky.cloudState();sky=null;weatherTarget=videoTarget=null;imageTexture=externalTexture=0;external=snapshotCopy=null;
             if(display!=android.opengl.EGL14.EGL_NO_DISPLAY){android.opengl.EGL14.eglMakeCurrent(display,android.opengl.EGL14.EGL_NO_SURFACE,android.opengl.EGL14.EGL_NO_SURFACE,android.opengl.EGL14.EGL_NO_CONTEXT);if(eglSurface!=android.opengl.EGL14.EGL_NO_SURFACE)android.opengl.EGL14.eglDestroySurface(display,eglSurface);if(eglContext!=android.opengl.EGL14.EGL_NO_CONTEXT)android.opengl.EGL14.eglDestroyContext(display,eglContext);android.opengl.EGL14.eglReleaseThread();android.opengl.EGL14.eglTerminate(display);}eglSurface=android.opengl.EGL14.EGL_NO_SURFACE;eglContext=android.opengl.EGL14.EGL_NO_CONTEXT;display=android.opengl.EGL14.EGL_NO_DISPLAY;if(outputSurface!=null){if(ownsSurface)outputSurface.release();outputSurface=null;}nativeSurface=null;nativePresented=false;
+            if(logTeardown)video.lifecycle("gl_teardown_returned","egl",output,0,0);
         }
     }
 }

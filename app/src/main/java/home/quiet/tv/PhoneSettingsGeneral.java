@@ -29,8 +29,12 @@ final class PhoneSettingsGeneral {
         return value;
     }
     JSONObject places(String query)throws IOException{if(query==null||query.length()>60)throw new PhoneSettingsServer.BadInput();try{return new JSONObject().put("places",WeatherRegions.load(context).items(WeatherRegions.load(context).search(query,50)));}catch(JSONException e){throw new IOException(e);}}
-    JSONObject startup()throws JSONException{BootAppStore boot=new BootAppStore(context);return new JSONObject().put("boot",boot.hdmiBoot()?BootAppStore.HDMI:boot.target()).put("bootLabel",boot.label()).put("watchTarget",boot.watchTarget()).put("watchLabel",boot.watchLabel()).put("watchTested",boot.tested());}
+    JSONObject startup()throws JSONException{BootAppStore boot=new BootAppStore(context);return new JSONObject().put("boot",boot.hdmiBoot()?BootAppStore.HDMI:boot.target()).put("bootLabel",boot.label()).put("bootWaitNetwork",boot.waitNetwork()).put("bootDelaySeconds",boot.delaySeconds()).put("watchTarget",boot.watchTarget()).put("watchLabel",boot.watchLabel()).put("watchTested",boot.tested());}
     JSONObject guard()throws JSONException{return DesktopTakeoverStatus.read(context).snapshot();}
+    JSONObject cache()throws JSONException{
+        AppCacheCleaner.Snapshot snapshot=AppCacheCleaner.inspectCached(context);
+        return new JSONObject().put("bytes",snapshot.bytes).put("files",snapshot.files).put("label",snapshot.label);
+    }
     JSONObject systemSettings()throws JSONException{
         return new JSONObject().put("hasTried",systemSettingsTrial.hasTried()).put("confirmation",systemSettingsTrial.confirmation());
     }
@@ -57,8 +61,28 @@ final class PhoneSettingsGeneral {
                 if(field.equals("refresh")&&Boolean.TRUE.equals(value))return refreshWeather(active);
                 new WeatherStore(context).savePhoneSetting(field,value);changed.run();return null;
             }
+            if(domain.equals("cache")){
+                if(!"clear".equals(field)||!Boolean.TRUE.equals(value))throw new PhoneSettingsServer.BadInput();
+                AppCacheCleaner.Result result=AppCacheCleaner.clear(context);
+                changed.run();
+                try{
+                    String message=result.freedBytes>0?"已释放 "+result.freedLabel+"，已上传壁纸和桌面设置均保留":"缓存已清理，已上传壁纸和桌面设置均保留";
+                    return new JSONObject().put("freedBytes",result.freedBytes).put("remainingBytes",result.remainingBytes).put("label",result.remainingLabel).put("message",message);
+                }catch(JSONException e){throw new IOException(e);}
+            }
             if(domain.equals("boot")){
-                if(!field.equals("boot")||!(value instanceof String))throw new IllegalArgumentException();BootAppStore store=new BootAppStore(context);String target=(String)value;
+                BootAppStore store=new BootAppStore(context);
+                if(field.equals("bootWaitNetwork")){
+                    if(!(value instanceof Boolean))throw new IllegalArgumentException();
+                    store.waitNetwork((Boolean)value);changed.run();return null;
+                }
+                if(field.equals("bootDelaySeconds")){
+                    if(!(value instanceof Number))throw new IllegalArgumentException();
+                    int seconds=((Number)value).intValue();
+                    if(!BootAppStore.validDelay(seconds))throw new PhoneSettingsServer.BadInput();
+                    store.delaySeconds(seconds);changed.run();return null;
+                }
+                if(!field.equals("boot")||!(value instanceof String))throw new IllegalArgumentException();String target=(String)value;
                 if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
             }
             if(domain.equals("management")){
@@ -92,6 +116,12 @@ final class PhoneSettingsGeneral {
             if(domain.equals("inputs"))return actions.onMain(()->{
                 SourcePairing pairing=SourcePairing.get(context);JSONObject result=new JSONObject();
                 if(field.equals("search")&&Boolean.TRUE.equals(value))result.put("searchId",pairing.search(scope));
+                else if(field.equals("setDefault")&&value instanceof JSONObject){
+                    JSONObject request=(JSONObject)value;
+                    if(request.length()!=2)throw new IllegalArgumentException();
+                    pairing.selectDefault(scope,request.getString("id"),request.getString("revision"));
+                    return result.put("state","checking");
+                }
                 else if(field.equals("open")&&value instanceof String){
                     if(pairing.blocksExternalInput())throw new PhoneSettingsServer.Rejected("另一项信号源任务尚未结束，请先确认或停止");
                     SourceSearch.Candidate candidate=pairing.candidate((String)value);

@@ -351,7 +351,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     DiagnosticProbe.slowResource("home_slow_draw");
                 }
             }
-            if(ready && !homeReadyDrawn){homeReadyDrawn=true;scheduleHomeUpdate();scheduleUpdateReminder();finishHomeEvidence();}
+            if(ready && !homeReadyDrawn){homeReadyDrawn=true;scheduleHomeUpdate();scheduleUpdateReminder();finishHomeEvidence();checkBootApp();}
         });
         setContentView(root);
         wallpapers = new WallpaperController(this, root, unit, chinese);
@@ -448,6 +448,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private void updateNetwork() {
+        onBootAppNetworkChanged();
         refreshDailyQuote(true);
         scheduleHomeUpdate();
         if(wallpapers!=null)wallpapers.environmentChanged();
@@ -568,7 +569,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(!inputActive()||!hasWindowFocus()){pairing.cancel(receipt.owner,true);return;}
             leaveSystemEntryPrepared("input.pairing",()->{pairingPreparation="";pairing.dispatch(this,receipt,launch,()->{
                 systemEntryResult("DISPATCHED_UNVERIFIED".equals(receipt.state));
-                if(resumed&&"FAILED".equals(receipt.state)){wallpapers.resume();showInputIssue("信号源测试未完成","请返回“看电视”尝试其他入口。");}
+                if(resumed&&"FAILED".equals(receipt.state)){wallpapers.resume();showInputIssue("试切未完成","请回到信号源配置重试。","返回配置");}
             });});
         });return;}
         if(SystemEntryMaintenance.pending()){openMaintenanceEntry();return;}
@@ -609,27 +610,155 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         homeResumeEvent("home.window_focus","focused="+focused+" "+InputDiagnostics.focus(this));
         try{
-            super.onWindowFocusChanged(focused);if(!focused)cancelInputWork(true);if(wallpapers!=null)wallpapers.windowFocusChanged(focused);if(screensaver!=null){if(!focused)cancelConfirm();screensaver.availabilityChanged();}systemEntryLifecycle("window_focus="+focused);if(focused && resumed && systemEntryDispatched)systemEntryPending="";if(focused && resumed){runPendingHomeAction();new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);launchBootApp();}}
+            super.onWindowFocusChanged(focused);if(!focused){cancelInputWork(true);clearBootAppSchedule(true);}if(wallpapers!=null)wallpapers.windowFocusChanged(focused);if(screensaver!=null){if(!focused)cancelConfirm();screensaver.availabilityChanged();}systemEntryLifecycle("window_focus="+focused);if(focused && resumed && systemEntryDispatched)systemEntryPending="";if(focused && resumed){runPendingHomeAction();new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);launchBootApp();}}
         }finally{homeResumeEvent("home.window_focus.end","focused="+focused+" callbackMs="+(SystemClock.uptimeMillis()-started));}
         updateTopShelf();
         if(focused&&resumed){updateReminderInteraction();finishHomeEvidence();main.post(this::openMaintenanceInput);}main.post(this::runPendingHomeAction);main.post(this::returnToQuick);
     }
 
+    private BootAppStore.Pending pendingBootApp;
+    private String pendingBootLabel="";
+    private boolean bootAppWaitingReady,pendingBootWaitingNetwork,pendingBootSettling;
+    private int pendingBootRemainingSeconds;
+    private final Runnable bootAppTick=this::advanceBootApp;
+    private final Runnable bootAppReadyFallback=()->{bootAppWaitingReady=false;launchBootApp(true);};
+    private boolean bootAppScheduled(){return pendingBootApp!=null||bootAppWaitingReady;}
+
     void checkBootApp(){getWindow().getDecorView().post(this::launchBootApp);}
 
-    private void launchBootApp(){
+    private void launchBootApp(){launchBootApp(false);}
+    private void launchBootApp(boolean readyElapsed){
         if(SystemEntryMaintenance.pending()||SourcePairing.existing()!=null&&SourcePairing.existing().pending())return;
-        BootAppStore store=new BootAppStore(this);if(!store.enabled())return;
+        BootAppStore store=new BootAppStore(this);
+        if(!store.enabled()){clearBootAppSchedule(true);return;}
         long started=SystemClock.uptimeMillis();
         if(isFinishing() || !resumed || !hasWindowFocus() || !HomeGuardState.canShow(this))return;
-        String pkg=store.consume();
-        DiagnosticLog.info("home.autostart.check","elapsedMs="+(SystemClock.uptimeMillis()-started)+" consumed="+!pkg.isEmpty());
-        if(pkg.isEmpty())return;
-        if(BootAppStore.HDMI.equals(pkg)){
-            openSavedHdmi(true);
+        if(pendingBootApp!=null){
+            if(!store.appBoot()||!pendingBootApp.target.equals(store.target())){clearBootAppSchedule(true);}
+            else{onBootAppNetworkChanged();return;}
+        }
+        BootAppStore.Pending pending=store.peek();
+        if(pending.empty()){
+            String pkg=store.consume();
+            DiagnosticLog.info("home.autostart.check","elapsedMs="+(SystemClock.uptimeMillis()-started)+" consumed="+!pkg.isEmpty());
+            if(pkg.isEmpty())return;
+            if(BootAppStore.HDMI.equals(pkg)){openSavedHdmi(true);return;}
+            launchStartupApp(pkg);
             return;
         }
-        launchStartupApp(pkg);
+        if(pending.cover||BootAppStore.HDMI.equals(pending.target)){
+            String pkg=store.consume();
+            DiagnosticLog.info("home.autostart.check","elapsedMs="+(SystemClock.uptimeMillis()-started)+" consumed="+!pkg.isEmpty()+" cover="+pending.cover);
+            if(pkg.isEmpty())return;
+            if(BootAppStore.HDMI.equals(pkg)){openSavedHdmi(true);return;}
+            launchStartupApp(pkg);
+            return;
+        }
+        boolean waitNetwork=store.waitNetwork();int delaySeconds=store.delaySeconds();
+        if(!waitNetwork&&delaySeconds==0){
+            String pkg=store.consume();
+            DiagnosticLog.info("home.autostart.check","elapsedMs="+(SystemClock.uptimeMillis()-started)+" consumed="+!pkg.isEmpty());
+            if(pkg.isEmpty())return;
+            launchStartupApp(pkg);
+            return;
+        }
+        if(store.launchIntent(pending.target)==null){
+            String pkg=store.consume();
+            if(!pkg.isEmpty())launchStartupApp(pkg);
+            return;
+        }
+        if(!homeReadyDrawn&&!readyElapsed){
+            if(!bootAppWaitingReady){
+                bootAppWaitingReady=true;
+                main.removeCallbacks(bootAppReadyFallback);
+                main.postDelayed(bootAppReadyFallback,1200);
+            }
+            return;
+        }
+        bootAppWaitingReady=false;main.removeCallbacks(bootAppReadyFallback);
+        startBootAppSchedule(pending,store.label(),waitNetwork,delaySeconds);
+    }
+    private void startBootAppSchedule(BootAppStore.Pending pending,String label,boolean waitNetwork,int delaySeconds){
+        pendingBootApp=pending;pendingBootLabel=label;pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=delaySeconds;
+        if(waitNetwork&&!BootAppStore.networkReady(this)){
+            pendingBootWaitingNetwork=true;
+            DiagnosticLog.info("home.autostart.wait","phase=network target="+pending.target+" delaySeconds="+delaySeconds);
+            OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
+                tr("等待网络后打开 "+label+"  按返回取消","Waiting for network to open "+label+"  Press Back to cancel"));
+            main.removeCallbacks(bootAppTick);
+            main.postDelayed(bootAppTick,BootAppStore.NETWORK_WAIT_TIMEOUT_MS);
+            return;
+        }
+        if(delaySeconds>0){
+            DiagnosticLog.info("home.autostart.wait","phase=delay target="+pending.target+" seconds="+delaySeconds);
+            startBootAppCountdown(delaySeconds);
+            return;
+        }
+        dispatchDeferredBootApp("network_ready");
+    }
+    private void startBootAppCountdown(int seconds){
+        pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=seconds;
+        OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
+            tr(seconds+" 秒后打开 "+pendingBootLabel+"  按返回取消","Opening "+pendingBootLabel+" in "+seconds+" s  Press Back to cancel"));
+        main.removeCallbacks(bootAppTick);
+        main.postDelayed(bootAppTick,1000);
+    }
+    private void onBootAppNetworkChanged(){
+        if(pendingBootApp==null||!pendingBootWaitingNetwork||pendingBootSettling)return;
+        if(!resumed||isFinishing()||!hasWindowFocus()||!HomeGuardState.canShow(this))return;
+        if(!BootAppStore.networkReady(this))return;
+        pendingBootSettling=true;
+        main.removeCallbacks(bootAppTick);
+        if(pendingBootRemainingSeconds>0){
+            DiagnosticLog.info("home.autostart.wait","phase=network_ready_delay target="+pendingBootApp.target+" seconds="+pendingBootRemainingSeconds);
+            startBootAppCountdown(pendingBootRemainingSeconds);
+            return;
+        }
+        DiagnosticLog.info("home.autostart.wait","phase=network_ready target="+pendingBootApp.target+" settleMs="+BootAppStore.NETWORK_SETTLE_MS);
+        OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
+            tr("网络已连接  即将打开 "+pendingBootLabel+"  按返回取消","Network connected  Opening "+pendingBootLabel+"  Press Back to cancel"));
+        main.postDelayed(bootAppTick,BootAppStore.NETWORK_SETTLE_MS);
+    }
+    private void advanceBootApp(){
+        if(pendingBootApp==null)return;
+        if(isFinishing()||!resumed||!hasWindowFocus()||!HomeGuardState.canShow(this)){clearBootAppSchedule(false);return;}
+        if(pendingBootWaitingNetwork){
+            if(pendingBootSettling){dispatchDeferredBootApp("network_settled");return;}
+            boolean connected=BootAppStore.networkReady(this);
+            DiagnosticLog.info("home.autostart.wait","phase=network_timeout connected="+connected+" target="+pendingBootApp.target);
+            dispatchDeferredBootApp("network_timeout");
+            return;
+        }
+        --pendingBootRemainingSeconds;
+        if(pendingBootRemainingSeconds>0){
+            OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
+                tr(pendingBootRemainingSeconds+" 秒后打开 "+pendingBootLabel+"  按返回取消","Opening "+pendingBootLabel+" in "+pendingBootRemainingSeconds+" s  Press Back to cancel"));
+            main.postDelayed(bootAppTick,1000);
+            return;
+        }
+        dispatchDeferredBootApp("delay_done");
+    }
+    private void dispatchDeferredBootApp(String reason){
+        BootAppStore.Pending pending=pendingBootApp;
+        clearBootAppSchedule(true);
+        if(pending==null)return;
+        BootAppStore store=new BootAppStore(this);
+        String pkg=store.consumeDeferred(pending.target,pending.reboot,pending.wakeGeneration);
+        DiagnosticLog.info("home.autostart.check","deferred=true reason="+reason+" consumed="+!pkg.isEmpty());
+        if(!pkg.isEmpty())launchStartupApp(pkg);
+    }
+    private boolean cancelBootAppByUser(String reason){
+        if(!bootAppScheduled())return false;
+        clearBootAppSchedule(true);
+        new BootAppStore(this).cancelPending(reason);
+        OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,tr("已取消本次自启","Startup app cancelled"));
+        return true;
+    }
+    private void clearBootAppSchedule(boolean hideFeedback){
+        boolean active=pendingBootApp!=null;
+        bootAppWaitingReady=false;pendingBootApp=null;pendingBootLabel="";pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=0;
+        main.removeCallbacks(bootAppTick);main.removeCallbacks(bootAppReadyFallback);
+        if(hideFeedback&&active&&operationFeedback!=null)operationFeedback.hide();
     }
     private void launchStartupApp(String pkg){
         BootAppStore store=new BootAppStore(this);
@@ -676,29 +805,39 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 if(!inputActive())return;
                 BootAppStore current=new BootAppStore(HomeActivity.this);
                 if(!saved.equals(current.watchTarget())||automatic&&(generation!=hdmiLaunchGeneration||!current.hdmiBoot()||!current.tested())){automaticInputPending=false;systemEntryResult(false,automatic);wallpapers.resume();return;}
-                dispatchSavedHdmi(launch,failure,automatic);
+                dispatchSavedHdmi(launch,failure,automatic,saved);
             });
         });
     }
     private void dispatchSavedHdmi(SavedInputLaunch launch,Exception failure,boolean automatic){
+        dispatchSavedHdmi(launch,failure,automatic,"");
+    }
+    private void dispatchSavedHdmi(SavedInputLaunch launch,Exception failure,boolean automatic,String saved){
         if(!inputActive())return;
         if(failure!=null)DiagnosticLog.error("input.prepare.failed",failure);
-        if(launch==null||!launch.current(this)){finishSavedHdmi(false,null,automatic);return;}
+        if(launch==null||!launch.current(this)){finishSavedHdmi(false,null,automatic,saved);return;}
         if(launch.blocking()){
             HomeGuardService.savedInputSelected(this,automatic);Context app=getApplicationContext();
-            inputWork.submit(()->launch.dispatch(app),(opened,error)->{if(inputActive())finishSavedHdmi(Boolean.TRUE.equals(opened),launch,automatic);});
-        }else finishSavedHdmi(launch.dispatch(this),launch,automatic);
+            inputWork.submit(()->launch.dispatch(app),(opened,error)->{if(inputActive())finishSavedHdmi(Boolean.TRUE.equals(opened),launch,automatic,saved);});
+        }else finishSavedHdmi(launch.dispatch(this),launch,automatic,saved);
     }
-    private void finishSavedHdmi(boolean opened,SavedInputLaunch launch,boolean automatic){
+    private void finishSavedHdmi(boolean opened,SavedInputLaunch launch,boolean automatic,String saved){
         if(!maintenanceInputRequest.isEmpty()){DeviceInputProfile.dispatched(maintenanceInputRequest,opened);maintenanceInputRequest="";}
         automaticInputPending=false;systemEntryResult(opened,automatic);
         if(opened){if(automatic)new BootAppStore(this).dispatched(BootAppStore.HDMI,launch.foregroundComponent());return;}
         HomeGuardService.cancelInputTransition();wallpapers.resume();
+        if(!saved.isEmpty()&&saved.equals(new BootAppStore(this).watchTarget())){
+            SourcePairing.get(this).defaultFailed(saved);
+            showInputIssue(tr("默认信号源切换失败","Default input failed"),
+                tr("请重新选择该信号源并试切。","Select the input again to try switching."),tr("去试切","Try switching"));
+            return;
+        }
         showInputIssue(tr("信号源切换未完成","Input switch incomplete"),tr("信号源暂不可用，请重新检测或使用电视遥控器信号源键。","Input unavailable; detect again or use the TV remote input key."));
     }
 
     @Override protected void onPause() {
         clearHomeEvidence();
+        clearBootAppSchedule(false);
         if(operationFeedback!=null)operationFeedback.hide();
         animateHomeReturn=false;
         if(quickControls!=null)quickControls.pause();
@@ -727,6 +866,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     @Override protected void onDestroy(){
         legacyIconsDestroyed=true;
         clearHomeEvidence();
+        clearBootAppSchedule(false);
         OperationFeedback.clear(this);main.removeCallbacks(homeTransitionWatch);
         if(liveHome.get()==this)liveHome.clear();inputWork.close();
         if(waitingForUnlock){unregisterReceiver(unlockReceiver);loader.shutdownNow();super.onDestroy();return;}
@@ -1089,6 +1229,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     public void handleBack(){
         cancelInputWork();
         cancelConfirm();
+        if(cancelBootAppByUser("back_key")){KeyFeedback.returned(this);return;}
         if(folderOverlay!=null){folderOverlay.close(null);return;}
         if(quickControls!=null){quickControls.back();return;}
         if(screensaver!=null&&screensaver.showing()){screensaver.key(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BACK));return;}
@@ -1220,7 +1361,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(calibrating)return true;
         DiagnosticLog.navigationKey("quiet_tv_home",event);
         int key=event.getKeyCode();
-        if(event.getAction()==KeyEvent.ACTION_DOWN && HomeGuardService.navigationKey(key)){if(automaticInputPending)cancelInputWork();++hdmiLaunchGeneration;new BootAppStore(this).cancelHdmiBoot();new BootAppStore(this).userAction("desktop_input");HomeGuardService.bootSourceUserAction(this);}
+        if(event.getAction()==KeyEvent.ACTION_DOWN && HomeGuardService.navigationKey(key)){cancelBootAppByUser("desktop_input");if(automaticInputPending)cancelInputWork();++hdmiLaunchGeneration;new BootAppStore(this).cancelHdmiBoot();new BootAppStore(this).userAction("desktop_input");HomeGuardService.bootSourceUserAction(this);}
         int kind=key==KeyEvent.KEYCODE_DPAD_LEFT || key==KeyEvent.KEYCODE_DPAD_RIGHT || key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN?1
             :KeyFeedback.confirmKey(key)?2
             :key==KeyEvent.KEYCODE_VOLUME_UP || key==KeyEvent.KEYCODE_VOLUME_DOWN || key==KeyEvent.KEYCODE_VOLUME_MUTE?4:0;
@@ -1345,7 +1486,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private boolean confirmAllowed(){return quickControls==null&&folderOverlay==null&&interactiveReady()&&resumed&&!moveSaving&&movingPackage.isEmpty()&&!isFinishing()&&wallpapers!=null&&!wallpapers.pickerShowing()&&(inputPopup==null||!inputPopup.isShowing())&&!(getCurrentFocus() instanceof EditText);}
-    private boolean screensaverAllowed(){return confirmAllowed()&&hasWindowFocus();}
+    private boolean screensaverAllowed(){return confirmAllowed()&&hasWindowFocus()&&!bootAppScheduled();}
     private String confirmFocus(){App app=currentApp();return row+":"+column+":"+topColumn+":"+(app==null?"":app.pkg);}
     private void cancelConfirm(){main.removeCallbacks(confirmHold);heldPackage="";if(pendingConfirm!=null)main.removeCallbacks(pendingConfirm);pendingConfirm=null;pendingConfirmFocus="";confirmGesture.cancel();}
     private void focusCurrent(boolean animate) {
@@ -1476,7 +1617,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         InputDiagnostics.pointer(this,event);
         if(!waitingForUnlock)updateReminderInteraction();
         if(!waitingForUnlock&&screensaver!=null){cancelConfirm();if(screensaver.touch(event))return true;screensaver.interaction();}
-        if(!waitingForUnlock && event.getActionMasked()==MotionEvent.ACTION_DOWN){if(automaticInputPending)cancelInputWork();++hdmiLaunchGeneration;new BootAppStore(this).cancelHdmiBoot();new BootAppStore(this).userAction("desktop_input");HomeGuardService.bootSourceUserAction(this);}
+        if(!waitingForUnlock && event.getActionMasked()==MotionEvent.ACTION_DOWN){cancelBootAppByUser("desktop_touch");if(automaticInputPending)cancelInputWork();++hdmiLaunchGeneration;new BootAppStore(this).cancelHdmiBoot();new BootAppStore(this).userAction("desktop_input");HomeGuardService.bootSourceUserAction(this);}
         return super.dispatchTouchEvent(event);
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
@@ -2100,10 +2241,13 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         ControlStyle.dialog(dialog,unit,(canvas,paint)->{wallpapers.drawDockBackground(canvas,paint);drawSnapshotView(root,canvas);},loader);
     }
     private void showInputIssue(String title,String message){
+        showInputIssue(title,message,tr("搜索与配对","Search and pair"));
+    }
+    private void showInputIssue(String title,String message,String configure){
         DiagnosticLog.info("input.problem","dialog_shown");
         android.app.AlertDialog.Builder builder=new android.app.AlertDialog.Builder(this).setMessage(message)
             .setNeutralButton(tr("重新检测","Detect again"),(d,w)->main.post(this::showInputs));
-        builder.setPositiveButton(tr("搜索与配对","Search and pair"),(d,w)->openInputPairingSettings());
+        builder.setPositiveButton(configure,(d,w)->openInputPairingSettings());
         android.app.AlertDialog dialog=builder.create();
         dialog.setOnDismissListener(d->main.post(this::updateHeaderFocus));showSettingsDialog(dialog,title);
     }
@@ -2113,6 +2257,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         static Runnable observe(HomeActivity home){
             ConnectivityManager manager=(ConnectivityManager)home.getApplicationContext().getSystemService(CONNECTIVITY_SERVICE);
             ConnectivityManager.NetworkCallback callback=new ConnectivityManager.NetworkCallback(){
+                @Override public void onAvailable(Network n){home.main.post(home::updateNetwork);}
                 @Override public void onCapabilitiesChanged(Network n,NetworkCapabilities c){home.main.post(home::updateNetwork);}
                 @Override public void onLost(Network n){home.main.post(home::updateNetwork);}
             };

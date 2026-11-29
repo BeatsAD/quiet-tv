@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import android.content.*;
 import android.content.pm.ResolveInfo;
+import android.net.*;
 import android.os.Build;
 import android.os.SystemClock;
 import android.provider.Settings;
@@ -12,7 +13,21 @@ import java.io.*;
 final class BootAppStore {
     static final String TAG="QuietTVBootApp";
     static final long WAKE_WINDOW_MS=10000;
+    static final long NETWORK_WAIT_TIMEOUT_MS=15000;
+    static final long NETWORK_SETTLE_MS=1500;
+    static final long DEFERRED_WAKE_MAX_MS=WAKE_WINDOW_MS+NETWORK_WAIT_TIMEOUT_MS+15000;
+    static final int[] DELAY_OPTIONS={0,3,5,10};
     static final String HDMI="quiet:hdmi";
+    static final class Pending {
+        static final Pending EMPTY=new Pending("",false,false,false,0);
+        final String target;
+        final boolean cover,reboot,wake;
+        final long wakeGeneration;
+        Pending(String target,boolean cover,boolean reboot,boolean wake,long wakeGeneration){
+            this.target=target;this.cover=cover;this.reboot=reboot;this.wake=wake;this.wakeGeneration=wakeGeneration;
+        }
+        boolean empty(){return target.isEmpty();}
+    }
     private final Context context;
     private final SharedPreferences preferences;
     BootAppStore(Context context){this.context=context;preferences=context.getSharedPreferences("boot-app",0);}
@@ -21,6 +36,56 @@ final class BootAppStore {
     private String systemLabel(){try{return context.getPackageManager().getApplicationInfo(target(),0).loadLabel(context.getPackageManager()).toString();}catch(android.content.pm.PackageManager.NameNotFoundException e){return preferences.getString("label",target());}}
     boolean hdmiBoot(){return preferences.getBoolean("hdmi-boot",false);}
     boolean enabled(){return hdmiBoot()||!target().isEmpty();}
+    boolean appBoot(){return !hdmiBoot()&&!target().isEmpty();}
+    boolean waitNetwork(){return preferences.getBoolean("wait-network",true);}
+    int delaySeconds(){return normalizeDelay(preferences.getInt("delay-seconds",0));}
+    void waitNetwork(boolean enabled) throws IOException {synchronized(BootAppStore.class){
+        commit(preferences,preferences.edit().putBoolean("wait-network",enabled));
+    }}
+    void delaySeconds(int seconds) throws IOException {synchronized(BootAppStore.class){
+        if(!validDelay(seconds))throw new IOException("启动延迟设置无效");
+        commit(preferences,preferences.edit().putInt("delay-seconds",seconds));
+    }}
+    static boolean validDelay(int seconds){
+        for(int option:DELAY_OPTIONS)if(option==seconds)return true;
+        return false;
+    }
+    static int normalizeDelay(int seconds){return validDelay(seconds)?seconds:0;}
+    static int nextDelay(int seconds){
+        for(int i=0;i<DELAY_OPTIONS.length;i++)if(DELAY_OPTIONS[i]==seconds)return DELAY_OPTIONS[(i+1)%DELAY_OPTIONS.length];
+        return DELAY_OPTIONS[0];
+    }
+    static String delayLabel(int seconds,boolean chinese){
+        int value=normalizeDelay(seconds);
+        if(value==0)return chinese?"立即":"Immediate";
+        return chinese?value+" 秒":value+" s";
+    }
+    String policySummary(boolean chinese){
+        boolean wait=waitNetwork();int delay=delaySeconds();
+        if(wait&&delay>0)return chinese?"等待联网  延迟 "+delay+" 秒":"Wait network  Delay "+delay+" s";
+        if(wait)return chinese?"等待联网后启动":"Wait for network";
+        if(delay>0)return chinese?"延迟 "+delay+" 秒启动":"Delay "+delay+" s";
+        return chinese?"立即启动":"Start immediately";
+    }
+    static boolean networkReady(Context context){
+        ConnectivityManager cm=(ConnectivityManager)context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+        if(cm==null)return false;
+        if(Build.VERSION.SDK_INT>=23)return Api23Network.connected(cm);
+        NetworkInfo active=cm.getActiveNetworkInfo();
+        return active!=null && active.isConnected();
+    }
+    @android.annotation.TargetApi(23)
+    private static final class Api23Network {
+        static boolean connected(ConnectivityManager cm){
+            Network active=cm.getActiveNetwork();
+            NetworkCapabilities nc=active==null?null:cm.getNetworkCapabilities(active);
+            if(nc==null || !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))return false;
+            return nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                || nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+        }
+    }
     String watchTarget(){return preferences.getString("watch-hdmi","");}
     String watchLabel(){return preferences.getString("watch-label","HDMI");}
     String watchRevision(){return watchTarget();}
@@ -56,6 +121,7 @@ final class BootAppStore {
         for(java.util.Map.Entry<String,?> item:before.entrySet()){
             Object value=item.getValue();if(value instanceof String)rollback.putString(item.getKey(),(String)value);
             else if(value instanceof Boolean)rollback.putBoolean(item.getKey(),(Boolean)value);
+            else if(value instanceof Integer)rollback.putInt(item.getKey(),(Integer)value);
             else if(value instanceof Long)rollback.putLong(item.getKey(),(Long)value);
         }
         rollback.commit();throw new IOException("设置保存失败，请检查存储空间后重试");
@@ -147,6 +213,62 @@ final class BootAppStore {
         if(!boot.equals(preferences.getString("stock-hold-boot",""))){at=now;if(!preferences.edit().putString("stock-hold-boot",boot).putLong("stock-hold-at",at).commit())return 0;}
         return now>=at?Math.max(0,Math.min(duration-(now-at),HomeGuardPolicy.BOOT_WINDOW_MS-now)):0;
     }}
+    Pending peek(){
+        synchronized(BootAppStore.class){
+            if(!enabled())return Pending.EMPTY;
+            if(preferences.getBoolean("cover-pending",false)&&coverCurrent()&&!preferences.getBoolean("cover-stopped",true))
+                return new Pending(configuredTarget(),true,false,false,0);
+            String boot=bootId();
+            if(boot.isEmpty())return Pending.EMPTY;
+            boolean reboot=!boot.equals(preferences.getString("handled-boot",""));
+            if(hdmiBoot()){
+                if(!reboot||SystemClock.elapsedRealtime()>=HomeGuardPolicy.BOOT_WINDOW_MS)return Pending.EMPTY;
+                return new Pending(HDMI,false,true,false,0);
+            }
+            if(reboot)return new Pending(target(),false,true,false,0);
+            if(!boot.equals(preferences.getString("wake-boot","")))return Pending.EMPTY;
+            long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
+            long generation=preferences.getLong("wake-generation",0);
+            if(at<0||generation==preferences.getLong("handled-wake",0)||now<at||now-at>WAKE_WINDOW_MS)return Pending.EMPTY;
+            return new Pending(target(),false,false,true,generation);
+        }
+    }
+    String consumeDeferred(String expectedTarget,boolean expectedReboot,long expectedWakeGeneration){
+        synchronized(BootAppStore.class){
+            if(!appBoot()||!expectedTarget.equals(target()))return "";
+            String boot=bootId();
+            if(!syncBoot(boot))return "";
+            if(expectedReboot){
+                if(boot.equals(preferences.getString("handled-boot","")))return "";
+            }else{
+                long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
+                long generation=preferences.getLong("wake-generation",0);
+                if(generation!=expectedWakeGeneration||generation==preferences.getLong("handled-wake",0))return "";
+                if(at<0||now<at||now-at>DEFERRED_WAKE_MAX_MS){cancelWake("deferred_expired");return "";}
+            }
+            if(!preferences.edit().putString("cover-boot",expectedReboot?boot:"").putString("cover-target",configuredTarget()).putString("cover-input",watchRevision())
+                    .putBoolean("cover-stopped",boot.equals(preferences.getString("boot-user-cycle",""))).putBoolean("cover-used",false).putBoolean("cover-pending",false).putBoolean("cover-armed",false)
+                    .putString("handled-boot",boot).putLong("wake-at",-1).putBoolean("sleeping",false)
+                    .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())return "";
+            Log.i(TAG,expectedReboot?"consumed deferred boot":"consumed deferred wake");
+            return expectedTarget;
+        }
+    }
+    void cancelPending(String reason){
+        synchronized(BootAppStore.class){
+            String boot=bootId();
+            SharedPreferences.Editor editor=preferences.edit()
+                .putBoolean("sleeping",false).putLong("wake-at",-1)
+                .putLong("handled-wake",preferences.getLong("wake-generation",0))
+                .putBoolean("cover-stopped",true).putBoolean("cover-armed",false).putBoolean("cover-pending",false);
+            if(!boot.isEmpty()){
+                editor.putString("handled-boot",boot).putString("wake-boot",boot);
+                if(HomeGuardPolicy.bootRecheck(SystemClock.elapsedRealtime()))editor.putString("boot-user-cycle",boot);
+            }
+            editor.commit();
+            DiagnosticLog.info("home.autostart.cancel","reason="+reason);
+        }
+    }
     String consume(){
         synchronized(BootAppStore.class){
             if(!enabled())return "";
