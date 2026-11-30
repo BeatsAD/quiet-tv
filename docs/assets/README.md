@@ -8,8 +8,8 @@ The 1920×1080 TV captures come from recorded Sony BRAVIA VH1 sessions on Androi
 
 | 文件 / File | 来源 / Source |
 | --- | --- |
-| [cover.png](cover.png) | 1600×720 封面合成，使用当前应用图标、电视首页和手机屏保设置 / Banner combining the current app icon, TV Home, and phone screensaver settings |
-| [home.png](home.png) | 索尼真机 2.1.2 本地测试构建 10526，首页与文件夹，沿用拍摄时的电视壁纸 / Sony 2.1.2 test build 10526, Home and a folder with the wallpaper visible at capture |
+| [cover.png](cover.png) | 1600×720 封面合成，使用当前应用图标、构建 10528 的电视首页和手机屏保设置 / Banner combining the current app icon, TV Home from build 10528, and phone screensaver settings |
+| [home.png](home.png) | 2026-11-29 索尼真机实拍，2.1.2 本地测试构建 10528，展示首页和加大后的文件夹封面，沿用拍摄时的电视壁纸 / Sony 2.1.2 test build 10528, captured 2026-11-29, showing Home and the larger folder thumbnail with the wallpaper visible at capture |
 | [media-wall.png](media-wall.png) | 2.1.4 手机网页原生影视墙预览，使用 12 张由内置 ImageGen 创作的虚构影片海报；截取预览区域并缩放至 1920×1080 / Bundled phone web Movie Wall preview with 12 original fictional posters generated with ImageGen, cropped to the preview and scaled to 1920×1080 |
 | [desktop-settings.png](desktop-settings.png) | 索尼真机 2.1.2 本地测试构建 10526，桌面显示和实时预览 / Sony 2.1.2 test build 10526, display settings and live preview |
 | [wallpaper-screensaver.png](wallpaper-screensaver.png) | 2.1.4 手机网页的壁纸、屏保设置合成；内置壁纸来自 [Ted Wakabayashi 的优胜美地山谷公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg) / Composite of bundled phone wallpaper and screensaver settings, with the built-in Yosemite photograph |
