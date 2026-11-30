@@ -1,19 +1,41 @@
 # 展示素材来源 / Showcase provenance
 
+## 2.1.x 首页素材 / Homepage showcase
+
+电视画面取自索尼 BRAVIA VH1（Android 12）和 Android TV 模拟器的联调记录，原始截图为 1920×1080。手机壁纸联动图来自扫码配对验收。封面的手机画面与影视墙预览使用 2.1.4 公开标准 APK（构建 10532）内置网页和本地演示数据。本节展示界面，实机验证范围见[兼容性](../COMPATIBILITY.md#样机验证记录)。
+
+The original 1920×1080 TV captures come from Sony BRAVIA VH1 sessions on Android 12 and Android TV emulator sessions. The phone wallpaper image comes from a QR pairing check. The banner’s phone screen and the Movie Wall preview use the web interface bundled with the published 2.1.4 standard APK (build 10532) and local demonstration data. See [compatibility](../COMPATIBILITY.md#样机验证记录) for hardware results.
+
+| 文件 / File | 来源 / Source |
+| --- | --- |
+| [cover.png](cover.png) | 1600×720 封面合成，使用当前应用图标、构建 10528 的电视首页和手机屏保设置 / Banner combining the current app icon, TV Home from build 10528, and phone screensaver settings |
+| [home.png](home.png) | 2026-11-29 索尼真机实拍，2.1.2 本地测试构建 10528，展示首页和加大后的文件夹封面，沿用拍摄时的电视壁纸 / Sony 2.1.2 test build 10528, captured 2026-11-29, showing Home and the larger folder thumbnail with the wallpaper visible at capture |
+| [media-wall.png](media-wall.png) | 2.1.4 内置手机网页的影视墙屏保预览，使用 12 张由内置 ImageGen 创作的虚构影片海报；截取预览区域并缩放至 1920×1080 / Movie Wall screensaver preview in the bundled phone web interface with 12 original fictional posters generated with ImageGen, cropped to the preview and scaled to 1920×1080 |
+| [desktop-settings.png](desktop-settings.png) | 索尼真机 2.1.2 本地测试构建 10526，桌面显示和实时预览 / Sony 2.1.2 test build 10526, display settings and live preview |
+| [wallpaper-screensaver.png](wallpaper-screensaver.png) | 2026-11-26 Android TV 模拟器截图，2.0.9.1 测试构建 10462，电视端翻页时钟屏保设置及预览 / Android TV emulator capture from test build 10462 (2.0.9.1), taken 2026-11-26, showing flip clock settings and preview |
+| [phone-web.png](phone-web.png) | 2026-11-26 同次配对验收的电视壁纸设置和手机浏览器壁纸页合成，模拟器运行 2.0.9.1 测试构建 10462，经本机 Wi-Fi 转发连接。内置壁纸为 [Ted Wakabayashi 的公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg) / Composite of TV wallpaper settings and the paired phone browser from the 2026-11-26 emulator check on test build 10462 (2.0.9.1), connected via Wi-Fi forwarding with the built-in Yosemite wallpaper |
+| [app-and-input.png](app-and-input.png) | 2026-11-29 索尼真机截图，2.1.2.1 本地测试构建 10524，默认信号源宫格 / Sony capture from test build 10524 (2.1.2.1), taken 2026-11-29, showing the default input grid |
+
+首页展示文件为 PNG 压缩副本，历史原始图继续按下列版本记录保留。第三方壁纸和应用图标权利归各自权利人，见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
+
+Homepage PNGs are optimized copies. Earlier captures remain available under their historical entries below. Third-party wallpapers and app artwork retain their respective rights. See the [third-party notices](../../THIRD_PARTY_NOTICES.en.md).
+
+## 历史素材 / Historical images
+
 | 文件 / File | 来源 / Source | 说明 / Notes |
 | --- | --- | --- |
 | [quiet-tv-icon.svg](quiet-tv-icon.svg) | 按用户选定的方案 1「Q 字电视」重建的矢量图标 / Vector reconstruction of selected concept 1 | 历史深蓝矢量标识，供既有展示页使用；当前 2.0 默认应用图标采用以下 PNG 资源 / Historical vector artwork; current 2.0 app artwork is listed below |
 | [quiettv_launcher.png](../../app/src/main/res/drawable-nodpi/quiettv_launcher.png) | [在线图库苹果风格 v6 确认稿](https://beatsad.github.io/quiet-tv-icons/images/apple/v6/icons/quiettv-square.png) | 512×512 RGBA8 无损 PNG；冰蓝近色乳白磨砂 Q 与炭黑底板；2.0 默认应用图标和原生关于页共用 / Approved default app and native About artwork |
 | [quiettv_launcher_banner.png](../../app/src/main/res/drawable-nodpi/quiettv_launcher_banner.png) | [同款圆角矩形确认稿](https://beatsad.github.io/quiet-tv-icons/images/apple/v6/icons/quiettv-rectangle.png) | 720×405 RGBA8 无损 PNG；电视入口直接使用 16:9 构图 / Matching 16:9 television banner |
 | [quiettv-assistant-launcher.png](../../phone-web/public/assets/quiettv-assistant-launcher.png) | 与 [默认应用图标](../../app/src/main/res/drawable-nodpi/quiettv_launcher.png) 逐字节一致 | 手机扫码设置的连接页与版本更新页共用 512×512 冰蓝磨砂图标，并同步到电视内置网页 / Shared phone web connection and update artwork |
-| [home.png](home.png) | 本地 `evidence/public-showcase-20261019/home.png` | Sony KD-65X9000H，2026-10-19，1920×1080，原始 ADB 截图，逐字节复制 / Original ADB capture, copied unchanged |
+| [home-1.1.0.png](home-1.1.0.png) | 本地 `evidence/public-showcase-20261019/home.png` | Sony KD-65X9000H，2026-10-19，1920×1080，原始 ADB 截图，逐字节复制 / Original ADB capture, copied unchanged |
 | [wallpaper-settings.png](wallpaper-settings.png) | 本地 `evidence/public-showcase-20261019/wallpaper-settings.png` | 同机型与日期，原始 ADB 截图，逐字节复制 / Same device and date, copied unchanged |
-| [cover.png](cover.png) | 内置 imagegen 工具，参考原封面重新构图 / Built-in imagegen, recomposed from the original cover | 2172×724，3:1 横幅；保留标题、副标题与深蓝客厅电视场景；AI 品牌插画，不作为设备验证证据 / 2172×724, 3:1 banner retaining the title, subtitle and dark blue living-room TV scene; AI brand illustration, not hardware evidence |
+| [历史封面 / Historical banner](https://github.com/BeatsAD/quiet-tv/blob/c941dd10a6f8a17ebe1fdb733ee1a6df113b9496/docs/assets/cover.png) | 内置 imagegen 工具，参考原封面重新构图 / Built-in imagegen, recomposed from the original cover | 2172×724，3:1 横幅；保留标题、副标题与深蓝客厅电视场景；AI 品牌插画，不作为设备验证证据 / 2172×724, 3:1 banner retaining the title, subtitle and dark blue living-room TV scene; AI brand illustration, not hardware evidence |
 | [contact-16x9.png](contact-16x9.png) | 作者提供的联系方式图，经内置 imagegen 横版重排 / Author-provided contact card, recomposed with built-in imagegen | 1920×1080；微信、公众号、小红书二维码解析结果与原图一致，抖音码待平台内扫码确认 / Matching decoded links for WeChat, Official Account, and Xiaohongshu; Douyin code requires an in-app scan |
 
-历史 `home.png` 与 `wallpaper-settings.png` 来自电视当时安装的 1.1.0 / b15 开发版本，不代表后续公开测试包。截图是开发过程的历史状态，不证明其他机型兼容。没有对实际界面、文字、应用卡片做合成或重绘。第三方应用图标及风景壁纸属于各自权利人，见[资源说明](../../THIRD_PARTY_NOTICES.md)。完整本地备份和证据目录没有上传。
+历史 `home-1.1.0.png` 与 `wallpaper-settings.png` 来自电视当时安装的 1.1.0 / b15 开发版本，不代表后续公开测试包。截图是开发过程的历史状态，不证明其他机型兼容。没有对实际界面、文字、应用卡片做合成或重绘。第三方应用图标及风景壁纸属于各自权利人，见[资源说明](../../THIRD_PARTY_NOTICES.md)。完整本地备份和证据目录没有上传。
 
-The historical home.png and wallpaper-settings.png captures were running development build 1.1.0 / b15; these captures do not represent hardware acceptance of later public test APKs. The captures show historical development states and do not establish compatibility with another model. The captured UI, text, and app cards were not composited or redrawn. Third-party application art and wallpaper retain their own rights; see [notices](../../THIRD_PARTY_NOTICES.md). Full local backups and evidence are not uploaded.
+The historical home-1.1.0.png and wallpaper-settings.png captures were running development build 1.1.0 / b15; these captures do not represent hardware acceptance of later public test APKs. The captures show historical development states and do not establish compatibility with another model. The captured UI, text, and app cards were not composited or redrawn. Third-party application art and wallpaper retain their own rights; see [notices](../../THIRD_PARTY_NOTICES.md). Full local backups and evidence are not uploaded.
 
 ## 1.1.2 索尼真机截图 / Sony captures
 

@@ -8,7 +8,7 @@
 
 ## 环境
 
-安卓5+标准档最低 API21，按 ARM32、ARM64 和通用备用分包；安卓4.4兼容档最低 API19，不含原生库、不提供六位码配对和桌面守护，信号源通过系统设置或遥控器进入。各包均为 targetSdk36，包名为 `home.quiet.tv`。最低系统满足不代表厂商固件已验收。
+Android 5.0 及以上使用标准档（最低 API 21），Android 4.0–4.4 使用兼容档（`legacy14`，最低 API 14）。已有旧 Android 4.4 档的用户可在发布提供时沿用 `legacy19`（最低 API 19），旧客户端不会自动跨档更新。系统、架构和包名以实时索引与实际 APK 为准，桌面接管和信号源能力还取决于机型和固件。
 
 从源码构建需要 Git、Python 3、JDK 17 或 21、Android SDK platform 36、build-tools 36.0.0 和 platform-tools。无需设备配置、私有测试、备份或电视连接。
 
@@ -63,7 +63,7 @@ python3 scripts/build_apk.py --build-number "$LEGACY_BUILD_NUMBER" --compatibili
 shasum -a 256 "$APK_PATH"
 ```
 
-历史附件有同名 `.apk.sha256` 时也可使用；缺少独立校验文件不代表没有新版。跨档位覆盖仍需核对实际包名、签名、递增构建号、系统及数据兼容条件，不卸载或清数据解决不匹配。所有[历史下载](https://github.com/BeatsAD/quiet-tv/releases)及原校验文件保留。
+历史附件有同名 `.apk.sha256` 时也可使用；缺少独立校验文件不代表没有新版。覆盖升级须核对实际包名、签名、递增构建号、系统及数据兼容条件。独立测试包 `home.quiet.tv.scopeqa` 无法覆盖主程序 `home.quiet.tv`。保持原应用与数据，按[版本规则](VERSIONING.md)核对可用的升级档位。所有[历史下载](https://github.com/BeatsAD/quiet-tv/releases)及原校验文件保留。
 
 电视支持时可通过文件管理器手动安装，来源授权由用户在系统设置中确认。通过电脑 ADB 安装时，先开启电视实际提供的调试入口，电脑与电视处于同一可互访局域网，并在电视上确认电脑授权。仅开启 USB 调试不保证网络 ADB 可用，详见[连接与授权](TECHNICAL_PATH_WITH_CODEX.zh-CN.md#二连接电视读取真实设备能力)。
 
