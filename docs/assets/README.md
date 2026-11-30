@@ -2,19 +2,19 @@
 
 ## 2.1.x 首页素材 / Homepage showcase
 
-电视直接截图取自索尼 BRAVIA VH1（Android 12）的已有联调记录，尺寸为 1920×1080。手机界面由 2.1.4 公开标准 APK（构建 10532）内置的网页在 Chromium 中渲染，使用本地演示数据。本节展示界面，实机验证范围见[兼容性](../COMPATIBILITY.md#样机验证记录)。
+电视画面取自索尼 BRAVIA VH1（Android 12）和 Android TV 模拟器的联调记录，原始截图为 1920×1080。手机壁纸联动图来自扫码配对验收。封面的手机画面与影视墙预览使用 2.1.4 公开标准 APK（构建 10532）内置网页和本地演示数据。本节展示界面，实机验证范围见[兼容性](../COMPATIBILITY.md#样机验证记录)。
 
-The 1920×1080 TV captures come from recorded Sony BRAVIA VH1 sessions on Android 12. Chromium rendered the phone interface bundled with the published 2.1.4 standard APK (build 10532) against local demonstration data. See [compatibility](../COMPATIBILITY.md#样机验证记录) for hardware results.
+The original 1920×1080 TV captures come from Sony BRAVIA VH1 sessions on Android 12 and Android TV emulator sessions. The phone wallpaper image comes from a QR pairing check. The banner’s phone screen and the Movie Wall preview use the web interface bundled with the published 2.1.4 standard APK (build 10532) and local demonstration data. See [compatibility](../COMPATIBILITY.md#样机验证记录) for hardware results.
 
 | 文件 / File | 来源 / Source |
 | --- | --- |
 | [cover.png](cover.png) | 1600×720 封面合成，使用当前应用图标、构建 10528 的电视首页和手机屏保设置 / Banner combining the current app icon, TV Home from build 10528, and phone screensaver settings |
 | [home.png](home.png) | 2026-11-29 索尼真机实拍，2.1.2 本地测试构建 10528，展示首页和加大后的文件夹封面，沿用拍摄时的电视壁纸 / Sony 2.1.2 test build 10528, captured 2026-11-29, showing Home and the larger folder thumbnail with the wallpaper visible at capture |
-| [media-wall.png](media-wall.png) | 2.1.4 手机网页原生影视墙预览，使用 12 张由内置 ImageGen 创作的虚构影片海报；截取预览区域并缩放至 1920×1080 / Bundled phone web Movie Wall preview with 12 original fictional posters generated with ImageGen, cropped to the preview and scaled to 1920×1080 |
+| [media-wall.png](media-wall.png) | 2.1.4 内置手机网页的影视墙屏保预览，使用 12 张由内置 ImageGen 创作的虚构影片海报；截取预览区域并缩放至 1920×1080 / Movie Wall screensaver preview in the bundled phone web interface with 12 original fictional posters generated with ImageGen, cropped to the preview and scaled to 1920×1080 |
 | [desktop-settings.png](desktop-settings.png) | 索尼真机 2.1.2 本地测试构建 10526，桌面显示和实时预览 / Sony 2.1.2 test build 10526, display settings and live preview |
-| [wallpaper-screensaver.png](wallpaper-screensaver.png) | 2.1.4 手机网页的壁纸、屏保设置合成；内置壁纸来自 [Ted Wakabayashi 的优胜美地山谷公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg) / Composite of bundled phone wallpaper and screensaver settings, with the built-in Yosemite photograph |
-| [phone-web.png](phone-web.png) | 电视桌面设置与 2.1.4 手机网页文件传输助手合成；文件名和大小均为演示数据 / Composite of TV settings and the bundled phone file-transfer interface with sample file data |
-| [app-and-input.png](app-and-input.png) | 索尼真机 2.1.2.1 本地测试构建 10524，信号源菜单 / Sony 2.1.2.1 test build 10524, input menu |
+| [wallpaper-screensaver.png](wallpaper-screensaver.png) | 2026-11-26 Android TV 模拟器截图，2.0.9.1 测试构建 10462，电视端翻页时钟屏保设置及预览 / Android TV emulator capture from test build 10462 (2.0.9.1), taken 2026-11-26, showing flip clock settings and preview |
+| [phone-web.png](phone-web.png) | 2026-11-26 同次配对验收的电视壁纸设置和手机浏览器壁纸页合成，模拟器运行 2.0.9.1 测试构建 10462，经本机 Wi-Fi 转发连接。内置壁纸为 [Ted Wakabayashi 的公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg) / Composite of TV wallpaper settings and the paired phone browser from the 2026-11-26 emulator check on test build 10462 (2.0.9.1), connected via Wi-Fi forwarding with the built-in Yosemite wallpaper |
+| [app-and-input.png](app-and-input.png) | 2026-11-29 索尼真机截图，2.1.2.1 本地测试构建 10524，默认信号源宫格 / Sony capture from test build 10524 (2.1.2.1), taken 2026-11-29, showing the default input grid |
 
 首页展示文件为 PNG 压缩副本，历史原始图继续按下列版本记录保留。第三方壁纸和应用图标权利归各自权利人，见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
 

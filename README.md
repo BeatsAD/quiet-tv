@@ -41,7 +41,7 @@
       <img src="docs/assets/home.png" alt="Quiet TV 首页的常用应用、时钟、天气与快捷控制" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>影视墙预览</strong></p>
+      <p><strong>影视墙屏保预览</strong></p>
       <img src="docs/assets/media-wall.png" alt="Quiet TV 手机设置中的影视墙预览，用演示片库展示电影海报" width="100%">
     </td>
   </tr>
@@ -51,18 +51,18 @@
       <img src="docs/assets/desktop-settings.png" alt="桌面显示设置及同步更新的首页预览" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>壁纸与独立屏保</strong></p>
-      <img src="docs/assets/wallpaper-screensaver.png" alt="手机上的 Quiet TV 壁纸和独立屏保设置" width="100%">
+      <p><strong>翻页时钟屏保</strong></p>
+      <img src="docs/assets/wallpaper-screensaver.png" alt="电视端屏保设置与翻页时钟预览" width="100%">
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <p><strong>手机扫码设置与文件传输</strong></p>
-      <img src="docs/assets/phone-web.png" alt="Quiet TV 的电视桌面设置和手机文件传输助手" width="100%">
+      <p><strong>手机扫码设置壁纸</strong></p>
+      <img src="docs/assets/phone-web.png" alt="电视壁纸设置与手机扫码配对后显示已同步的壁纸页" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>信号源切换</strong></p>
-      <img src="docs/assets/app-and-input.png" alt="Quiet TV 在电视桌面显示 HDMI 等输入的信号源列表" width="100%">
+      <p><strong>默认信号源宫格</strong></p>
+      <img src="docs/assets/app-and-input.png" alt="Quiet TV 以宫格显示可保存为默认信号源的 HDMI 输入" width="100%">
     </td>
   </tr>
 </table>

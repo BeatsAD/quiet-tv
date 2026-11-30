@@ -41,7 +41,7 @@ Dynamic weather wallpapers download their assets separately. The optional Tailsc
       <img src="docs/assets/home.png" alt="Quiet TV Home with favorite apps, time, weather, and Quick Controls" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>Movie Wall preview</strong></p>
+      <p><strong>Movie Wall screensaver preview</strong></p>
       <img src="docs/assets/media-wall.png" alt="Quiet TV Movie Wall preview using a demo poster library" width="100%">
     </td>
   </tr>
@@ -51,18 +51,18 @@ Dynamic weather wallpapers download their assets separately. The optional Tailsc
       <img src="docs/assets/desktop-settings.png" alt="Quiet TV display settings and a live preview of Home" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>Wallpapers and a separate screensaver</strong></p>
-      <img src="docs/assets/wallpaper-screensaver.png" alt="Quiet TV wallpaper and separate screensaver controls in the phone browser" width="100%">
+      <p><strong>Flip clock screensaver</strong></p>
+      <img src="docs/assets/wallpaper-screensaver.png" alt="Quiet TV screensaver controls and flip clock preview on the television" width="100%">
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <p><strong>Phone settings and file transfer</strong></p>
-      <img src="docs/assets/phone-web.png" alt="Quiet TV desktop settings on the television and file transfer in a phone browser" width="100%">
+      <p><strong>Wallpaper settings from your phone</strong></p>
+      <img src="docs/assets/phone-web.png" alt="TV wallpaper settings alongside the synced wallpaper page in a paired phone browser" width="100%">
     </td>
     <td width="50%" valign="top">
-      <p><strong>Input switching</strong></p>
-      <img src="docs/assets/app-and-input.png" alt="Quiet TV input menu showing the available HDMI inputs" width="100%">
+      <p><strong>Default input grid</strong></p>
+      <img src="docs/assets/app-and-input.png" alt="Quiet TV grid of HDMI inputs that can be saved as the default" width="100%">
     </td>
   </tr>
 </table>
