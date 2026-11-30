@@ -4,9 +4,9 @@
 
 ## Requirements
 
-The [installation page](https://beatsad.github.io/quiet-tv/) and [latest release index](https://beatsad.github.io/quiet-tv/latest.json) automatically track published builds, including prereleases. Choose the latest APK compatible with the TV's system, supported ABIs and upgrade conditions. Android 4.4 / API19–20 needs the compatibility profile; API21+ needs an applicable standard build. Verify the actual APK metadata and read the [compatibility](COMPATIBILITY.md) limits. Historical downloads keep their links. Installing a published APK needs no JDK, Gradle or full Android SDK.
+The [installation page](https://beatsad.github.io/quiet-tv/) and [latest release index](https://beatsad.github.io/quiet-tv/latest.json) track published builds, including test builds. Choose an APK that matches the TV's system, supported ABIs, and upgrade requirements. Installing a published APK requires no JDK, Gradle, or full Android SDK.
 
-Standard requires Android 5 / API21+ and provides ARM32, ARM64 and universal fallback APKs. Android 4.4 / API19 uses a separate compatibility APK with no native libraries or standard desktop guard, and system settings/the remote for inputs. All use targetSdk36 and package `home.quiet.tv`. Minimum API support does not establish firmware compatibility.
+Use Standard for Android 5.0 and later (minimum API 21), or Compatibility for Android 4.0–4.4 (`legacy14`, minimum API 14). Existing users of the older Android 4.4 profile (`legacy19`, minimum API 19) can stay on that profile when a matching attachment is offered. Older clients do not switch profiles automatically. Check the index and APK metadata for the package and architecture. Desktop and input behavior depends on the firmware. See [compatibility](COMPATIBILITY.md).
 
 Source builds need Git, Python 3, JDK 17 or 21, Android SDK platform 36, build-tools 36.0.0 and platform-tools. They need no TV connection, device configuration, private tests or recovery records.
 
@@ -40,6 +40,8 @@ The script pins a commit and builds one standard universal APK and one Android 4
 For one standard APK, omit `--batch` and choose `--abi armeabi-v7a`, `arm64-v8a` or `universal`. The default minimum API is 21; 23, 26 and 31 are available for actual compatibility requirements.
 
 ## In-place upgrade and recovery
+
+The standalone test package `home.quiet.tv.scopeqa` uses a separate app identity. Install an update for `home.quiet.tv` to retain the main app’s data.
 
 For a matching package and signer with an increasing build number, the new source preserves the configured route, pause choice and ADB-retention preference only when firmware, HOME declaration, original launcher and companion identity/version are unchanged. Active HOME proxies renegotiate the target version; incomplete setup and paused guards are not automatically enabled. Previous physical-scene acceptance is reset for retesting. Keep the original recovery records and check HOME, guard, ADB and recovery after the update; an enabled debugging setting does not prove network ADB survives reboot. See [upgrade rules](DEVICE_ADAPTATION.zh-CN.md) and [Agent update checks](AGENT_INSTALL.zh-CN.md#已有安装覆盖校验与仅更新).
 
