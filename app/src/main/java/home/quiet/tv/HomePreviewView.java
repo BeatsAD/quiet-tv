@@ -14,6 +14,7 @@ import java.util.concurrent.*;
 /** A local, 16:9 scene. It never launches apps, asks permissions or fetches weather. */
 @android.annotation.SuppressLint("ViewConstructor") // Created only by the native desktop settings panel.
 final class HomePreviewView extends FrameLayout implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static final int SCENE_WIDTH=960,SCENE_HEIGHT=540;
     final HomeHeaderView header;
     private final FrameLayout scene,band,grid;
     private final WallpaperController backgrounds;
@@ -51,7 +52,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     private static final String[] CONTENT_PREFERENCES={"desktop-settings","dock","home-order","child-mode","boot-app"};
     HomePreviewView(ManagementUi owner,boolean chinese,boolean fixedGreeting){
         super(owner);Context context=owner;this.chinese=chinese;this.fixedGreeting=fixedGreeting;cache=HomePreviewCache.get(context);setTag("home-preview");setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);androidx.core.view.ViewCompat.setImportantForAccessibility(this,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);setClipChildren(true);
-        scene=new FrameLayout(context);scene.setPivotX(0);scene.setPivotY(0);scene.setBackgroundColor(Color.BLACK);addView(scene,new FrameLayout.LayoutParams(960,540));
+        scene=new FrameLayout(context);scene.setPivotX(0);scene.setPivotY(0);scene.setBackgroundColor(Color.BLACK);addView(scene,new FrameLayout.LayoutParams(SCENE_WIDTH,SCENE_HEIGHT));
         startupCover=new View(context);startupCover.setBackgroundColor(Color.BLACK);addView(startupCover,new FrameLayout.LayoutParams(-1,-1));
         backgrounds=new WallpaperController(owner,scene,1,chinese,true);backgrounds.observeDock(this::invalidateDock);
         typeface=!chinese&&Build.VERSION.SDK_INT>=26?Typeface.createFromAsset(context.getAssets(),"fonts/outfit.ttf"):Typeface.create("sans-serif",Typeface.NORMAL);
@@ -89,8 +90,18 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         DesktopSettingsStore settings=new DesktopSettingsStore(getContext());int count=applied==null?0:Math.min(applied.art.size(),number(settings,"dock-limit"));
         return DockLayout.maximumScale(count,string(settings,"icon-size"),string(settings,"icon-shape"),settings.dockMagnify(),number(settings,"dock-magnification"),string(settings,"app-title-position"));
     }
-    @Override protected void onMeasure(int width,int height){int w=MeasureSpec.getSize(width);setMeasuredDimension(w,Math.round(w*540f/960f));scene.measure(MeasureSpec.makeMeasureSpec(960,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(540,MeasureSpec.EXACTLY));startupCover.measure(MeasureSpec.makeMeasureSpec(w,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(getMeasuredHeight(),MeasureSpec.EXACTLY));}
-    @Override protected void onSizeChanged(int w,int h,int ow,int oh){scene.setScaleX(w/960f);scene.setScaleY(w/960f);}
+    @Override protected void onMeasure(int width,int height){
+        int w=MeasureSpec.getSize(width);
+        int h=Math.round(w*(float)SCENE_HEIGHT/SCENE_WIDTH);
+        setMeasuredDimension(w,h);
+        scene.measure(MeasureSpec.makeMeasureSpec(SCENE_WIDTH,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(SCENE_HEIGHT,MeasureSpec.EXACTLY));
+        startupCover.measure(MeasureSpec.makeMeasureSpec(w,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(h,MeasureSpec.EXACTLY));
+    }
+    @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+        float scale=w/(float)SCENE_WIDTH;
+        scene.setScaleX(scale);
+        scene.setScaleY(scale);
+    }
     void refresh(){
         DesktopSettingsStore settings=new DesktopSettingsStore(getContext());
         if(!coverPreviewPackage.isEmpty()&&applied!=null){boolean second=!containsHomeApp(coverPreviewPackage);if(secondScreen!=second){secondScreen=second;backgrounds.previewFinish();}}
