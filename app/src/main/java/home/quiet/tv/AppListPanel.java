@@ -29,9 +29,7 @@ final class AppListPanel extends ManagementPanel {
     private IconLibraryPanel picker;
     private IconLibraryBatchSheet batch;
     private Parcelable restoreScroll;
-    private String contentFocus="";
     private final Runnable cacheChanged=()->{dirty=true;if(this.active)refresh();};
-    private final ViewTreeObserver.OnGlobalFocusChangeListener focusChanged=(before,after)->{if(after!=null&&inside(after)&&after.getTag() instanceof String)contentFocus=(String)after.getTag();};
     private final ExecutorService worker;
     private final ThreadPoolExecutor artworkWorker=new ThreadPoolExecutor(1,1,0,TimeUnit.MILLISECONDS,
         new ArrayBlockingQueue<>(48),new ThreadPoolExecutor.DiscardOldestPolicy());
@@ -162,7 +160,6 @@ final class AppListPanel extends ManagementPanel {
         Bundle previous=state==null?cache.navigation():state;
         if(previous!=null){
             restoreScroll=previous.getParcelable("app-scroll");
-            contentFocus=previous.getString("app-focus","");
             phoneKey=previous.getString("app-phone-key","");
             selected=previous.getString("selected","");
             pendingUninstall=previous.getString("app-uninstall-pending","");
@@ -177,7 +174,6 @@ final class AppListPanel extends ManagementPanel {
             updateEmpty();
         }
         if(cache.available()){readCache();namesChanged();applyFilter();}
-        pageRoot.getViewTreeObserver().addOnGlobalFocusChangeListener(focusChanged);
         IntentFilter packages=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);packages.addAction(Intent.ACTION_PACKAGE_REMOVED);packages.addAction(Intent.ACTION_PACKAGE_CHANGED);packages.addDataScheme("package");registerReceiver(packagesChanged,packages);
     }
     private Button toolbarButton(LinearLayout toolbar,String title,String tag,Runnable action){
@@ -215,10 +211,9 @@ final class AppListPanel extends ManagementPanel {
         namesChanged();phoneChanged();refreshArtwork(null,true);PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);session.addListener(connectionChanged);session.request();updateManagementConnection();dirty=cache.stale(adb);if(dirty)refresh();
         openRequestedApp();
     }
-    private boolean inside(View view){for(View v=view;v!=null;v=v.getParent() instanceof View?(View)v.getParent():null)if(v==pageRoot)return true;return false;}
-    private void saveNavigation(Bundle state){state.putString("selected",selected);state.putString("app-uninstall-pending",pendingUninstall);state.putInt("filter",filter);state.putString("app-focus",contentFocus);state.putString("app-phone-key",phoneKey);if(list.getLayoutManager()!=null)state.putParcelable("app-scroll",list.getLayoutManager().onSaveInstanceState());}
+    private void saveNavigation(Bundle state){state.putString("selected",selected);state.putString("app-uninstall-pending",pendingUninstall);state.putInt("filter",filter);state.putString("app-phone-key",phoneKey);if(list.getLayoutManager()!=null)state.putParcelable("app-scroll",list.getLayoutManager().onSaveInstanceState());}
     @Override protected void onPause(){Bundle state=new Bundle();saveNavigation(state);cache.navigation(state);super.onPause();}
-    @Override void focusManagementContent(){View target=pageRoot.findViewWithTag(contentFocus);if(target!=null&&target.isShown()&&target.isEnabled()&&target.requestFocusFromTouch())return;if(contentFocus.startsWith("managed-app-")||contentFocus.startsWith("app-action-"))focusList(true,KeyFeedback.isDirectionPress());else filterButtons.get(filter).requestFocus();}
+    @Override View managementEntryFocus(){return filterButtons.get(filter);}
     @Override protected void onStop(){
         active=false;
         cancelConfirm();
@@ -249,7 +244,6 @@ final class AppListPanel extends ManagementPanel {
         artworkWorker.shutdownNow();
         artworkCache.evictAll();
         cache.removeListener(cacheChanged);
-        pageRoot.getViewTreeObserver().removeOnGlobalFocusChangeListener(focusChanged);
         PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);
         session.removeListener(connectionChanged);
         unregisterReceiver(packagesChanged);

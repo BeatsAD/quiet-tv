@@ -220,8 +220,9 @@ public class AppManagementActivity extends ManagementUi {
     private void rememberContentFocus(){if(current!=null&&current.pageRoot.hasFocus())contentFocus[page]=getCurrentFocus();}
     @Override void focusManagementContent(){
         if(current==null)return;
-        if(current instanceof ChildModePanel){
-            ((ChildModePanel)current).focusFirstFilter();
+        View entry=current.managementEntryFocus();
+        if(entry!=null){
+            entry.requestFocusFromTouch();
             return;
         }
         View focus=contentFocus[page];

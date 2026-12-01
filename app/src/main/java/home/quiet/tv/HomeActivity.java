@@ -1450,7 +1450,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(row<0){
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)topColumn=Math.max(0,topColumn-1);
                 if(key==KeyEvent.KEYCODE_DPAD_RIGHT)topColumn=Math.min(visiblePills.size()-1,topColumn+1);
-                if(key==KeyEvent.KEYCODE_DPAD_DOWN){row=0;column=Math.min(restoreColumn,maxColumn(0));}
+                if(key==KeyEvent.KEYCODE_DPAD_DOWN){
+                    if(homeAppsVisible&&!dock.isEmpty()){
+                        row=0;column=Math.min(restoreColumn,maxColumn(0));
+                    }else if(!apps.isEmpty())selectFirstApp(1);
+                }
             }else{
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)column=row==0&&column==0?maxColumn(row):Math.max(0,column-1);
                 if(key==KeyEvent.KEYCODE_DPAD_RIGHT)column=row==0&&column==maxColumn(row)?0:Math.min(maxColumn(row),column+1);
