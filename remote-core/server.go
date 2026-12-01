@@ -175,7 +175,7 @@ func (s *tvServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		delete(s.bridges, binding.ID)
 		s.reply(w, r, 200, map[string]any{"bindingId": binding.ID, "revoked": true})
 	case r.Method == "CONNECT" && r.URL.Path == "/quiettv-mobile/v1/remote/adb":
-		s.bridge(w, r, binding)
+		s.bridgeLocked(w, r, binding)
 	default:
 		s.reply(w, r, 404, map[string]any{"result": "UNSUPPORTED"})
 	}
@@ -311,12 +311,11 @@ func verifyAdbd(port int) error {
 	}
 	return errors.New("not an authenticated adbd endpoint")
 }
-func (s *tvServer) bridge(w http.ResponseWriter, r *http.Request, b tvBinding) {
-	s.mu.Lock()
+
+// bridgeLocked handles the request with s.mu held by ServeHTTP.
+func (s *tvServer) bridgeLocked(w http.ResponseWriter, r *http.Request, b tvBinding) {
 	adbPort := s.adbPort
-	bridgeCount := len(s.bridges[b.ID])
-	s.mu.Unlock()
-	if r.Header.Get("Upgrade") != "quiettv-adb-v1" || bridgeCount >= 4 || verifyAdbd(adbPort) != nil {
+	if r.Header.Get("Upgrade") != "quiettv-adb-v1" || len(s.bridges[b.ID]) >= 4 || verifyAdbd(adbPort) != nil {
 		s.reply(w, r, 503, map[string]any{"result": "ADB_UNAVAILABLE"})
 		return
 	}
