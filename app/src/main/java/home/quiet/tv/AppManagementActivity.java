@@ -7,6 +7,8 @@ import android.widget.*;
 
 /** One window, header and ADB session; tabs retain their content instead of launching Activities. */
 public class AppManagementActivity extends ManagementUi {
+    static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
+
     private final ManagementPanel[] panels=new ManagementPanel[SettingsPages.COUNT];
     private final Bundle[] savedPanels=new Bundle[SettingsPages.COUNT];
     private FrameLayout panelHost;
@@ -96,7 +98,7 @@ public class AppManagementActivity extends ManagementUi {
     TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
     LinearLayout group(){return listGroup();}
     DesktopSettingsRow setting(String label,String icon,String tag){DesktopSettingsRow row=new DesktopSettingsRow(this,label,icon,false);row.hideIcon();row.setTag(tag);return row;}
-    void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:44.535f)));}
+    void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:SETTING_ACTION_ROW_HEIGHT)));}
     void addSettingsScroll(LinearLayout parent,ScrollView scroll){
         scroll.setClipToPadding(false);scroll.setClipChildren(false);scroll.setPadding(px(12.36f),px(11.88f),px(12.36f),px(14.76f));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(px(-9),px(-9),px(-9),px(-9));parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);

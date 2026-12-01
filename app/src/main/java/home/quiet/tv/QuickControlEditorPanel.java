@@ -109,7 +109,8 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private void renderError(){errorBox.removeAllViews();errorBox.setVisibility(error.isEmpty()?View.GONE:View.VISIBLE);if(error.isEmpty())return;TextView message=text(error,15.36f,26.112f,UiPalette.TEXT);OperationFeedback.status(message,OperationFeedback.Kind.ERROR);message.setPadding(p(17.92f),p(12.8f),p(17.92f),p(12.8f));message.setMinHeight(p(54.144f));message.setBackgroundDrawable(surface(0x1affffff,0x1affffff,UiPalette.EDGE_STRONG,6.72f));errorBox.addView(message,new LinearLayout.LayoutParams(-1,-2));LinearLayout actions=row();if(pending!=null&&!conflict){Button retry=button("重试保存",this::persist);styleButton(retry);register(retry,"quick-error-retry");actions.addView(retry,new LinearLayout.LayoutParams(0,p(40),1));}Button read=button("重新读取",this::reload);styleButton(read);register(read,pending!=null&&!conflict?"quick-error-read":"quick-error-retry");actions.addView(read,new LinearLayout.LayoutParams(0,p(40),1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=p(8);ap.bottomMargin=p(8);errorBox.addView(actions,ap);}
     private void managed(String id,int index,boolean enabled){
         int position=0;for(int i=0;i<index;i++)if(QuickControlStore.range(order.get(i))==QuickControlStore.range(id))position++;
-        LinearLayout outer=column();ManagedRow row=new ManagedRow(id);outer.setClipChildren(false);outer.setClipToPadding(false);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);if(position>0)op.topMargin=p(4.48f);content.addView(outer,op);outer.addView(row,new LinearLayout.LayoutParams(-1,p(40.32f)));
+        LinearLayout outer=column();ManagedRow row=new ManagedRow(id);outer.setClipChildren(false);outer.setClipToPadding(false);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);if(position>0)op.topMargin=p(4.48f);content.addView(outer,op);
+        outer.addView(row,new LinearLayout.LayoutParams(-1,px(AppManagementActivity.SETTING_ACTION_ROW_HEIGHT)));
         LinearLayout name=row();name.setPadding(p(8.32f),p(3.84f),p(8.32f),p(3.84f));row.title=name;name.setFocusable(true);name.setFocusableInTouchMode(true);name.setClickable(true);name.setSoundEffectsEnabled(false);name.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);name.setContentDescription("管理"+title(id));register(name,"managed-"+id);LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(0,-1,1);nl.rightMargin=p(4);row.addView(name,nl);
         TextView number=text(QuickControlStore.range(id)?"":String.valueOf(position+1),13.44f,18.5f,UiPalette.SECONDARY);number.setMinWidth(p(14.08f));name.addView(number,new LinearLayout.LayoutParams(-2,-2));ImageView icon=icon(leftGlyph(id),20.48f);LinearLayout.LayoutParams ip=(LinearLayout.LayoutParams)icon.getLayoutParams();ip.leftMargin=p(8.32f);name.addView(icon,ip);TextView label=text(title(id),16.64f,23.296f,UiPalette.TEXT);label.setSingleLine();label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=p(8.32f);name.addView(label,lp);
         name.setEnabled(enabled&&picker==null&&(moving.isEmpty()||moving.equals(id)));
@@ -190,7 +191,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
             if(focused)focusTag=tag;
             tooltip.hide();
         });
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,p(40.32f));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,px(AppManagementActivity.SETTING_ACTION_ROW_HEIGHT));
         size.topMargin=p(4.48f);
         content.addView(slot,size);
     }
