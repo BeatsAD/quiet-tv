@@ -49,9 +49,10 @@ final class ManagementAdb {
         static android.net.Uri uri(){return Settings.Global.getUriFor("adb_enabled");}
     }
     void request(){keeper.request();}
+    void request(String trigger){keeper.request(trigger);}
     void requestFromSettings(){keeper.requestFromSettings();}
-    void requestAuthorization(){preferences.edit().putBoolean("managementPaused",false).apply();keeper.requestAuthorization();}
-    void pause(){preferences.edit().putBoolean("managementPaused",true).apply();keeper.pause();}
+    void requestAuthorization(){preferences.edit().putBoolean("managementPaused",false).apply();HomeGuardAdb.observeSettings(context,"management_resume");keeper.requestAuthorization();}
+    void pause(){preferences.edit().putBoolean("managementPaused",true).apply();HomeGuardAdb.observeSettings(context,"management_pause");keeper.pause();}
     void check(){keeper.checkConnected();main.removeCallbacks(dispatch);main.post(dispatch);}
     void disconnect(){keeper.disconnect();}
     AdbConnectionKeeper.State state(){return keeper.state();}

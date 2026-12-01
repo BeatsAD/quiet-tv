@@ -27,25 +27,28 @@ final class AdbConnectionKeeper {
     AdbConnectionKeeper(Client client,ScheduledExecutorService worker,Runnable changed){this.client=client;this.worker=worker;this.changed=changed;}
     State state(){return state==State.CONNECTED && !client.connected()?State.DISCONNECTED:state;}
     String detail(){return detail;}
-    void request(){requestConnection(false);}
+    void request(){request("lifecycle");}
+    void request(String trigger){requestConnection(false,trigger);}
     /** Settings observers may flip at daemon-restart pace; a recent failed attempt backs off instead of restorming. */
     void requestFromSettings(){
         long failed=lastFailureElapsed;
         long remaining=failed<=0?0:30000-(android.os.SystemClock.elapsedRealtime()-failed);
-        if(remaining<=0){request();return;}
+        if(remaining<=0){request("settings_observer");return;}
         synchronized(this){
             if(paused || running || next!=null)return;
-            next=worker.schedule(this::request,remaining,TimeUnit.MILLISECONDS);
+            DiagnosticLog.info("adb.connection.deferred","trigger=settings_observer delayMs="+remaining);
+            next=worker.schedule(()->request("settings_backoff_elapsed"),remaining,TimeUnit.MILLISECONDS);
         }
     }
-    void requestAuthorization(){synchronized(this){paused=false;requestConnection(true);}}
+    void requestAuthorization(){synchronized(this){paused=false;requestConnection(true,"user_authorization");}}
     boolean paused(){return paused;}
     synchronized void pause(){paused=true;disconnect();}
-    synchronized void checkConnected(){if(client.connected())requestConnection(false);}
-    private synchronized void requestConnection(boolean requestAuthorization){
+    synchronized void checkConnected(){if(client.connected())requestConnection(false,"connected_check");}
+    private synchronized void requestConnection(boolean requestAuthorization,String trigger){
         if(paused || running)return;
         if(next!=null){next.cancel(false);next=null;}
         running=true;int request=++generation;
+        DiagnosticLog.info("adb.connection.request","trigger="+trigger+" generation="+request+" authorizationRequested="+requestAuthorization);
         if(!client.connected()){state=State.CONNECTING;detail="正在连接本机 ADB";changed.run();}
         worker.execute(()->check(request,requestAuthorization));
     }
@@ -82,8 +85,9 @@ final class AdbConnectionKeeper {
             if(request!=generation){client.disconnect();return;}
             running=false;state=result;detail=explanation;
             // Port failures may recover after boot; authorization and identity failures wait.
-            if(retry)next=worker.schedule(this::request,30,TimeUnit.SECONDS);
+            if(retry)next=worker.schedule(()->request("periodic_retry"),30,TimeUnit.SECONDS);
         }
+        DiagnosticLog.info("adb.connection.result","generation="+request+" state="+result+" nextRetryMs="+(retry?30000:0));
         if(state!=before || !detail.equals(previousDetail))changed.run();
     }
 }

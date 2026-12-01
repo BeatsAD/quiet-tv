@@ -16,6 +16,8 @@ final class HomeGuardAdb {
     private static final ExecutorService worker=new ThreadPoolExecutor(0,1,5,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private static final AtomicBoolean pending=new AtomicBoolean(),again=new AtomicBoolean();
     private static boolean watching,probed;
+    private static String observedSettings;
+    private static int observedSettingsEpoch=-1;
     static boolean supported(Context c){return legacy() || HomeGuardPolicy.supported(Build.MANUFACTURER,Build.BRAND,Build.VERSION.SDK_INT,BuildConfig.LEGACY_19);}
     private static boolean legacy(){return BuildConfig.LEGACY_19 && Build.VERSION.SDK_INT<21;}
     static boolean enabled(Context c){return new HomeGuardState(c,false).preferences.getBoolean("keepAdb",false);}
@@ -29,26 +31,54 @@ final class HomeGuardAdb {
     static boolean setEnabled(Context c,boolean enabled){
         if(enabled && (!supported(c) || legacy() && !HomeGuardRecovery.writeAllowed(c)))return false;
         boolean saved=new HomeGuardState(c).preferences.edit().putBoolean("keepAdb",enabled).commit();
-        if(saved){if(legacy())LegacyAdbHomeGuard.updateBootReceiver(c);HomeGuardSync.refresh(c);if(enabled){watch(c);ensure(c);}}return saved;
+        if(saved){if(legacy())LegacyAdbHomeGuard.updateBootReceiver(c);HomeGuardSync.refresh(c);if(enabled){watch(c);ensure(c,"user_enable");}observeSettings(c,"guard_preference");}return saved;
     }
     static void watch(Context c){
         if(!supported(c) || watching)return;
         Context app=c.getApplicationContext();
         try{
             app.getContentResolver().registerContentObserver(Build.VERSION.SDK_INT>=17?Api17.uri():Settings.Secure.getUriFor("adb_enabled"),false,new ContentObserver(new Handler(Looper.getMainLooper())){
-                @Override public void onChange(boolean self){ensure(app);}
+                @Override public void onChange(boolean self){observeSettings(app,"adb_enabled_observer");ensure(app,"settings_observer");}
             });watching=true;
         }catch(SecurityException unavailable){DiagnosticLog.info("home_guard.adb.observer_unavailable","setting_observer_denied");}
-        ensure(app);
+        if(watching&&Build.VERSION.SDK_INT>=30)try{
+            app.getContentResolver().registerContentObserver(Api17.wifiUri(),false,new ContentObserver(new Handler(Looper.getMainLooper())){
+                @Override public void onChange(boolean self){observeSettings(app,"adb_wifi_enabled_observer");}
+            });
+        }catch(SecurityException unavailable){DiagnosticLog.info("adb.settings.observer_unavailable","setting=adb_wifi_enabled");}
+        observeSettings(app,"watch_start");
+        ensure(app,"watch_start");
     }
+    static synchronized void observeSettings(Context c,String trigger){
+        if(!DiagnosticLog.recording())return;
+        int epoch=DiagnosticLog.recordingEpoch();
+        if(observedSettingsEpoch!=epoch){observedSettingsEpoch=epoch;observedSettings=null;}
+        int usb=-1,wifi=-1;
+        try{usb=Build.VERSION.SDK_INT>=17?Api17.raw(c,"adb_enabled"):Settings.Secure.getInt(c.getContentResolver(),"adb_enabled",-1);}
+        catch(SecurityException|IllegalStateException ignored){}
+        if(Build.VERSION.SDK_INT>=30)try{wifi=Api17.raw(c,"adb_wifi_enabled");}
+        catch(SecurityException|IllegalStateException ignored){}
+        String paused="unknown";
+        if(HomeGuardState.unlocked(c))try{paused=String.valueOf(c.getSharedPreferences("adb",0).getBoolean("managementPaused",false));}
+        catch(IllegalStateException ignored){}
+        String state="usb:"+flag(usb)+",wireless:"+flag(wifi)+",keep:"+enabled(c)+",managementPaused:"+paused;
+        if(state.equals(observedSettings)&&!trigger.equals("screen_on"))return;
+        DiagnosticLog.info("adb.settings.observed","trigger="+trigger+" before="+(observedSettings==null?"unknown":observedSettings)
+            +" after="+state+" writer=unknown");
+        observedSettings=state;
+    }
+    private static String flag(int value){return value==1?"1":value==0?"0":"unknown";}
+    private static String flag(Boolean value){return value==null?"unknown":value?"1":"0_or_unset";}
     static boolean ready(Context c){return HomeGuardPolicy.keepAdbReady(supported(c),enabled(c),HomeGuardRecovery.writeAllowed(c));}
     static Boolean settingEnabled(Context c){try{return (Build.VERSION.SDK_INT>=17?Api17.read(c):Settings.Secure.getInt(c.getContentResolver(),"adb_enabled",0))==1;}catch(SecurityException unavailable){return null;}}
     private static boolean writeSetting(Context c,int value){return Build.VERSION.SDK_INT>=17?Api17.write(c,value):Settings.Secure.putInt(c.getContentResolver(),"adb_enabled",value);}
     @android.annotation.TargetApi(17)
     private static final class Api17 {
         static int read(Context c){return Settings.Global.getInt(c.getContentResolver(),"adb_enabled",0);}
+        static int raw(Context c,String key){return Settings.Global.getInt(c.getContentResolver(),key,-1);}
         static boolean write(Context c,int value){return Settings.Global.putInt(c.getContentResolver(),"adb_enabled",value);}
         static android.net.Uri uri(){return Settings.Global.getUriFor("adb_enabled");}
+        static android.net.Uri wifiUri(){return Settings.Global.getUriFor("adb_wifi_enabled");}
     }
     static org.json.JSONObject snapshot(Context c) throws org.json.JSONException {
         Boolean actual=settingEnabled(c);
@@ -59,25 +89,31 @@ final class HomeGuardAdb {
     static String summary(Context c){return !enabled(c)?"未开启":!supported(c)?"当前档位不支持":!HomeGuardRecovery.writeAllowed(c)?"缺少写安全设置权限":Boolean.TRUE.equals(settingEnabled(c))?"调试开关已开启，重启后连接待验证":"调试开关恢复未确认";}
     // Run the bounded settings write before a boot broadcast or setup reply completes.
     // The preference is device-protected; HOME pause and user unlock do not gate ADB recovery.
-    static boolean restoreSetting(Context c){
+    static boolean restoreSetting(Context c){return restoreSetting(c,"direct");}
+    private static boolean restoreSetting(Context c,String trigger){
         if(!ready(c))return false;
         try{
-            if(Boolean.TRUE.equals(settingEnabled(c)))return true;
+            Boolean before=settingEnabled(c);
+            if(Boolean.TRUE.equals(before))return true;
+            long started=SystemClock.elapsedRealtime();
             boolean written=writeSetting(c,1);
-            boolean confirmed=Boolean.TRUE.equals(settingEnabled(c));
-            DiagnosticLog.info("home_guard.adb.restore","written="+written+" readback="+confirmed);
+            Boolean after=settingEnabled(c);
+            boolean confirmed=Boolean.TRUE.equals(after);
+            DiagnosticLog.info("home_guard.adb.restore","written="+written+" readback="+confirmed+" trigger="+trigger
+                +" startedElapsedMs="+started+" before="+flag(before)+" requested=1 after="+flag(after));
             return written && confirmed;
         }catch(SecurityException|IllegalStateException failure){DiagnosticLog.error("home_guard.adb.restore_failed",failure);return false;}
     }
-    static void ensure(Context c){
+    static void ensure(Context c){ensure(c,"lifecycle");}
+    static void ensure(Context c,String trigger){
         if(!ready(c))return;
         again.set(true);if(!pending.compareAndSet(false,true))return;
-        Context app=c.getApplicationContext();worker.execute(()->{again.set(false);try{restore(app);}finally{pending.set(false);if(again.getAndSet(false))ensure(app);}});
+        Context app=c.getApplicationContext();worker.execute(()->{again.set(false);try{restore(app,trigger);}finally{pending.set(false);if(again.getAndSet(false))ensure(app,"coalesced");}});
     }
-    private static void restore(Context c){
+    private static void restore(Context c,String trigger){
         if(!ready(c))return;
         try{
-            if(!restoreSetting(c))return;
+            if(!restoreSetting(c,trigger))return;
             // An observed/configured TCP port is required; USB-only and modern wireless ADB stay alone.
             if(!portSupported(c) || !HomeGuardState.unlocked(c))return;
             int port=port(c);

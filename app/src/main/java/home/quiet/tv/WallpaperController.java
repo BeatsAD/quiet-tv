@@ -629,11 +629,14 @@ final class WallpaperController implements GlassStyle.Listener {
         if(cached!=null){presentStatic(id,key,cached.image,cached.blur,cached.fullResolution,prepared);if(cached.fullResolution&&(!glassStyle.rendering()||cached.blur!=null))return;}
         decoder.execute(()->{
             if(version!=request){if(DiagnosticProbe.allow("wallpaper.image_discard",1000))DiagnosticProbe.observed("wallpaper.image.discard","request="+version+" stage=before_decode reason=generation_changed");return;}
+            long window=DiagnosticProbe.memoryTraceWindow();
             try{
                 boolean ownsBitmap=cached==null||!cached.fullResolution;
+                if(ownsBitmap)traceImageDecode(window,version,"start",screen.widthPixels,screen.heightPixels,key);
                 Bitmap bitmap=ownsBitmap?WallpaperImages.decode(activity,store,wallpaper,screen.widthPixels,screen.heightPixels):cached.image;
+                if(ownsBitmap)traceImageDecode(window,version,"decoded",bitmap.getWidth(),bitmap.getHeight());
                 if(version!=request||!key.equals(store.imageKey(id))){
-                    if(ownsBitmap)bitmap.recycle();
+                    if(ownsBitmap){bitmap.recycle();traceImageDecode(window,version,"recycled_after_decode",0,0);}
                     if(DiagnosticProbe.allow("wallpaper.image_discard",1000))DiagnosticProbe.observed("wallpaper.image.discard","request="+version+" stage=after_decode reason=source_changed");
                     return;
                 }
@@ -641,6 +644,7 @@ final class WallpaperController implements GlassStyle.Listener {
                     main.post(()->{
                         if(!canPresentImage(version,id,key))return;
                         store.prepareBackdrop(preparedKey,bitmap,null,true);
+                        if(ownsBitmap)traceImageDecode(window,version,"submit",0,0);
                         presentStatic(id,key,bitmap,null,true,prepared);
                     });
                 }
@@ -661,14 +665,16 @@ final class WallpaperController implements GlassStyle.Listener {
                 }
                 main.post(()->{
                     if(!canPresentImage(version,id,key)){
-                        if(ownsBitmap)bitmap.recycle();
+                        if(ownsBitmap){bitmap.recycle();traceImageDecode(window,version,"recycled_before_submit",0,0);}
                         if(blurred!=null)blurred.recycle();
                         if(DiagnosticProbe.allow("wallpaper.image_discard",1000))DiagnosticProbe.observed("wallpaper.image.discard","request="+version+" stage=before_submit reason="+(destroyed?"destroyed":"source_or_activity_changed"));
                         return;
                     }
+                    if(ownsBitmap)traceImageDecode(window,version,"submit",0,0);
                     showDecodedImage(id,key,bitmap,blurred,animate,prepared);
                 });
             }catch(IOException|OutOfMemoryError e){
+                traceImageDecode(window,version,"failed",0,0);
                 DiagnosticLog.error("wallpaper.decode.failed",e);
                 main.post(()->{if(version==request&&!destroyed)imageDecodeFailed(wallpaper,e,prepared);});
             }
@@ -698,38 +704,55 @@ final class WallpaperController implements GlassStyle.Listener {
         if(previewImageDecoding||load==null||!active||destroyed)return;
         previewImageDecoding=true;
         decoder.execute(()->{
+            long window=DiagnosticProbe.memoryTraceWindow();
             Bitmap image=null,blur=null;
             Throwable failure=null;
             try{
                 if(load.version==request){
+                    traceImageDecode(window,load.version,"start",HomePreviewView.SCENE_WIDTH,HomePreviewView.SCENE_HEIGHT,load.key);
                     image=WallpaperImages.decode(activity,store,load.entry,HomePreviewView.SCENE_WIDTH,HomePreviewView.SCENE_HEIGHT);
                     DiagnosticLog.info("wallpaper.preview_decode","request="+load.version+" width="+image.getWidth()+" height="+image.getHeight());
+                    traceImageDecode(window,load.version,"decoded",image.getWidth(),image.getHeight());
                     if(load.version==request)blur=DockBackdropDrawable.prepare(image,HomePreviewView.SCENE_WIDTH,HomePreviewView.SCENE_HEIGHT,glassStyle);
                 }
             }catch(IOException|RuntimeException|OutOfMemoryError error){failure=error;}
+            if(failure!=null)traceImageDecode(window,load.version,"failed",0,0);
             if(failure!=null||load.version!=request){
+                boolean decoded=image!=null;
                 recyclePreviewImage(image,blur);
+                if(decoded)traceImageDecode(window,load.version,"recycled_after_decode",0,0);
                 image=blur=null;
             }
             Bitmap ready=image,filtered=blur;
             Throwable error=failure;
             // Destruction clears the controller Handler. Deliver through the Activity so stale bitmaps can still be recycled.
-            activity.runOnUiThread(()->finishPreviewImage(load,ready,filtered,error));
+            activity.runOnUiThread(()->finishPreviewImage(load,ready,filtered,error,window));
         });
     }
-    private void finishPreviewImage(PreviewImageLoad load,Bitmap image,Bitmap blur,Throwable error){
+    private void finishPreviewImage(PreviewImageLoad load,Bitmap image,Bitmap blur,Throwable error,long window){
         previewImageDecoding=false;
         boolean latest=pendingPreviewImage==load;
         if(latest)pendingPreviewImage=null;
         if(!latest||!active||!canPresentImage(load.version,load.entry.id,load.key)){
             recyclePreviewImage(image,blur);
+            if(image!=null)traceImageDecode(window,load.version,"recycled_before_submit",0,0);
         }else if(error!=null){
             DiagnosticLog.error("wallpaper.decode.failed",error);
             imageDecodeFailed(load.entry,error,load.prepared);
         }else if(image!=null){
+            traceImageDecode(window,load.version,"submit",0,0);
             showDecodedImage(load.entry.id,load.key,image,blur,load.animate,load.prepared);
         }
         decodePreviewImage();
+    }
+    private void traceImageDecode(long window,int version,String stage,int width,int height){
+        traceImageDecode(window,version,stage,width,height,null);
+    }
+    private void traceImageDecode(long window,int version,String stage,int width,int height,String key){
+        if(window<0||DiagnosticProbe.memoryTraceWindow()!=window)return;
+        DiagnosticLog.info("wallpaper.static_decode","window="+window+" scope="+(previewOnly?"desktop_preview":"home")
+            +" controller="+Integer.toHexString(System.identityHashCode(this))+" request="+version+" stage="+stage
+            +(width>0?" width="+width+" height="+height:"")+(key==null?"":" revision="+DiagnosticLog.anonymous("cache",key)));
     }
     private static void recyclePreviewImage(Bitmap image,Bitmap blur){
         if(image!=null)image.recycle();
