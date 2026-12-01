@@ -23,7 +23,6 @@ final class DesktopGuardSheet {
     private final Runnable poll=()->{if(open()&&resumed){refresh();schedule();}};
     DesktopGuardSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;engine=DesktopSwitch.get(ui);}
     private boolean open(){return sheet!=null&&!destroyed;}
-    android.app.Dialog dialog(){return sheet==null?null:sheet.dialog;}
     private int p(float value){return ui.px(value*.75f);}
     private TextView text(String value,float size,float line,int color){TextView view=ui.label(value,12);QuickControlPreviewView.type(view,size,line,ui.unit,color);return view;}
     private void block(View view,float top,float bottom){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(top);lp.bottomMargin=p(bottom);sheet.body.addView(view,lp);}
