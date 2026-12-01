@@ -26,7 +26,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             switch(domain){
                 case "appearance":boolean movieWallpaper=WallpaperStore.get(context).dailyMovieSelected();Calendar clockDay=Calendar.getInstance();return new JSONObject().put("homeBrightness",desktop.homeWallpaperBrightness()).put("homeBlur",desktop.homeWallpaperBlur()).put("homeBlurMode",WallpaperGpuSupport.available(context)?desktop.homeBlurMode():"uniform").put("homeFade",desktop.homeWallpaperFade())
                     .put("secondBlur",desktop.secondWallpaperBlur()).put("secondBrightness",desktop.secondWallpaperBrightness()).put("secondFade",desktop.secondWallpaperFade()).put("secondNames",desktop.showAllAppsNames()).put("secondHideHomeApps",desktop.hideHomeAppsOnSecondScreen()).put("showWatchTv",desktop.showWatchTv())
-                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("showTime",desktop.showTime()).put("clockStyle",desktop.clockStyle()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.format(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition());
+                    .put("topShelf",desktop.topShelf()).put("layout",desktop.layout()).put("iconSize",desktop.iconSize()).put("iconShape",desktop.iconShape()).put("showTime",desktop.showTime()).put("clockStyle",desktop.clockStyle()).put("showDate",desktop.showDate()).put("showSeconds",desktop.showSeconds()).put("showLunarDate",desktop.showLunarDate()).put("showMovieInfo",desktop.showMovieInfo(movieWallpaper)).put("showHomeQuote",desktop.showHomeQuote(movieWallpaper)).put("showScreensaverQuote",desktop.showScreensaverQuote()).put("dailyQuote",dailyQuote()).put("lunarDate",desktop.showLunarDate()?LunarDate.format(clockDay):"").put("lunarDateFor",desktop.showLunarDate()?LunarDate.key(clockDay):"").put("homeApps",desktop.showHomeApps()).put("appNames",desktop.appTitlePosition()).put("appFocusStyle",desktop.appFocusStyle());
                 case "child":return children.configuration();case "childUsage":return children.usage();case "quiz":return children.quiz();case "parent":return children.parent.state();
                 case "apps":return applications.state();case "icons":return icons.state();
                 case "audio":return actions.audio();
@@ -137,6 +137,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"iconSize","appearance","图标大小",new Object[]{"small","medium","large"},new String[]{"小","中","大"});
         choice(fields,"iconShape","appearance","图标外形",new Object[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         choice(fields,"appNames","appearance","首页应用名称",new Object[]{"hidden","below","top-left"},new String[]{"不显示","下方","左上角"});
+        choice(fields,"appFocusStyle","appearance","应用焦点样式",DesktopSettingsStore.APP_FOCUS_STYLES,new String[]{"默认","高亮描边"});
         String[][] toggles={{"topShelf","顶部内容预览"},{"showHomeQuote","显示每日格言"},{"showScreensaverQuote","显示每日格言"},{"showTime","时间"},{"showDate","日期"},{"showSeconds","显示秒数"},{"showLunarDate","显示农历"},{"homeApps","首页应用区域"},{"showWatchTv","在桌面显示「看电视」"},{"secondNames","第二屏应用名称"},{"secondHideHomeApps","第二屏隐藏首屏应用"}};
         for(String[] toggle:toggles)fields.put(toggle[0],field("appearance",toggle[1],"toggle"));
         fields.getJSONObject("topShelf").put("supportedApps",new JSONArray(TopShelfContent.supportedApps(true)));
@@ -326,6 +327,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "topShelf":desktop.savePhoneValue(DesktopSettingsStore.TOP_SHELF,value);break;
                 case "layout":desktop.savePhoneValue("home-layout",value);break;
                 case "iconSize":desktop.saveAppearance("icon-size",value);break;case "iconShape":desktop.saveAppearance("icon-shape",value);break;
+                case "appFocusStyle":desktop.saveAppearance(DesktopSettingsStore.APP_FOCUS_STYLE,value);break;
                 case "showWatchTv":desktop.showWatchTv((Boolean)value);break;
                 case "secondHideHomeApps":desktop.savePhoneValue("hide-home-apps-on-second-screen",value);break;
                 case "showHomeQuote":desktop.savePhoneValue(DailyQuote.HOME,value);break;

@@ -67,6 +67,10 @@ final class DesktopSettingsStore {
     String clockStyle(){String value=preferences.getString("clock-style","digital");return validClockStyle(value)?value:"digital";}
     // Older configurations and backups have only the visibility switch.
     String appTitlePosition(){return preferences.getString("app-title-position",preferences.getBoolean("show-app-title",true)?"below":"hidden");}
+    static final String APP_FOCUS_STYLE="app-focus-style";
+    static final String FOCUS_OUTLINE="outline";
+    static final String[] APP_FOCUS_STYLES={"default",FOCUS_OUTLINE};
+    String appFocusStyle(){return FOCUS_OUTLINE.equals(preferences.getString(APP_FOCUS_STYLE,"default"))?FOCUS_OUTLINE:"default";}
     static final String TOP_SHELF = "top-shelf";
     boolean topShelf(){return preferences.getBoolean(TOP_SHELF,false);}
     boolean showHomeApps(){return preferences.getBoolean("show-home-apps",true);}
@@ -99,6 +103,7 @@ final class DesktopSettingsStore {
         else if("icon-size".equals(key))valid=java.util.Arrays.asList("small","medium","large").contains(value);
         else if("clock-style".equals(key)){if(!galleryLayout())throw new IOException("时钟样式仅在艺术画廊布局中可设置");valid=validClockStyle(value);}
         else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
+        else if(APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
         else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
         else if("dock-magnify".equals(key)||GlassStyle.KEY.equals(key))valid=value instanceof Boolean;
         else if(value instanceof Integer){int n=(Integer)value;switch(key){case "dock-scale":valid=n>=70&&n<=130&&n%5==0;break;case "dock-magnification":valid=n>=100&&n<=160&&n%5==0;break;case "dock-limit":valid=n==5||n==7||n==10||n==12;break;}}

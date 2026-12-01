@@ -398,7 +398,7 @@ export function App(){
   function fields(title:string,keys:string[]){open({kind:title==='首页背景'||title==='第二屏背景'?'desktop-fields':'fields',title,keys},true);}
   async function selectValue(key:string,value:string|number,returnAfterSave=false){
     const field=metadata?.fields[key];if(!field)return false;
-    if(key==='appNames')setPage('home');
+    if(key==='appNames'||key==='appFocusStyle')setPage('home');
     const childSetting=field.domain==='child'||field.domain==='quiz';
     if(childSetting&&!client.childManaging)return false;
     if(key==='wallMode'){
@@ -546,6 +546,7 @@ export function App(){
     }
     case 'apps':return <Group>
         {metadata?.fields.homeApps&&controls(['homeApps','appNames'])}
+        {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
         {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
         {metadata?.fields.dockLimit&&controls(['dockLimit'])}
         {metadata?.fields.dockScale&&<>

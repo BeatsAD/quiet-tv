@@ -14,7 +14,7 @@
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
     "src/AdbManagement.tsx": "951a56b39d84d342f39804d81b709634397d6c6f7023b65eda071e47fe305dad",
     "src/AnalogClock.tsx": "e87eaa7f7a4c00073b817750ecdc5b5915c69d223b9253837a80fad3104a8468",
-    "src/App.tsx": "1505fa84e46b9a8e6f24ade284614364b4c4b79031ec8be3804e0b9926c5c83c",
+    "src/App.tsx": "5a46c67f246eb89878d6654f199664a41a894c36a8faf234e052c014fc931d17",
     "src/AppActionConfirmation.tsx": "35632d4c91f509c8bbea1bfc0ed22ccf07ac0305c4325b23c637b2ec74bac4e4",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
     "src/AppFolderSettings.tsx": "8a170a7504855226582b6b2c25165c8cd0471de9dc58acb679285f3f12765c71",
@@ -64,11 +64,11 @@
     "src/media.ts": "d543d86e11ac3096d1dce5e41a0c7f89ea0ec2dbec8decc8f73d5001e054494a",
     "src/motion.ts": "9ce52e86ba9c34adf3512bf5af8d7bbb9374bce1af1dc4891bc40af3c84eef00",
     "src/operationResults.ts": "0b5c8813b704e2b8e8d604f3a049e31cc3c16001c659eadcb85d5f7e39c5295b",
-    "src/presentation.ts": "e81af2e7b760c4bff14eeb4e96994b5829c42d2c25641e82bbe8d58aea8b8ce7",
-    "src/preview.tsx": "689e42f9e58e733d411561dcca9aab18c203b899d8e4be551d636e162669a1b9",
+    "src/presentation.ts": "b055ce16a3ff469d3887d42817c008b1cbd19f19ab4e4a6c31ea75b2788400b4",
+    "src/preview.tsx": "90f8e53b3b7c15577bd511a7d43f5bb102dbd193f4b340eb9aa747f5856b4d91",
     "src/quickRules.ts": "3ebf118f1fc4361265818a2fc4f73e2b24cf05644a7bdcc02fd31b5e241b954a",
     "src/settingsNavigation.ts": "eb2d9f8048663e480060fdce3ab5e355a1edb7d96bc60b84d3428001a772642d",
-    "src/styles.css": "0d91f32dc5782a320605d976f9c9f25f4c873e344334e04b1e436d6eb596ab18",
+    "src/styles.css": "17fdc34e7b0aaf2fb0c0fe9c7ce33913c8d7636da2a782907449db52ff10809f",
     "src/widgets.tsx": "99e0bb9c6eedd4fa4d2a814571c220e847c6db5fac363c8a38ffafab41bd24b7",
     "public/assets/file-folder.svg": "ceee8c7ec763f01505483702abaa19030e10b11d132b72079ec8d8574c8222dc",
     "public/assets/qq-group.webp": "9d31d757ec3ec26b66cf11b8c40903270332bc3a8fca7dccd3c6ec4c1f5a36d9",
@@ -81,7 +81,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "fdddaa00dcf9860d7f98e6626f9b9fc2a8b5f073ab9ac03bf66ba16f0a591107",
+    "app.js": "fb8338ab887e058148844c68921880aa8c2385818494f6c603c5ef5a7e6d5c01",
     "assets/file-folder.svg": "ceee8c7ec763f01505483702abaa19030e10b11d132b72079ec8d8574c8222dc",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/qq-group.webp": "9d31d757ec3ec26b66cf11b8c40903270332bc3a8fca7dccd3c6ec4c1f5a36d9",
@@ -92,7 +92,7 @@
     "assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "index.html": "e5776db24d9c32b22e24d79fb0d055defff73904dccda6b78067066275b8d3c6",
     "release-notes.txt": "a58a9d13917ccf579328fc4d499ff43335f0ff8d4667b1a9c614342d55613df9",
-    "styles.css": "6960c111dac1e9e6523fb046badce4968a84458fd9de7bf1bcffb4f14e7495c5",
+    "styles.css": "7b5d2155d2a3cba4ac3e52a7d44f6c47f4c7ab6bc0dca8c613ce46c4c21afb8f",
     "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
 }

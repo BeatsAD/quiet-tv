@@ -66,6 +66,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private final ArrayList<String> fullAppOrder=new ArrayList<>();
     private final ArrayList<Tile> dockTiles = new ArrayList<>();
     private final AppCardShadow appCardShadow = new AppCardShadow();
+    private final AppFocusOutline appFocusOutline = new AppFocusOutline();
+    private boolean dockFocusOutline;
     private final HashMap<String,Tile> visibleTiles = new HashMap<>();
     private final ArrayList<TextView> pills = new ArrayList<>();
     private final ArrayList<TextView> visiblePills = new ArrayList<>();
@@ -409,6 +411,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         homeHeader.apply();
         boolean showApps=desktopSettings.showHomeApps();
         if(homeAppsVisible!=showApps){homeAppsVisible=showApps;row=0;column=0;activePackage="";}
+        boolean outline=DesktopSettingsStore.FOCUS_OUTLINE.equals(desktopSettings.appFocusStyle());
+        if(dockFocusOutline!=outline){
+            dockFocusOutline=outline;
+            if(selected!=null&&!selected.showLabel)selected.invalidate();
+        }
         updateHeroTitle();
         applyDockAppearance();
         TextView previous=visiblePills.isEmpty()?null:visiblePills.get(Math.min(topColumn,visiblePills.size()-1));visiblePills.clear();network=null;inputButton=null;
@@ -1927,6 +1934,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 try{drawArtwork(c,rect,radius,radius);finishLegacyTrial(app,true);}
                 catch(RuntimeException|OutOfMemoryError failure){drawTrialPlaceholder(c,rect,radius,radius);finishLegacyTrial(app,false);}
             }else drawTrialPlaceholder(c,rect,radius,radius);
+            if(!add&&showsFocusOutline()&&!folderArtworkReplaced())appFocusOutline.draw(c,rect,radius,unit/getScaleX());
             if(!add&&(showLabel&&desktopSettings.showAllAppsNames()||!showLabel&&"below".equals(desktopSettings.appTitlePosition()))){
                 drawAppLabel(c,h);
             }
@@ -1973,13 +1981,17 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             float baseline=top+(lineHeight-labelMetrics.descent-labelMetrics.ascent)/2;
             canvas.drawText(labelText,center,baseline,labelPaint);
         }
+        private boolean showsFocusOutline(){return dockFocusOutline&&!showLabel&&selected==this&&row==0;}
+        private boolean folderArtworkReplaced(){
+            return folderOverlay!=null&&folderOverlay.replacesSourceArtwork()&&folderSourceTile!=null
+                &&showLabel==folderSourceTile.showLabel&&app.pkg.equals(folderOverlay.folderId());
+        }
         private void drawArtwork(Canvas c,RectF rect,float radius,float ry){
             if(app.members!=null){
-                if(folderOverlay!=null&&folderOverlay.replacesSourceArtwork()&&folderSourceTile!=null
-                    &&showLabel==folderSourceTile.showLabel&&app.pkg.equals(folderOverlay.folderId()))return;
+                if(folderArtworkReplaced())return;
                 paint.setShader(null);
                 c.drawBitmap(compactFolder()?app.compactBanner:app.banner,null,rect,paint);
-                if(selected==this&&row>=0)AppFolderArtwork.drawFocusRim(c,rect,app.folderShape,paint);
+                if(selected==this&&row>=0&&!showsFocusOutline())AppFolderArtwork.drawFocusRim(c,rect,app.folderShape,paint);
             }else if(artwork==null){paint.setShader(null);c.drawBitmap(app.banner,null,containedArtwork,paint);}
             else{paint.setShader(artwork);try{SurfaceCorners.draw(c,rect,radius,ry,paint);}finally{paint.setShader(null);}}
         }
