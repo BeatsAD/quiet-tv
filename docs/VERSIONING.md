@@ -209,6 +209,7 @@ python3 scripts/build_apk.py --batch --universal-only --build-number "$FIRST_BUI
 - 详细构建、签名、兼容差异、升级限制和验证记录保留本地，发布正文不附加这些说明。
 - 本批发布附件按维护者明确确认上传两个安装包及各自同名 `.apk.sha256` 校验文件。校验文件中的文件名须对应实际公开附件名。本地构建与不可变归档仍须生成、保留同名 SHA-256 文件和元数据；发布后核对 GitHub 提供的 APK 校验值及重新下载文件与本地归档一致。[GitHub 附件校验说明](https://github.blog/changelog/2025-06-03-releases-now-expose-digests-for-release-assets/)。GitHub 自动附带的源码下载链接仍会显示。
 - 每次新建或更新 Release，必须先向用户提供本批完整正文预览，并逐项确认“新增功能”“问题修复”的具体文案，同时备齐标题、附件清单、版本、构建号、大小、SHA-256、源码基线、签名和验证结果。用户明确同意本批文案及材料可上传更新后，才允许创建发布标签、Release（含草稿）、上传附件、发布或修改线上正文；此前版本的确认、一般发布意向及本规则修改均不算本批确认。确认后文案或附件发生实质变更须重新送审，未获确认时继续完成本地准备。
+- 经用户确认公开分发的新主程序版本（含测试版），发布时取消勾选 `This is a pre-release`，并勾选 `Set as latest release`。测试版继续在标题和 APK 文件名中标明。用户明确要求预发布时，保留 `Pre-release`，由上一版 Latest 继续显示在仓库首页 Releases 侧栏。发布后核对 `/releases/latest` 指向预期版本，并确认仓库首页 Releases 侧栏显示同一版本。
 - 历史 Release、附件、标签、链接和本地校验记录保持原样，不追溯删除已有校验附件。完整发布边界以 [AGENTS.md](../AGENTS.md#github-release-审核与发布) 为准。
 
 ### 发布后同步应用内更新
