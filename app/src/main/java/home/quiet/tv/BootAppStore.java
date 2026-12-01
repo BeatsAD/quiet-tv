@@ -18,6 +18,7 @@ final class BootAppStore {
     static final long DEFERRED_WAKE_MAX_MS=WAKE_WINDOW_MS+NETWORK_WAIT_TIMEOUT_MS+15000;
     static final int[] DELAY_OPTIONS={0,3,5,10};
     static final String HDMI="quiet:hdmi";
+    private static final String WAKE_MARKER="autostart-wake";
     static final class Pending {
         static final Pending EMPTY=new Pending("",false,false,false,0);
         final String target;
@@ -37,6 +38,14 @@ final class BootAppStore {
     boolean hdmiBoot(){return preferences.getBoolean("hdmi-boot",false);}
     boolean enabled(){return hdmiBoot()||!target().isEmpty();}
     boolean appBoot(){return !hdmiBoot()&&!target().isEmpty();}
+    boolean wakeEnabled(){return preferences.getBoolean("wake-enabled",true);}
+    void wakeEnabled(boolean enabled) throws IOException {synchronized(BootAppStore.class){
+        SharedPreferences.Editor editor=preferences.edit().putBoolean("wake-enabled",enabled);
+        if(!enabled)editor.putBoolean("sleeping",false).putLong("wake-at",-1)
+            .putLong("handled-wake",preferences.getLong("wake-generation",0));
+        commit(preferences,editor);
+        if(!enabled)deleteWakeMarker();
+    }}
     boolean waitNetwork(){return preferences.getBoolean("wait-network",true);}
     int delaySeconds(){return normalizeDelay(preferences.getInt("delay-seconds",0));}
     void waitNetwork(boolean enabled) throws IOException {synchronized(BootAppStore.class){
@@ -136,10 +145,14 @@ final class BootAppStore {
     void select(String pkg,String label) throws IOException {synchronized(BootAppStore.class){
         String boot=bootId();
         if(!pkg.isEmpty() && (boot.isEmpty() || launchIntent(pkg)==null))throw new IOException("此应用或当前系统暂不支持开机自启");
-        commit(preferences,preferences.edit().putBoolean("cover-pending",false).putBoolean("cover-armed",false).putBoolean("cover-stopped",true)
+        boolean changed=!pkg.equals(target());
+        SharedPreferences.Editor editor=preferences.edit().putBoolean("cover-pending",false).putBoolean("cover-armed",false).putBoolean("cover-stopped",true)
                 .putBoolean("hdmi-boot",false).putString("package",pkg).putString("label",label).putString("handled-boot",boot)
                 .putString("wake-boot",boot).putBoolean("sleeping",false).putLong("wake-at",-1)
-                .putLong("handled-wake",preferences.getLong("wake-generation",0)));
+                .putLong("handled-wake",preferences.getLong("wake-generation",0));
+        if(pkg.isEmpty())editor.remove("wake-enabled");
+        commit(preferences,editor);
+        if(changed)deleteWakeMarker();
     }}
     private boolean syncBoot(String boot){
         if(boot.isEmpty())return false;
@@ -164,6 +177,12 @@ final class BootAppStore {
         if(preferences.edit().putBoolean("sleeping",false).putLong("wake-at",-1)
                 .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())Log.i(TAG,"wake cancelled: "+reason);
     }}
+    void leftHome(){
+        synchronized(BootAppStore.class){
+            deleteWakeMarker();
+            cancelWake("left home");
+        }
+    }
     private boolean pendingWake(){
         long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
         if(at<0 || preferences.getLong("wake-generation",0)==preferences.getLong("handled-wake",0))return false;
@@ -222,6 +241,7 @@ final class BootAppStore {
                 return new Pending(HDMI,false,true,false,0);
             }
             if(reboot)return new Pending(target(),false,true,false,0);
+            restartWake(boot);
             if(!boot.equals(preferences.getString("wake-boot","")))return Pending.EMPTY;
             long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
             long generation=preferences.getLong("wake-generation",0);
@@ -288,6 +308,41 @@ final class BootAppStore {
             if(!target().isEmpty())Log.i(TAG,reboot?"consumed boot":"consumed wake");
             return hdmiBoot()?HDMI:target();
         }
+    }
+    /** The vendor may replace HOME while the panel is off and omit both screen broadcasts. */
+    void processStarting(){
+        synchronized(BootAppStore.class){
+            if(!appBoot() || !wakeEnabled() || HomeGuardState.interactive(context))return;
+            String boot=bootId();
+            if(boot.isEmpty() || !boot.equals(preferences.getString("wake-boot","")))return;
+            File marker=new File(context.getFilesDir(),WAKE_MARKER);
+            if(marker.exists())return;
+            try(FileWriter out=new FileWriter(marker,false)){
+                out.write(boot);
+                Log.i(TAG,"sleep process recorded");
+            }catch(IOException ignored){}
+        }
+    }
+    private void restartWake(String boot){
+        if(!wakeEnabled()){deleteWakeMarker();return;}
+        File marker=new File(context.getFilesDir(),WAKE_MARKER);
+        if(!marker.exists())return;
+        String saved="";
+        try(BufferedReader input=new BufferedReader(new FileReader(marker))){
+            saved=input.readLine();
+        }catch(IOException ignored){deleteWakeMarker();return;}
+        if(!boot.equals(saved)){
+            deleteWakeMarker();return;
+        }
+        if(!marker.delete())return;
+        long generation=preferences.getLong("wake-generation",0)+1;
+        if(preferences.edit().putString("wake-boot",boot).putBoolean("sleeping",false)
+                .putLong("wake-generation",generation).putLong("wake-at",SystemClock.elapsedRealtime()).commit())
+            Log.i(TAG,"wake recorded cycle="+generation+" source=sleep process");
+    }
+    private void deleteWakeMarker(){
+        File marker=new File(context.getFilesDir(),WAKE_MARKER);
+        if(marker.exists()&&marker.delete())Log.i(TAG,"wake marker discarded");
     }
     String bootId(){return bootId(context);}
     static String bootId(Context context){

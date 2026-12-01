@@ -24,6 +24,7 @@ public class QuietApplication extends Application {
     @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess())DiagnosticLog.trim(level);}
     @Override public void onCreate(){
         super.onCreate();if(playbackProcess())return;DiagnosticLog.init(this);BluetoothDiagnostics.init(this);SystemDiagnosticTimeline.init(this);
+        new BootAppStore(this).processStarting();
         if(HomeGuardState.unlocked(this)){WeatherStore.initializeFallback(this);DesktopBackups.initialize(this);}
         BootHomeActivity.reconcile(this);
         if(HomeGuardState.unlocked(this))new DesktopRoutes(this).restoreAfterUpgrade();

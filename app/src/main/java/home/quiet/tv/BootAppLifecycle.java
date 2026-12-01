@@ -2,17 +2,27 @@ package home.quiet.tv;
 
 import android.content.*;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import java.lang.ref.WeakReference;
 
 /** Observe real screen transitions while the process lives; never invent a wake on creation. */
 final class BootAppLifecycle {
+    private static final long LEFT_HOME_DELAY_MS=1500;
     private static boolean registered,homeEligible;
     private static volatile boolean dreaming;
+    private static Context application;
+    private static final Handler main=new Handler(Looper.getMainLooper());
+    private static final Runnable discardWake=()->{
+        Context context=application;
+        if(context!=null)new BootAppStore(context).leftHome();
+    };
     static boolean dreaming(){return dreaming;}
     private static WeakReference<HomeActivity> home=new WeakReference<>(null);
     static void observe(Context supplied){
         if(registered || !HomeGuardState.unlocked(supplied))return;
         Context context=supplied.getApplicationContext();
+        application=context;
         BroadcastReceiver receiver=new BroadcastReceiver(){
             @Override public void onReceive(Context c,Intent intent){
                 BootAppStore store=new BootAppStore(c);String action=intent.getAction();
@@ -30,10 +40,17 @@ final class BootAppLifecycle {
         androidx.core.content.ContextCompat.registerReceiver(context,receiver,filter,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         registered=true;
     }
-    static void visible(HomeActivity activity){observe(activity);home=new WeakReference<>(activity);homeEligible=true;}
+    static void visible(HomeActivity activity){
+        main.removeCallbacks(discardWake);
+        observe(activity);home=new WeakReference<>(activity);homeEligible=true;
+    }
     static void left(HomeActivity activity){
         if(home.get()!=activity)return;
-        if(HomeGuardState.interactive(activity)){homeEligible=false;new BootAppStore(activity).cancelWake("left home");}
+        if(HomeGuardState.interactive(activity)){
+            homeEligible=false;
+            main.removeCallbacks(discardWake);
+            main.postDelayed(discardWake,LEFT_HOME_DELAY_MS);
+        }
     }
     static void destroyed(HomeActivity activity){if(home.get()==activity)home.clear();}
     static void foreground(Context context,boolean eligible){

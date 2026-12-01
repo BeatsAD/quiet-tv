@@ -11,7 +11,7 @@ export const fieldPresentation:Record<string,{title:string;icon?:string}>={
   weatherEnabled:{title:'天气',icon:'SunIcon'},autoLocation:{title:'自动定位',icon:'TargetIcon'},provider:{title:'天气来源',icon:'LayersIcon'},
   keySounds:{title:'按键音',icon:'SpeakerLoudIcon'},keySoundTheme:{title:'按键音色'},wallSound:{title:'背景声音'},wallMode:{title:'切换方式'},rotation:{title:'轮换间隔'},dayNight:{title:'随昼夜变化'},
   idle:{title:'闲置等待时间'},saverDoubleOk:{title:'双击 OK 进屏保'},saverContent:{title:'屏保内容'},saverSound:{title:'屏保声音'},quickControlVisibility:{title:'快捷控制按钮'},saverClock:{title:'显示时钟'},saverWeather:{title:'显示天气'},
-  quizInterval:{title:'答题间隔'},quizGrade:{title:'年级'},restTheme:{title:'休息屏保'},boot:{title:'开机去向'},bootWaitNetwork:{title:'等待联网后启动'},bootDelaySeconds:{title:'启动延迟'},volume:{title:'音量'},
+  quizInterval:{title:'答题间隔'},quizGrade:{title:'年级'},restTheme:{title:'休息屏保'},boot:{title:'开机去向'},bootWaitNetwork:{title:'等待联网后启动'},bootDelaySeconds:{title:'启动延迟'},bootWakeEnabled:{title:'待机唤醒后也生效'},volume:{title:'音量'},
 };
 
 export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {

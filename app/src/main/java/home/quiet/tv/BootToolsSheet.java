@@ -124,7 +124,7 @@ final class BootToolsSheet {
             LinearLayout.LayoutParams empty=new LinearLayout.LayoutParams(0,1,1);
             empty.leftMargin=ui.px(8);row.addView(new View(ui),empty);
         }
-        DesktopSettingsRow waitRow=null,delayRow=null;
+        DesktopSettingsRow waitRow=null,delayRow=null,wakeRow=null;
         if(store.appBoot()){
             waitRow=new DesktopSettingsRow(ui,"等待联网后启动","",false);
             waitRow.hideIcon();waitRow.textSizes(13.92f,11.52f);waitRow.checked(store.waitNetwork());
@@ -139,6 +139,13 @@ final class BootToolsSheet {
             delayRow.setOnClickListener(v->cycleDelay());
             LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,ui.px(42));
             dp.topMargin=ui.px(6);sheet.body.addView(delayRow,dp);
+
+            wakeRow=new DesktopSettingsRow(ui,"待机唤醒后也生效","",false);
+            wakeRow.hideIcon();wakeRow.textSizes(13.92f,11.52f);wakeRow.checked(store.wakeEnabled());
+            identify(wakeRow,"boot-wake-enabled");
+            wakeRow.setOnClickListener(v->toggleWakeEnabled());
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,ui.px(42));
+            sp.topMargin=ui.px(6);sheet.body.addView(wakeRow,sp);
         }
         View lastEnabled=null;
         for(int i=0;i<choices.size();i++){
@@ -154,12 +161,14 @@ final class BootToolsSheet {
             card.setNextFocusUpId(gridNeighbor(choices,i,-COLUMNS,close.getId()));
             card.setNextFocusDownId(gridNeighbor(choices,i,COLUMNS,waitRow!=null?waitRow.getId():card.getId()));
         }
-        if(waitRow!=null&&delayRow!=null){
+        if(waitRow!=null&&delayRow!=null&&wakeRow!=null){
             waitRow.setNextFocusLeftId(waitRow.getId());waitRow.setNextFocusRightId(waitRow.getId());
             waitRow.setNextFocusUpId(lastEnabled!=null?lastEnabled.getId():close.getId());
             waitRow.setNextFocusDownId(delayRow.getId());
             delayRow.setNextFocusLeftId(delayRow.getId());delayRow.setNextFocusRightId(delayRow.getId());
-            delayRow.setNextFocusUpId(waitRow.getId());delayRow.setNextFocusDownId(delayRow.getId());
+            delayRow.setNextFocusUpId(waitRow.getId());delayRow.setNextFocusDownId(wakeRow.getId());
+            wakeRow.setNextFocusLeftId(wakeRow.getId());wakeRow.setNextFocusRightId(wakeRow.getId());
+            wakeRow.setNextFocusUpId(delayRow.getId());wakeRow.setNextFocusDownId(wakeRow.getId());
         }
     }
     private void toggleWaitNetwork(){
@@ -180,6 +189,17 @@ final class BootToolsSheet {
             store.delaySeconds(next);
             focus="boot-delay-seconds";render();
             ui.success("启动延迟已设为 "+BootAppStore.delayLabel(next,true));
+        }catch(IOException|RuntimeException failure){
+            error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
+        }
+    }
+    private void toggleWakeEnabled(){
+        if(loading||!store.appBoot())return;error="";
+        try{
+            boolean next=!store.wakeEnabled();
+            store.wakeEnabled(next);
+            focus="boot-wake-enabled";render();
+            ui.success(next?"已开启待机唤醒后启动":"已关闭待机唤醒后启动");
         }catch(IOException|RuntimeException failure){
             error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
         }

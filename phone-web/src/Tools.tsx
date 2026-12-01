@@ -147,7 +147,7 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
   }
   if(view.id==='boot'){
     const isApp=!!v.boot&&v.boot!=='quiet:hdmi';
-    return <><Group>{controls(['boot'])}</Group>{isApp&&<Group title="应用启动时机">{controls(['bootWaitNetwork','bootDelaySeconds'])}</Group>}<p className="section-note">{isApp?'等待联网最多 15 秒，超时后直接打开应用；等待期间按遥控器返回键可取消。':'保存去向后，按电视端的开机与唤醒规则执行。HDMI 需先在信号源配置中确认画面和声音。'}</p></>;
+    return <><Group>{controls(['boot'])}</Group>{isApp&&<Group title="应用启动时机">{controls(['bootWaitNetwork','bootDelaySeconds','bootWakeEnabled'])}</Group>}<p className="section-note">{isApp?'等待联网最多 15 秒，超时后直接打开应用；等待期间按遥控器返回键可取消。':'保存去向后，按电视端的开机与唤醒规则执行。HDMI 需先在信号源配置中确认画面和声音。'}</p></>;
   }
   if(view.id==='management')return <AdbManagement client={client} run={run} busy={busy}/>;
   if(view.id==='memos'){const notes=(v.notes||[]) as {id:string;text:string;done:boolean}[];return <>{notes.length>0&&<Group>{notes.map(note=><div className="setting-row memo-row" key={note.id}><button className="icon-button" aria-label={note.done?'标记未完成':'标记完成'} disabled={busy} onClick={()=>void run('memos','toggle',note.id)}><Icon name={note.done?'CheckCircledIcon':'ClockIcon'}/></button><button className={`row-title ${note.done?'memo-done':''}`} onClick={()=>open({kind:'memo-edit',title:'编辑备忘录',id:note.id,message:note.text},true)}>{note.text}</button><button className="icon-button danger" aria-label="删除备忘录" onClick={()=>confirm('删除备忘录？','memos','remove',note.id,note.text)}><Icon name="TrashIcon"/></button></div>)}</Group>}{notes.length?<button className="primary-button" onClick={newMemo}>新建备忘录</button>
