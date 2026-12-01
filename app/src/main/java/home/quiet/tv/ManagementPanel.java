@@ -28,6 +28,7 @@ abstract class ManagementPanel extends ContextWrapper {
         if(showing&&pageRoot!=null&&pageRoot.hasFocus()){managementTab().requestFocusFromTouch();return;}
         finish();
     }
+    View managementEntryFocus(){return null;}
     void focusManagementContent(){}
     void managementConnected(){}
     void activityResult(int request,int result,Intent data){}

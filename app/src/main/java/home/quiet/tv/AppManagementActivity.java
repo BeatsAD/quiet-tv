@@ -7,6 +7,8 @@ import android.widget.*;
 
 /** One window, header and ADB session; tabs retain their content instead of launching Activities. */
 public class AppManagementActivity extends ManagementUi {
+    static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
+
     private final ManagementPanel[] panels=new ManagementPanel[SettingsPages.COUNT];
     private final Bundle[] savedPanels=new Bundle[SettingsPages.COUNT];
     private FrameLayout panelHost;
@@ -96,7 +98,7 @@ public class AppManagementActivity extends ManagementUi {
     TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
     LinearLayout group(){return listGroup();}
     DesktopSettingsRow setting(String label,String icon,String tag){DesktopSettingsRow row=new DesktopSettingsRow(this,label,icon,false);row.hideIcon();row.setTag(tag);return row;}
-    void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:44.535f)));}
+    void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:SETTING_ACTION_ROW_HEIGHT)));}
     void addSettingsScroll(LinearLayout parent,ScrollView scroll){
         scroll.setClipToPadding(false);scroll.setClipChildren(false);scroll.setPadding(px(12.36f),px(11.88f),px(12.36f),px(14.76f));
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(px(-9),px(-9),px(-9),px(-9));parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);
@@ -218,7 +220,16 @@ public class AppManagementActivity extends ManagementUi {
         for(int i=0;i<panels.length;i++){Bundle state=savedPanels[i];if(panels[i]!=null){state=new Bundle();panels[i].onSaveInstanceState(state);}if(state!=null)saved.putBundle("panel-"+i,state);}
     }
     private void rememberContentFocus(){if(current!=null&&current.pageRoot.hasFocus())contentFocus[page]=getCurrentFocus();}
-    @Override void focusManagementContent(){if(current!=null){View focus=contentFocus[page];if(focus==null||!focus.isShown()||!focus.isEnabled()||!focus.requestFocus())current.focusManagementContent();}}
+    @Override void focusManagementContent(){
+        if(current==null)return;
+        View entry=current.managementEntryFocus();
+        if(entry!=null){
+            entry.requestFocusFromTouch();
+            return;
+        }
+        View focus=contentFocus[page];
+        if(focus==null||!focus.isShown()||!focus.isEnabled()||!focus.requestFocus())current.focusManagementContent();
+    }
     @Override void managementConnected(){for(ManagementPanel panel:panels)if(panel!=null)panel.managementConnected();}
     @Override void connectionPanel(){if(current==null)super.connectionPanel();else current.connectionPanel();}
     void defaultConnectionPanel(){guardTool();}
