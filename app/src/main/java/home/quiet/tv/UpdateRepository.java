@@ -21,6 +21,7 @@ final class UpdateRepository {
     private final Set<Listener> listeners=new HashSet<>();
     private final File cache,directory;
     private UpdateTransfer checkTransfer,downloadTransfer;
+    private boolean backgroundCheck;
     private UpdateManifest manifest;
     private byte[] key;
     private javax.net.ssl.SSLSocketFactory legacyTls;
@@ -72,8 +73,16 @@ final class UpdateRepository {
         if(!observation.equals(lastState)){lastState=observation;DiagnosticLog.info("update.state",observation);}
         for(Listener listener:new ArrayList<>(listeners))listener.changed();
     }
+    boolean automaticUpdate(){return prefs.getBoolean("automaticUpdate",true);}
+    void automaticUpdate(boolean enabled){
+        if(enabled==automaticUpdate())return;
+        prefs.edit().putBoolean("automaticUpdate",enabled).apply();
+        if(enabled)foreground();
+        else if(checking&&backgroundCheck)cancelCheck();
+        else notifyChanged();
+    }
     String reminderCandidate(){
-        if(available==null||checking||downloading||verifying||installBusy||installNotice
+        if(!automaticUpdate()||available==null||checking||downloading||verifying||installBusy||installNotice
                 ||snapshot().savedInstall!=UpdateState.Install.IDLE)return "";
         String hash=available.sha256;
         return hash.equals(prefs.getString("lastHomeReminder",""))?"":hash;
@@ -82,7 +91,7 @@ final class UpdateRepository {
         if(hash.equals(reminderCandidate()))prefs.edit().putString("lastHomeReminder",hash).apply();
     }
     boolean online(){try{ConnectivityManager manager=(ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();return network!=null&&network.isConnected();}catch(RuntimeException e){return false;}}
-    void foreground(){reconcile();notifyChanged();if(!checking&&!downloading&&online()&&UpdatePolicy.due(now(),prefs.getLong("success",0),prefs.getLong("failure",0)))check(false);}
+    void foreground(){reconcile();notifyChanged();if(automaticUpdate()&&!checking&&!downloading&&online()&&UpdatePolicy.due(now(),prefs.getLong("success",0),prefs.getLong("failure",0)))check(false);}
     private long now(){long wall=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtime();
         // Within a process, elapsed time prevents timezone/manual-clock changes from advancing intervals.
         if(lastWall==0){lastWall=wall;lastElapsed=elapsed;}return lastWall+elapsed-lastElapsed;
@@ -109,9 +118,13 @@ final class UpdateRepository {
         }catch(IOException e){available=null;ready=false;checkError="无法读取本机安装信息，请重试";}
     }
     void check(boolean manual){
-        if(checking||downloading)return;
+        if(downloading||(!manual&&!automaticUpdate()))return;
+        if(checking){
+            if(manual)backgroundCheck=false;
+            return;
+        }
         if(!online()){if(manual){checkError="网络未连接";notifyChanged();}return;}
-        checking=true;checkError="";int generation=++checkGeneration;
+        checking=true;backgroundCheck=!manual;checkError="";int generation=++checkGeneration;
         DiagnosticLog.UpdateCheck evidence=DiagnosticLog.beginUpdateCheck(generation,manual);
         UpdateTransfer transfer=newTransfer();checkTransfer=transfer;notifyChanged();
         evidence.mainPhase="waiting";
@@ -137,7 +150,7 @@ final class UpdateRepository {
             main.post(()->{
                 if(generation!=checkGeneration)return;
                 evidence.mainPhase="apply_result";
-                checking=false;checkTransfer=null;checkError=failure;
+                checking=false;backgroundCheck=false;checkTransfer=null;checkError=failure;
                 if(failure.isEmpty()){manifest=found[0];checked=true;prefs.edit().putLong("revision",manifest.revision).putLong("success",now()).remove("failure").putInt("manifestSource",source[0]).apply();reconcile();}
                 else prefs.edit().putLong("failure",now()).apply();
                 evidence.mainPhase="notify_result";
@@ -151,7 +164,7 @@ final class UpdateRepository {
         DiagnosticLog.UpdateCheck evidence=DiagnosticLog.activeUpdateCheck(generation);
         if(evidence!=null)evidence.mainPhase="cancel";
         if(checkTransfer!=null)checkTransfer.cancel();
-        checkTransfer=null;checking=false;notifyChanged();
+        checkTransfer=null;checking=false;backgroundCheck=false;notifyChanged();
         DiagnosticLog.endUpdateCheck(generation);
     }
     boolean updateWorkInProgress(){return checking||downloading||verifying||installBusy;}

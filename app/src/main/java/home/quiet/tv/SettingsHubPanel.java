@@ -9,7 +9,7 @@ import java.util.ArrayList;
 final class SettingsHubPanel extends ManagementPanel {
     private final int section;
     private final ArrayList<DesktopSettingsRow> rows=new ArrayList<>();
-    private DesktopSettingsRow sounds,update;
+    private DesktopSettingsRow sounds,update,automaticUpdate;
     private final UpdateRepository.Listener updatesChanged=this::refreshUpdate;
     private MemoPanel memos;
     private DesktopSettingsRow memoRow;
@@ -30,7 +30,12 @@ final class SettingsHubPanel extends ManagementPanel {
             setting(tools,activity.tr("信号源","Inputs"),"desktop","quick-source",()->activity.selectManagementPage(SettingsPages.STARTUP));
         }else{
             LinearLayout software=group(body,activity.tr("软件更新","Software updates"));
-            update=setting(software,activity.tr("软件更新","Software updates"),"refresh","help-update",()->activity.helpTool("update"));refreshUpdate();
+            update=setting(software,activity.tr("软件更新","Software updates"),"refresh","help-update",()->activity.helpTool("update"));
+            UpdateRepository repository=UpdateRepository.get(activity);
+            automaticUpdate=activity.setting(activity.tr("自动更新","Automatic updates"),"refresh","help-automatic-update");
+            automaticUpdate.setOnClickListener(v->repository.automaticUpdate(!repository.automaticUpdate()));
+            refreshUpdate();
+            activity.addSetting(software,automaticUpdate);rows.add(automaticUpdate);
             gap(body,12);LinearLayout help=group(body,activity.tr("问题与反馈","Questions and feedback"));
             setting(help,activity.tr("诊断日志","Diagnostic logs"),"logs","help-diagnostics",()->activity.helpTool("logs"));
             setting(help,activity.tr("加入交流群","Join the community"),"info","help-community",()->activity.helpTool("community")).value(activity.tr("提反馈、提建议","Feedback and suggestions"));
@@ -46,11 +51,13 @@ final class SettingsHubPanel extends ManagementPanel {
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isEnabled()||!target.isShown())target=rows.get(0);target.requestFocus();}
     @Override public void handleBack(){if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
     private void refreshUpdate(){
-        UpdateManifest.Artifact candidate=UpdateRepository.get(activity).available;
+        UpdateRepository repository=UpdateRepository.get(activity);
+        UpdateManifest.Artifact candidate=repository.available;
         String value=candidate==null?BuildConfig.VERSION_NAME+"  "+UpdatePanel.channel(BuildConfig.UPDATE_CHANNEL)
                 :activity.tr("可更新至 ","Update available: ")+candidate.version();
         if(!value.equals(update.value()))update.value(value);
         update.updateLabel(candidate!=null);
+        automaticUpdate.checked(repository.automaticUpdate());
     }
     @Override protected void onResume(){super.onResume();if(memos!=null)memos.refreshCount();if(sounds!=null)sounds.checked(new DesktopSettingsStore(this).keySounds());if(update!=null)UpdateRepository.get(activity).add(updatesChanged);}
     @Override protected void onPause(){if(update!=null)UpdateRepository.get(activity).remove(updatesChanged);View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();super.onPause();}
