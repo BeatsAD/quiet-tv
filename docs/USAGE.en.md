@@ -26,6 +26,8 @@ All Apps and Home order both use five columns. An incomplete last row uses the n
 
 In 1.2.4, the greeting, clock, date, weather, top-right shortcuts and dock scroll out together when entering All Apps, in both Classic and Art Gallery layouts. All Apps uses a smaller top gap and shows a centered, single-line name below every cover; long names end with an ellipsis, and row spacing stays consistent. More apps scroll continuously by row with focus, without scrollbars, an app count or footer labels. Up from the first grid row or Back from the grid restores the original home layout and the dock item selected before entering the grid.
 
+In current development source, pressing Down from the dock selects the first app in All Apps. Pressing Up from the first grid row, pressing Back while browsing the grid, or pressing HOME selects the first app on the first screen.
+
 Historical screenshots show published [1.2.4 test builds](https://github.com/BeatsAD/quiet-tv/releases/tag/v1.2.4). Captures come directly from a Sony BRAVIA VH1 / Android 12 running published ARM32 build 64; they do not establish full feature or other-device acceptance. See [capture provenance](assets/README.md).
 
 Without a calibrated mapping, current development source opens system settings when Home receives the standard Menu key, and the input selector for the standard TV Input key. Actions run on key release; canceled presses do not launch anything. Keys handled directly by vendor firmware and private key codes still require validation on the target model and firmware. Computer AI setup can [calibrate Home, Input and Menu](agent/remote.md); mappings save locally for the model, firmware and Android user after all three actions are confirmed.

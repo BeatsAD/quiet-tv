@@ -923,9 +923,16 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         cancelMove();
         if(inputPopup!=null && inputPopup.isShowing())inputPopup.closeQuietly();
         animateHomeReturn=ready&&root.isShown()&&root.getWindowVisibility()==View.VISIBLE&&list.canScrollVertically(-1);
-        row=0;column=Math.max(0,Math.min(restoreColumn,maxColumn(0)));
-        // Do not let an in-flight catalog refresh restore the old grid application.
-        pendingAppFocus="";activePackage="";saveFocus();if(applyFocus)focusCurrent(false);
+        selectFirstApp(0);
+        saveFocus();if(applyFocus)focusCurrent(false);
+    }
+
+    private void selectFirstApp(int firstRow){
+        row=firstRow;
+        column=0;
+        // A catalog refresh may arrive before the new selection is drawn.
+        pendingAppFocus="";
+        activePackage="";
     }
 
     private AppFolderOverlay folderOverlay;
@@ -1236,7 +1243,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(moveSaving)return;
         if(!movingPackage.isEmpty()){cancelMove();KeyFeedback.returned(this);return;}
         if(inputPopup!=null&&inputPopup.isShowing()){inputPopup.closeQuietly();KeyFeedback.returned(this);}
-        else if(row>0){row=0;column=Math.min(restoreColumn,maxColumn(0));activePackage="";focusCurrent(true);KeyFeedback.returned(this);}
+        else if(row>0){selectFirstApp(0);focusCurrent(true);KeyFeedback.returned(this);}
     }
     private void openAppActions(App app){
         if(app==null||moveSaving||!pendingAppFocus.isEmpty())return;saveFocus();KeySounds.play(this,KeySoundPolicy.CONFIRM);
@@ -1440,8 +1447,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }else{
                 if(key==KeyEvent.KEYCODE_DPAD_LEFT)column=row==0&&column==0?maxColumn(row):Math.max(0,column-1);
                 if(key==KeyEvent.KEYCODE_DPAD_RIGHT)column=row==0&&column==maxColumn(row)?0:Math.min(maxColumn(row),column+1);
-                if(key==KeyEvent.KEYCODE_DPAD_UP){if(row==0){if(rightButtonsVisible){restoreColumn=column;row=-1;}}else{row--;column=Math.min(row==0?restoreColumn:column,maxColumn(row));}}
-                if(key==KeyEvent.KEYCODE_DPAD_DOWN && row<gridRows()){if(row==0){restoreColumn=column;column=0;}row++;column=Math.min(column,maxColumn(row));}
+                if(key==KeyEvent.KEYCODE_DPAD_UP){
+                    if(row==1)selectFirstApp(0);
+                    else if(row>1){row--;column=Math.min(column,maxColumn(row));}
+                    else if(rightButtonsVisible){restoreColumn=column;row=-1;}
+                }
+                if(key==KeyEvent.KEYCODE_DPAD_DOWN && row<gridRows()){
+                    if(row==0){restoreColumn=column;selectFirstApp(1);}
+                    else{row++;column=Math.min(column,maxColumn(row));}
+                }
             }
             if(previousRow==row && previousTop==topColumn && previousColumn==column)return true;
             if((previousRow<0 || row<0) && (previousRow!=row || previousTop!=topColumn))
