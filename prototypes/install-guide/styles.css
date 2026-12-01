@@ -216,14 +216,7 @@ pre { font-family: "SFMono-Regular",Consolas,"PingFang SC",monospace; white-spac
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; }
 }
-/* Restore requests keep their secondary preview action. */
-#restore-panel { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 1rem; align-items: center; }
-#restore-panel .result-heading { grid-column: 1 / -1; }
-#restore-panel .primary { grid-column: 1; grid-row: 2; }
-.request-summary { grid-column: 2; grid-row: 2; }
-.request-summary > span { display: none; }
 .agent-description { margin: .65rem 0 .75rem; }
-#restore-panel .result-heading { margin: .65rem 0 .75rem; }
 footer { padding-block: 0; }
 @media(min-width:1024px) { .setup-title h2 { font-size: 1.5rem; } .setup-title p { font-size: .75rem; margin-top: .375rem; } .setup-title { margin-bottom: 1rem; } }
 @media(min-width:1024px) and (max-height:800px) { .tv-preview { width: min(100%,26rem); } .product-notes { justify-content: flex-start; padding-left: 2.5rem; } .product-category { margin-bottom: .75rem; } }

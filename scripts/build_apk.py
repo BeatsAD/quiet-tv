@@ -327,16 +327,6 @@ def build_batch(summary, first_build_number, variant='benchmark', universal_only
     return manifest
 
 
-def parse_summary(description=__doc__):
-    # The existing build-and-install entry retains its debug-only one-APK contract.
-    parser = argparse.ArgumentParser(description=description)
-    parser.add_argument('--summary', required=True)
-    args = parser.parse_args()
-    if not args.summary.strip():
-        parser.error('--summary 不能为空')
-    return args.summary.strip()
-
-
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--summary', required=True)

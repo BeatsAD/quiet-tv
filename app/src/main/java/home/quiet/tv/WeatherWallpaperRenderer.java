@@ -15,7 +15,7 @@ final class WeatherWallpaperRenderer {
     private JSONObject bankGroups;private WeatherCloudField clouds=new WeatherCloudField();
     private final WallpaperGl.Target trans,scatter,sky;
     private int shape,detail,curl,relief,body,cumulus,cloudNegative,moonAlbedo;private final int blue;
-    private long cloudTextureBytes,moonCacheHour=Long.MIN_VALUE,moonCacheBuilds,celestialCacheBuilds;
+    private long moonCacheHour=Long.MIN_VALUE,moonCacheBuilds,celestialCacheBuilds;
     private WallpaperGl.Target moonCache;private WeatherMoon moon=WeatherMoon.at(System.currentTimeMillis());
     private final WeatherMoonPosition.Track lunar=new WeatherMoonPosition.Track();
     private boolean showMoon;private long lunarMinute=Long.MIN_VALUE;
@@ -64,11 +64,11 @@ final class WeatherWallpaperRenderer {
             bankUv=new float[bankCount*4];bankAspect=new float[bankCount];JSONArray rects=layout.getJSONArray("uvRects"),ratios=layout.getJSONArray("aspectRatios");for(int i=0;i<bankCount;i++){bankAspect[i]=(float)ratios.getDouble(i);for(int j=0;j<4;j++)bankUv[i*4+j]=(float)rects.getJSONArray(i).getDouble(j);}
             cumulus=gl.materialArray("cloud-impostors.rgba",w,h,bankCount);cloudNegative=directionalBanks?gl.materialArray(layout.getString("negativeAsset"),w,h,bankCount):0;
             bankAxes=directionalBanks?array(layout,"lightAxes"):new float[]{1,1,1};bankGains=directionalBanks?array(layout,"lightGains"):new float[]{1,1};
-            if(!directionalBanks)shape=gl.volume("cloud-blanket.rg8",64,2);cloudTextureBytes=(long)w*h*bankCount*4*4/3*(directionalBanks?2:1)+(directionalBanks?0:64L*64*64*2*8/7);
+            if(!directionalBanks)shape=gl.volume("cloud-blanket.rg8",64,2);
         }else{
             if(cumulus!=0)gl.removeTexture(cumulus);if(cloudNegative!=0)gl.removeTexture(cloudNegative);cumulus=cloudNegative=0;directionalBanks=false;
             if(volumeMarch==null)volumeMarch=gl.new Program("vs.glsl","march.glsl");march=volumeMarch;
-            shape=gl.volume("shape.rgba",128);detail=gl.volume("detail.rgba",64);curl=gl.volume("curl.rgba",64);relief=gl.volume("relief.rgba",128);body=gl.volume("body.rgba",64);cloudTextureBytes=(2L*128*128*128+3L*64*64*64)*4*8/7;
+            shape=gl.volume("shape.rgba",128);detail=gl.volume("detail.rgba",64);curl=gl.volume("curl.rgba",64);relief=gl.volume("relief.rgba",128);body=gl.volume("body.rgba",64);
         }
         materialClouds=material;resizedQuality=-1;
         march.use();march.f("camera",camera);march.f("cameraHeading",view.heading);march.f("cloudHeading",cloudHeading);march.i("shapeTex",0);march.i("detailTex",1);march.i("blueNoise",9);march.i("layeredLight",1);march.i("reliefTex",10);march.i("bodyTex",11);march.i("skyView",6);march.i("transmittanceLut",7);march.i("curlTex",8);march.i("physicalAtmosphere",1);march.i("curlEnabled",1);

@@ -59,7 +59,6 @@ type tvServer struct {
 	pending         map[string]*tvPair
 	bridges         map[string]map[net.Conn]bool
 	port, adbPort   int
-	ip              string
 }
 
 var television *tvServer
@@ -313,11 +312,15 @@ func verifyAdbd(port int) error {
 	return errors.New("not an authenticated adbd endpoint")
 }
 func (s *tvServer) bridge(w http.ResponseWriter, r *http.Request, b tvBinding) {
-	if r.Header.Get("Upgrade") != "quiettv-adb-v1" || len(s.bridges[b.ID]) >= 4 || verifyAdbd(s.adbPort) != nil {
+	s.mu.Lock()
+	adbPort := s.adbPort
+	bridgeCount := len(s.bridges[b.ID])
+	s.mu.Unlock()
+	if r.Header.Get("Upgrade") != "quiettv-adb-v1" || bridgeCount >= 4 || verifyAdbd(adbPort) != nil {
 		s.reply(w, r, 503, map[string]any{"result": "ADB_UNAVAILABLE"})
 		return
 	}
-	adb, e := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", s.adbPort), 3*time.Second)
+	adb, e := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", adbPort), 3*time.Second)
 	if e != nil {
 		s.reply(w, r, 503, map[string]any{"result": "ADB_UNAVAILABLE"})
 		return
@@ -383,7 +386,6 @@ func newTVServer(n *node, peer map[string]any, port int) (*tvServer, error) {
 	if e != nil {
 		return nil, e
 	}
-	s.ip = ip
 	saved, e := s.store.ReadState(ipn.StateKey("quiettv-remote-service-v1"))
 	if e == nil {
 		if json.Unmarshal(saved, &s.secrets) != nil {
@@ -447,12 +449,19 @@ func newTVServer(n *node, peer map[string]any, port int) (*tvServer, error) {
 }
 func tvOperation(n *node, q request) (any, error) {
 	if q.Op == "serve" || q.Op == "offer" {
+		if !n.started {
+			return nil, errors.New("not started")
+		}
 		if television == nil {
 			var e error
 			television, e = newTVServer(n, tvPeer, q.Port)
 			if e != nil {
 				return nil, e
 			}
+		} else if q.Port > 0 && q.Port < 65536 {
+			television.mu.Lock()
+			television.adbPort = q.Port
+			television.mu.Unlock()
 		}
 		if q.Op == "serve" {
 			return map[string]any{"ready": true}, nil
@@ -494,7 +503,10 @@ func tvOperation(n *node, q request) (any, error) {
 		return result, nil
 	}
 	if television == nil {
-		return map[string]any{"requests": []any{}}, nil
+		if q.Op == "pending" {
+			return map[string]any{"requests": []any{}}, nil
+		}
+		return nil, errors.New("remote server not running")
 	}
 	s := television
 	s.mu.Lock()

@@ -142,7 +142,7 @@ def prepare(adb, user, tools, apk, journal):
     vendor = ' '.join(adb.shell('getprop', key) for key in ('ro.product.brand', 'ro.product.manufacturer')).lower().split()
     stock_homes = {h for h in homes if h.startswith(STOCK + '/')}
     route = 'native-home'
-    if set(vendor).intersection(('hisense', 'vidaa')) and user == 0 and stock_homes:
+    if set(vendor).intersection(('hisense', 'vidaa', 'vidda')) and user == 0 and stock_homes:
         stock = adb.shell('dumpsys', 'package', STOCK)
         value = adb.shell('getprop', VIDAA)
         system = bool(re.search(r'\b(?:pkgFlags|flags)=\[[^\]\n]*\bSYSTEM\b', stock))

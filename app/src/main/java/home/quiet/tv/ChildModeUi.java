@@ -32,7 +32,6 @@ final class ChildModeUi {
     Button button(String label,Runnable click,boolean primary){
         Button b=ui.button(label,click);b.setSingleLine(true);b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,font(21.12f));b.setTypeface(Typeface.DEFAULT);b.setTextColor(SettingsFocusDrawable.textColors(ManagementUi.TEXT));b.setPadding(p(26.88f),0,p(26.88f),0);b.setBackgroundDrawable(focus(primary?UiPalette.TEXT:0x06ffffff,primary?UiPalette.TEXT:0x25ffffff,30,primary));return b;
     }
-    ImageView appIcon(android.graphics.drawable.Drawable art,float size,float radius){ImageView image=new SurfaceCorners.Image(ui);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setImageDrawable(art);image.setBackgroundDrawable(shape(0x09ffffff,0,radius,1));UiCompat.clipOutline(image);return image;}
     void place(FrameLayout parent,View view,float x,float y,float w,float h){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(p(w),p(h));lp.leftMargin=p(x);lp.topMargin=p(y);parent.addView(view,lp);}
     void gap(LinearLayout parent,float height){parent.addView(new View(ui),new LinearLayout.LayoutParams(1,p(height)));}
     EditText number(String value,String hint,int digits){

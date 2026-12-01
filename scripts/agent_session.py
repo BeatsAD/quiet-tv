@@ -35,12 +35,11 @@ CHECKS = {'install': ('apk', 'basic_ui', 'settings', 'network', 'inputs', 'deskt
           'repair': ('repair',), 'restore': ('physical_home', 'recovery'),
           'boot-ads': ('ad_configuration', 'ad_reboot', 'ad_cold_boot', 'ad_wake', 'ad_recovery'),
           'inspect': ('inspection',), 'noop': ('inspection',)}
-ROUTES = {'setup': tuple(CHECKS),
+# Restoring the original desktop always needs a restore intent.
+ROUTES = {'setup': tuple(route for route in CHECKS if route != 'restore'),
           'update': ('update', 'noop', 'inspect'), 'repair': ('repair', 'inspect'),
           'restore': ('restore', 'inspect'), 'inspect': ('inspect', 'noop'),
           'boot-ads': ('boot-ads', 'inspect')}
-# Restoring the original desktop always needs a restore intent.
-ROUTES['setup'] = tuple(route for route in CHECKS if route != 'restore')
 
 
 def option(arguments, name, default=None):

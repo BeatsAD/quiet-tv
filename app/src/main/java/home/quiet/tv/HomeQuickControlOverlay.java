@@ -67,7 +67,6 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     }
     void pause(){cancelOpenEvidence();controls.pause();}
     void refreshBackdrop(){if(!closed)controls.refreshBackdrop();}
-    void returningTo(String id,boolean hide){returnFocus=id;controls.cancelAdjustments();if(hide){controls.setVisibility(View.INVISIBLE);cancelOpenEvidence();}}
     private String headerFocus(){View focused=header.buttons.findFocus();return focused!=null&&focused.getTag() instanceof String?(String)focused.getTag():"";}
     void save(Bundle state){controls.save(state);state.putString("inline-return-focus",returnFocus);state.putString("inline-header-focus",headerFocus());}
     void syncHeader(){

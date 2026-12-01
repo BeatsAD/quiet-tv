@@ -165,9 +165,15 @@ func run(q request) (any, error) {
 		return map[string]any{"hostApi": 1, "version": "1.104.4"}, nil
 	}
 	if q.Op == "create" {
-		tvPeer = q.Peer
 		if state.n != nil {
-			return map[string]any{"state": "OFF"}, nil
+			if television == nil && q.Peer != nil {
+				tvPeer = q.Peer
+			}
+			current := "OFF"
+			if state.n.started {
+				current = "STARTING"
+			}
+			return map[string]any{"state": current, "version": "1.104.4"}, nil
 		}
 		if !filepath.IsAbs(q.Dir) {
 			return nil, errors.New("state path")
@@ -182,6 +188,7 @@ func run(q request) (any, error) {
 			return nil, e
 		}
 		envknob.SetNoLogsNoSupport()
+		tvPeer = q.Peer
 		state.n = &node{s: &tsnet.Server{Dir: q.Dir, Store: store, Hostname: "quiettv-tv", Logf: func(string, ...any) {}, UserLogf: func(string, ...any) {}}, relays: make(map[net.Listener]net.Conn)}
 		return map[string]any{"state": "OFF", "version": "1.104.4"}, nil
 	}
@@ -268,12 +275,15 @@ func run(q request) (any, error) {
 		}
 		n.relays = make(map[net.Listener]net.Conn)
 		n.mu.Unlock()
-		if n.started {
+		wasStarted := n.started
+		n.started = false
+		state.n = nil
+		tvPeer = nil
+		if wasStarted {
 			if e := n.s.Close(); e != nil {
 				return nil, e
 			}
 		}
-		state.n = nil
 		return map[string]any{"state": "OFF"}, nil
 	default:
 		return nil, errors.New("unsupported operation")

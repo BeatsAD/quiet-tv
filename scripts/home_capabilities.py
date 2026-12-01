@@ -116,7 +116,7 @@ def collect(adb, device, references=(), selected=None):
     def route(name, possible, detail):
         return dict(route=name, status='candidate' if possible else 'unconfirmed', detail=detail)
     routes = [route('native', native, '保留原桌面；实际 APK 核验后由 configure_boot_home.py 配置并读回'),
-              route('vidaa', bool(device['user'] == 0 and vendor.intersection(('hisense', 'vidaa'))
+              route('vidaa', bool(device['user'] == 0 and vendor.intersection(('hisense', 'vidaa', 'vidda'))
                                   and any(h.startswith('com.jamdeo.tv.vod/') for h in homes)
                                   and properties['persist.vt.use_home_pkg'] in ('com.jamdeo.tv.vod', 'home.quiet.tv')),
                     '核对实际系统 HOME 和厂商属性；属性可读不代表可写或重启有效'),

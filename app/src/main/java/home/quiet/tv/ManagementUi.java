@@ -556,10 +556,6 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             LinearLayout.LayoutParams content=(LinearLayout.LayoutParams)scroll.getLayoutParams();content.height=ViewGroup.LayoutParams.WRAP_CONTENT;content.weight=0;scroll.setLayoutParams(content);scroll.setFillViewport(false);
             settingsActions(actions.getVisibility()==View.VISIBLE);box.requestLayout();
         }
-        void fullScreen(){
-            fixedSize=true;contentSized=false;heightMaximum=0;FrameLayout.LayoutParams frame=(FrameLayout.LayoutParams)box.getLayoutParams();frame.width=frame.height=-1;box.setLayoutParams(frame);
-            box.setPadding(px(36),px(28),px(36),px(24));LinearLayout.LayoutParams content=(LinearLayout.LayoutParams)scroll.getLayoutParams();content.height=0;content.weight=1;content.setMargins(0,0,0,0);scroll.setLayoutParams(content);scroll.setPadding(0,0,0,0);scroll.setFillViewport(true);
-        }
         Sheet(String title){this(title,null);}
         Sheet(String title,Sheet underlay){
             OperationFeedback.get(ManagementUi.this).watch(dialog,box,actions,height->{feedbackReserved=height;box.requestLayout();});

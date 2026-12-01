@@ -2,7 +2,6 @@
 """Versioned computer rules and reversible OEM HOME recipes; no device discovery or arbitrary shell."""
 import argparse
 import copy
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,7 +14,7 @@ import configure_home_guard as guard
 import device_maintenance as maintenance
 import install_tcl as tcl
 import home_capabilities as home
-from verify_install import HOME, HOME_ARGS, component, help_text, resolver
+from verify_install import HOME, component, help_text, resolver
 
 CATALOG = Path(__file__).with_name('device-presets.json')
 GOOGLE = 'com.google.android.apps.tv.launcherx'
@@ -297,7 +296,7 @@ def apply_plan(adb, device, snapshot, plan, setter, journal):
         # Never reconnect or replay writes here. The app's last durable attempted record
         # and the computer journal are sufficient for the existing restore command.
         raise
-    print('专项接管已读回；恢复使用 device_maintenance.py --action restore。实体 HOME、重启、唤醒与 ADB 重连待验收。')
+    print('专项接管已读回；恢复使用 device_maintenance.py restore。实体 HOME、重启、唤醒与 ADB 重连待验收。')
 
 
 def keep_adb(adb, user, journal):

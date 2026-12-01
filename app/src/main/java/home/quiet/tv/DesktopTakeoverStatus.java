@@ -14,6 +14,5 @@ final class DesktopTakeoverStatus {
         return new DesktopTakeoverStatus(code,snapshot.optString("summary","状态待核对"),desktop==null?guard.optString("reason"):desktop.optString("hint"));
     }
     private static DesktopTakeoverStatus repair(String next){return new DesktopTakeoverStatus("repair","需要修复",next);}
-    private static DesktopTakeoverStatus limited(){return new DesktopTakeoverStatus("limited","此机型能力受限","请通过电脑确认此固件支持的桌面接管方式。");}
     JSONObject snapshot() throws org.json.JSONException {return new JSONObject().put("code",code).put("title",title).put("next",next).put("evidence","route_and_user_scenes");}
 }

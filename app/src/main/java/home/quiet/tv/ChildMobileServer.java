@@ -57,7 +57,6 @@ final class ChildMobileServer extends NanoHTTPD {
     }
     synchronized void clearOffer(){if(offerSecret!=null)Arrays.fill(offerSecret,(byte)0);offerSecret=null;offerId="";approval=null;if(pending!=null)Arrays.fill(pending.credential,(byte)0);pending=null;}
     synchronized void clearOffer(String id){if(offerId.equals(id))clearOffer();}
-    synchronized boolean pairingPending(){return pending!=null&&SystemClock.elapsedRealtime()<pending.expires;}
     synchronized JSONArray phones()throws IOException{try{JSONArray result=new JSONArray();for(Binding binding:bindings.values())result.put(new JSONObject().put("id",binding.id).put("fingerprint",binding.fingerprint.substring(0,8)));return result;}catch(JSONException e){throw new IOException(e);}}
     synchronized void revoke(String id)throws IOException{Binding removed=bindings.remove(id);if(removed==null)throw new IOException("绑定已不存在");try{saveBindings();}catch(IOException e){bindings.put(id,removed);throw e;}}
     private void saveBindings()throws IOException{try{JSONArray result=new JSONArray();for(Binding binding:bindings.values())result.put(binding.json());if(!preferences.edit().putString("bindings",result.toString()).commit())throw new IOException("手机授权保存失败");}catch(JSONException e){throw new IOException(e);}}

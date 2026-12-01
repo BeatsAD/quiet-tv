@@ -21,7 +21,7 @@ final class FileTransferPanel extends ManagementPanel {
     private FileTransferStore store;
     private volatile FileTransferServer server;
     private volatile int sessionGeneration,jobGeneration;
-    private boolean destroyed,busy,usb,networkReceiving;
+    private boolean destroyed,busy,networkReceiving;
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){stopSession();}};
     private int source,listing,listPosition,directoryGeneration;
     private File folder,boundary;
@@ -67,7 +67,7 @@ final class FileTransferPanel extends ManagementPanel {
         start.setOnKeyListener((v,key,event)->{if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(event.getAction()==KeyEvent.ACTION_DOWN)focusFiles();return true;}return false;});
         for(Button tab:new Button[]{received,local,removable}){tab.setNextFocusUpId(managementTab().getId());tab.setNextFocusDownId(list.getId());}
         androidx.core.content.ContextCompat.registerReceiver(activity,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
-        if(state!=null){source=state.getInt("source",0);usb=source==2;listPosition=state.getInt("position",0);String path=state.getString("folder"),edge=state.getString("boundary");if(path!=null&&edge!=null){folder=new File(path);boundary=new File(edge);}if(Build.VERSION.SDK_INT>=21&&state.getString("tree")!=null){tree=Uri.parse(state.getString("tree"));current=Uri.parse(state.getString("current"));ArrayList<String> saved=state.getStringArrayList("parents");if(saved!=null)for(String uri:saved)parents.addLast(Uri.parse(uri));}}
+        if(state!=null){source=state.getInt("source",0);listPosition=state.getInt("position",0);String path=state.getString("folder"),edge=state.getString("boundary");if(path!=null&&edge!=null){folder=new File(path);boundary=new File(edge);}if(Build.VERSION.SDK_INT>=21&&state.getString("tree")!=null){tree=Uri.parse(state.getString("tree"));current=Uri.parse(state.getString("current"));ArrayList<String> saved=state.getStringArrayList("parents");if(saved!=null)for(String uri:saved)parents.addLast(Uri.parse(uri));}}
         if(state!=null){treeRequestSource=state.getInt("tree-request-source",source==2?2:1);temporaryDirectory=state.getBoolean("temporary-directory");}
         if(tree==null&&folder==null)restoreDirectory();
         try{store=new FileTransferStore(new File(getFilesDir(),"received-files"));refresh(false);}catch(IOException error){location.setText(error.getMessage());start.setEnabled(false);}
@@ -133,7 +133,7 @@ final class FileTransferPanel extends ManagementPanel {
     }
     private void choose(int source){
         if(busy||networkReceiving){message("请先取消或等待当前文件传输完成");return;}
-        this.source=source;usb=source==2;folder=boundary=null;tree=current=null;parents.clear();selected=null;selectedSource=null;restoreDirectory();renderActions();
+        this.source=source;folder=boundary=null;tree=current=null;parents.clear();selected=null;selectedSource=null;restoreDirectory();renderActions();
         if(source>0&&tree==null&&directoryFailure==null&&FileTransferSource.requestPermission(activity,PERMISSION)){refresh(false);return;}
         refresh(false);
     }

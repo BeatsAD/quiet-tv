@@ -3,13 +3,12 @@ import { isPage, lastPage, readSettingsHistory, viewKey, writeSettingsHistory, t
 import type { FormDrafts } from './formDraft';
 import { MovieWallSettings, MovieWallSourceSettings, movieSourceTitles, movieWall } from './MovieWallSettings';
 import { wallpaperWallGrid, wallpaperWallIds } from './WallpaperWall';
-import { staticWallpaperAccept } from './media';
+import { mediaRenameTarget, staticWallpaperAccept, wallpaperAccept } from './media';
 import { BootAds, bootAdsLabel } from './BootAds';
 import { ChildTime, childTimeDraft, childTimeRule, type ChildTimeDraft } from './ChildTime';
 import { UpdateSettings } from './UpdateSettings';
 import { saverClockLayout } from './SaverClock';
 import { clearConnectionRoute, clearLegacyConnectionKey, connectionRoute, copyConnectionAddress } from './connection';
-import { wallpaperAccept } from './media';
 import { AdbStatus } from './AdbManagement';
 import { useOperationFeedback } from './OperationFeedback';
 import { taskNotice } from './operationResults';
@@ -21,7 +20,6 @@ import { desktopIconShape, type IconCatalog } from './IconLibraryPicker';
 import { MediaRename } from './MediaRename';
 import { RotationInterval, rotationLabel } from './RotationInterval';
 import { AppRename, appRenameTarget } from './AppRename';
-import { mediaRenameTarget } from './media';
 import { QuizSettingsForm, QuizQuestions, QuizQuestionEditor, ChildRestPicker, quizDraft as newQuizDraft, type QuizDraft } from './ChildQuiz';
 import { WallpaperUpload } from './WallpaperUpload';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -471,7 +469,7 @@ export function App(){
     if(['image-upload','upload-options'].includes(view.kind))return [uploadDomain()];
     if(view.kind==='greeting')return ['greeting'];
     if(view.kind==='screensaver')return ['screensaver'];
-    if(['wallpaper','media','daily','rotation-number'].includes(view.kind))return [view.id==='screensaver'?'screensaver':'wallpaper'];
+    if(['wallpaper','media','daily'].includes(view.kind))return [view.id==='screensaver'?'screensaver':'wallpaper'];
     if((view.kind==='tool'&&(view.id==='desktop-switch'||view.id==='guard'))||(view.kind==='tool-confirm'&&view.id==='desktopSwitch'))return ['desktopSwitch'];
     if((view.kind==='tool'&&(view.id==='inputs'||view.id?.startsWith('input-')))||(view.kind==='tool-confirm'&&view.id==='inputs'))return ['inputs'];
     if(view.kind==='tool'&&view.id==='boot-ads')return ['bootAds'];
@@ -1109,7 +1107,6 @@ export function App(){
       return apps.length?<Group>{apps.map(app=><button className="setting-row child-app-option" key={app.id} onClick={()=>{setSelectedChild(app.id);back();}}><AppImage app={app} client={client}/><span className="row-title">{app.name}</span>{app.id===(selectedChild||apps[0]?.id)&&<Icon name="CheckIcon" className="blue"/>}</button>)}</Group>
         :<EmptyState icon="PersonIcon" title="暂无可设置规则的应用"/>;
     }
-    case 'child-rule':return childRules(view.id!);
     case 'configuration':return <><p className="section-note">以下设置尚未完整读取，请重新读取电视配置后核对。</p><Group>{missingSettings(metadata,v).map(key=><Row key={key} title={fieldPresentation[key]?.title||key} value={metadata?.fields[key]?'当前值未读取':'定义未读取'}/>)}</Group><button className="secondary-button" onClick={()=>void client.refreshNow()}>重新读取配置</button></>;
     case 'child-time':return timeDraft&&<ChildTime draft={timeDraft} change={draft=>{forms.current.set('time:'+view.id,draft);setTimeDraft(draft);}}
       current={childTimeRule(childSchedule(view.id!))} blocked={busy||!canWrite}
@@ -1118,7 +1115,6 @@ export function App(){
         const epoch=viewEpoch.current;
         if(await childRule(view.id!,'settings',rule)&&epoch===viewEpoch.current){forms.current.delete('time:'+view.id);back();}
       }}/>;
-    case 'child-grant':return <form onSubmit={async event=>{event.preventDefault();const epoch=viewEpoch.current,ok=await perform('child','grant',{package:view.id!,minutes:Number(text)});if(ok&&epoch===viewEpoch.current)back();}}><label>分钟<input type="number" aria-label="分钟" min={1} max={1440} step={1} required value={text} onChange={event=>setText(event.target.value)}/></label><button className="primary-button" disabled={busy||!client.childManaging}>应用时长</button></form>;
     case 'update':return <UpdateSettings client={client} device={metadata?.device} busy={busy}
       action={(field,value)=>void perform('update',field,value)}
       install={sha=>open({kind:'tool-confirm',id:'update',title:'安装更新？',keys:['install'],
@@ -1155,8 +1151,6 @@ export function App(){
       {ended?<button className="primary-button" onClick={()=>void client.reconnect()}>{client.restoreReview?'重新连接并查看结果':'重新连接'}</button>:
         <button className="secondary-button" disabled={!sync.canRefresh||reconnecting} onClick={()=>void client.refresh()}>{checking?'核对原操作':'重新读取电视配置'}</button>}
     </>;
-    case 'info':return view.message?<p className="sheet-prose">{view.message}</p>
-      :<EmptyState icon="InfoCircledIcon" title="当前版本未提供说明内容"/>;
     default:return <p className="section-note">正在读取电视提供的可用操作</p>;
   }}
   function viewTitle(item:View){

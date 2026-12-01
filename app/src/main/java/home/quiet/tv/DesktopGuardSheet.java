@@ -18,7 +18,6 @@ final class DesktopGuardSheet {
     private String screen="home",focus="",error="",result="",confirmationRevision="",confirmationFocus="";
     private JSONObject state=new JSONObject(),confirmation;
     private boolean destroyed,refreshing,working,listening,resumed,repairAttempted;
-    private Runnable sharedReturn;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable changed=this::refresh;
     private final Runnable poll=()->{if(open()&&resumed){refresh();schedule();}};
@@ -73,10 +72,7 @@ final class DesktopGuardSheet {
         engine.worker.execute(()->{JSONObject next=engine.state();ui.runOnUiThread(()->{refreshing=false;if(!open())return;boolean first=state.optInt("presentationVersion")==0;boolean different=!next.toString().equals(state.toString());state=next;if(first)focus="";if(different&&!screen.equals("confirm"))render();});});
     }
     void show(){if(open())return;screen="home";focus="";error=result="";repairAttempted=false;create();}
-    void showIn(ManagementUi.Sheet value,Runnable returned,String initial,Bundle saved){sheet=value;sharedReturn=returned;close=(Button)sheet.box.findViewWithTag("sheet-close");screen=initial;error=result="";repairAttempted=false;if(saved!=null)readState(saved);render();start();}
-    void detach(){stop();releaseGuide();sheet=null;sharedReturn=null;}
     boolean canGoBack(){return open()&&!working;}
-    void handleBack(){back();}
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("桌面管理");ManagementUi.Sheet own=sheet;
         close=sheet.settingsLayout("关闭",this::back);sheet.contentSize(560,470);identify(close,"sheet-close");sheet.settingsActions(false);
@@ -107,7 +103,7 @@ final class DesktopGuardSheet {
     private void render(){
         if(!open())return;
         String target=focus;sheet.heading.setText("桌面管理");sheet.body.removeAllViews();releaseGuide();sheet.settingsActions(false);
-        close.setText(screen.equals("home")&&sharedReturn==null?"关闭":"返回");close.setContentDescription(close.getText());
+        close.setText(screen.equals("home")?"关闭":"返回");close.setContentDescription(close.getText());
         close.setVisibility(screen.equals("confirm")?View.GONE:View.VISIBLE);
         if(screen.equals("computer"))computer();
         else if(screen.equals("setup"))setup();
@@ -248,12 +244,12 @@ final class DesktopGuardSheet {
     private void back(){
         if(!canGoBack())return;
         if(screen.equals("home")){
-            if(sharedReturn!=null)sharedReturn.run();else sheet.dialog.dismiss();
+            sheet.dialog.dismiss();
         }else go("home",screen.equals("confirm")?confirmationFocus:screen.equals("setup")?"guard-local-setup":"guard-recovery");
     }
     void save(Bundle saved){if(!open())return;Bundle value=new Bundle();value.putString("screen",screen.equals("confirm")?"home":screen);value.putString("focus",focus);saved.putBundle("desktop-guard",value);}
     private void readState(Bundle saved){Bundle value=saved.getBundle("desktop-guard");if(value==null)return;screen=value.getString("screen","home");if(!screen.equals("computer")&&!screen.equals("setup"))screen="home";focus=value.getString("focus","");}
     void restore(Bundle saved){if(saved==null||!saved.containsKey("desktop-guard"))return;readState(saved);create();}
     private void releaseGuide(){if(guide!=null){guide.recycle();guide=null;}}
-    void destroy(){destroyed=true;stop();if(sheet!=null&&sharedReturn==null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();}sheet=null;sharedReturn=null;releaseGuide();}
+    void destroy(){destroyed=true;stop();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();}sheet=null;releaseGuide();}
 }

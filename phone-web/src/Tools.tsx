@@ -145,7 +145,6 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
       </details>
     </div>;
   }
-  if(view.id==='weather')return <Group><WeatherSettings client={client} open={open} run={run} busy={busy} nested/></Group>;
   if(view.id==='boot'){
     const isApp=!!v.boot&&v.boot!=='quiet:hdmi';
     return <><Group>{controls(['boot'])}</Group>{isApp&&<Group title="应用启动时机">{controls(['bootWaitNetwork','bootDelaySeconds'])}</Group>}<p className="section-note">{isApp?'等待联网最多 15 秒，超时后直接打开应用；等待期间按遥控器返回键可取消。':'保存去向后，按电视端的开机与唤醒规则执行。HDMI 需先在信号源配置中确认画面和声音。'}</p></>;
@@ -233,10 +232,10 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
   return <EmptyState icon="InfoCircledIcon" title="当前电视未提供此入口"/>;
 }
 
-export function WeatherSettings({client,open,run,busy,nested=false}:Pick<Props,'client'|'open'|'run'|'busy'>&{nested?:boolean}){
+export function WeatherSettings({client,open,run,busy}:Pick<Props,'client'|'open'|'run'|'busy'>){
   const v=client.values();let updated='尚未更新';if(Number(v.weatherFetchedAt)>0)try{updated=new Date(Number(v.weatherFetchedAt)).toLocaleTimeString('zh-CN',{timeZone:client.metadata?.timeZone||'UTC',hour:'2-digit',minute:'2-digit',hour12:false})+' 更新';}catch{updated='时间待核对';}
   const working=client.tasks().some(task=>task.domain==='weather'&&['queued','running','ready'].includes(task.state));
-  return <><Row title="天气位置" icon="GlobeIcon" value={`${v.autoLocation?'自动定位':'手动选择'}  ${String(v.autoLocation?v.locatedCity||'未定位':v.city||'尚未选择')}`} navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},nested)}/><Row title="刷新天气" icon="ReloadIcon" value={!v.weatherEnabled?'天气已关闭':working?'正在更新…':updated} disabled={busy||working||!v.weatherEnabled} onClick={()=>void run('weather','refresh')}/><Row title="来源与服务" icon="InfoCircledIcon" value={client.metadata?.fields.provider?.options?.find(item=>item.value===v.provider)?.title||'尚未读取'} navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},nested)}/></>;
+  return <><Row title="天气位置" icon="GlobeIcon" value={`${v.autoLocation?'自动定位':'手动选择'}  ${String(v.autoLocation?v.locatedCity||'未定位':v.city||'尚未选择')}`} navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},false)}/><Row title="刷新天气" icon="ReloadIcon" value={!v.weatherEnabled?'天气已关闭':working?'正在更新…':updated} disabled={busy||working||!v.weatherEnabled} onClick={()=>void run('weather','refresh')}/><Row title="来源与服务" icon="InfoCircledIcon" value={client.metadata?.fields.provider?.options?.find(item=>item.value===v.provider)?.title||'尚未读取'} navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},false)}/></>;
 }
 
 export function WeatherSummary({client}:{client:PhoneClient}){

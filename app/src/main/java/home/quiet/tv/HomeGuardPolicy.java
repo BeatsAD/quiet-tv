@@ -83,7 +83,6 @@ final class HomeGuardPolicy {
     static boolean homeActionReady(boolean observerReady,boolean directConfigured,boolean ownHomeUsable,boolean helperActive){
         return !helperActive && (directConfigured?ownHomeUsable:observerReady);
     }
-    static boolean handoverBlocked(boolean pending,boolean homeResumed){return pending || homeResumed;}
     static boolean bootRecheck(long uptime){return uptime>=0 && uptime<BOOT_WINDOW_MS;}
     static boolean recheckTarget(String selected,String front,long at,long now){return recheckTarget(Collections.singleton(selected),front,at,now);}
     static boolean recheckTarget(Collection<String> selected,String front,long at,long now){

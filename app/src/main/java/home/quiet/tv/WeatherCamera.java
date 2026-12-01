@@ -21,8 +21,4 @@ final class WeatherCamera {
         if(f<=.001){out[0]=out[1]=-10;return;}
         out[0]=x/(f*values[2]);out[1]=(p[1]*values[1]-z*values[0])/(f*values[2]/(width/(float)height));
     }
-    void ray(float x,float y,float[] out){
-        float lx=x*values[2],ly=values[0]+y*values[1]*values[2]*height/width,lz=values[1]-y*values[0]*values[2]*height/width;
-        float length=(float)Math.sqrt(lx*lx+ly*ly+lz*lz);out[0]=(heading[1]*lx+heading[0]*lz)/length;out[1]=ly/length;out[2]=(-heading[0]*lx+heading[1]*lz)/length;
-    }
 }

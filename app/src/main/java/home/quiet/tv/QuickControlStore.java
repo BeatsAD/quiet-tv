@@ -18,7 +18,6 @@ final class QuickControlStore {
     static int buttonCount(List<String> ids){int n=0;for(String id:ids)if(!range(id)&&!SETTINGS.equals(id))n++;return n;}
     static List<String> buttons(List<String> ids){List<String> result=new ArrayList<>();for(String id:normalize(ids))if(!range(id))result.add(id);return result;}
     static List<String> allRanges(List<String> ids){List<String> result=new ArrayList<>();for(String id:ids)if(range(id))result.add(id);return result;}
-    static int rangeSlotsRemaining(List<String> ids){return Math.max(0,RANGE_LIMIT-allRanges(ids).size());}
     static List<String> ranges(List<String> ids){return ranges(ids,"");}
     static List<String> ranges(List<String> ids,String temporary){
         List<String> result=allRanges(ids);

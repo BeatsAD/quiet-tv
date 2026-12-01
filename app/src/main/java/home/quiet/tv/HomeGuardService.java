@@ -113,9 +113,8 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     }
     private final BroadcastReceiver packageChanges=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
-            ComponentName selected=state==null?null:ComponentName.unflattenFromString(state.selected());
             BootHomeActivity.reconcile(context);
-            if(state!=null){state.invalidateEventHome();cancel();policy.clear();lastActivity="";lastActivityAt=0;refreshUsageWatch();updateKeyFilter();}
+            if(state!=null){cancel();policy.clear();lastActivity="";lastActivityAt=0;refreshUsageWatch();updateKeyFilter();}
         }
     };
     private final Runnable remoteKeysExpiry=this::updateKeyFilter;
@@ -484,7 +483,6 @@ public final class HomeGuardService extends AccessibilityService implements Shar
             HomeGuardRecovery.cancelHandover();HomeGuardRecovery.bindingChanged();
             HomeGuardWake.cancel(this);
             if(HomeGuardState.unlocked(this))new BootAppStore(this).userAction("guard_configuration");
-            if("home".equals(key) || "firmware".equals(key))state.invalidateEventHome();
             cancel();cancelRecoveryChecks();policy.clear();lastPackage="";allowStock(false);
             if(state.enabled()){schedule("配置恢复");scheduleBootRechecks();scheduleSilentCheck();}refreshUsageWatch();updateKeyFilter();
         }

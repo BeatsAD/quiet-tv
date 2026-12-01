@@ -13,15 +13,6 @@ final class HomeGuardState {
     final SharedPreferences preferences;
     private final Context context;
     private final PackageManager pm;
-    private final TargetCache eventHomeCache=new TargetCache(this::resolveEventHome);
-    static final class TargetCache {
-        interface Resolver {String resolve(String selected);}
-        private final Resolver resolver;
-        private String selected,value;
-        TargetCache(Resolver resolver){this.resolver=resolver;}
-        String get(String target){if(!target.equals(selected)){String resolved=resolver.resolve(target);selected=target;value=resolved;}return value;}
-        void invalidate(){selected=null;value=null;}
-    }
     static final class Candidate {
         final ComponentName component;final String label;
         Candidate(ComponentName component,String label){this.component=component;this.label=label;}
@@ -137,7 +128,6 @@ final class HomeGuardState {
             ComponentName name=new ComponentName(info.packageName,info.name);homes.put(name.flattenToString(),new Candidate(name,info.loadLabel(pm).toString()));
         }
     }
-    String eventHome(){return eventHomeCache.get(selected());}
     private boolean observationActivity(String component,long version){
         ComponentName name=ComponentName.unflattenFromString(component);if(name==null || context.getPackageName().equals(name.getPackageName()) || HomeGuardPolicy.excludedHome(name.getPackageName()))return false;
         try{
@@ -197,7 +187,6 @@ final class HomeGuardState {
             value.append('|').append(target).append(':').append(Build.VERSION.SDK_INT>=28?pkg.getLongVersionCode():pkg.versionCode);
         }catch(PackageManager.NameNotFoundException ignored){}return value.toString();
     }
-    void invalidateEventHome(){eventHomeCache.invalidate();}
     private String resolveEventHome(String selected){
         ComponentName name=ComponentName.unflattenFromString(selected);if(name==null)return "";
         try{ActivityInfo info=pm.getActivityInfo(name,0);String target=info.targetActivity;

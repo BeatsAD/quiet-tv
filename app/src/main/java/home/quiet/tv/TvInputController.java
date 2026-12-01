@@ -18,7 +18,6 @@ import java.util.*;
 /** Standard inputs first; explicit, installed system components provide firmware-specific fallbacks. */
 @android.annotation.TargetApi(21)
 final class TvInputController {
-    private static final String TAG="QuietTV";
     enum InputState { READY, EMPTY, FILTERED, UNAVAILABLE, RESTRICTED, FAILED }
     static final class Snapshot {
         final ArrayList<TvInputInfo> inputs=new ArrayList<>();
@@ -325,10 +324,5 @@ final class TvInputController {
         }
         if(intent==null){DiagnosticLog.info("input.fallback.route","result=no_known_route provider="+input.getServiceInfo().packageName+" type="+input.getType());return null;}
         return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    }
-    boolean openFallbackInput(TvInputInfo input){
-        Intent intent=fallbackInputIntent(input);if(intent==null)return false;
-        try{context.startActivity(intent);DiagnosticLog.info("input.fallback.dispatch",intent.getComponent().flattenToShortString());return true;}
-        catch(RuntimeException failure){DiagnosticLog.error("input.fallback.failed",failure);return false;}
     }
 }

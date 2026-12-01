@@ -96,7 +96,6 @@ final class DesktopSettingsStore {
     }
     boolean dockMagnify(){return preferences.getBoolean("dock-magnify",true);}
     boolean globalGlass(){return GlassStyle.read(preferences);}
-    boolean dockGlass(){return globalGlass();}
     void saveAppearance(String key,Object value)throws IOException {if("dock-glass".equals(key))key=GlassStyle.KEY;synchronized(MUTATIONS){
         boolean valid=false;
         if("quick-control-visibility".equals(key))valid=java.util.Arrays.asList(CONTROL_VISIBILITY).contains(value);

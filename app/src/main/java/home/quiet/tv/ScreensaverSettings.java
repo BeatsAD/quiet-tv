@@ -44,7 +44,6 @@ final class ScreensaverSettings {
     boolean movieWall(){return MOVIE_WALL.equals(mode);}
     boolean wall(){return WALL.equals(mode);}
     String clockPosition(){return flipping()?CENTER:timePosition;}
-    String timePattern(){return tickMillis()==1000?"HH:mm:ss":"HH:mm";}
     boolean digitalMode(){return CLOCK.equals(mode);}
     boolean flipping(){return FLIP.equals(mode);}
     boolean clockOnly(){return digitalMode()||flipping();}

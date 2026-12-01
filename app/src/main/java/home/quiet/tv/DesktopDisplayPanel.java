@@ -65,8 +65,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private HorizontalScrollView tabScroll;
     private TextView moreLeft,moreRight;
     private ScrollView desktopScroll;
-    private DesktopSettingsRow greeting,legacyHomeKey,keySounds;
-    private SeekBar homeBlur,secondBlur,homeBrightness,secondBrightness,homeFade,secondFade,dockScale,dockMagnification;
+    private DesktopSettingsRow greeting,keySounds;
+    private SeekBar secondBlur,secondBrightness,secondFade,dockScale,dockMagnification;
     private String focusTag;
     private final Map<SeekBar,WallpaperAdjustment> adjustments=new LinkedHashMap<>();
     private WallpaperAdjustment activeAdjustment;
@@ -146,9 +146,9 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         homeBackground.addView(blurMode);
         blurMode.available(WallpaperGpuSupport.available(activity));
         if(!WallpaperGpuSupport.available(activity)){TextView unsupported=muted(tr("此设备不支持渐进模糊，保留均匀模糊","Progressive blur is unavailable; uniform blur remains available"),11);unsupported.setPadding(px(9.6f),px(5.76f),px(9.6f),px(5.76f));homeBackground.addView(unsupported);}
-        homeBlur=wallpaperControl(homeBackground,false,"blur");
-        homeBrightness=wallpaperControl(homeBackground,false,"brightness");
-        homeFade=wallpaperControl(homeBackground,false,"fade");
+        wallpaperControl(homeBackground,false,"blur");
+        wallpaperControl(homeBackground,false,"brightness");
+        wallpaperControl(homeBackground,false,"fade");
 
         LinearLayout first=group(controls,Section.HOME);
         DisplayAppearanceChoice layout=new DisplayAppearanceChoice(activity,"layout",tr("桌面布局","Desktop layout"),
@@ -605,9 +605,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         refreshPinnedCount();
         wallControls.refresh();wireDesktop();
         String text=desktopStore.greetingText(fixedGreeting?tr("欢迎回家","Welcome home"):"");greeting.value(!desktopStore.greetingEnabled()?(desktopStore.avatarEnabled()?tr("仅头像","Avatar only"):tr("已关闭","Off")):text.isEmpty()?tr("跟随时间","By time"):text);
-        if(legacyHomeKey!=null)legacyHomeKey.value(!LegacyHomeKeyService.defaultHome(this)?tr("未设默认桌面","Set default Home first")
-                :!LegacyHomeKeyService.authorized(this)?tr("待开启","Off"):!LegacyHomeKeyService.connected()?tr("等待连接","Connecting")
-                :!LegacyHomeKeyService.filtering()?tr("按键过滤不可用","Key filter unavailable"):tr("已连接，待实测","Connected, test HOME"));
         if(showing){if(wallScene)wallControls.showPreview();else if(saverScene)saverControls.showPreview();else if(preview!=null)preview.refresh();}renderPreviewFeedback();
     }
     private void refreshPinnedCount(){
