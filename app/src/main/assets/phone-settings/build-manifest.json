@@ -78,8 +78,7 @@
     "public/assets/weather-qweather.png": "a8cfd68af24cda3a2292378653b2ca4b3c3164b46ce1bf997e961395553926c0",
     "public/assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "public/release-notes.txt": "2ee38fe76f6fc7732abd1deb4b36e36db9b9a9cac616ba59d4017e28846d592b",
-    "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c",
-    "public/assets/file-folder.svg": "ceee8c7ec763f01505483702abaa19030e10b11d132b72079ec8d8574c8222dc"
+    "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
     "app.js": "a323036679bfe761bc39984e1ec391050f650376ed693ddd1fc7afcbf6ab5ff4",
@@ -93,7 +92,6 @@
     "index.html": "e5776db24d9c32b22e24d79fb0d055defff73904dccda6b78067066275b8d3c6",
     "release-notes.txt": "2ee38fe76f6fc7732abd1deb4b36e36db9b9a9cac616ba59d4017e28846d592b",
     "styles.css": "9ad68c35beb9affe911c949f8bba18e8b0554e201ffcd47da2332a6a04c8a864",
-    "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c",
-    "assets/file-folder.svg": "ceee8c7ec763f01505483702abaa19030e10b11d132b72079ec8d8574c8222dc"
+    "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
 }
