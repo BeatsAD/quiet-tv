@@ -13,6 +13,7 @@ final class PhoneSettingsUpdates {
     PhoneSettingsUpdates(Context context){this.context=context;main.post(()->{if(closed)return;repository=UpdateRepository.get(context);repository.add(listener);});}
     private void changed(){
         try{UpdateRepository value=repository;JSONObject next=new JSONObject().put("updateLoaded",true).put("updateChecking",value.checking).put("updateDownloading",value.downloading).put("updateVerifying",value.verifying).put("updateReady",value.ready).put("updateReceived",value.received).put("updateTotal",value.total).put("updateCheckError",value.checkError).put("updateDownloadError",value.downloadError).put("updateUnavailable",value.unavailableReason).put("updateInstallState",value.snapshot().install.wire).put("updateInstallError",value.installError).put("updateInstallBusy",value.installBusy);
+            next.put("automaticUpdate",value.automaticUpdate());
             if(value.ready)next.put("updateInstallPermissionRequired",UpdateInstaller.permission(context)!=UpdateInstaller.Permission.ALLOWED);
             if(value.available!=null){UpdateManifest.Artifact item=value.available;next.put("updateAvailable",new JSONObject().put("version",item.version()).put("build",item.code).put("bytes",item.bytes).put("sha256",item.sha256).put("features",new JSONArray(item.release.features)).put("fixes",new JSONArray(item.release.fixes)));}snapshot=next;
         }catch(JSONException e){throw new IllegalStateException(e);}
@@ -21,6 +22,11 @@ final class PhoneSettingsUpdates {
     JSONObject command(String field,Object value,PhoneSettingsServer.Active active)throws IOException{return new PhoneSettingsActions(context).onMain(()->{
         if(repository==null)throw new PhoneSettingsServer.Rejected("更新模块尚未就绪，请稍后重试");String message;
         if(field.equals("check")&&Boolean.TRUE.equals(value)){repository.check(true);message="检查更新请求已受理";}
+        else if(field.equals("automaticUpdate")&&value instanceof Boolean){
+            boolean enabled=(Boolean)value;
+            repository.automaticUpdate(enabled);
+            message=enabled?"已开启自动更新":"已关闭自动更新";
+        }
         else if(field.equals("cancelCheck")&&Boolean.TRUE.equals(value)){repository.cancelCheck();message="已取消检查";}
         else if(field.equals("cancelDownload")&&Boolean.TRUE.equals(value)){repository.cancelDownload();message="已取消下载";}
         else if(field.equals("reconcile")&&Boolean.TRUE.equals(value)){repository.reconcile();message="已读取电视当前版本";}
