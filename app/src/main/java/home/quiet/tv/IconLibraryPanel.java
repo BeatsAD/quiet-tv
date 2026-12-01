@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 final class IconLibraryPanel extends ManagementPanel {
     private static final String[] SHAPE_ZH={"圆角矩形","圆形","圆角正方形"},SHAPE_EN={"Rounded rectangle","Circle","Rounded square"};
     private static final String[] FORM_ZH={"文字＋图标","纯图标","透明背景"},FORM_EN={"Text + icon","Icon only","Transparent"};
-    private static final int COLUMNS=4;
+    private static final int PICKER_COLUMNS=4;
     private final ExecutorService worker=Executors.newSingleThreadExecutor(),thumbnailWorkers=Executors.newFixedThreadPool(2);
     private final Set<IconLibraryTransfer.Request> artworkRequests=Collections.newSetFromMap(new ConcurrentHashMap<IconLibraryTransfer.Request,Boolean>());
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -89,7 +89,7 @@ final class IconLibraryPanel extends ManagementPanel {
         pageRoot.addView(gallery,space);
         library=new RecyclerView(activity);
         library.setTag("icon-library-grid");
-        library.setLayoutManager(new GridLayoutManager(activity,COLUMNS));
+        library.setLayoutManager(new GridLayoutManager(activity,PICKER_COLUMNS));
         library.setItemAnimator(null);
         library.setVerticalScrollBarEnabled(false);
         adapter=new GalleryAdapter();
@@ -535,10 +535,10 @@ final class IconLibraryPanel extends ManagementPanel {
                 if(event.getAction()!=KeyEvent.ACTION_DOWN||!(getTag() instanceof String))return false;
                 int position=adapter.position((String)getTag());
                 if(position<0)return false;
-                if(key==KeyEvent.KEYCODE_DPAD_UP){if(position<COLUMNS){++focusRequest;focusToolbar(this);}else focusLibraryPosition(position-COLUMNS,true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_DOWN){if((position/COLUMNS+1)*COLUMNS<items.size())focusLibraryPosition(Math.min(position+COLUMNS,items.size()-1),true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_LEFT){if(position%COLUMNS>0)focusLibraryPosition(position-1,true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(position%COLUMNS<COLUMNS-1&&position+1<items.size())focusLibraryPosition(position+1,true);return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_UP){if(position<PICKER_COLUMNS){++focusRequest;focusToolbar(this);}else focusLibraryPosition(position-PICKER_COLUMNS,true);return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_DOWN){if((position/PICKER_COLUMNS+1)*PICKER_COLUMNS<items.size())focusLibraryPosition(Math.min(position+PICKER_COLUMNS,items.size()-1),true);return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_LEFT){if(position%PICKER_COLUMNS>0)focusLibraryPosition(position-1,true);return true;}
+                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(position%PICKER_COLUMNS<PICKER_COLUMNS-1&&position+1<items.size())focusLibraryPosition(position+1,true);return true;}
                 return false;
             });
         }
@@ -548,7 +548,7 @@ final class IconLibraryPanel extends ManagementPanel {
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){return new RecyclerView.ViewHolder(new Tile()){};}
         @Override public int getItemCount(){return items.size();}
         @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int position){
-            Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.setEnabled(!busy&&target!=null);tile.squareArt(!"rectangle".equals(shape));IconLibraryCatalog.Item item=items.get(position);int available=Math.max(library.getWidth(),library.getMeasuredWidth())-library.getPaddingLeft()-library.getPaddingRight(),artWidth=Math.max(1,(available-px(4)*(COLUMNS-1))/COLUMNS-px(12)),width="rectangle".equals(shape)?Math.min(720,artWidth):Math.min(512,Math.round(artWidth*9/16f));String key=catalog.revision+":"+item.style+":"+item.id+":"+shape+":"+form+":"+width+":"+activity.chinese();tile.setTag("icon-item-"+item.id);tile.setContentDescription(item.label(activity.chinese()));tile.name.setText(item.label(activity.chinese()));tile.name.setTypeface(activity.navigationTypeface(tile.isFocused()));tile.name.setVisibility("text".equals(form)?View.INVISIBLE:View.VISIBLE);tile.setOnFocusChangeListener((v,focused)->{if(focused)select(item);});tile.setOnClickListener(v->{if(!theme.equals(item.id))select(item);apply();});tile.image.setTag(key);tile.image.setImageBitmap(thumbs.get(key));tile.requestLayout();
+            Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.setEnabled(!busy&&target!=null);tile.squareArt(!"rectangle".equals(shape));IconLibraryCatalog.Item item=items.get(position);int available=Math.max(library.getWidth(),library.getMeasuredWidth())-library.getPaddingLeft()-library.getPaddingRight(),artWidth=Math.max(1,(available-px(4)*(PICKER_COLUMNS-1))/PICKER_COLUMNS-px(12)),width="rectangle".equals(shape)?Math.min(720,artWidth):Math.min(512,Math.round(artWidth*9/16f));String key=catalog.revision+":"+item.style+":"+item.id+":"+shape+":"+form+":"+width+":"+activity.chinese();tile.setTag("icon-item-"+item.id);tile.setContentDescription(item.label(activity.chinese()));tile.name.setText(item.label(activity.chinese()));tile.name.setTypeface(activity.navigationTypeface(tile.isFocused()));tile.name.setVisibility("text".equals(form)?View.INVISIBLE:View.VISIBLE);tile.setOnFocusChangeListener((v,focused)->{if(focused)select(item);});tile.setOnClickListener(v->{if(!theme.equals(item.id))select(item);apply();});tile.image.setTag(key);tile.image.setImageBitmap(thumbs.get(key));tile.requestLayout();
             if(thumbs.get(key)==null){int run=thumbnails;String selectedShape=shape,selectedForm=form;IconLibraryTransfer.Request request=new IconLibraryTransfer.Request();tile.request=request;artworkRequests.add(request);
                 thumbnailWorkers.execute(()->{try{request.check();if(run!=thumbnails||destroyed)return;
                     Bitmap image=IconLibraryArtwork.render(artworkContext,item,selectedShape,selectedForm,width,activity.chinese(),true,request);
