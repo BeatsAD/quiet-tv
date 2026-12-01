@@ -11,7 +11,6 @@ import configure_home_guard as guard
 import device_maintenance as maintenance
 import install_tcl as tcl
 
-STEPS = ('home', 'inputs', 'menu')
 LABELS = {'home': 'HOME', 'inputs': '信号源', 'menu': '菜单'}
 ACTIONS = {'home': ('home', 'system'), 'inputs': ('inputs', 'system'),
            'menu': ('settings', 'desktop_settings', 'system')}

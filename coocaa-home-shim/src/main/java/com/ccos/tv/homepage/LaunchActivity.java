@@ -13,7 +13,7 @@ public class LaunchActivity extends Activity {
         BootReceiver.keepEnabled(this);
         // Falls back to the stock Coocaa home if the launcher has been removed or disabled.
         if (!start(BootWatchService.LAUNCHER, "home.quiet.tv.HomeActivity")) {
-            start("com.tianci.movieplatform", "com.coocaa.homepage.vast.HomePageActivity");
+            start(BootWatchService.STOCK_HOME, "com.coocaa.homepage.vast.HomePageActivity");
         }
         finish();
     }

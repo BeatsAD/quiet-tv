@@ -46,7 +46,7 @@ function quoteFor(values:Record<string,Value>,date:string){
 function Quote({quote}:{quote:NonNullable<ReturnType<typeof quoteFor>>}){
   return <div className="tv-quote"><span>{quote.text}</span><small>{quote.credit}</small></div>;
 }
-export function Preview({client,page,suspended=false,coverOverride}:{client:PhoneClient;page:string;suspended?:boolean;coverOverride?:{id:string;url:string}}){
+export function Preview({client,page,suspended=false}:{client:PhoneClient;page:string;suspended?:boolean}){
   const [problem,setProblem]=useState(''),[retry,setRetry]=useState(0);const [,tick]=useState(0);
   const v=client.values(),glass=Boolean(v.globalGlass??v.dockGlass??true),second=page==='second',gallery=v.layout==='gallery',blur=Number(v[second?'secondBlur':'homeBlur']||0),brightness=Number(v[second?'secondBrightness':'homeBrightness']??100)/100;
   const analog=gallery&&(v.clockStyle==='analog-light'||v.clockStyle==='analog-dark'),showSeconds=!!v.showSeconds;
@@ -76,7 +76,7 @@ export function Preview({client,page,suspended=false,coverOverride}:{client:Phon
   const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
   const galleryDial=movie?80:Math.max(80,Math.min(136,Math.floor(applicationTop-36-galleryLabels-(quote?66:0))));
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
-  function art(app:App,height:number,outline=false){return <div className={`tv-app ${v.iconShape==='circle'?'round-icon':''} ${outline?'tv-app-focus-outline':''}`} style={{'--preview-card-radius':v.iconShape==='circle'?'50%':unit(height*.22)} as CSSProperties}><div className={`tv-cover has-custom-cover ${app.id===coverOverride?.id||app.coverFit==='contain'?'library-cover':''}`}>{app.cover&&<ResourceImage src={app.id===coverOverride?.id?coverOverride.url:client.resource(app.cover)} alt={app.name}/>}</div>{(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}</div>;}
+  function art(app:App,height:number,outline=false){return <div className={`tv-app ${v.iconShape==='circle'?'round-icon':''} ${outline?'tv-app-focus-outline':''}`} style={{'--preview-card-radius':v.iconShape==='circle'?'50%':unit(height*.22)} as CSSProperties}><div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`}>{app.cover&&<ResourceImage src={client.resource(app.cover)} alt={app.name}/>}</div>{(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}</div>;}
   const buttonIds=[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),...(v.quickControlVisibility==='focus'?[]:['control'])];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
   return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass={glass} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>

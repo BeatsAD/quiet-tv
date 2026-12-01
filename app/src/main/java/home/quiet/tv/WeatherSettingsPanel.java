@@ -9,7 +9,6 @@ import android.widget.*;
 final class WeatherSettingsPanel extends ManagementPanel {
     private DesktopWeatherPanel weather;
     private DesktopSettingsRow hideHomeApps, bootAds, clearCache;
-    private android.app.Dialog originalSheet;
     private android.app.Dialog systemSettingsSheet;
     private ManagementUi.Sheet cacheSheet;
     private boolean systemSettingsKeyHeld, cacheBusy, destroyed;
@@ -74,12 +73,11 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private void phoneChanged(){if(!showing)return;refreshBootAds();refreshDesktopSwitch();refreshCache();WeatherStore store=new WeatherStore(this);WeatherData data=store.cached(activity.chinese());String weatherKey=store.key(activity.chinese())+store.enabled()+":"+(data==null?0:data.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}String generalKey=new BootAppStore(this).target()+new BootAppStore(this).hdmiBoot()+getSharedPreferences("boot-app",0).getAll().toString()+getSharedPreferences("device-input-profile",0).getString("profile","")+new HomeGuardState(this,false).preferences.getAll().toString();if(general&&!generalKey.equals(phoneGeneralKey)){phoneGeneralKey=generalKey;refreshSource();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}}
     @Override protected void onResume(){super.onResume();PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);weather.resume();refreshDesktopSwitch();if(general){ManagementAdb.get(activity).addListener(adbChanged);refreshAdb();refreshBootAds();refreshSource();refreshCache();DesktopBackups.get(activity).listen(backupChanged);refreshBackup();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard")).value(DesktopSwitch.get(activity).state().optString("summary","状态待核对"));BootAppStore boot=new BootAppStore(this);((DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination")).value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));}weather.view.post(()->{if(showing)weather.view.scrollTo(0,scrollY);});}
     @Override protected void onPause(){PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);if(general){DesktopBackups.get(activity).unlisten(backupChanged);ManagementAdb.get(activity).removeListener(adbChanged);}remember();weather.pause();super.onPause();}
-    @Override protected void onStop(){if(originalSheet!=null)originalSheet.dismiss();if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(cacheSheet!=null&&!cacheBusy)cacheSheet.dialog.dismiss();super.onStop();}
+    @Override protected void onStop(){if(systemSettingsSheet!=null)systemSettingsSheet.dismiss();if(cacheSheet!=null&&!cacheBusy)cacheSheet.dialog.dismiss();super.onStop();}
     @Override protected void onDestroy(){destroyed=true;if(cacheSheet!=null){cacheSheet.dialog.setOnDismissListener(null);cacheSheet.dialog.dismiss();cacheSheet=null;}cacheWorker.shutdown();if(general){DesktopBackups.get(activity).unlisten(backupChanged);ManagementAdb.get(activity).removeListener(adbChanged);}weather.destroy();super.onDestroy();}
     @Override void permissionResult(int request,int[] results){weather.permissionResult(request);}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=weather.firstRow();target.requestFocus();}
     @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);weather.save(state);}
-    private void original(){if(originalSheet!=null)return;originalSheet=DesktopSwitchUi.show(activity,()->{originalSheet=null;focusTag="general-tool-original";if(showing)pageRoot.findViewWithTag(focusTag).requestFocusFromTouch();refreshDesktopSwitch();});}
     private void openSystemSettings(boolean next){
         if(!systemSettingsTrial.open(next)){
             boolean tried=systemSettingsTrial.hasTried();
@@ -104,7 +102,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
         systemSettingsSheet=dialog;dialog.setOnDismissListener(d->{systemSettingsSheet=null;focusTag="general-system-settings";if(showing&&!isFinishing())pageRoot.findViewWithTag(focusTag).requestFocusFromTouch();});
         dialog.show();ControlStyle.dialog(dialog,unit,(canvas,paint)->activity.drawSheetBackdrop(canvas),activity::filterSheetBackdrop);
     }
-    private void refreshDesktopSwitch(){if(general&&pageRoot!=null){hideHomeApps.checked(new DesktopSettingsStore(this).hideHomeAppsOnSecondScreen());DesktopSettingsRow row=(DesktopSettingsRow)pageRoot.findViewWithTag("general-tool-original");if(row!=null)row.value(DesktopSwitch.get(activity).state().optString("mode","待核对"));}}
+    private void refreshDesktopSwitch(){if(general&&pageRoot!=null)hideHomeApps.checked(new DesktopSettingsStore(this).hideHomeAppsOnSecondScreen());}
     void settingsChanged(){weather.settingsChanged();}
 
     void startupToolReturned(){if(general){BootAppStore boot=new BootAppStore(this);DesktopSettingsRow row=(DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination");row.value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));row.requestFocusFromTouch();}}

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 from urllib.parse import unquote, urlsplit
+from agent_session import GUIDES, TOOLS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -61,11 +62,13 @@ def main():
     tooling = any(name.startswith('.github/workflows/') or name == 'scripts/check_contribution.py'
                   for name in changed)
     project_changes = {name for name in changed if not name.endswith('.md')}
+    install_files = ({f'scripts/{name}' for name in TOOLS}
+                     | set(GUIDES.values())
+                     | {'docs/AGENT_INSTALL.zh-CN.md', 'scripts/build_install_guide.py',
+                        '.github/workflows/pages.yml'})
     flags = {
-        'install': any(name.startswith(('prototypes/install-guide/', 'docs/agent/')) or name in (
-            'docs/AGENT.md', 'scripts/agent_session.py', 'scripts/boot_ads.py',
-            'docs/AGENT_INSTALL.zh-CN.md', 'docs/AGENT_ADAPT.zh-CN.md', 'docs/DEVICE_ADAPTATION.zh-CN.md', 'scripts/build_install_guide.py',
-            'scripts/configure_boot_home.py', 'scripts/device_adaptation.py', 'scripts/home_capabilities.py', 'scripts/vendor_adaptation.py', 'scripts/device-presets.json', 'scripts/device_maintenance.py', 'scripts/device_selftest.py', '.github/workflows/pages.yml')
+        'install': any(name.startswith(('prototypes/install-guide/', 'docs/agent/', 'updates/'))
+                       or name in install_files
                        for name in changed),
         'android': tooling or any(name.startswith(('app/', 'phone-web/', 'gradle/', 'coocaa-home-shim/', 'xiaomi-home-helper/', 'home-proxy/'))
                                  or name in ('build.gradle', 'settings.gradle', 'gradle.properties',

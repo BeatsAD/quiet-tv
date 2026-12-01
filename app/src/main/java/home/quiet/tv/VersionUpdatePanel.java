@@ -110,7 +110,7 @@ final class VersionUpdatePanel extends ManagementPanel {
     }
     private WebResourceResponse localResource(String url){
         if(!(ORIGIN+"license.html").equals(url))return blocked();
-        try{return new WebResourceResponse("text/html","UTF-8",getAssets().open("about/license.html"));}
+        try{return new WebResourceResponse("text/html","UTF-8",AboutLicenses.openHtml(this));}
         catch(IOException e){return blocked();}
     }
     private WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}

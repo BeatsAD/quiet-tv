@@ -365,10 +365,10 @@ def run_install(args, adb, tools, journal):
     if route:
         if metadata["home_mode"] != "standard" or sdk < 21:
             raise ValueError("专项 HOME 路线需要安卓 5 及以上标准 HOME 包")
-        adaptation.prepare(adb, args.user, journal, route)
+        values = adaptation.prepare(adb, args.user, journal, route)
         if keep_adb:
             adaptation.keep_adb(adb, args.user, journal)
-        values = adaptation.prepare(adb, args.user, journal, route)
+            values = adaptation.prepare(adb, args.user, journal, route)
         adaptation.apply_plan(adb, *values[:3], values[3], journal)
         native = True
     elif metadata["home_mode"] == "standard" and not stock_guard:

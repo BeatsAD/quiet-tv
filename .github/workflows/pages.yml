@@ -24,6 +24,11 @@ on:
       - scripts/device_adaptation.py
       - scripts/home_capabilities.py
       - scripts/vendor_adaptation.py
+      - scripts/computer_resources.py
+      - scripts/device_environment.py
+      - scripts/remote_calibration.py
+      - scripts/collect_letv_home.py
+      - scripts/bluetooth_diagnostics.py
       - scripts/device-presets.json
       - updates/updates.json
       - updates/updates-v2.json

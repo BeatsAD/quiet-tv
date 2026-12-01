@@ -48,5 +48,4 @@ final class ChildQuizBank {
     Question get(String id)throws IOException{Question value=questions.get(id);if(value==null)throw new IOException("学习记录中的题目暂不可用，原记录已保留");return value;}
     List<Question> pool(String grade,String topic){List<Question> result=new ArrayList<>();for(Question value:questions.values())if(value.grade.equals(grade)&&value.topic.equals(topic))result.add(value);return result;}
     List<Question> pool(String grade,String topic,String[] subjects){List<Question> result=new ArrayList<>();for(Question value:questions.values())if(value.grade.equals(grade)&&Arrays.asList(subjects).contains(value.subject)&&(ALL.equals(topic)||value.topic.equals(topic)))result.add(value);return result;}
-    String[] topics(String grade,String[] subjects){LinkedHashSet<String> result=new LinkedHashSet<>();result.add(ALL);for(Question value:questions.values())if(value.grade.equals(grade)&&Arrays.asList(subjects).contains(value.subject))result.add(value.topic);return result.toArray(new String[0]);}
 }

@@ -141,7 +141,7 @@ dependencies {
 }
 
 // Ship the reviewed About screen and its offline licenses, without preview controls.
-def aboutAssets = layout.buildDirectory.dir('generated/aboutSharedAssets')
+def aboutAssets = layout.buildDirectory.dir('generated/aboutAssets')
 android.sourceSets.main.assets.srcDir(aboutAssets)
 tasks.register('bundleAbout', Exec) {
     inputs.files('../prototypes/about/index.html', '../prototypes/about/styles.css', '../prototypes/about/app.js', '../prototypes/about/assets/source.svg', '../prototypes/about/assets/wechat.webp', '../prototypes/about/assets/qq-group.webp', '../prototypes/about/assets/wechat.png', '../prototypes/about/assets/qq-group.png')

@@ -91,10 +91,6 @@ final class BootAppStore {
     String watchRevision(){return watchTarget();}
     boolean tested(){return !watchTarget().isEmpty()&&watchTarget().equals(preferences.getString("tested-hdmi",""));}
     String pendingTest(){return preferences.getString("test-hdmi","");}
-    void saveWatch(String target,String label) throws IOException {synchronized(BootAppStore.class){
-        save(preferences.edit().putString("watch-hdmi",target).putString("watch-label",label)
-            .putBoolean("hdmi-boot",false).remove("tested-hdmi").remove("test-hdmi"));
-    }}
     void testDispatched(String target) throws IOException {if(!target.isEmpty()&&!target.equals(watchTarget()))throw new IOException("目标已变化，请重新测试");save(preferences.edit().putString("test-hdmi",target).remove("tested-hdmi").putBoolean("hdmi-boot",false));}
     void confirmTest(boolean passed) throws IOException {
         String pending=pendingTest();if(pending.isEmpty()||!pending.equals(watchTarget()))throw new IOException("请先测试当前 HDMI");

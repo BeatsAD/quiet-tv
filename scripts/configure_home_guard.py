@@ -747,7 +747,6 @@ def configure(args, adb):
             if port_to_write is not None:
                 print("ADB 恢复端口已保存并读回：" + str(port_to_write) + "；重启／唤醒后的网络重连仍待验收。")
             if direct_home:
-                confirmed = broadcast_data(output)
                 if not confirmed or not confirmed.get("directHomeConfigured"):
                     raise ValueError("直接 HOME 路线未读回确认；已完成的授权保留")
             if native_observer and (not confirmed or confirmed.get("nativeObserverConfigured") is not True):

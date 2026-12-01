@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Computer-side TCL policies, signed HOME proxy setup and pre-migration recovery."""
 import argparse
-import copy
 import json
 from pathlib import Path
 import re

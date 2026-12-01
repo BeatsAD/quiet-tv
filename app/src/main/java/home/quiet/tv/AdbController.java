@@ -56,18 +56,12 @@ final class AdbController implements Closeable {
     }
     synchronized int prepare(){
         disconnect();failure=Failure.NONE;identityDiagnostics="";connectionTimedOut=false;authorizationRequested=false;authorizationDeadline=0;
-        if(diagnosticAttempt!=null)previousAttempt=diagnosticAttempt.snapshot(android.os.SystemClock.elapsedRealtime());
         diagnosticGeneration=generation.get();
         diagnosticAttempt=new DiagnosticOperation("adb.attempt",System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),DiagnosticLog::info);
         return diagnosticGeneration;
     }
     private DiagnosticOperation diagnosticAttempt;
     private int diagnosticGeneration;
-    private String previousAttempt="";
-    synchronized String connectionDiagnostics(){
-        return (diagnosticAttempt==null?"本进程尚无连接尝试":diagnosticAttempt.snapshot(android.os.SystemClock.elapsedRealtime()))
-                +(previousAttempt.isEmpty()?"":"\n上一次连接尝试："+previousAttempt);
-    }
     private synchronized void finishDiagnostic(int attempt,String result,String reason){
         if(diagnosticAttempt!=null && diagnosticGeneration==attempt)
             diagnosticAttempt.finish(result,reason,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime());

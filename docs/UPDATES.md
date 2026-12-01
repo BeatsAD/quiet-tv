@@ -109,7 +109,7 @@ Quiet TV 在首页前台显示后检查已签名的公开版本清单，成功�
 
 ## 公开输入与首次接入
 
-生产输入为 `updates/updates.json` 和 `app/src/main/assets/updates/public-key.der`。Pages 工作流复制原字节清单到站点根目录；Raw 地址指向仓库同一份文件。Pages 域名不通过 GitHub 代理前缀包装，Raw 和 Releases 文件才使用代理。
+生产输入为 `updates/updates.json`、`updates/updates-v2.json`、`updates/updates-independent.json` 和 `app/src/main/assets/updates/public-key.der`。Pages 工作流复制原字节清单到站点根目录；Raw 地址指向仓库同一份文件。Pages 域名不通过 GitHub 代理前缀包装，Raw 和 Releases 文件才使用代理。
 
 清单包含 keyId、Base64 payload 和 SHA256withRSA 签名。应用验签后读取 payload，拒绝低于已缓存 revision 的清单。代理没有发布签名权；APK 不包含私钥、GitHub Token 或代理凭据。没有已批准的新包时，初始化清单的 releases 为空，不发布虚构版本或旧包升级提示。
 
@@ -155,7 +155,7 @@ python3 scripts/build_install_guide.py --output output/install-guide
 python3 scripts/build_update_manifest.py --release /绝对路径/本地版本说明.json --revision 2 --key /仓库外/持久私钥.pem --output updates/updates.json
 ```
 
-可通过 `python3 scripts/build_update_manifest.py --verify updates/updates.json` 只用公开密钥验证清单；现有 Validate 会执行此检查，不依赖私钥或本地测试模块。
+可通过 `python3 scripts/build_update_manifest.py --verify updates/updates.json`（以及同命令核验 `updates/updates-v2.json`、`updates/updates-independent.json`）只用公开密钥验证三份清单；现有 Validate 会逐一执行这些检查，不依赖私钥或本地测试模块。
 
 撤回版本时，使用更高 revision 的 `--empty` 清单。脚本不联网查询、不上传、不创建标签。持久私钥应备份在仓库外；APK 的公开密钥必须与签名密钥匹配。新克隆可以独立构建和验签，无需私钥；发布者生成下一份清单才需要私钥。不要替换现有公钥或用临时密钥发布。
 

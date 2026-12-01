@@ -322,10 +322,6 @@ final class WallpaperImages {
         }
         return new long[]{0L,first};
     }
-    static long videoSampleTimeUs(long durationMs){
-        long[] times=videoSampleTimesUs(durationMs);
-        return times.length>1?times[1]:0L;
-    }
     static boolean mostlyBlack(Bitmap bitmap){
         int w=bitmap.getWidth(),h=bitmap.getHeight();
         if(w<=0||h<=0)return true;

@@ -9,7 +9,6 @@ export function cropGeometry(width:number,height:number,zoom:number,x:number,y:n
   const scale=fit(frameWidth/width,frameHeight/height)*zoom;
   return {width:width*scale,height:height*scale,left:(frameWidth-width*scale)*x/100,top:(frameHeight-height*scale)*y/100};
 }
-export function coverZoomLimit(width:number,height:number){return Math.min(4,width/360,height/203);}
 
 export function staticCover(buffer:ArrayBuffer,type:string){
   const view=new DataView(buffer),text=(p:number)=>String.fromCharCode(...new Uint8Array(buffer,p,4));

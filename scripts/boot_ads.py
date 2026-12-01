@@ -117,7 +117,7 @@ def bundled_settings(path=CATALOG):
 
 def inspect_candidates(adb, scope):
     brand = scope['brand'].lower()
-    operations = {'hisense': 'hisense-ad-block', 'vidda': 'hisense-ad-block',
+    operations = {'hisense': 'hisense-ad-block', 'vidda': 'hisense-ad-block', 'vidaa': 'hisense-ad-block',
                   'xiaomi': 'xiaomi-boot-ad-switch', 'redmi': 'xiaomi-boot-ad-switch'}
     operation = operations.get(brand)
     if operation is None:

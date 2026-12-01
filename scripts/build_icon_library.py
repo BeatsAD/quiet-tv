@@ -27,11 +27,12 @@ def envelope(root, name='latest.signed.json'):
     if signed['keyId'] != KEY_ID:
         raise ValueError('Unknown icon signing key')
     payload = base64.b64decode(signed['payload'], validate=True)
-    # Keep the small public signature file; workspace policy forbids recursive cleanup.
-    with tempfile.NamedTemporaryFile(prefix='quiettv-icon-signature-', delete=False) as signature:
+    # One explicitly scoped temporary signature file; payload goes through stdin.
+    with tempfile.NamedTemporaryFile(prefix='quiettv-icon-signature-') as signature:
         signature.write(base64.b64decode(signed['signature'], validate=True))
-    subprocess.run(['openssl', 'dgst', '-sha256', '-keyform', 'DER', '-verify', str(root / 'public-key.der'),
-                    '-signature', signature.name], input=payload, check=True, capture_output=True)
+        signature.flush()
+        subprocess.run(['openssl', 'dgst', '-sha256', '-keyform', 'DER', '-verify', str(root / 'public-key.der'),
+                        '-signature', signature.name], input=payload, check=True, capture_output=True)
     return json.loads(payload)
 
 

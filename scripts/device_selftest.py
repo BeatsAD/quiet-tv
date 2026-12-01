@@ -44,10 +44,6 @@ def focused_activity(text):
     return dict(user=None, component='', package='')
 
 
-def focused_package(text):
-    return focused_activity(text)['package']
-
-
 def awake(text):
     match = re.search(r'\bmWakefulness=(Awake|Asleep|Dozing|Dreaming)\b', text)
     if match:

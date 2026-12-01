@@ -30,7 +30,6 @@ final class ChildModePanel extends ManagementPanel {
     private Button parentButton,timerButton;
     private ChildTimerState shownTimer;
     private ChildModeStore store;
-    private ChildModeUi visual;
     private ChildQuizSettingsSheet quizSettings;
     private ChildMobileConnectionSheet mobileConnection;
     private ChildQuizState learning;
@@ -53,7 +52,7 @@ final class ChildModePanel extends ManagementPanel {
     private int p(float value){return px(value*.75f);}
     private TextView copy(String value,float size,float line,int color){TextView view=label(value,12);QuickControlPreviewView.type(view,size,line,unit,color);return view;}
     @Override public void onCreate(Bundle state){
-        store=new ChildModeStore(this);catalog=HomePreviewCache.get(this);visual=new ChildModeUi(activity);mobileConnection=new ChildMobileConnectionSheet(activity,this::authorize);
+        store=new ChildModeStore(this);catalog=HomePreviewCache.get(this);mobileConnection=new ChildMobileConnectionSheet(activity,this::authorize);
         if(state!=null){selected=state.getString("selected","");focusTag=state.getString("focus","");filter=state.getInt("filter");listState=state.getParcelable("list-state");}filter=Math.max(0,Math.min(2,filter));
         LinearLayout body=managementContent();pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);managementInfo.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
         SettingsTabBar filterTabs=activity.settingsTabs();managementInfo.addView(filterTabs,new LinearLayout.LayoutParams(-2,-1));
