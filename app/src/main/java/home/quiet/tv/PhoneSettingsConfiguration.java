@@ -163,6 +163,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         List<Object> ids=new ArrayList<>();List<String> labels=new ArrayList<>();ids.add("");labels.add("QuietTV 首页");BootAppStore boot=new BootAppStore(context);for(android.content.pm.ResolveInfo app:new HomeAppCatalog(context).launchable().values()){String pkg=app.activityInfo.packageName;if(boot.launchIntent(pkg)!=null){ids.add(pkg);labels.add(new AppNameStore(context).display(pkg,app.loadLabel(context.getPackageManager()).toString()));}}if(boot.tested()){ids.add(BootAppStore.HDMI);labels.add(boot.watchLabel());}choice(fields,"boot","boot","开机去向",ids.toArray(),labels.toArray(new String[0]));
         fields.put("bootWaitNetwork",field("boot","等待联网后启动","toggle"));
         choice(fields,"bootDelaySeconds","boot","启动延迟",new Object[]{0,3,5,10},new String[]{"立即","3 秒","5 秒","10 秒"});
+        fields.put("bootWakeEnabled",field("boot","待机唤醒后也生效","toggle"));
     }
     private QuickControlStore quick(){return new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));}
     private void mediaFields(JSONObject fields)throws JSONException,IOException{

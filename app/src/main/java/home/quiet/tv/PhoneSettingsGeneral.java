@@ -29,7 +29,7 @@ final class PhoneSettingsGeneral {
         return value;
     }
     JSONObject places(String query)throws IOException{if(query==null||query.length()>60)throw new PhoneSettingsServer.BadInput();try{return new JSONObject().put("places",WeatherRegions.load(context).items(WeatherRegions.load(context).search(query,50)));}catch(JSONException e){throw new IOException(e);}}
-    JSONObject startup()throws JSONException{BootAppStore boot=new BootAppStore(context);return new JSONObject().put("boot",boot.hdmiBoot()?BootAppStore.HDMI:boot.target()).put("bootLabel",boot.label()).put("bootWaitNetwork",boot.waitNetwork()).put("bootDelaySeconds",boot.delaySeconds()).put("watchTarget",boot.watchTarget()).put("watchLabel",boot.watchLabel()).put("watchTested",boot.tested());}
+    JSONObject startup()throws JSONException{BootAppStore boot=new BootAppStore(context);return new JSONObject().put("boot",boot.hdmiBoot()?BootAppStore.HDMI:boot.target()).put("bootLabel",boot.label()).put("bootWaitNetwork",boot.waitNetwork()).put("bootDelaySeconds",boot.delaySeconds()).put("bootWakeEnabled",boot.wakeEnabled()).put("watchTarget",boot.watchTarget()).put("watchLabel",boot.watchLabel()).put("watchTested",boot.tested());}
     JSONObject guard()throws JSONException{return DesktopTakeoverStatus.read(context).snapshot();}
     JSONObject cache()throws JSONException{
         AppCacheCleaner.Snapshot snapshot=AppCacheCleaner.inspectCached(context);
@@ -81,6 +81,10 @@ final class PhoneSettingsGeneral {
                     int seconds=((Number)value).intValue();
                     if(!BootAppStore.validDelay(seconds))throw new PhoneSettingsServer.BadInput();
                     store.delaySeconds(seconds);changed.run();return null;
+                }
+                if(field.equals("bootWakeEnabled")){
+                    if(!(value instanceof Boolean))throw new IllegalArgumentException();
+                    store.wakeEnabled((Boolean)value);changed.run();return null;
                 }
                 if(!field.equals("boot")||!(value instanceof String))throw new IllegalArgumentException();String target=(String)value;
                 if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;

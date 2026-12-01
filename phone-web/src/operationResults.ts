@@ -1,7 +1,7 @@
 import type { Metadata, Task, Value } from './api';
 
 export type OperationNotice={kind:'success'|'error'|'info';title:string;detail?:string};
-export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot','bootWaitNetwork','bootDelaySeconds']);
+export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot','bootWaitNetwork','bootDelaySeconds','bootWakeEnabled']);
 const labels:Record<string,Record<string,string>>={
   appFolders:{enable:'应用文件夹',create:'新建文件夹',createMove:'移到文件夹',rename:'重命名',move:'移到文件夹',remove:'移出文件夹',earlier:'前移',later:'后移',pin:'显示在首页',unpin:'移除首页位置',delete:'删除文件夹'},
   catalog:{renameMedia:'重命名'},apps:{renameApp:'重命名',refresh:'刷新应用列表',open:'打开应用',restoreCover:'恢复默认封面',boot:'设置开机应用',hide:'隐藏应用',show:'恢复应用显示',dockAdd:'添加到首页',dockRemove:'移除首页位置',UNINSTALL:'卸载应用',systemUninstall:'卸载应用',DISABLE:'停用应用',ENABLE:'启用应用',RESTORE:'恢复应用'},
