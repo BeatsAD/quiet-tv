@@ -18,7 +18,7 @@ final class DesktopBackupRecord {
     static final int VERSION=7,MAX_CONFIG_BYTES=2*1024*1024;
     static final String FORMAT="quiet-tv-desktop";
     static final Set<String> DESKTOP_BOOLEAN=names("show-home-quote show-screensaver-quote show-time show-date show-seconds show-lunar-date show-movie-info greeting-enabled greeting-avatar-enabled key-sounds show-app-title show-home-apps top-shelf hide-home-apps-on-second-screen show-watch-tv show-dock-background show-all-apps-names dock-magnify dock-glass global-glass show-buttons show-input show-network show-settings");
-    static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape home-blur-mode home-buttons app-title-position key-sound-theme clock-style quick-control-visibility");
+    static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape home-blur-mode home-buttons app-title-position key-sound-theme clock-style quick-control-visibility "+DesktopSettingsStore.APP_FOCUS_STYLE);
     static final Set<String> DESKTOP_INTEGER=names("icon-radius dock-radius dock-scale dock-limit dock-magnification home-wallpaper-blur second-wallpaper-blur home-wallpaper-brightness second-wallpaper-brightness home-wallpaper-fade second-wallpaper-fade");
     static final Set<String> DESKTOP_KEYS=union(DESKTOP_BOOLEAN,DESKTOP_STRING,DESKTOP_INTEGER);
     static final Set<String> WEATHER_KEYS=names("enabled adcode city place provider meteo-fallback");
@@ -76,6 +76,7 @@ final class DesktopBackupRecord {
         JSONObject desktop=config.getJSONObject("desktop");only(desktop,DESKTOP_KEYS);for(String name:DESKTOP_BOOLEAN)bool(desktop,name);for(String name:DESKTOP_STRING)string(desktop,name,4096);
         choice(desktop,"home-layout","classic","gallery");choice(desktop,"icon-size","small","medium","large");choice(desktop,"icon-shape","rectangle","square","circle");choice(desktop,"home-blur-mode","uniform","progressive");
         choice(desktop,"app-title-position","hidden","below","top-left");
+        choice(desktop,DesktopSettingsStore.APP_FOCUS_STYLE,DesktopSettingsStore.APP_FOCUS_STYLES);
         choice(desktop,"clock-style",DesktopSettingsStore.CLOCK_STYLES);choice(desktop,"quick-control-visibility",DesktopSettingsStore.CONTROL_VISIBILITY);
         choice(desktop,"key-sound-theme",KeySoundTheme.ids());
         for(String name:DESKTOP_INTEGER){int low=name.endsWith("brightness")?20:name.equals("dock-scale")?70:name.equals("dock-magnification")?100:0,high=name.endsWith("fade")?1200:name.endsWith("radius")?50:name.equals("dock-scale")?130:name.equals("dock-magnification")?160:name.equals("dock-limit")?12:100;integer(desktop,name,low,high);if(desktop.has(name)){int n=desktop.getInt(name);if(name.endsWith("fade"))require(n%100==0,"备份淡入时间无效");if(name.equals("dock-scale")||name.equals("dock-magnification"))require(n%5==0,"备份缩放数值无效");if(name.equals("dock-limit"))require(n==5||n==7||n==10||n==12,"备份 Dock 上限无效");}}

@@ -177,6 +177,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         LinearLayout dock=group(controls,Section.APPS);
         choice(dock,"home-apps",tr("首页应用区域","Home app area"));
         appearanceChoice(dock,"app-title-position",tr("首页应用名称","Home app names"),new String[]{"hidden","below","top-left"},chinese?new String[]{"不显示","下方","左上角"}:new String[]{"Hidden","Below","Top left"});
+        appearanceChoice(dock,DesktopSettingsStore.APP_FOCUS_STYLE,tr("应用焦点样式","App focus style"),DesktopSettingsStore.APP_FOCUS_STYLES,
+            chinese?new String[]{"默认","高亮描边"}:new String[]{"Default","High-contrast outline"}).twoColumns();
         appearanceChoice(dock,"icon-size",tr("图标大小","Icon size"),new String[]{"small","medium","large"},new String[]{"小","中","大"});
         appearanceChoice(dock,"icon-shape",tr("图标外形","Icon shape"),new String[]{"rectangle","square","circle"},new String[]{"长方形","方形","圆形"});
         appearanceChoice(dock,"dock-limit",tr("显示应用上限","App limit"),new String[]{"5","7","10","12"},new String[]{"5","7","10","12"});

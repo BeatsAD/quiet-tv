@@ -546,6 +546,7 @@ export function App(){
     }
     case 'apps':return <Group>
         {metadata?.fields.homeApps&&controls(['homeApps','appNames'])}
+        {metadata?.fields.appFocusStyle&&controls(['appFocusStyle'])}
         {metadata?.fields.iconSize&&controls(['iconSize','iconShape'])}
         {metadata?.fields.dockLimit&&controls(['dockLimit'])}
         {metadata?.fields.dockScale&&<>
