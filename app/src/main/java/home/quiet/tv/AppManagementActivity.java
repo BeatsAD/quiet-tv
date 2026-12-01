@@ -218,7 +218,15 @@ public class AppManagementActivity extends ManagementUi {
         for(int i=0;i<panels.length;i++){Bundle state=savedPanels[i];if(panels[i]!=null){state=new Bundle();panels[i].onSaveInstanceState(state);}if(state!=null)saved.putBundle("panel-"+i,state);}
     }
     private void rememberContentFocus(){if(current!=null&&current.pageRoot.hasFocus())contentFocus[page]=getCurrentFocus();}
-    @Override void focusManagementContent(){if(current!=null){View focus=contentFocus[page];if(focus==null||!focus.isShown()||!focus.isEnabled()||!focus.requestFocus())current.focusManagementContent();}}
+    @Override void focusManagementContent(){
+        if(current==null)return;
+        if(current instanceof ChildModePanel){
+            ((ChildModePanel)current).focusFirstFilter();
+            return;
+        }
+        View focus=contentFocus[page];
+        if(focus==null||!focus.isShown()||!focus.isEnabled()||!focus.requestFocus())current.focusManagementContent();
+    }
     @Override void managementConnected(){for(ManagementPanel panel:panels)if(panel!=null)panel.managementConnected();}
     @Override void connectionPanel(){if(current==null)super.connectionPanel();else current.connectionPanel();}
     void defaultConnectionPanel(){guardTool();}
