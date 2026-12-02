@@ -65,9 +65,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             desktopFields(fields);
             choice(fields,"keySoundTheme","feedback","按键音色",KeySoundTheme.ids(),KeySoundTheme.titles(true));
             JSONArray quickCatalog=new JSONArray(),buttonCatalog=new JSONArray();JSONObject quickIcons=new JSONObject();java.util.Set<String> glyphs=new java.util.LinkedHashSet<>();
-            for(String id:QuickControlStore.ALL){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(id,true)).put("glyph",glyph));}
+            for(String id:QuickControlStore.PANEL_ITEMS){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(id,true)).put("glyph",glyph));}
+            for(String id:HomeButtonStore.EDITABLE){glyphs.add(HomeButtonStore.glyph(id));buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));}
             java.util.Collections.addAll(glyphs,"range-sun-low","range-sun-high","range-speaker-low","range-speaker-high","speaker-off","device-mobile","header-control");for(String glyph:glyphs)quickIcons.put(glyph,QuickControlIcon.description(glyph));
-            for(String id:HomeButtonStore.EDITABLE)buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));
             mediaFields(fields);childFields(fields);generalFields(fields);JSONObject audio=actions.audio();range(fields,"volume","audio","音量",0,audio.getInt("maximum"),1,"",1);if(!audio.getBoolean("available"))fields.getJSONObject("volume").put("disabledReason","此电视音量由外部设备或系统控制");
             JSONObject metadata=new JSONObject().put("device",new JSONObject().put("name",android.os.Build.MODEL).put("version",BuildConfig.VERSION_NAME).put("build",BuildConfig.VERSION_CODE).put("sdk",android.os.Build.VERSION.SDK_INT).put("channel",BuildConfig.UPDATE_CHANNEL))
                 .put("fields",fields).put("wallpapers",library()).put("uploadLimits",media.limits()).put("homeApps",preview.entries()).put("folderApps",preview.folderApps()).put("apps",applications.entries()).put("childApps",children.apps()).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
@@ -349,9 +349,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         else if("buttons".equals(domain)&&"homeButtons".equals(field)){HomeButtonStore store=new HomeButtonStore(context);store.save(store.read().revision,ids(value,HomeButtonStore.EDITABLE,3));}
         else if("quick".equals(domain)){
             QuickControlStore store=quick();QuickControlStore.Snapshot before=store.read();List<String> next=new ArrayList<>(before.ids);
-            if("quickControls".equals(field))next=ids(value,QuickControlStore.ALL,QuickControlStore.ALL.size());
+            if("quickControls".equals(field))next=ids(value,QuickControlStore.PANEL_ITEMS,QuickControlStore.PANEL_ITEMS.size());
             else if("reset".equals(field)&&Boolean.TRUE.equals(value))next=new ArrayList<>(QuickControlStore.DEFAULT);
-            else if("add".equals(field)&&value instanceof String){if(!QuickControlStore.ALL.contains(value)||next.contains(value))throw new IllegalArgumentException();next.add((String)value);}
+            else if("add".equals(field)&&value instanceof String){if(!QuickControlStore.PANEL_ITEMS.contains(value)||next.contains(value))throw new IllegalArgumentException();next.add((String)value);}
             else if("remove".equals(field)&&value instanceof String){if(QuickControlStore.SETTINGS.equals(value))throw new PhoneSettingsServer.Rejected("桌面设置必须保留，可调整位置");if(!next.remove(value))throw new IllegalArgumentException();}
             else throw new IllegalArgumentException();
             try{QuickControlStore.validateLimit(before.ids,next);}catch(IOException invalid){throw new PhoneSettingsServer.Rejected(invalid.getMessage());}store.save(before.revision,next);

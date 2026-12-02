@@ -12,9 +12,16 @@ final class HomePreviewCache implements ComponentCallbacks2 {
     private long packages,generation;
     private Scene scene;
     private Bitmap settingsBackdrop;
+    private boolean settingsBackdropPreblurred;
     private long settingsBackdropId;
-    synchronized long keepSettingsBackdrop(Bitmap image){settingsBackdrop=image;return ++settingsBackdropId;}
-    synchronized Bitmap settingsBackdrop(long id){return id==settingsBackdropId?settingsBackdrop:null;}
+    private String settingsPageBackdropIdentity;
+    private Bitmap settingsPageBackdrop;
+    synchronized long keepSettingsBackdrop(Bitmap image){return keepSettingsBackdrop(image,false);}
+    synchronized long keepSettingsBackdrop(Bitmap image,boolean preblurred){settingsBackdrop=image;settingsBackdropPreblurred=preblurred;return ++settingsBackdropId;}
+    synchronized Bitmap settingsBackdrop(long id){return id==settingsBackdropId&&settingsBackdrop!=null&&!settingsBackdrop.isRecycled()?settingsBackdrop:null;}
+    synchronized boolean settingsBackdropPreblurred(long id){return id==settingsBackdropId&&settingsBackdrop!=null&&!settingsBackdrop.isRecycled()&&settingsBackdropPreblurred;}
+    synchronized void keepSettingsPageBackdrop(String identity,Bitmap image){if(identity==null||image==null||image.isRecycled())return;settingsPageBackdropIdentity=identity;settingsPageBackdrop=image;}
+    synchronized Bitmap settingsPageBackdrop(String identity){return identity!=null&&identity.equals(settingsPageBackdropIdentity)&&settingsPageBackdrop!=null&&!settingsPageBackdrop.isRecycled()?settingsPageBackdrop:null;}
     static synchronized HomePreviewCache get(Context context){
         if(instance==null)instance=new HomePreviewCache(context.getApplicationContext());return instance;
     }
@@ -22,7 +29,7 @@ final class HomePreviewCache implements ComponentCallbacks2 {
         IntentFilter filter=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);filter.addAction(Intent.ACTION_PACKAGE_REMOVED);filter.addAction(Intent.ACTION_PACKAGE_CHANGED);filter.addDataScheme("package");
         androidx.core.content.ContextCompat.registerReceiver(app,new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){
             ArrayList<Runnable> notify;
-            synchronized(HomePreviewCache.this){++packages;clear();notify=new ArrayList<>(listeners);}
+            synchronized(HomePreviewCache.this){++packages;clearScene();notify=new ArrayList<>(listeners);}
             for(Runnable listener:notify)listener.run();
         }},filter,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         app.registerComponentCallbacks(this);
@@ -33,7 +40,8 @@ final class HomePreviewCache implements ComponentCallbacks2 {
     synchronized void save(Scene value,long expectedGeneration){if(generation==expectedGeneration&&value.key.apps.packages==packages)scene=value;}
     synchronized void listen(Runnable listener){listeners.add(listener);}
     synchronized void unlisten(Runnable listener){listeners.remove(listener);}
-    synchronized void clear(){scene=null;settingsBackdrop=null;++settingsBackdropId;++generation;}
+    private void clearScene(){scene=null;++generation;}
+    synchronized void clear(){clearScene();settingsBackdrop=null;settingsBackdropPreblurred=false;++settingsBackdropId;settingsPageBackdropIdentity=null;settingsPageBackdrop=null;}
     @Override public void onConfigurationChanged(Configuration configuration){clear();}
     @Override public void onLowMemory(){clear();}
     @Override public void onTrimMemory(int level){if(level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)clear();}

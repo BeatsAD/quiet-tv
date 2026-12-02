@@ -10,11 +10,24 @@ final class QuickControlStore {
     static final String SETTINGS="desktopSettings";
     static final String SCREENSAVER_SOUND="saverSound";
     static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","memoShortcut","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification",SETTINGS));
+    private static final List<String> RETIRED_PANEL_ITEMS=Arrays.asList("clock","weather");
+    // The full catalog still supplies HOME button labels and validates older backups.
+    static final List<String> PANEL_ITEMS;
+    static {
+        List<String> items=new ArrayList<>(ALL);
+        items.removeAll(RETIRED_PANEL_ITEMS);
+        PANEL_ITEMS=Collections.unmodifiableList(items);
+    }
     static final List<String> DEFAULT=Collections.unmodifiableList(Arrays.asList(SETTINGS,"network","bluetooth","keySounds","source","wallpaper","screensaver","mute","transfer","brightness","volume"));
     static final int MAX_BUTTONS=8, RANGE_LIMIT=2;
     static final List<String> RANGES=Collections.unmodifiableList(Arrays.asList("brightness","volume","homeBlur","dockScale","dockMagnification"));
     // Legacy files and backups did not store the required entry's position.
-    static List<String> normalize(List<String> ids){List<String> result=new ArrayList<>(ids);if(!result.contains(SETTINGS))result.add(0,SETTINGS);return result;}
+    static List<String> normalize(List<String> ids){
+        List<String> result=new ArrayList<>(ids);
+        result.removeAll(RETIRED_PANEL_ITEMS);
+        if(!result.contains(SETTINGS))result.add(0,SETTINGS);
+        return result;
+    }
     static int buttonCount(List<String> ids){int n=0;for(String id:ids)if(!range(id)&&!SETTINGS.equals(id))n++;return n;}
     static List<String> buttons(List<String> ids){List<String> result=new ArrayList<>();for(String id:normalize(ids))if(!range(id))result.add(id);return result;}
     static List<String> allRanges(List<String> ids){List<String> result=new ArrayList<>();for(String id:ids)if(range(id))result.add(id);return result;}
@@ -29,9 +42,9 @@ final class QuickControlStore {
     }
     static List<String> overflow(List<String> ids){List<String> result=buttons(ids);result.remove(SETTINGS);return result.subList(Math.min(MAX_BUTTONS,result.size()),result.size());}
     static List<String> grid(List<String> ids){List<String> result=new ArrayList<>();int count=0;for(String id:buttons(ids))if(SETTINGS.equals(id)||count++<MAX_BUTTONS)result.add(id);return result;}
-    static boolean canAdd(List<String> ids,String id,String replace){return !SETTINGS.equals(id)&&!SETTINGS.equals(replace)&&!ids.contains(id)&&(range(id)?allRanges(ids).size()-(range(replace)&&ids.contains(replace)?1:0)<RANGE_LIMIT:buttonCount(ids)-(replace!=null&&!replace.isEmpty()&&!range(replace)?1:0)<MAX_BUTTONS);}
+    static boolean canAdd(List<String> ids,String id,String replace){return PANEL_ITEMS.contains(id)&&!SETTINGS.equals(id)&&!SETTINGS.equals(replace)&&!ids.contains(id)&&(range(id)?allRanges(ids).size()-(range(replace)&&ids.contains(replace)?1:0)<RANGE_LIMIT:buttonCount(ids)-(replace!=null&&!replace.isEmpty()&&!range(replace)?1:0)<MAX_BUTTONS);}
     static void validateLimit(List<String> before,List<String> ids)throws IOException{
-        validate(ids);
+        validate(ids,PANEL_ITEMS);
         if(!ids.contains(SETTINGS))throw new IOException("桌面设置必须保留，可调整位置");
         if(buttonCount(ids)>MAX_BUTTONS)throw new IOException("普通快捷按钮最多 8 个，请先选定保留内容");
         List<String> ranges=allRanges(ids);
@@ -57,17 +70,17 @@ final class QuickControlStore {
     Snapshot save(long expected,List<String> ids)throws IOException{return update(expected,ids,false);}
     Snapshot restore(long expected,List<String> ids)throws IOException{return update(expected,ids,true);}
     private Snapshot update(long expected,List<String> ids,boolean structuralOnly)throws IOException{synchronized(LOCK){
-        validate(ids);Snapshot current=remember(load());
+        validate(ids,structuralOnly?ALL:PANEL_ITEMS);Snapshot current=remember(load());
         List<String> normalized=normalize(ids);
         if(!current.ids.equals(normalized)&&current.revision!=expected)throw new Changed();
         if(!structuralOnly)validateLimit(current.ids,ids);
         ids=normalized;if(current.ids.equals(ids))return current;
         if(current.revision==Long.MAX_VALUE)throw new IOException("快捷功能版本无法继续保存");Snapshot next=new Snapshot(ids,current.revision+1);write(next);return remember(next);
     }}
-    private static void validate(List<String> ids)throws IOException {if(ids==null||ids.size()>ALL.size()||new HashSet<>(ids).size()!=ids.size()||!ALL.containsAll(ids))throw new IOException("快捷功能配置无效");}
+    private static void validate(List<String> ids,List<String> allowed)throws IOException {if(ids==null||ids.size()>allowed.size()||new HashSet<>(ids).size()!=ids.size()||!allowed.containsAll(ids))throw new IOException("快捷功能配置无效");}
     private Snapshot load()throws IOException{
         AtomicFile atomic=new AtomicFile(file);if(!file.exists()&&!new File(file+".bak").exists()){if(directory.exists()&&!directory.isDirectory())throw new IOException("快捷功能存储不可用");return new Snapshot(DEFAULT,0);}
-        try{JSONObject data=new JSONObject(new String(atomic.readFully(),Charsets.UTF_8));if(data.getInt("version")!=1)throw new IOException("不支持的快捷功能格式");long revision=data.getLong("revision");if(revision<0)throw new IOException("快捷功能版本无效");JSONArray array=data.getJSONArray("items");List<String> ids=new ArrayList<>();for(int i=0;i<array.length();i++)ids.add(array.getString(i));validate(ids);return new Snapshot(normalize(ids),revision);}
+        try{JSONObject data=new JSONObject(new String(atomic.readFully(),Charsets.UTF_8));if(data.getInt("version")!=1)throw new IOException("不支持的快捷功能格式");long revision=data.getLong("revision");if(revision<0)throw new IOException("快捷功能版本无效");JSONArray array=data.getJSONArray("items");List<String> ids=new ArrayList<>();for(int i=0;i<array.length();i++)ids.add(array.getString(i));validate(ids,ALL);return new Snapshot(normalize(ids),revision);}
         catch(JSONException error){throw new IOException("无法读取快捷功能，原文件已保留",error);}
     }
     private void write(Snapshot value)throws IOException{

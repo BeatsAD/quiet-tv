@@ -454,9 +454,48 @@ final class WallpaperController implements GlassStyle.Listener {
         if(ambient.getVisibility()==View.VISIBLE||gpuShowing&&current.getDrawable()==null){ambient.draw(canvas);appearance.drawShade(canvas);return;}
         dockScreen.set(0,0,root.getWidth(),root.getHeight());paint.setAlpha(255);
         if(currentBlur!=null)canvas.drawBitmap(currentBlur,null,dockScreen,paint);
+        else drawBackdropSource(canvas,current,paint);
         if(incomingBlur!=null){paint.setAlpha(Math.round(incoming.getAlpha()*255));canvas.drawBitmap(incomingBlur,null,dockScreen,paint);paint.setAlpha(255);}
+        else if(incoming.getAlpha()>0f&&hasBackdropBitmap(incoming)){paint.setAlpha(Math.round(incoming.getAlpha()*255));drawBackdropSource(canvas,incoming,paint);paint.setAlpha(255);}
         if(pickerShade.getVisibility()==View.VISIBLE)pickerShade.draw(canvas);
         appearance.drawShade(canvas);
+    }
+    boolean hasBackdropFrame(){
+        if(destroyed||!glassStyle.rendering()||root.getWidth()<1||root.getHeight()<1)return false;
+        if(topShelfBackdrop!=null&&topShelfBackdrop.getVisibility()==View.VISIBLE)return true;
+        if(liveBackdropSource()&&liveBackdrop!=null&&liveBackdropKey.equals(backdropKey()))return true;
+        if(weatherSelected()&&weatherStill!=null)return true;
+        if(ambient.getVisibility()==View.VISIBLE||gpuShowing&&current.getDrawable()==null)return true;
+        return currentBlur!=null||hasBackdropBitmap(current)||incomingBlur!=null||incoming.getAlpha()>0f&&hasBackdropBitmap(incoming);
+    }
+    boolean backdropPreblurred(){
+        if(destroyed||!glassStyle.rendering())return false;
+        if(topShelfBackdrop!=null&&topShelfBackdrop.getVisibility()==View.VISIBLE)return false;
+        if(liveBackdropSource())return liveBackdrop!=null&&liveBackdropKey.equals(backdropKey());
+        if(weatherSelected()&&weatherStill!=null)return false;
+        if(ambient.getVisibility()==View.VISIBLE||gpuShowing&&current.getDrawable()==null)return true;
+        return currentBlur!=null&&(incoming.getAlpha()<=0f||incomingBlur!=null||!hasBackdropBitmap(incoming));
+    }
+    String displayedBackdropKey(){
+        if(weatherSelected())return "weather:"+followWeatherDayNight()+":"+weatherPreviewKey();
+        return shown+":"+shownKey;
+    }
+    private boolean hasBackdropBitmap(ImageView view){
+        if(view==null||!(view.getDrawable() instanceof BitmapDrawable))return false;
+        Bitmap source=((BitmapDrawable)view.getDrawable()).getBitmap();
+        return source!=null&&!source.isRecycled();
+    }
+    private void drawBackdropSource(Canvas canvas,ImageView view,Paint paint){
+        if(!hasBackdropBitmap(view))return;
+        Bitmap source=((BitmapDrawable)view.getDrawable()).getBitmap();
+        float width=dockScreen.width(),height=dockScreen.height();
+        if(width<=0||height<=0||source.getWidth()<=0||source.getHeight()<=0)return;
+        float scale=Math.max(width/source.getWidth(),height/source.getHeight());
+        float sw=source.getWidth()*scale,sh=source.getHeight()*scale;
+        int save=canvas.save();
+        canvas.clipRect(dockScreen);
+        canvas.drawBitmap(source,null,new RectF((width-sw)/2f,(height-sh)/2f,(width+sw)/2f,(height+sh)/2f),paint);
+        canvas.restoreToCount(save);
     }
     private boolean liveBackdropSource(){return !destroyed&&glassStyle.rendering()&&(gpuShowing&&weatherSelected()||video.visible()&&video.ready()&&current.getAlpha()<1f);}
     private boolean liveBackdropVisible(){return active&&root.isShown()&&root.hasWindowFocus()&&liveBackdropSource();}
@@ -551,6 +590,7 @@ final class WallpaperController implements GlassStyle.Listener {
                 }
                 currentBlur=ready;
                 invalidateDock();
+                backdropReady();
                 cacheBackdrop(id,source,ready);
             });
         });
@@ -659,6 +699,7 @@ final class WallpaperController implements GlassStyle.Listener {
                         currentBlur=glassStyle.rendering()?blurred:null;
                         wallpaperBlur.sourceChanged();
                         invalidateDock();
+                        backdropReady();
                         cacheBackdrop(id,bitmap,blurred);
                     });
                     return;

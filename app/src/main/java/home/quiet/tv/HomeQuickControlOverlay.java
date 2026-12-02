@@ -16,6 +16,7 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     private final HomeHeaderView header;
     private final HomeQuickControlView controls;
     private final DockBackdropDrawable.Background background;
+    private final SettingsSheetBackdrop.SourceState backdropState;
     private final ExecutorService worker=Executors.newFixedThreadPool(2);
     private final int desktopFocus,volumeStream;
     private final long opened=SystemClock.uptimeMillis();
@@ -28,8 +29,8 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     private String returnFocus="",restoredHeader="";
     private boolean closed,contentReported,started;
 
-    HomeQuickControlOverlay(HomeActivity home,FrameLayout root,ViewGroup desktop,HomeHeaderView header,float unit,boolean chinese,DockBackdropDrawable.Background background,Bundle saved){
-        this.home=home;this.root=root;this.desktop=desktop;this.header=header;this.background=background;
+    HomeQuickControlOverlay(HomeActivity home,FrameLayout root,ViewGroup desktop,HomeHeaderView header,float unit,boolean chinese,DockBackdropDrawable.Background background,SettingsSheetBackdrop.SourceState backdropState,Bundle saved){
+        this.home=home;this.root=root;this.desktop=desktop;this.header=header;this.background=background;this.backdropState=backdropState;
         desktopFocus=desktop.getDescendantFocusability();volumeStream=home.getVolumeControlStream();
         layer=new FrameLayout(home){
             private boolean headerGesture;
@@ -125,7 +126,7 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     @Override public void readShortcuts(HomeQuickControlView.Value<QuickControlStore.Snapshot> ready,HomeQuickControlView.Value<String> failed){
         worker.execute(()->{try{QuickControlStore.Snapshot value=new QuickControlStore(new File(home.getFilesDir(),"quick-controls")).read();home.runOnUiThread(()->{if(!closed)ready.accept(value);});}catch(IOException error){home.runOnUiThread(()->{if(!closed)failed.accept(error.getMessage());});}});
     }
-    @Override public SettingsSheetBackdrop quickBackdrop(View panel){return new SettingsSheetBackdrop(panel,home.getResources().getDisplayMetrics().widthPixels/960f,background,worker);}
+    @Override public SettingsSheetBackdrop quickBackdrop(View panel){return new SettingsSheetBackdrop(panel,home.getResources().getDisplayMetrics().widthPixels/960f,background,worker).sourceState(backdropState);}
     @Override public void quickShellDrawn(){if(openOperation!=null)openOperation.stage("FIRST_DRAW_CALLBACK");}
     @Override public void quickContentReady(View content){
         if(contentReported||contentDraw!=null)return;

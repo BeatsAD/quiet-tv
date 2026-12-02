@@ -1270,15 +1270,31 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));home.drawSnapshotView(home.list,canvas);return image;
     }
     static void seedPreviewBackground(WallpaperController target){HomeActivity home=liveHome.get();if(home!=null&&!home.waitingForUnlock&&!UiCompat.destroyed(home))target.seedPreview(home.wallpapers);}
+    static final class LiveBackdrop {
+        final Bitmap image;
+        final boolean preblurred;
+        LiveBackdrop(Bitmap image,boolean preblurred){this.image=image;this.preblurred=preblurred;}
+    }
+    static LiveBackdrop liveBackdrop(String expectedWallpaperKey){
+        HomeActivity home=liveHome.get();
+        if(home==null||home.waitingForUnlock||UiCompat.destroyed(home)||home.wallpapers==null||home.root==null||home.root.getWidth()<1||home.root.getHeight()<1)return null;
+        if(!GlassStyle.get(home).rendering()||!home.wallpapers.hasBackdropFrame())return null;
+        if(expectedWallpaperKey!=null&&!expectedWallpaperKey.isEmpty()&&!expectedWallpaperKey.equals(home.wallpapers.displayedBackdropKey()))return null;
+        Bitmap image=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());
+        home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));
+        return new LiveBackdrop(image,home.wallpapers.backdropPreblurred());
+    }
     private Intent addSettingsBackdrop(Intent intent){return addSettingsBackdrop(intent,false);}
     private Intent addSettingsBackdrop(Intent intent,boolean blurPreview){
-        if(!GlassStyle.get(this).rendering())return intent;
+        if(!GlassStyle.get(this).rendering()||root==null||root.getWidth()<1||root.getHeight()<1||wallpapers==null||!wallpapers.hasBackdropFrame())return intent;
         // Reuse bounded prepared wallpaper pixels without copying the native 4K output.
         Bitmap backdrop=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*root.getHeight()/root.getWidth())),Bitmap.Config.ARGB_8888);
         Canvas backdropCanvas=new Canvas(backdrop);backdropCanvas.scale(backdrop.getWidth()/(float)root.getWidth(),backdrop.getHeight()/(float)root.getHeight());
         wallpapers.drawDockBackground(backdropCanvas,new Paint(Paint.FILTER_BITMAP_FLAG));
-        if(blurPreview)SettingsSheetBackdrop.gaussian(backdrop,5f);
-        intent.putExtra("backdrop-key",HomePreviewCache.get(this).keepSettingsBackdrop(backdrop));
+        boolean preblurred=wallpapers.backdropPreblurred();
+        if(blurPreview){SettingsSheetBackdrop.gaussian(backdrop,5f);preblurred=true;}
+        intent.putExtra("backdrop-key",HomePreviewCache.get(this).keepSettingsBackdrop(backdrop,preblurred));
         return intent;
     }
     private ArrayList<String> appIds(List<App> values){ArrayList<String> ids=new ArrayList<>();for(App app:values)ids.add(app.pkg);return ids;}
@@ -2001,7 +2017,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();int control=homeHeader.buttonIds.indexOf("control");row=control>=0?-1:0;if(control>=0)topColumn=control;focusCurrent(false);saveFocus();
         if(saved==null&&!focus.isEmpty()){saved=new Bundle();saved.putBoolean("quick-phone-expanded",true);saved.putString("quick-focus",focus);}
         quickControlsOpening=true;
-        try{quickControls=new HomeQuickControlOverlay(this,root,list,homeHeader,unit,chinese,wallpapers::drawDockBackground,saved);quickControls.resume();}
+        try{quickControls=new HomeQuickControlOverlay(this,root,list,homeHeader,unit,chinese,wallpapers::drawDockBackground,new SettingsSheetBackdrop.SourceState(){@Override public boolean available(){return wallpapers.hasBackdropFrame();}@Override public boolean preblurred(){return wallpapers.backdropPreblurred();}},saved);quickControls.resume();}
         finally{quickControlsOpening=false;updateTopShelf();}
     }
     void closeQuickControls(boolean dock){
@@ -2011,7 +2027,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     void activateQuickHeader(String id){closeQuickControls(false);if(!"control".equals(id))executeHomeButton(id);}
     void executeQuickControl(String id){
-        if(quickControls==null||quickSettingsOpening)return;
+        if(quickControls==null||quickSettingsOpening||!QuickControlStore.PANEL_ITEMS.contains(id))return;
         if("original".equals(id)){switchQuickDesktop();return;}
         if("keySounds".equals(id)||"mute".equals(id)){
             try{if("keySounds".equals(id))desktopSettings.savePhoneValue("key-sounds",!desktopSettings.keySounds());else{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.weather||state.rotating){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,state.weather?"天气联动保持静音":"轮换背景保持静音");return;}store.sound(!state.sound);}PhoneSettingsSession.get(this).configurationChanged();KeyFeedback.confirm(this);}catch(IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}return;
@@ -2021,9 +2037,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         KeyFeedback.confirm(this);
         if("source".equals(id)){showInputs();return;}
         if("screensaver".equals(id)){screensaver.enter();return;}
-        if("child".equals(id)||"apps".equals(id)||"clock".equals(id)||"weather".equals(id)||"wallpaper".equals(id)){
-            int page="child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:"weather".equals(id)?SettingsPages.WEATHER:SettingsPages.DESKTOP;
-            leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class).putExtra("management-page",page).putExtra("quick-selected",id).putExtra("desktop-background-entry","wallpaper".equals(id)).putExtra("desktop-clock-entry","clock".equals(id))));return;
+        if("child".equals(id)||"apps".equals(id)||"wallpaper".equals(id)){
+            int page="child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:SettingsPages.DESKTOP;
+            leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class).putExtra("management-page",page).putExtra("quick-selected",id).putExtra("desktop-background-entry","wallpaper".equals(id))));return;
         }
         if("network".equals(id)||"bluetooth".equals(id)||"systemSettings".equals(id)){leaveHome(()->{if(!new SystemSettingsRouter(this).open("network".equals(id)?Settings.ACTION_WIFI_SETTINGS:"bluetooth".equals(id)?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_SETTINGS)){wallpapers.resume();OperationFeedback.error(this,"设置未能打开，请从原设置进入");}});return;}
         leaveHome(()->startActivity(settingsIntent(HomeToolsActivity.class).putExtra("mode","control").putExtra("home-button",id).putExtra("inline-quick-origin",true).putExtra("chinese",chinese)));
