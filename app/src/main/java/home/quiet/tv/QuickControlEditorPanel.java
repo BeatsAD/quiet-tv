@@ -18,7 +18,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private boolean retentionDraft,retentionSave;
     private boolean legacy(){return committed!=null&&QuickControlStore.buttonCount(committed.ids)>QuickControlStore.MAX_BUTTONS;}
     private boolean hasCandidates(boolean range,String replace){
-        for(String id:QuickControlStore.ALL)if(QuickControlStore.range(id)==range&&QuickControlStore.canAdd(order,id,replace))return true;
+        for(String id:QuickControlStore.PANEL_ITEMS)if(QuickControlStore.range(id)==range&&QuickControlStore.canAdd(order,id,replace))return true;
         return false;
     }
     private ArrayList<String> pending;private String selected="",moving="",focusTag="",saveFocus="",pendingNotice="快捷功能已保存",error="";private boolean busy,active,destroyed,conflict,refreshing;private int listScroll;private Bundle restored;
@@ -33,7 +33,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private TextView text(String value,float size,float height,int color){TextView t=label(value,13);QuickControlPreviewView.controlType(t,size,height,unit,color);return t;}
     @Override boolean useSettingListStyle(){return false;}
     @Override public void onCreate(Bundle state){
-        store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.ALL.contains(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
+        store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.PANEL_ITEMS.contains(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
         pageRoot=row();pageRoot.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);
         LinearLayout left=column();left.setClipChildren(false);left.setClipToPadding(false);pageRoot.addView(left,new LinearLayout.LayoutParams(p(614.4f),-1));LinearLayout leftHeader=row();leftHeader.setPadding(p(4.48f),0,p(4.48f),0);TextView heading=text("已添加",17.28f,25.92f,UiPalette.SECONDARY);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));leftHeader.addView(heading,new LinearLayout.LayoutParams(-2,-2));capacity=text("",14.72f,23,UiPalette.SECONDARY);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=p(16);leftHeader.addView(capacity,cp);leftHeader.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));restore=button("恢复默认",()->submit(QuickControlStore.DEFAULT,"managed-"+QuickControlStore.DEFAULT.get(0),"已恢复默认快捷功能"));styleButton(restore);register(restore,"quick-restore");leftHeader.addView(restore,new LinearLayout.LayoutParams(-2,p(37.36f)));restore.setOnFocusChangeListener((v,f)->{if(tooltip!=null)tooltip.hide();});LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,p(37.36f));hp.bottomMargin=p(8.16f);left.addView(leftHeader,hp);
         errorBox=column();errorBox.setVisibility(View.GONE);left.addView(errorBox,new LinearLayout.LayoutParams(-1,-2));
@@ -88,9 +88,11 @@ final class QuickControlEditorPanel extends ManagementPanel {
                 ArrayList<String> draft=saved.getStringArrayList("quick-order");
                 boolean valid=draft!=null&&new HashSet<>(draft).size()==draft.size()&&QuickControlStore.ALL.containsAll(draft);
                 if(valid)draft=new ArrayList<>(QuickControlStore.normalize(draft));
-                if(valid&&(saved.getBoolean("quick-retention")||saved.getBoolean("quick-pending")||!saved.getString("quick-moving","").isEmpty())){
+                String savedMove=saved.getString("quick-moving","");
+                if(!valid||!draft.contains(savedMove))savedMove="";
+                if(valid&&(saved.getBoolean("quick-retention")||saved.getBoolean("quick-pending")||!savedMove.isEmpty())){
                     if(saved.getBoolean("quick-pending")&&ready.ids.equals(draft)){if(restoreNavigation)focusTag=saveFocus;}
-                    else{retentionDraft=saved.getBoolean("quick-retention");order.clear();order.addAll(draft);moving=saved.getString("quick-moving","");if(saved.getBoolean("quick-pending")||saved.getLong("quick-revision",-1)!=ready.revision){pending=new ArrayList<>(draft);conflict=saved.getLong("quick-revision",-1)!=ready.revision;error=conflict?"实际配置已变化，草稿已保留。请重新读取后再编辑。":"本次修改尚未确认保存，可重试保存或重新读取。";}}
+                    else{retentionDraft=saved.getBoolean("quick-retention");order.clear();order.addAll(draft);moving=savedMove;if(saved.getBoolean("quick-pending")||saved.getLong("quick-revision",-1)!=ready.revision){pending=new ArrayList<>(draft);conflict=saved.getLong("quick-revision",-1)!=ready.revision;error=conflict?"实际配置已变化，草稿已保留。请重新读取后再编辑。":"本次修改尚未确认保存，可重试保存或重新读取。";}}
                 }
             }
             if(!order.contains(selected))selected=order.isEmpty()?"":order.get(0);
@@ -447,7 +449,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
             this.origin=origin;
             String heading=replace.isEmpty()?(range?"添加调节项":"添加快捷按钮"):(range?"替换调节项":"替换快捷按钮");
             ArrayList<String> available=new ArrayList<>();
-            for(String id:QuickControlStore.ALL)
+            for(String id:QuickControlStore.PANEL_ITEMS)
                 if(QuickControlStore.range(id)==range&&QuickControlStore.canAdd(order,id,replace))available.add(id);
             columns=available.size()>9?4:3;
             sheet=activity.new Sheet(heading);

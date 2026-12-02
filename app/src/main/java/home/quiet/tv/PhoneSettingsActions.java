@@ -19,7 +19,7 @@ final class PhoneSettingsActions {
         return new JSONObject().put("volume",audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("maximum",max).put("available",available);
     }
     JSONObject run(String id,PhoneSettingsServer.Active active)throws IOException{
-        if(!QuickControlStore.ALL.contains(id))throw new PhoneSettingsServer.BadInput();
+        if(!QuickControlStore.PANEL_ITEMS.contains(id))throw new PhoneSettingsServer.BadInput();
         return onMain(()->{
             String action="network".equals(id)?Settings.ACTION_WIFI_SETTINGS:"bluetooth".equals(id)?Settings.ACTION_BLUETOOTH_SETTINGS:"systemSettings".equals(id)?Settings.ACTION_SETTINGS:null;
             if(action!=null){if(!new SystemSettingsRouter(context).open(action))throw new PhoneSettingsServer.Rejected("此电视没有可调用的系统入口");return new JSONObject().put("message","已请求打开电视设置，请在电视操作后返回核对").put("state","waitingTelevision");}

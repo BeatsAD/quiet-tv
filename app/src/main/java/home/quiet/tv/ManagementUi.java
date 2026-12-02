@@ -95,10 +95,24 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     private void prepareBackdrop(){
         ImageView image=new ImageView(this);backdropImage=image;image.setScaleType(ImageView.ScaleType.CENTER_CROP);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
+        if(unifiedSettings()&&glassStyle.rendering()){
+            String identity=currentSettingsBackdropIdentity();
+            Bitmap cached=HomePreviewCache.get(this).settingsPageBackdrop(identity);
+            if(cached!=null){backdropIdentity=identity;image.setImageBitmap(cached);return;}
+        }
         Bitmap supplied=entryBackdrop();
-        if(supplied!=null&&glassStyle.rendering()){image.setImageBitmap(supplied);if(!unifiedSettings())return;}
+        if(supplied!=null&&glassStyle.rendering()){
+            image.setImageBitmap(supplied);
+            if(!unifiedSettings())return;
+            stage.post(this::refreshBackdrop);
+            return;
+        }
         // A direct settings entry still draws immediately; file IO and decoding are not on its first-frame path.
         refreshBackdrop();
+    }
+    private String currentSettingsBackdropIdentity(){
+        WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();
+        return store.imageKey(state.current)+(WallpaperCatalog.DAILY.equals(state.current)?":"+state.lastLocal:"");
     }
     Bitmap entryBackdrop(){Bitmap image=HomePreviewCache.get(this).settingsBackdrop(getIntent().getLongExtra("backdrop-key",-1));return image!=null?image:getIntent().getParcelableExtra("backdrop");}
     private void clearBackdrop(){if(glassStyle!=null&&!glassStyle.rendering()){getIntent().removeExtra("backdrop");getIntent().removeExtra("backdrop-key");}if(backdropImage!=null){backdropImage.animate().cancel();backdropImage.setImageDrawable(null);backdropImage.setAlpha(1f);}if(ownedBackdrop!=null){ownedBackdrop.recycle();ownedBackdrop=null;}backdropIdentity=null;}
@@ -109,6 +123,12 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         int request=++backdropGeneration,styleRevision=glassStyle.revision();
         pendingWeatherBackdrop=null;
         if(!glassStyle.rendering()){clearBackdrop();return;}
+        if(unifiedSettings()){
+            String identity=currentSettingsBackdropIdentity();
+            if(identity.equals(backdropIdentity))return;
+            Bitmap cached=HomePreviewCache.get(this).settingsPageBackdrop(identity);
+            if(cached!=null){showCachedBackdrop(cached,identity);return;}
+        }
         if(backdropLoader==null)backdropLoader=Executors.newSingleThreadExecutor();
         backdropLoader.execute(()->{
             if(request!=backdropGeneration||!glassStyle.valid(styleRevision))return;Bitmap decoded=null;String identity=null;boolean empty=false,weatherFallback=false;
@@ -131,7 +151,10 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                     if(ready!=null)ready.recycle();
                     return;
                 }
-                if(ready!=null)showBackdrop(ready,key);
+                if(ready!=null){
+                    if(unifiedSettings()){HomePreviewCache.get(this).keepSettingsPageBackdrop(key,ready);showCachedBackdrop(ready,key);}
+                    else showBackdrop(ready,key);
+                }
                 else if(themed){if(backdropIdentity!=null){backdropImage.animate().cancel();clearBackdrop();refreshSheetBackdrops();}backdropIdentity=key;}
             });
         });
@@ -190,6 +213,17 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                     }
                 }).start();
     }
+    private void showCachedBackdrop(Bitmap ready,String key){
+        Bitmap previous=ownedBackdrop;ownedBackdrop=null;backdropIdentity=key;
+        backdropImage.animate().cancel();backdropImage.setAlpha(0f);backdropImage.setImageBitmap(ready);
+        if(previous!=null)previous.recycle();
+        backdropImage.animate().alpha(1f).setDuration(getResources().getInteger(R.integer.quiet_motion_panel_ms))
+                .setListener(new android.animation.AnimatorListenerAdapter(){
+                    @Override public void onAnimationEnd(android.animation.Animator animation){
+                        if(!backdropClosed&&key.equals(backdropIdentity)&&backdropImage.getAlpha()>.999f)refreshSheetBackdrops();
+                    }
+                }).start();
+    }
     void watchBackdrop(SettingsSheetBackdrop surface,boolean watching){if(watching)sheetBackdrops.add(surface);else sheetBackdrops.remove(surface);}
     void contentReady(String scope,View content){
         if(contentReported||contentDraw!=null)return;contentScope=scope;
@@ -210,7 +244,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         settingsWriter.execute(()->{String failure="";try{write.run();}catch(java.io.IOException error){failure=error.getMessage();}String result=failure;runOnUiThread(()->{if(!backdropClosed&&!isFinishing()&&!UiCompat.destroyed(this))complete.complete(result);});});
     }
     void filterSheetBackdrop(Runnable work){if(backdropClosed)return;if(backdropLoader==null)backdropLoader=Executors.newSingleThreadExecutor();backdropLoader.execute(work);}
-    private void refreshSheetBackdrops(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.refresh();}
+    void refreshSheetBackdrops(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.refresh();}
     private void refreshBackdropsAfterFocusLoss(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.hostWindowFocusLost();}
     // The settings backdrop follows the prototype's 2cqw overscan and 20px blur on a 1280px canvas.
     // Decode the selected image/poster rather than reusing HOME's blur, brightness and Dock tint.
