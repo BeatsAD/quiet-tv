@@ -44,9 +44,40 @@ final class ChildMobileServer extends NanoHTTPD {
         JSONObject json()throws JSONException{return new JSONObject().put("id",id).put("hash",hash).put("fingerprint",fingerprint);}
     }
     static synchronized ChildMobileServer get(Context supplied)throws IOException{
-        Context context=supplied.getApplicationContext();String host=WallpaperUploadPanel.lanAddress(context);if(host==null||host.isEmpty()||host.equals("127.0.0.1")||host.equals("0.0.0.0"))throw new IOException("请先连接局域网");if(instance!=null&&!instance.stopped&&instance.isAlive()&&instance.host.equals(host))return instance;if(instance!=null)instance.stop();ChildMobileServer created=new ChildMobileServer(context,host);created.start(15000,true);if(!created.preferences.edit().putBoolean("enabled",true).putInt("port",created.getListeningPort()).commit()){created.stop();throw new IOException("连接服务状态保存失败");}instance=created;return created;
+        Context context=supplied.getApplicationContext();
+        String host=WallpaperUploadPanel.lanAddress(context);
+        if(host==null||host.isEmpty()||host.equals("127.0.0.1")||host.equals("0.0.0.0"))throw new IOException("请先连接局域网");
+        if(instance!=null){
+            if(!instance.stopped&&instance.isAlive()&&instance.host.equals(host))return instance;
+            ChildMobileServer previous=instance;
+            instance=null;
+            previous.stop();
+        }
+        ChildMobileServer created=new ChildMobileServer(context,host);
+        created.start(15000,true);
+        if(!created.preferences.edit().putBoolean("enabled",true).putInt("port",created.getListeningPort()).commit()){
+            created.stop();
+            throw new IOException("连接服务状态保存失败");
+        }
+        instance=created;
+        return created;
     }
-    static void restore(Context supplied){Context context=supplied.getApplicationContext();if(!context.getSharedPreferences("child-mobile",0).getBoolean("enabled",false))return;if(!restoring.compareAndSet(false,true))return;new Thread(()->{try{get(context);}catch(IOException e){DiagnosticLog.info("child.mobile.service","restore_unavailable");}finally{restoring.set(false);}},"child-mobile-restore").start();}
+    static void restore(Context supplied){
+        Context context=supplied.getApplicationContext();
+        SharedPreferences preferences=context.getSharedPreferences("child-mobile",0);
+        if(!preferences.getBoolean("enabled",false)||!restoring.compareAndSet(false,true))return;
+        new Thread(()->{
+            try{
+                synchronized(ChildMobileServer.class){
+                    if(preferences.getBoolean("enabled",false))get(context);
+                }
+            }catch(IOException e){
+                DiagnosticLog.info("child.mobile.service","restore_unavailable");
+            }finally{
+                restoring.set(false);
+            }
+        },"child-mobile-restore").start();
+    }
     private ChildMobileServer(Context context,String host)throws IOException{
         super(host,context.getSharedPreferences("child-mobile",0).getInt("port",0));this.context=context;this.host=host;preferences=context.getSharedPreferences("child-mobile",0);identity=new ChildMobileIdentity(context,host);setServerSocketFactory(LocalServerSocketFactory.tls("child_mobile",identity.factory,new String[]{"TLSv1.2"},this::onAcceptBroken));
         try{JSONArray saved=new JSONArray(preferences.getString("bindings","[]"));if(saved.length()>4)throw new IOException("手机绑定记录无效，原记录已保留");for(int i=0;i<saved.length();i++){JSONObject value=saved.getJSONObject(i);String id=value.getString("id"),hash=value.getString("hash"),fingerprint=value.getString("fingerprint");if(!id.matches("[a-f0-9-]{36}")||!hash.matches("[a-f0-9]{64}")||!fingerprint.matches("[a-f0-9]{64}"))throw new IOException("手机绑定记录无效，原记录已保留");bindings.put(id,new Binding(id,hash,fingerprint));}}catch(JSONException e){throw new IOException("手机绑定记录无法读取，原记录已保留",e);}
@@ -61,9 +92,19 @@ final class ChildMobileServer extends NanoHTTPD {
     synchronized JSONArray phones()throws IOException{try{JSONArray result=new JSONArray();for(Binding binding:bindings.values())result.put(new JSONObject().put("id",binding.id).put("fingerprint",binding.fingerprint.substring(0,8)));return result;}catch(JSONException e){throw new IOException(e);}}
     synchronized void revoke(String id)throws IOException{Binding removed=bindings.remove(id);if(removed==null)throw new IOException("绑定已不存在");try{saveBindings();}catch(IOException e){bindings.put(id,removed);throw e;}}
     private void saveBindings()throws IOException{try{JSONArray result=new JSONArray();for(Binding binding:bindings.values())result.put(binding.json());if(!preferences.edit().putString("bindings",result.toString()).commit())throw new IOException("手机授权保存失败");}catch(JSONException e){throw new IOException(e);}}
-    synchronized void end()throws IOException{clearOffer();boolean saved=preferences.edit().putBoolean("enabled",false).commit();stop();if(!saved)throw new IOException("服务已停止，下次启动设置尚未保存");}
-    private void onAcceptBroken(){synchronized(ChildMobileServer.class){if(instance==this)instance=null;}synchronized(this){stopped=true;clearOffer();}closeAllConnections();}
-    @Override public void stop(){synchronized(ChildMobileServer.class){if(instance==this)instance=null;}synchronized(this){stopped=true;clearOffer();}super.stop();}
+    void end()throws IOException{
+        synchronized(ChildMobileServer.class){
+            boolean saved=preferences.edit().putBoolean("enabled",false).commit();
+            ChildMobileServer current=instance==null?this:instance;
+            instance=null;
+            current.stop();
+            if(!saved)throw new IOException("服务已停止，下次启动设置尚未保存");
+        }
+    }
+    private synchronized void markStopped(){stopped=true;clearOffer();}
+    // stop() may join the listener while get() or end() holds the lifecycle lock.
+    private void onAcceptBroken(){markStopped();closeAllConnections();}
+    @Override public void stop(){markStopped();super.stop();}
     private synchronized boolean active(Binding binding){return !stopped&&bindings.get(binding.id)==binding;}
     private synchronized Binding bearer(String authorization)throws IOException{if(authorization==null||!authorization.startsWith("Bearer "))throw new PhoneSettingsServer.Rejected("手机连接未授权");byte[] raw=ChildMobileProof.decode(authorization.substring(7),64);if(raw.length!=32)throw new PhoneSettingsServer.Rejected("手机连接未授权");String hash=ChildMobileProof.digest(raw);Arrays.fill(raw,(byte)0);for(Binding binding:bindings.values())if(MessageDigest.isEqual(hash.getBytes(Charsets.US_ASCII),binding.hash.getBytes(Charsets.US_ASCII)))return binding;throw new PhoneSettingsServer.Rejected("手机授权已撤销，请重新连接");}
     private synchronized JSONObject pair(IHTTPSession session,String request,JSONObject body)throws IOException,JSONException{
