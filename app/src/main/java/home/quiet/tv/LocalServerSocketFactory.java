@@ -1,7 +1,7 @@
 package home.quiet.tv;
 
 import fi.iki.elonen.NanoHTTPD;
-import java.io.*;
+import java.io.IOException;
 import java.net.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.*;
@@ -78,7 +78,7 @@ final class LocalServerSocketFactory implements NanoHTTPD.ServerSocketFactory {
                 if (isClosed()) throw error;
                 int failures = ++consecutiveFailures;
                 if (failures >= MAX_CONSECUTIVE_FAILURES) {
-                    closeQuietly(this);
+                    try { close(); } catch (IOException ignored) {}
                     if (brokenNotified.compareAndSet(false, true)) {
                         DiagnosticLog.info("local.server.accept_broken",
                             "tag=" + tag + " failures=" + failures + " error=" + error.getClass().getSimpleName());
@@ -106,14 +106,9 @@ final class LocalServerSocketFactory implements NanoHTTPD.ServerSocketFactory {
                 if (protocols != null) tls.setEnabledProtocols(protocols);
                 return tls;
             } catch (IOException | RuntimeException error) {
-                closeQuietly(accepted);
+                try { accepted.close(); } catch (IOException ignored) {}
                 throw error;
             }
-        }
-
-        private static void closeQuietly(Closeable closeable) {
-            if (closeable == null) return;
-            try { closeable.close(); } catch (IOException ignored) {}
         }
     }
 }

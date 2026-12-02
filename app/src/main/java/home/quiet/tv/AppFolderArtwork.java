@@ -2,7 +2,6 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.graphics.*;
-import androidx.core.graphics.PathParser;
 import java.util.*;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -43,13 +42,13 @@ final class AppFolderArtwork {
                 outlineParts=new String[]{CIRCLE_OUTLINE};
             }else{
                 boolean square=height==WIDTH;
-                String rim=tabbedBack(square);
-                String backData=rim+tabbedFoot(square);
-                String frontData=tabbedFront(square);
-                back=PathParser.createPathFromPathData(backData);
-                backRim=PathParser.createPathFromPathData(rim);
-                front=PathParser.createPathFromPathData(frontData);
-                outlineParts=new String[]{backData,frontData};
+                OutlinePath backOutline=tabbedBack(square);
+                backRim=new Path(backOutline.path);
+                closeTabbedBack(backOutline,square);
+                OutlinePath frontOutline=tabbedFront(square);
+                back=backOutline.path;
+                front=frontOutline.path;
+                outlineParts=new String[]{backOutline.svg.toString(),frontOutline.svg.toString()};
             }
             backGlass=vertical(3,height,0xd4e5ebee,0x8cb3bec6);
             frontGlass=vertical(height*.45f,height,0xcceff2f4,0xe3c4cdd2);
@@ -222,24 +221,76 @@ final class AppFolderArtwork {
         canvas.restoreToCount(save);
     }
 
-    private static String tabbedBack(boolean square){
+    private static OutlinePath tabbedBack(boolean square){
         int shelf=square?24:19,radius=square?46:29,foot=square?356:200;
-        return "M3 "+(foot-radius)+" V"+(3+radius)+" Q3 3 "+(3+radius)+" 3 H"+(square?105:125)
-            +" C153 3 156 "+shelf+" 190 "+shelf+" H"+(357-radius)+" Q357 "+shelf+" 357 "+(shelf+radius)+" V"+(foot-radius);
+        OutlinePath outline=new OutlinePath();
+        outline.moveTo(3,foot-radius);
+        outline.lineTo(3,3+radius);
+        outline.quadTo(3,3,3+radius,3);
+        outline.lineTo(square?105:125,3);
+        outline.cubicTo(153,3,156,shelf,190,shelf);
+        outline.lineTo(357-radius,shelf);
+        outline.quadTo(357,shelf,357,shelf+radius);
+        outline.lineTo(357,foot-radius);
+        return outline;
     }
 
-    private static String tabbedFoot(boolean square){
+    private static void closeTabbedBack(OutlinePath outline,boolean square){
         int radius=square?46:29,foot=square?356:200;
-        return " Q357 "+foot+" "+(357-radius)+" "+foot+" H"+(3+radius)+" Q3 "+foot+" 3 "+(foot-radius)+" Z";
+        outline.quadTo(357,foot,357-radius,foot);
+        outline.lineTo(3+radius,foot);
+        outline.quadTo(3,foot,3,foot-radius);
+        outline.close();
     }
 
-    private static String tabbedFront(boolean square){
+    private static OutlinePath tabbedFront(boolean square){
         int lip=square?171:94,lowerLip=square?197:118;
         int shoulder=square?40:29,foot=square?357:201,corner=square?48:32;
-        return "M2 "+(lip+shoulder)+" Q2 "+lip+" "+(2+shoulder)+" "+lip+" H"+(square?116:128)
-            +" C159 "+lip+" 166 "+lowerLip+" 210 "+lowerLip+" H"+(358-shoulder)
-            +" Q358 "+lowerLip+" 358 "+(lowerLip+shoulder)+" V"+(foot-corner)+" Q358 "+foot+" "+(358-corner)+" "+foot
-            +" H"+(2+corner)+" Q2 "+foot+" 2 "+(foot-corner)+" Z";
+        OutlinePath outline=new OutlinePath();
+        outline.moveTo(2,lip+shoulder);
+        outline.quadTo(2,lip,2+shoulder,lip);
+        outline.lineTo(square?116:128,lip);
+        outline.cubicTo(159,lip,166,lowerLip,210,lowerLip);
+        outline.lineTo(358-shoulder,lowerLip);
+        outline.quadTo(358,lowerLip,358,lowerLip+shoulder);
+        outline.lineTo(358,foot-corner);
+        outline.quadTo(358,foot,358-corner,foot);
+        outline.lineTo(2+corner,foot);
+        outline.quadTo(2,foot,2,foot-corner);
+        outline.close();
+        return outline;
+    }
+
+    /** Keep the Android artwork and the phone preview on the same coordinates. */
+    private static final class OutlinePath {
+        final Path path=new Path();
+        final StringBuilder svg=new StringBuilder();
+
+        void moveTo(int x,int y){
+            path.moveTo(x,y);
+            svg.append('M').append(x).append(' ').append(y);
+        }
+
+        void lineTo(int x,int y){
+            path.lineTo(x,y);
+            svg.append(" L").append(x).append(' ').append(y);
+        }
+
+        void quadTo(int x1,int y1,int x2,int y2){
+            path.quadTo(x1,y1,x2,y2);
+            svg.append(" Q").append(x1).append(' ').append(y1).append(' ').append(x2).append(' ').append(y2);
+        }
+
+        void cubicTo(int x1,int y1,int x2,int y2,int x3,int y3){
+            path.cubicTo(x1,y1,x2,y2,x3,y3);
+            svg.append(" C").append(x1).append(' ').append(y1).append(' ').append(x2).append(' ').append(y2)
+                .append(' ').append(x3).append(' ').append(y3);
+        }
+
+        void close(){
+            path.close();
+            svg.append(" Z");
+        }
     }
 
     private static Path circleFront(){
