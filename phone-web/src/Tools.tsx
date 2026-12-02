@@ -128,6 +128,7 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
           </span>:'尚未读取'}/>
           <Row title="数据时间" value={observedLabel}/>
         </Group>
+        {!!v.weatherAttribution&&<p className="weather-attribution">{String(v.weatherAttribution)}</p>}
       </div>
       <Group title="天气来源"><div className="weather-source-options" role="group" aria-label="天气来源">
         {[

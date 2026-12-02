@@ -22,7 +22,7 @@ import java.util.TimeZone;
 /** Shared clock/weather grouping for the screensaver and the settings preview. */
 final class ScreensaverInformationView extends FrameLayout {
     private final FrameLayout content;
-    private final TextView clock,weather;
+    private final TextView clock,weather,weatherAttribution;
     private final DailyQuoteView quote;
     private final ScreensaverClockView scene;
     private final FlipClockView flip;
@@ -53,9 +53,12 @@ final class ScreensaverInformationView extends FrameLayout {
         quote=new DailyQuoteView(context,weatherSize/19.2f,true);
         addView(quote,new LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         weather=text();weather.setTextSize(TypedValue.COMPLEX_UNIT_PX,weatherSize);weather.setEllipsize(TextUtils.TruncateAt.END);
+        weatherAttribution=text();
+        weatherAttribution.setSingleLine(false);
+        weatherAttribution.setTextSize(TypedValue.COMPLEX_UNIT_PX,weatherSize*.72f);
     }
     private TextView text(){TextView view=new TextView(getContext());view.setIncludeFontPadding(false);view.setSingleLine(true);view.setTextColor(UiPalette.TEXT);view.setShadowLayer(weatherSize*.17f,0,weatherSize*.052f,UiPalette.INK);return view;}
-    void show(ScreensaverSettings settings,long now,String weatherText){
+    void show(ScreensaverSettings settings,long now,String weatherText,String attribution){
         if(this.settings!=settings)requestLayout();
         this.settings=settings;
         TimeZone zone=TimeZone.getDefault();
@@ -68,8 +71,11 @@ final class ScreensaverInformationView extends FrameLayout {
         clock.setVisibility(!composed&&!flipping&&(settings.showTime||settings.digitalMode())?VISIBLE:GONE);
         if(!TextUtils.equals(weather.getText(),weatherText))weather.setText(weatherText);
         weather.setVisibility(settings.showWeather&&!weatherText.isEmpty()?VISIBLE:GONE);
+        if(!TextUtils.equals(weatherAttribution.getText(),attribution))weatherAttribution.setText(attribution);
+        weatherAttribution.setVisibility(weather.getVisibility()==VISIBLE&&!attribution.isEmpty()?VISIBLE:GONE);
         place(clock,settings.timePosition);
         place(weather,settings.weatherPosition);
+        place(weatherAttribution,settings.weatherPosition);
         String text=timeAt(now);
         if(composed)scene.show(settings,local,text);
         else if(flipping)flip.time(text,now/settings.tickMillis());
@@ -113,7 +119,7 @@ final class ScreensaverInformationView extends FrameLayout {
     void onLanded(Runnable action){flip.onLanded(action);}
     private void place(View view,String position){
         LinearLayout target=regions[java.util.Arrays.asList(ScreensaverSettings.POSITIONS).indexOf(position)];
-        if(view.getParent()!=target){if(view.getParent()!=null)((ViewGroup)view.getParent()).removeView(view);target.addView(view,view==weather?target.getChildCount():0,new LinearLayout.LayoutParams(-2,-2));}
+        if(view.getParent()!=target){if(view.getParent()!=null)((ViewGroup)view.getParent()).removeView(view);target.addView(view,view==clock?0:target.getChildCount(),new LinearLayout.LayoutParams(-2,-2));}
     }
     @Override protected void onMeasure(int widthSpec,int heightSpec){
         int width=MeasureSpec.getSize(widthSpec),height=MeasureSpec.getSize(heightSpec);
@@ -135,6 +141,7 @@ final class ScreensaverInformationView extends FrameLayout {
         float flipSize=Math.min(width*(settings.flipShowSeconds?.82f:.64f)/FlipClockView.widthFactor(settings.flipShowSeconds),height*.62f/FlipClockView.HEIGHT_FACTOR);flip.size(flipSize);
         int marginX=Math.round(width*.08f),marginY=Math.round(height*.08f);
         clock.setMaxWidth(width-2*marginX);weather.setMaxWidth(width-2*marginX);
+        weatherAttribution.setMaxWidth(width-2*marginX);
         LinearLayout.LayoutParams time=(LinearLayout.LayoutParams)clock.getLayoutParams();int timeHeight=Math.round(size*1.2f);if(time.height!=timeHeight){time.height=timeHeight;clock.setLayoutParams(time);}
         LinearLayout.LayoutParams conditions=(LinearLayout.LayoutParams)weather.getLayoutParams();int gap=!settings.flipping()&&clock.getVisibility()==VISIBLE&&settings.timePosition.equals(settings.weatherPosition)?Math.round(width*10f/960):0;if(conditions.topMargin!=gap){conditions.topMargin=gap;weather.setLayoutParams(conditions);}
         for(int i=0;i<regions.length;i++){String position=ScreensaverSettings.POSITIONS[i];boolean center=ScreensaverSettings.CENTER.equals(position),right=position.endsWith("-right"),weatherBelow=center&&settings.composedClock(),belowFlip=center&&settings.flipping();LayoutParams p=(LayoutParams)regions[i].getLayoutParams();int left=!center&&!right?marginX:0,end=right?marginX:0,top=belowFlip?Math.round(height/2f+flipSize*FlipClockView.HEIGHT_FACTOR/2+width*.02f):position.startsWith("top-")?marginY:0,bottom=position.startsWith("bottom-")||weatherBelow?marginY:0;int gravity=belowFlip?Gravity.TOP|Gravity.CENTER_HORIZONTAL:center?(weatherBelow?Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL:Gravity.CENTER):p.gravity;if(p.gravity!=gravity||p.leftMargin!=left||p.rightMargin!=end||p.topMargin!=top||p.bottomMargin!=bottom){p.gravity=gravity;p.leftMargin=left;p.rightMargin=end;p.topMargin=top;p.bottomMargin=bottom;regions[i].setLayoutParams(p);}}

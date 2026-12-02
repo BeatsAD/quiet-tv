@@ -18,7 +18,17 @@ if (launcherId == 'com.ts.launcher' && (legacy || homeMode != 'standard')) throw
 if (launcherId == 'com.ts.launcher' && providers.gradleProperty('quietHomeProxy').getOrElse('false') == 'true') throw new GradleException('Xiaomi main application owns HOME; do not build a HOME proxy with it')
 def minimumSdk = providers.gradleProperty('quietMinSdk').getOrElse(legacy ? (compatibility == 'legacy14' ? '14' : '19') : '21').toInteger()
 if ((legacy && minimumSdk != (compatibility == 'legacy14' ? 14 : 19)) || (!legacy && minimumSdk < 21)) throw new GradleException('Minimum SDK does not match compatibility profile')
-def qweatherProxyOrigin = providers.gradleProperty('quietQWeatherProxyOrigin').getOrElse('')
+// Private weather configuration still takes precedence over the public default.
+def localBuildProperties = new Properties()
+def localBuildPropertiesFile = rootProject.file('local.properties')
+if (localBuildPropertiesFile.isFile()) localBuildPropertiesFile.withReader('UTF-8') { localBuildProperties.load(it) }
+def localWeatherConfig = localBuildProperties.getProperty('quietWeatherConfig', '').trim()
+def weatherConfigPath = providers.gradleProperty('quietWeatherConfig')
+    .orElse(providers.environmentVariable('QUIETTV_WEATHER_CONFIG'))
+    .orElse(providers.provider { localWeatherConfig.isEmpty() ? null : localWeatherConfig })
+def defaultQWeatherProxy = independent || weatherConfigPath.orNull?.trim() ? '' :
+    providers.gradleProperty('quietPublicQWeatherProxyOrigin').getOrElse('')
+def qweatherProxyOrigin = providers.gradleProperty('quietQWeatherProxyOrigin').getOrElse(defaultQWeatherProxy)
 if (qweatherProxyOrigin && !(qweatherProxyOrigin ==~ /https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/)) {
     throw new GradleException('QWeather proxy requires an HTTPS origin')
 }
@@ -188,13 +198,6 @@ tasks.named('preBuild').configure { dependsOn 'verifyIconLibraryAssets' }
 
 // Credentials are opt-in build inputs outside Git, never generated Java constants.
 def weatherAssets = layout.buildDirectory.dir('generated/weatherAssets')
-def localBuildProperties = new Properties()
-def localBuildPropertiesFile = rootProject.file('local.properties')
-if (localBuildPropertiesFile.isFile()) localBuildPropertiesFile.withReader('UTF-8') { localBuildProperties.load(it) }
-def localWeatherConfig = localBuildProperties.getProperty('quietWeatherConfig', '').trim()
-def weatherConfigPath = providers.gradleProperty('quietWeatherConfig')
-    .orElse(providers.environmentVariable('QUIETTV_WEATHER_CONFIG'))
-    .orElse(providers.provider { localWeatherConfig.isEmpty() ? null : localWeatherConfig })
 android.sourceSets.main.assets.srcDir(weatherAssets)
 tasks.register('bundleWeatherConfiguration') {
     def configuredPath = weatherConfigPath.orNull?.trim()

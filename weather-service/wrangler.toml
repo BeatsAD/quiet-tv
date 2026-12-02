@@ -3,6 +3,15 @@ main = "worker.mjs"
 compatibility_date = "2026-12-02"
 workers_dev = true
 preview_urls = false
+keep_vars = true
+
+[[durable_objects.bindings]]
+name = "WEATHER_QUOTA"
+class_name = "WeatherUpstreamQuota"
+
+[[migrations]]
+tag = "weather-quota-v1"
+new_sqlite_classes = ["WeatherUpstreamQuota"]
 
 [[ratelimits]]
 name = "WEATHER_RATE_LIMIT"

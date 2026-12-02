@@ -30,7 +30,7 @@ final class WeatherSettingsSheet {
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
     private DesktopSettingsRow automatic,city,refreshRow,serviceRow;
-    private TextView status,autoSummary,serviceCopy;
+    private TextView status,autoSummary,serviceCopy,weatherAttribution;
     private String root="sources",error="",lastWeatherState;
     private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
     private View origin;
@@ -91,7 +91,7 @@ final class WeatherSettingsSheet {
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
-        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=null;
+        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=weatherAttribution=null;
         if(root.equals("location")){
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
@@ -107,6 +107,8 @@ final class WeatherSettingsSheet {
             status=copy("");
             androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
             sheet.body.addView(status);
+            weatherAttribution=copy("");
+            sheet.body.addView(weatherAttribution);
             renderSources();
         }
         refresh();
@@ -222,6 +224,9 @@ final class WeatherSettingsSheet {
             boolean enabled=store.enabled();
             refreshRow.available(enabled);
             refreshRow.value(updateLabel(ui,enabled,data,weatherLoading,controller.errorMessage()));
+            String attribution=enabled&&data!=null?data.attribution(ui.chinese()):"";
+            weatherAttribution.setText(attribution);
+            weatherAttribution.setVisibility(attribution.isEmpty()?View.GONE:View.VISIBLE);
         }
         String selected=store.provider();
         for(Map.Entry<String,LinearLayout> entry:providers.entrySet()){

@@ -135,6 +135,8 @@ final class WeatherClient {
         JSONObject temperature=response.getJSONObject("temperature");if(!"°C".equals(temperature.getString("unit")))throw new JSONException("Unexpected temperature unit");
         JSONObject data=normalized(place,"qweather").put("weather",response.getJSONObject("condition").getString("text")).put("weather_icon",response.getJSONObject("condition").getString("code")).put("temperature",temperature.getDouble("value"));
         if (response.has("observedAt")) data.put("observedAt", response.getLong("observedAt"));
+        JSONObject metadata = response.optJSONObject("metadata");
+        if (metadata != null) data.put("attributions", metadata.optJSONArray("attributions"));
         return new WeatherData(data,System.currentTimeMillis(),source);
     }
     private WeatherData uapiCoordinates(WeatherRegions.Region point,String source,boolean chinese)throws IOException,JSONException{

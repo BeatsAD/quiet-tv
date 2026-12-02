@@ -80,7 +80,7 @@ Maintainer development stays local by default; “merge into main” means local
 
 ### 可选天气源配置 / Optional weather configuration
 
-全新克隆不需要天气密钥即可构建，缺少配置时使用 UAPI。要以和风为主源，在仓库外保存仅当前用户可读的 UTF-8 JSON 文件，可选包含 `qweatherHost`（控制台提供的纯域名）及 `qweatherApiKey`（API KEY），两者须同时填写；也可独立配置 `openWeatherApiKey`（OpenWeather API KEY）。未配置来源会在设置中标记“未配置”，不进入自动切换链。构建时通过环境变量 `QUIETTV_WEATHER_CONFIG` 或 Gradle 属性 `-PquietWeatherConfig=/绝对路径/weather.local.json` 传入文件路径。禁止在命令行、源码、日志或提交中填写密钥值。
+全新克隆不需要天气密钥即可构建。主程序的自动模式优先使用[和风天气服务](weather-service/README.md)，该服务暂不可用时沿用 UAPI 等备用来源。若要直连和风，在仓库外保存仅当前用户可读的 UTF-8 JSON 文件，填写 `qweatherHost`（控制台提供的纯域名）和 `qweatherApiKey`（API KEY）；也可独立配置 `openWeatherApiKey`（OpenWeather API KEY）。未配置来源会在设置中标记“未配置”，不进入自动切换链。构建时通过环境变量 `QUIETTV_WEATHER_CONFIG` 或 Gradle 属性 `-PquietWeatherConfig=/绝对路径/weather.local.json` 传入文件路径。禁止在命令行、源码、日志或提交中填写密钥值。
 
 也可在已忽略的 `local.properties` 中设置 `quietWeatherConfig=/绝对路径/weather.local.json`，让本机 Gradle 及现有打包脚本自动读取。配置优先级为 Gradle 属性、环境变量、本地路径；传入空属性 `-PquietWeatherConfig=` 可明确构建不含密钥的版本，并清空本次生成资产中的旧凭据。新克隆没有本地配置时仍可独立构建。
 

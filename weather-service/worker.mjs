@@ -1,6 +1,27 @@
+import { DurableObject } from 'cloudflare:workers';
+
 const WEATHER_ROUTE = /^\/weather\/v1\/current\/(-?\d{1,3}\.\d{2})\/(-?\d{1,3}\.\d{2})$/;
 const QWEATHER_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.qweatherapi\.com$/i;
 const CACHE_SECONDS = 600;
+const DAY_MS = 86_400_000;
+const DAILY_UPSTREAM_LIMIT = 1000;
+
+export class WeatherUpstreamQuota extends DurableObject {
+  reserve() {
+    const now = Date.now();
+    const day = Math.floor(now / DAY_MS);
+    const storage = this.ctx.storage;
+    return storage.transactionSync(() => {
+      const usage = storage.kv.get('usage');
+      const count = usage?.day >= day ? usage.count : 0;
+      if (count >= DAILY_UPSTREAM_LIMIT) {
+        return Math.ceil(((Math.max(day, usage.day) + 1) * DAY_MS - now) / 1000);
+      }
+      storage.kv.put('usage', { day: Math.max(day, usage?.day ?? day), count: count + 1 });
+      return 0;
+    });
+  }
+}
 
 function error(status, code, headers = {}) {
   return Response.json({ error: code }, {
@@ -31,20 +52,25 @@ export default {
     }
 
     const ip = request.headers.get('CF-Connecting-IP');
-    const pilotAddresses = (env.WEATHER_PILOT_CLIENT_IPS || '').split(',').map(address => address.trim());
-    if (!ip || !pilotAddresses.includes(ip)) return error(403, 'pilot_access_denied');
+    if (!ip || env.WEATHER_PUBLIC_ENABLED !== 'true' &&
+        !(env.WEATHER_PILOT_CLIENT_IPS || '').split(',').some(address => address.trim() === ip)) {
+      return error(403, 'pilot_access_denied');
+    }
     if (!QWEATHER_HOST.test(env.QWEATHER_HOST || '') || !/^[a-f0-9]{32}$/i.test(env.QWEATHER_API_KEY || '')) {
       return error(503, 'weather_unavailable');
     }
 
     const path = `/weather/v1/current/${latitude.toFixed(2)}/${longitude.toFixed(2)}?lang=${lang}`;
-    const cacheKey = new Request(new URL(path, url.origin));
+    const cacheKey = new Request(new URL(path + '&schema=2', url.origin));
     const cached = await caches.default.match(cacheKey);
     if (cached) return clientResponse(cached);
 
     const { success } = await env.WEATHER_RATE_LIMIT.limit({ key: ip });
     if (!success) return error(429, 'rate_limited', { 'Retry-After': '60' });
     try {
+      const retryAfter = await env.WEATHER_QUOTA.getByName('qweather-upstream').reserve();
+      if (retryAfter > 0) return error(429, 'weather_budget_exhausted', { 'Retry-After': String(retryAfter) });
+
       const response = await fetch(`https://${env.QWEATHER_HOST}${path}`, {
         headers: { Accept: 'application/json', 'X-QW-Api-Key': env.QWEATHER_API_KEY },
         redirect: 'manual',
@@ -55,9 +81,11 @@ export default {
       const data = await response.json();
       const condition = data.condition;
       const temperature = data.temperature;
+      const attributions = data.metadata?.attributions ?? [];
       if (typeof condition?.text !== 'string' || !condition.text.trim() || condition.text.length > 120 ||
           typeof condition.code !== 'string' || !/^\d{3}$/.test(condition.code) ||
-          temperature?.unit !== '°C' || !Number.isFinite(temperature.value)) {
+          temperature?.unit !== '°C' || !Number.isFinite(temperature.value) ||
+          !Array.isArray(attributions) || !attributions.every(value => typeof value === 'string')) {
         return error(502, 'invalid_weather_response');
       }
 
@@ -65,6 +93,7 @@ export default {
       const result = Response.json({
         condition: { text: condition.text, code: condition.code },
         temperature: { value: temperature.value, unit: temperature.unit },
+        metadata: { attributions },
         ...(Number.isFinite(observation) && { observedAt: observation }),
       }, { headers: { 'Cache-Control': `max-age=${CACHE_SECONDS}` } });
       context.waitUntil(caches.default.put(cacheKey, result.clone()));
