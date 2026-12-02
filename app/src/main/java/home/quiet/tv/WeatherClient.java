@@ -28,6 +28,7 @@ final class WeatherClient {
     }
     WeatherClient(Context context){
         this(null,WeatherConfiguration.load(context),null);this.context=context.getApplicationContext();assets=context.getAssets();
+        if (usesQWeatherProxy() || !configuration.configured()) return;
         try{
             android.content.pm.PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),android.content.pm.PackageManager.GET_SIGNATURES);
             if(info.signatures!=null&&info.signatures.length>0){
@@ -41,7 +42,8 @@ final class WeatherClient {
     static String providerName(String provider){switch(provider){case "qweather":return "和风天气";case "openmeteo":return "Open-Meteo";case "openweather":return "OpenWeather";case "auto":return "自动";default:return "UAPI";}}
     static String website(String provider){switch(provider){case "qweather":return "https://www.qweather.com";case "openmeteo":return "https://open-meteo.com/";case "openweather":return "https://openweathermap.org/";default:return "https://uapis.cn";}}
     static String terms(String provider){switch(provider){case "qweather":return "https://dev.qweather.com/docs/terms/tos/";case "openmeteo":return "https://open-meteo.com/en/terms";case "openweather":return "https://openweather.co.uk/privacy-policy";default:return "https://uapis.cn/docs/getting-started/privacy-policy";}}
-    boolean available(String provider){return "auto".equals(provider)||"uapi".equals(provider)||"openmeteo".equals(provider)||("qweather".equals(provider)&&configuration.configured())||("openweather".equals(provider)&&!configuration.openWeatherKey.isEmpty());}
+    private static boolean usesQWeatherProxy(){return !BuildConfig.QWEATHER_PROXY_ORIGIN.isEmpty();}
+    boolean available(String provider){return "auto".equals(provider)||"uapi".equals(provider)||"openmeteo".equals(provider)||("qweather".equals(provider)&&(usesQWeatherProxy()||configuration.configured()))||("openweather".equals(provider)&&!configuration.openWeatherKey.isEmpty());}
     WeatherData weather(String adcode,String source,boolean chinese)throws IOException,JSONException{
         WeatherRegions.Region place=regions().find(adcode);
         if(place==null&&!adcode.isEmpty())place=new WeatherRegions.Region(adcode,adcode,"","","",2);
@@ -112,6 +114,7 @@ final class WeatherClient {
         return result;
     }
     private WeatherRegions.Region qweatherPoint(WeatherRegions.Region region)throws IOException,JSONException{
+        if (usesQWeatherProxy()) return resolve(region);
         JSONObject response=get("qweather","/geo/v2/city/lookup?location="+encode(region.name)+"&range=cn&number=10&lang=zh&adm="+encode(region.city.isEmpty()?region.province:region.city));
         if(!"200".equals(response.optString("code")))throw new ApiException(404,0);
         JSONArray locations=response.getJSONArray("location");
@@ -130,7 +133,9 @@ final class WeatherClient {
     private WeatherData qweatherWeather(WeatherRegions.Region place,WeatherRegions.Region point,String source,boolean chinese)throws IOException,JSONException{
         JSONObject response=get("qweather",String.format(Locale.US,"/weather/v1/current/%.2f/%.2f?lang=%s",point.latitude,point.longitude,chinese?"zh":"en"));
         JSONObject temperature=response.getJSONObject("temperature");if(!"°C".equals(temperature.getString("unit")))throw new JSONException("Unexpected temperature unit");
-        return new WeatherData(normalized(place,"qweather").put("weather",response.getJSONObject("condition").getString("text")).put("weather_icon",response.getJSONObject("condition").getString("code")).put("temperature",temperature.getDouble("value")),System.currentTimeMillis(),source);
+        JSONObject data=normalized(place,"qweather").put("weather",response.getJSONObject("condition").getString("text")).put("weather_icon",response.getJSONObject("condition").getString("code")).put("temperature",temperature.getDouble("value"));
+        if (response.has("observedAt")) data.put("observedAt", response.getLong("observedAt"));
+        return new WeatherData(data,System.currentTimeMillis(),source);
     }
     private WeatherData uapiCoordinates(WeatherRegions.Region point,String source,boolean chinese)throws IOException,JSONException{
         for(WeatherRegions.Region candidate:districts("lat="+decimal(point.latitude)+"&lng="+decimal(point.longitude)+"&country=CN&limit=5"))if(!candidate.adcode.isEmpty())return uapiWeather(candidate,source,chinese);
@@ -190,10 +195,12 @@ final class WeatherClient {
     private static void limited(String provider,long until){switch(provider){case "qweather":qweatherUntil=until;break;case "openmeteo":openMeteoUntil=until;break;case "openweather":openWeatherUntil=until;break;default:uapiUntil=until;}}
     private JSONObject get(String provider,String path)throws IOException,JSONException{
         checkInterrupted();long remaining=until(provider)-System.nanoTime()/1000000L;if(remaining>0)throw new ApiException(429,remaining);
-        String base="uapi".equals(provider)?"https://uapis.cn/api/v1":"qweather".equals(provider)?"https://"+configuration.host:"openmeteo".equals(provider)?"https://api.open-meteo.com":"https://api.openweathermap.org";
+        boolean qweather="qweather".equals(provider);
+        String base="uapi".equals(provider)?"https://uapis.cn/api/v1":qweather?qweatherOrigin():"openmeteo".equals(provider)?"https://api.open-meteo.com":"https://api.openweathermap.org";
+        String key=qweather&&!usesQWeatherProxy()?configuration.key:"openweather".equals(provider)?configuration.openWeatherKey:"";
         try{
-            JSONObject result=transport.get(base,path,"qweather".equals(provider)?configuration.key:"openweather".equals(provider)?configuration.openWeatherKey:"");
-            String status="qweather".equals(provider)?result.optString("code",""):"openweather".equals(provider)?result.optString("cod",""):"";
+            JSONObject result=transport.get(base,path,key);
+            String status=qweather?result.optString("code",""):"openweather".equals(provider)?result.optString("cod",""):"";
             if(!status.isEmpty()&&!"200".equals(status))throw new ApiException(status.matches("[0-9]{3}")?Integer.parseInt(status):502,0);return result;
         }
         catch(IOException|JSONException e){
@@ -202,8 +209,9 @@ final class WeatherClient {
             if(e instanceof ApiException&&((ApiException)e).status==429)limited(provider,System.nanoTime()/1000000L+Math.max(WeatherData.REFRESH_MS,((ApiException)e).retryAfterMs));throw e;
         }
     }
+    private String qweatherOrigin(){return usesQWeatherProxy()?BuildConfig.QWEATHER_PROXY_ORIGIN:"https://"+configuration.host;}
     private JSONObject request(String base,String path,String key)throws IOException,JSONException{
-        boolean qweather=base.endsWith(".qweatherapi.com");
+        boolean qweather=base.endsWith(".qweatherapi.com")&&!key.isEmpty();
         if(base.equals("https://api.openweathermap.org"))path+="&appid="+encode(key);
         HttpsURLConnection request=(HttpsURLConnection)new URL(base+path).openConnection();NetworkRequest.Handle handle=requests.begin(request);
         String stage="tls_setup";int status=0;

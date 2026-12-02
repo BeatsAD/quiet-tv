@@ -1,0 +1,76 @@
+const WEATHER_ROUTE = /^\/weather\/v1\/current\/(-?\d{1,3}\.\d{2})\/(-?\d{1,3}\.\d{2})$/;
+const QWEATHER_HOST = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.qweatherapi\.com$/i;
+const CACHE_SECONDS = 600;
+
+function error(status, code, headers = {}) {
+  return Response.json({ error: code }, {
+    status,
+    headers: { 'Cache-Control': 'no-store', ...headers },
+  });
+}
+
+function clientResponse(data) {
+  return new Response(data.body, {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+
+export default {
+  async fetch(request, env, context) {
+    const url = new URL(request.url);
+    if (request.method !== 'GET') return error(405, 'method_not_allowed', { Allow: 'GET' });
+    const route = WEATHER_ROUTE.exec(url.pathname);
+    if (!route) return error(404, 'not_found');
+
+    const lang = url.searchParams.get('lang');
+    const latitude = Number(route[1]);
+    const longitude = Number(route[2]);
+    if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180 ||
+        (lang !== 'zh' && lang !== 'en') || [...url.searchParams].length !== 1) {
+      return error(400, 'invalid_location');
+    }
+
+    const ip = request.headers.get('CF-Connecting-IP');
+    const pilotAddresses = (env.WEATHER_PILOT_CLIENT_IPS || '').split(',').map(address => address.trim());
+    if (!ip || !pilotAddresses.includes(ip)) return error(403, 'pilot_access_denied');
+    if (!QWEATHER_HOST.test(env.QWEATHER_HOST || '') || !/^[a-f0-9]{32}$/i.test(env.QWEATHER_API_KEY || '')) {
+      return error(503, 'weather_unavailable');
+    }
+
+    const path = `/weather/v1/current/${latitude.toFixed(2)}/${longitude.toFixed(2)}?lang=${lang}`;
+    const cacheKey = new Request(new URL(path, url.origin));
+    const cached = await caches.default.match(cacheKey);
+    if (cached) return clientResponse(cached);
+
+    const { success } = await env.WEATHER_RATE_LIMIT.limit({ key: ip });
+    if (!success) return error(429, 'rate_limited', { 'Retry-After': '60' });
+    try {
+      const response = await fetch(`https://${env.QWEATHER_HOST}${path}`, {
+        headers: { Accept: 'application/json', 'X-QW-Api-Key': env.QWEATHER_API_KEY },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(4500),
+      });
+      if (response.status === 429) return error(429, 'weather_rate_limited', { 'Retry-After': '60' });
+      if (!response.ok) return error(502, 'weather_unavailable');
+      const data = await response.json();
+      const condition = data.condition;
+      const temperature = data.temperature;
+      if (typeof condition?.text !== 'string' || !condition.text.trim() || condition.text.length > 120 ||
+          typeof condition.code !== 'string' || !/^\d{3}$/.test(condition.code) ||
+          temperature?.unit !== '°C' || !Number.isFinite(temperature.value)) {
+        return error(502, 'invalid_weather_response');
+      }
+
+      const observation = Date.parse(data.validTime);
+      const result = Response.json({
+        condition: { text: condition.text, code: condition.code },
+        temperature: { value: temperature.value, unit: temperature.unit },
+        ...(Number.isFinite(observation) && { observedAt: observation }),
+      }, { headers: { 'Cache-Control': `max-age=${CACHE_SECONDS}` } });
+      context.waitUntil(caches.default.put(cacheKey, result.clone()));
+      return clientResponse(result);
+    } catch {
+      return error(502, 'weather_unavailable');
+    }
+  },
+};

@@ -1,0 +1,13 @@
+name = "quiettv-weather-pilot"
+main = "worker.mjs"
+compatibility_date = "2026-12-02"
+workers_dev = true
+preview_urls = false
+
+[[ratelimits]]
+name = "WEATHER_RATE_LIMIT"
+namespace_id = "68112"
+
+[ratelimits.simple]
+limit = 12
+period = 60
