@@ -18,6 +18,10 @@ if (launcherId == 'com.ts.launcher' && (legacy || homeMode != 'standard')) throw
 if (launcherId == 'com.ts.launcher' && providers.gradleProperty('quietHomeProxy').getOrElse('false') == 'true') throw new GradleException('Xiaomi main application owns HOME; do not build a HOME proxy with it')
 def minimumSdk = providers.gradleProperty('quietMinSdk').getOrElse(legacy ? (compatibility == 'legacy14' ? '14' : '19') : '21').toInteger()
 if ((legacy && minimumSdk != (compatibility == 'legacy14' ? 14 : 19)) || (!legacy && minimumSdk < 21)) throw new GradleException('Minimum SDK does not match compatibility profile')
+def qweatherProxyOrigin = providers.gradleProperty('quietQWeatherProxyOrigin').getOrElse('')
+if (qweatherProxyOrigin && !(qweatherProxyOrigin ==~ /https:\/\/[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/)) {
+    throw new GradleException('QWeather proxy requires an HTTPS origin')
+}
 androidComponents.beforeVariants(androidComponents.selector().withBuildType('release')) { variant ->
     if (localTestBase != null) variant.enable = false
 }
@@ -34,6 +38,7 @@ android {
         buildConfigField 'boolean', 'INDEPENDENT_BUILD', independent.toString()
         buildConfigField 'boolean', 'LEGACY_19', legacy.toString()
         buildConfigField 'boolean', 'DECLARES_HOME', (homeMode == 'standard').toString()
+        buildConfigField 'String', 'QWEATHER_PROXY_ORIGIN', '"' + qweatherProxyOrigin + '"'
         resValue 'string', 'home_guard_account_type', launcherId + '.guard'
         def cinemaUrl = providers.gradleProperty('quietCinemaFeedUrl').getOrElse('https://beatsad.github.io/quiet-tv-cinema-feed/latest.signed.json')
         if (!(cinemaUrl ==~ /https:\/\/[^\s"\\]+/)) throw new GradleException('Cinema feed requires an HTTPS URL')
@@ -196,11 +201,12 @@ tasks.register('bundleWeatherConfiguration') {
     def configuration = configuredPath ? file(configuredPath) : null
     if (configuration != null) inputs.file(configuration).withPropertyName('privateWeatherConfiguration')
     inputs.property('weatherConfigured', configuration != null)
+    inputs.property('qweatherProxyEnabled', !qweatherProxyOrigin.isEmpty())
     outputs.file(weatherAssets.map { it.file('weather-config.json') })
     doLast {
         def values = configuration == null ? [:] : new groovy.json.JsonSlurper().parse(configuration)
-        def host = values.containsKey('qweatherHost') ? values.qweatherHost : ''
-        def key = values.containsKey('qweatherApiKey') ? values.qweatherApiKey : ''
+        def host = !qweatherProxyOrigin && values.containsKey('qweatherHost') ? values.qweatherHost : ''
+        def key = !qweatherProxyOrigin && values.containsKey('qweatherApiKey') ? values.qweatherApiKey : ''
         def openWeatherKey = values.containsKey('openWeatherApiKey') ? values.openWeatherApiKey : ''
         if (!(host instanceof String) || !(key instanceof String) || !(openWeatherKey instanceof String)
                 || ((!host.isEmpty() || !key.isEmpty()) && (!(host ==~ /[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.qweatherapi\.com/) || !(key ==~ /[a-fA-F0-9]{32}/)))
