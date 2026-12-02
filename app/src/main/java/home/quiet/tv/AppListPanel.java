@@ -751,8 +751,6 @@ final class AppListPanel extends ManagementPanel {
             SettingsFocusDrawable.textColors(UiPalette.TEXT);
         action.setSingleLine(true);
         action.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        action.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,17*unit);
-        action.setTypeface(activity.navigationTypeface(true));
         action.setBackgroundDrawable(new SettingsFocusDrawable(unit,SurfaceCorners.CARD,destructive?0x17ff9a9f:0x19ffffff));
         action.setPadding(px(16),0,px(16),0);
         action.setTextColor(colors);
