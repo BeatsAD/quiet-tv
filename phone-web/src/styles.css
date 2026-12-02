@@ -239,7 +239,6 @@ html,body,#root { margin:0; min-height:100%; background:#000; } body { overflow:
 .app-detail-metadata dt { color:var(--muted); }
 .app-detail-metadata dd { margin:0; text-align:right; overflow-wrap:anywhere; }
 .managed-app-detail .setting-row { align-items:center; }
-.managed-app-detail .setting-row .row-title { font-weight:600; }
 .managed-app-detail .setting-row .chevron { margin-top:0; }
 .managed-app-detail .setting-row.danger .row-icon { color:inherit; }
 .quiet-app .primary-button,.quiet-app .secondary-button { min-height:44px; padding:10px 14px; }
