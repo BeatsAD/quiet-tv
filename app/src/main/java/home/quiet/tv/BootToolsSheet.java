@@ -28,12 +28,13 @@ final class BootToolsSheet {
     private ManagementUi.Sheet sheet;
     private View origin;
     private Button close;
+    private DesktopSettingsRow wakeRow;
     private boolean destroyed,loading;
     private int generation;
     private String focus="boot-home",pending,expected="",error="";
     private String phoneKey="";
     private final Runnable phoneChanged=this::phoneChanged;
-    private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested()+":"+store.waitNetwork()+":"+store.delaySeconds();if(key.equals(phoneKey))return;phoneKey=key;load();}
+    private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested()+":"+store.wakeEnabled();if(key.equals(phoneKey))return;phoneKey=key;load();}
 
     BootToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;store=new BootAppStore(ui);}
     private boolean open(){return !destroyed&&sheet!=null;}
@@ -45,10 +46,32 @@ final class BootToolsSheet {
     private Button button(String title,String key,Runnable action,boolean primary){
         Button view=ui.button(title,action);identify(view,key);view.setAllCaps(false);view.setMinHeight(0);view.setMinimumHeight(0);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(ui.px(12.96f),ui.px(7.2f),ui.px(12.96f),ui.px(7.2f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?(ui instanceof AppManagementActivity?UiPalette.SELECTED:0xe6ffffff):UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());view.setTextColor(SettingsFocusDrawable.textColors(primary&&!(ui instanceof AppManagementActivity)?UiPalette.INK:UiPalette.TEXT));SettingsTouchClick.attach(view);return view;
     }
-    void show(){if(open())return;String saved=current();focus=saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";create();}
+    void show(){if(open())return;String saved=current();focus=store.appBoot()?"boot-wake-enabled":saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";create();}
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("开机直达");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::close);identify(close,"sheet-close");sheet.settingsActions(false);sheet.contentSize(448,380);
-        sheet.dialog.setOnKeyListener((dialog,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
+        wakeRow=new DesktopSettingsRow(ui,"待机唤醒后也打开应用","",false);
+        wakeRow.hideIcon();wakeRow.textSizes(13.92f,11.52f);
+        identify(wakeRow,"boot-wake-enabled");
+        wakeRow.setOnClickListener(v->toggleWakeEnabled());
+        wakeRow.setNextFocusUpId(close.getId());
+        wakeRow.setNextFocusLeftId(wakeRow.getId());
+        wakeRow.setNextFocusRightId(wakeRow.getId());
+        LinearLayout.LayoutParams wakeSize=new LinearLayout.LayoutParams(-1,ui.px(42));
+        wakeSize.bottomMargin=ui.px(8);
+        sheet.box.addView(wakeRow,sheet.box.indexOfChild(sheet.scroll),wakeSize);
+        sheet.scroll.setVerticalScrollBarEnabled(true);
+        sheet.dialog.setOnKeyListener((dialog,key,event)->{
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0&&wakeRow.isShown()){
+                View focused=sheet.dialog.getCurrentFocus();
+                if(focused!=null&&focused!=close&&focused!=wakeRow
+                        && (key==KeyEvent.KEYCODE_DPAD_UP&&focused.getNextFocusUpId()==wakeRow.getId()
+                        || key==KeyEvent.KEYCODE_DPAD_DOWN&&focused.getNextFocusDownId()==wakeRow.getId())){
+                    // Move out of the grid before ScrollView consumes the direction key.
+                    return wakeRow.requestFocusFromTouch();
+                }
+            }
+            return KeyFeedback.backKey(ui,event,sheet!=null,this::close);
+        });
         sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;sheet=null;++generation;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
         String target=focus;render();sheet.show(null);focus=target;restoreFocus();load();
     }
@@ -72,6 +95,18 @@ final class BootToolsSheet {
     private void render(){
         if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(false);
         Target chosen=pending==null?null:find(pending);
+        boolean showWake=chosen==null&&store.appBoot();
+        wakeRow.setVisibility(showWake?View.VISIBLE:View.GONE);
+        close.setNextFocusDownId(showWake?wakeRow.getId():View.NO_ID);
+        wakeRow.setNextFocusDownId(View.NO_ID);
+        if(showWake){
+            wakeRow.checked(store.wakeEnabled());
+            // Reserve a gap between the fixed switch and the scrolling cards.
+            LinearLayout.LayoutParams viewport=(LinearLayout.LayoutParams)sheet.scroll.getLayoutParams();
+            viewport.topMargin=0;
+            sheet.scroll.setLayoutParams(viewport);
+            sheet.scroll.setPadding(sheet.scroll.getPaddingLeft(),ui.px(4),sheet.scroll.getPaddingRight(),sheet.scroll.getPaddingBottom());
+        }
         if(chosen!=null)confirmation(chosen);
         else if(loading)note(sheet.body,"正在读取开机目标…",14.464f,23.8656f,0,0);
         else grid();
@@ -81,6 +116,7 @@ final class BootToolsSheet {
     private void grid(){
         String saved=current();
         List<View> choices=new ArrayList<>();
+        View selectedCard=null;
         LinearLayout row=null;
         for(int i=0;i<targets.size();i++){
             if(i%COLUMNS==0){
@@ -94,7 +130,10 @@ final class BootToolsSheet {
             // Keep the caption outside the focus plate. The cell is the only keyboard/accessibility item.
             identify(cell,tag(target));cell.setEnabled(target.available);cell.setFocusable(target.available);
             cell.setClickable(target.available);
-            if(target.available)cell.setOnClickListener(v->choose(target));
+            if(target.available){
+                cell.setOnClickListener(v->choose(target));
+                if(selected)selectedCard=cell;
+            }
             cell.setContentDescription(selected?"已选择  "+target.label:target.label);
             FrameLayout plate=new FrameLayout(ui);plate.setDuplicateParentStateEnabled(true);
             plate.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,12,UiPalette.CONTROL,false,UiPalette.EDGE));
@@ -124,62 +163,32 @@ final class BootToolsSheet {
             LinearLayout.LayoutParams empty=new LinearLayout.LayoutParams(0,1,1);
             empty.leftMargin=ui.px(8);row.addView(new View(ui),empty);
         }
-        DesktopSettingsRow waitRow=null,delayRow=null;
-        if(store.appBoot()){
-            waitRow=new DesktopSettingsRow(ui,"等待联网后启动","",false);
-            waitRow.hideIcon();waitRow.textSizes(13.92f,11.52f);waitRow.checked(store.waitNetwork());
-            identify(waitRow,"boot-wait-network");
-            waitRow.setOnClickListener(v->toggleWaitNetwork());
-            LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,ui.px(42));
-            wp.topMargin=ui.px(10);sheet.body.addView(waitRow,wp);
-
-            delayRow=new DesktopSettingsRow(ui,"启动延迟","",false);
-            delayRow.hideIcon();delayRow.textSizes(13.92f,11.52f);delayRow.value(BootAppStore.delayLabel(store.delaySeconds(),true));
-            identify(delayRow,"boot-delay-seconds");
-            delayRow.setOnClickListener(v->cycleDelay());
-            LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(-1,ui.px(42));
-            dp.topMargin=ui.px(6);sheet.body.addView(delayRow,dp);
+        boolean showWake=wakeRow.getVisibility()==View.VISIBLE;
+        if(!choices.isEmpty()){
+            View first=choices.get(0);
+            if(showWake)wakeRow.setNextFocusDownId(selectedCard==null?first.getId():selectedCard.getId());
+            else close.setNextFocusDownId(first.getId());
         }
-        View lastEnabled=null;
         for(int i=0;i<choices.size();i++){
             View card=choices.get(i);
             if(!card.isEnabled())continue;
-            lastEnabled=card;
             int start=i/COLUMNS*COLUMNS,end=Math.min(start+COLUMNS,choices.size());
             int left=i-1,right=i+1;
             while(left>=start&&!choices.get(left).isEnabled())left--;
             while(right<end&&!choices.get(right).isEnabled())right++;
             card.setNextFocusLeftId(left>=start?choices.get(left).getId():card.getId());
             card.setNextFocusRightId(right<end?choices.get(right).getId():card.getId());
-            card.setNextFocusUpId(gridNeighbor(choices,i,-COLUMNS,close.getId()));
-            card.setNextFocusDownId(gridNeighbor(choices,i,COLUMNS,waitRow!=null?waitRow.getId():card.getId()));
-        }
-        if(waitRow!=null&&delayRow!=null){
-            waitRow.setNextFocusLeftId(waitRow.getId());waitRow.setNextFocusRightId(waitRow.getId());
-            waitRow.setNextFocusUpId(lastEnabled!=null?lastEnabled.getId():close.getId());
-            waitRow.setNextFocusDownId(delayRow.getId());
-            delayRow.setNextFocusLeftId(delayRow.getId());delayRow.setNextFocusRightId(delayRow.getId());
-            delayRow.setNextFocusUpId(waitRow.getId());delayRow.setNextFocusDownId(delayRow.getId());
+            card.setNextFocusUpId(gridNeighbor(choices,i,-COLUMNS,showWake?wakeRow.getId():close.getId()));
+            card.setNextFocusDownId(gridNeighbor(choices,i,COLUMNS,showWake?wakeRow.getId():card.getId()));
         }
     }
-    private void toggleWaitNetwork(){
-        if(loading||!store.appBoot())return;error="";
+    private void toggleWakeEnabled(){
+        if(!store.appBoot())return;error="";
         try{
-            boolean next=!store.waitNetwork();
-            store.waitNetwork(next);
-            focus="boot-wait-network";render();
-            ui.success(next?"已开启等待联网后启动":"已关闭等待联网后启动");
-        }catch(IOException|RuntimeException failure){
-            error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
-        }
-    }
-    private void cycleDelay(){
-        if(loading||!store.appBoot())return;error="";
-        try{
-            int next=BootAppStore.nextDelay(store.delaySeconds());
-            store.delaySeconds(next);
-            focus="boot-delay-seconds";render();
-            ui.success("启动延迟已设为 "+BootAppStore.delayLabel(next,true));
+            boolean next=!store.wakeEnabled();
+            store.wakeEnabled(next);
+            focus="boot-wake-enabled";render();
+            ui.success(next?"待机唤醒后也打开应用":"仅在完整开机后打开应用");
         }catch(IOException|RuntimeException failure){
             error=failure.getMessage()==null?"设置保存失败，请重试":failure.getMessage();render();ui.error("设置未保存");
         }
@@ -212,7 +221,7 @@ final class BootToolsSheet {
     }
     private void save(Target value){
         try{synchronized(BootAppStore.class){if(!expected.equals(current()))throw new IOException("开机目标已变化，请重新选择");if(value.hdmi){if(!store.tested()||!value.id.equals("hdmi:"+store.watchTarget()))throw new IOException("请先测试当前 HDMI 并确认画面和声音");store.hdmiBoot(true);}else{if(!value.id.isEmpty()&&!availableApp(value.id))throw new IOException("此应用暂不可用，请重新选择");store.select(value.id,value.id.isEmpty()?"":value.label);}}
-            pending=null;expected=error="";focus=tag(value);render();ui.success(value.id.isEmpty()?"已恢复开机进入首页":"开机直达已设为 "+value.label);
+            pending=null;expected=error="";focus=store.appBoot()?"boot-wake-enabled":tag(value);render();ui.success(value.id.isEmpty()?"已恢复开机进入首页":"开机直达已设为 "+value.label);
         }catch(IOException|RuntimeException failure){error=failure.getMessage()==null?"开机目标保存失败，请重试":failure.getMessage();render();ui.error("开机目标未保存");}
     }
     private boolean availableApp(String id){for(HomeAppCatalog.Entry value:new HomeAppCatalog(ui).load(Collections.emptyList()))if(id.equals(value.id)&&value.info!=null&&(value.info.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0)return store.launchIntent(id)!=null;return false;}

@@ -24,6 +24,7 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
     DiagnosticDownloadServer(String host,File file,Assets assets){this(host,file,assets,SESSION_MS);}
     DiagnosticDownloadServer(String host,File file,Assets assets,long lifetime){
         super(host,0);this.host=host;this.file=file;this.assets=assets;this.lifetime=lifetime;
+        setServerSocketFactory(LocalServerSocketFactory.plain("diagnostic_download",null));
         byte[] bytes=new byte[16];new SecureRandom().nextBytes(bytes);StringBuilder value=new StringBuilder();
         for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));token=value.toString();
         setAsyncRunner(new AsyncRunner(){

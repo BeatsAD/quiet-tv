@@ -12,7 +12,15 @@ final class DesktopBackupSnapshot {
     private final Context context;
     private final Map<String,Stamp> hashes=new HashMap<>();
     private final Set<String> readableMedia=new HashSet<>();
-    private static final class Stamp {final long bytes,modified;final String hash;Stamp(File file,String hash){bytes=file.length();modified=file.lastModified();this.hash=hash;}}
+    private static final class Stamp {
+        final long bytes,modified;
+        final String hash;
+        Stamp(long bytes,long modified,String hash){this.bytes=bytes;this.modified=modified;this.hash=hash;}
+        boolean matches(File file){return file.isFile()&&file.length()==bytes&&file.lastModified()==modified;}
+    }
+    static final class WallpaperProblem extends IOException {
+        WallpaperProblem(String name,IOException cause){super("壁纸「"+name+"」暂时无法备份。",cause);}
+    }
     DesktopBackupSnapshot(Context context){this.context=context.getApplicationContext();}
     private JSONObject preferences(String name,Set<String> keys)throws JSONException,IOException{
         JSONObject values=new JSONObject();Map<String,?> current=context.getSharedPreferences(name,0).getAll();for(String key:keys)if(current.containsKey(key))values.put(key,current.get(key));
@@ -35,20 +43,65 @@ final class DesktopBackupSnapshot {
         }catch(JSONException|RuntimeException failure){throw new IOException("当前桌面配置无法读取，已有备份保留",failure);}
     }
     static String comparable(JSONObject config)throws JSONException{
-        JSONObject copy=new JSONObject(config.toString()),walls=WallpaperCatalog.read(copy.getJSONObject("wallpaper")).json();
+        JSONObject copy=new JSONObject(config.toString());
         // Compare the same defaults that the stores write when restoring an older backup.
+        WallpaperCatalog catalog=WallpaperCatalog.read(copy.getJSONObject("wallpaper"));
+        catalog.migrateLegacyColor();
+        JSONObject walls=catalog.json();
         JSONObject savedSaver=copy.getJSONObject("screensaver"),saver=ScreensaverSettings.read(savedSaver).json();
         copy.put("wallpaper",walls).put("screensaver",saver);
         if(walls.optBoolean("rotating")){walls.remove("current");walls.remove("lastVideo");}JSONArray shortcuts=copy.getJSONArray("shortcuts");List<String> ids=new ArrayList<>();for(int i=0;i<shortcuts.length();i++)ids.add(shortcuts.getString(i));copy.put("shortcuts",new JSONArray(QuickControlStore.normalize(ids)));return DesktopBackupRecord.canonical(copy);
     }
     DesktopBackupRecord capture(String kind)throws IOException{
         try{
-            JSONObject config=read();JSONArray assets=collect(config);if(!comparable(config).equals(comparable(read())))throw new IOException("桌面配置已变化，请重新保存备份");return DesktopBackupRecord.create(kind,config,assets);
+            JSONObject config=read();
+            JSONArray assets=collect(config);
+            if(!comparable(config).equals(comparable(read())))throw new IOException("桌面配置已变化，请重新保存备份");
+            updateWallpaperSizes(config,assets);
+            return DesktopBackupRecord.create(kind,config,assets);
         }catch(JSONException failure){throw new IOException("当前桌面无法备份",failure);}
     }
     JSONArray collect(JSONObject config)throws IOException,JSONException{
-        TreeSet<String> paths=new TreeSet<>(DesktopBackupRecord.requiredAssets(config));WallpaperCatalog catalog=WallpaperCatalog.read(config.getJSONObject("wallpaper"));for(WallpaperCatalog.Entry entry:catalog.custom)if(entry.video()){String poster="wallpapers/"+entry.id+"-poster.jpg";if(file(context,poster).isFile())paths.add(poster);}
-        JSONArray assets=new JSONArray();for(String path:paths){File file=file(context,path);DesktopBackupRecord.require(file.isFile()&&file.length()>0,"素材缺失，备份未保存："+file.getName());String hash=hash(file,false);media(file,path,hash);assets.put(new JSONObject().put("path",path).put("bytes",file.length()).put("sha256",hash));}return assets;
+        TreeSet<String> paths=new TreeSet<>(DesktopBackupRecord.requiredAssets(config));
+        WallpaperCatalog catalog=WallpaperCatalog.read(config.getJSONObject("wallpaper"));
+        Map<String,WallpaperCatalog.Entry> wallpapers=new HashMap<>();
+        for(WallpaperCatalog.Entry entry:catalog.custom){
+            wallpapers.put("wallpapers/"+entry.id+(entry.video()?".mp4":".jpg"),entry);
+            if(entry.video()){
+                String poster="wallpapers/"+entry.id+"-poster.jpg";
+                if(file(context,poster).isFile()){paths.add(poster);wallpapers.put(poster,entry);}
+            }
+        }
+        JSONArray assets=new JSONArray();
+        for(String path:paths){
+            try{
+                File file=file(context,path);
+                DesktopBackupRecord.require(file.isFile()&&file.length()>0,"有桌面素材无法读取，请检查素材后重试。");
+                Stamp observed=stamp(file,false);
+                media(file,path,observed.hash);
+                DesktopBackupRecord.require(observed.matches(file),"素材在备份时发生了变化，请重试。");
+                assets.put(new JSONObject().put("path",path).put("bytes",observed.bytes).put("sha256",observed.hash));
+            }catch(IOException failure){
+                WallpaperCatalog.Entry wallpaper=wallpapers.get(path);
+                if(wallpaper==null)throw failure;
+                throw new WallpaperProblem(wallpaper.label(true),failure);
+            }
+        }
+        return assets;
+    }
+    /** Only the verified backup snapshot is corrected; the live wallpaper catalog is left intact. */
+    static void updateWallpaperSizes(JSONObject config,JSONArray assets)throws JSONException{
+        Map<String,Long> sizes=new HashMap<>();
+        for(int i=0;i<assets.length();i++){
+            JSONObject asset=assets.getJSONObject(i);
+            sizes.put(asset.getString("path"),asset.getLong("bytes"));
+        }
+        JSONArray custom=config.getJSONObject("wallpaper").getJSONArray("custom");
+        for(int i=0;i<custom.length();i++){
+            JSONObject entry=custom.getJSONObject(i);
+            Long bytes=sizes.get("wallpapers/"+entry.getString("id")+("video".equals(entry.optString("kind"))?".mp4":".jpg"));
+            if(bytes!=null)entry.put("bytes",bytes);
+        }
     }
     void media(File file,String path,String hash)throws IOException{
         String category=path.endsWith(".mp4")?"video":path.startsWith("greeting-avatars/")?"avatar":path.startsWith("app-covers/")?"cover":"image",key=category+":"+hash;if(readableMedia.contains(key))return;
@@ -64,10 +117,22 @@ final class DesktopBackupSnapshot {
             readableMedia.add(key);
         }catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("备份素材无法读取，请检查格式或本机播放能力",unavailable);}
     }
-    String hash(File file,boolean verify)throws IOException{
-        String path=file.getCanonicalPath();Stamp old=hashes.get(path);if(!verify&&old!=null&&file.length()==old.bytes&&file.lastModified()==old.modified)return old.hash;
-        long bytes=file.length(),modified=file.lastModified();MessageDigest digest=DesktopBackupRecord.digest();try(InputStream input=new FileInputStream(file)){byte[] buffer=new byte[64*1024];int read;while((read=input.read(buffer))!=-1)digest.update(buffer,0,read);}
-        DesktopBackupRecord.require(file.length()==bytes&&file.lastModified()==modified,"素材已变化，请重新操作");String hash=DesktopBackupRecord.hex(digest.digest());hashes.put(path,new Stamp(file,hash));return hash;
+    String hash(File file,boolean verify)throws IOException{return stamp(file,verify).hash;}
+    private Stamp stamp(File file,boolean verify)throws IOException{
+        String path=file.getCanonicalPath();
+        Stamp old=hashes.get(path);
+        if(!verify&&old!=null&&old.matches(file))return old;
+        long bytes=file.length(),modified=file.lastModified(),readBytes=0;
+        MessageDigest digest=DesktopBackupRecord.digest();
+        try(InputStream input=new FileInputStream(file)){
+            byte[] buffer=new byte[64*1024];
+            int read;
+            while((read=input.read(buffer))!=-1){readBytes+=read;digest.update(buffer,0,read);}
+        }
+        Stamp observed=new Stamp(bytes,modified,DesktopBackupRecord.hex(digest.digest()));
+        DesktopBackupRecord.require(readBytes==bytes&&observed.matches(file),"素材已变化，请重新操作");
+        hashes.put(path,observed);
+        return observed;
     }
     static File file(Context context,String path)throws IOException{
         if(!DesktopBackupRecord.sourcePath(path))throw new IOException("备份素材路径无效");

@@ -48,10 +48,13 @@ final class DesktopGuardSheet {
         row.available(available);group.addView(row,new LinearLayout.LayoutParams(-1,p(60)));
         return row;
     }
-    private void guardStatus(DesktopSettingsRow row,String label,String status){
+    static void guardStatus(DesktopSettingsRow row,String label,String status){
         switch(status){
+            case "direct":
             case "running":
                 row.statusValue(label,"circle-check",UiPalette.STATUS_SUCCESS,0xff146c2e);break;
+            case "working":
+                row.statusValue(label,"loader-circle",UiPalette.STATUS_PROGRESS,0xff005bb8);break;
             case "paused":
                 row.statusValue(label,"circle-pause",UiPalette.STATUS_WARNING,0xff7a4b00);break;
             case "authorization":
@@ -85,7 +88,7 @@ final class DesktopGuardSheet {
         sheet.body.post(()->{
             if(!open())return;
             View target=focusable(key);
-            if(target==null)for(String fallback:new String[]{"guard-settings-current","guard-settings-original","guard-settings-guard","guard-local-setup","guard-repair","guard-recovery","guard-notification","guard-enable","guard-computer","guard-computer-back"}){
+            if(target==null)for(String fallback:new String[]{"guard-settings-current","guard-settings-original","guard-settings-guard","guard-local-setup","guard-repair","guard-recovery","guard-notification","guard-enable","guard-computer"}){
                 target=focusable(fallback);
                 if(target!=null)break;
             }
@@ -149,10 +152,10 @@ final class DesktopGuardSheet {
         if(repair==null&&!reason.isEmpty()&&!reason.equals(error))copy(reason,true);
         if(recovery.equals("system"))row(group,"设置 Quiet TV 桌面","","guard-recovery",this::system,available);
         else if(recovery.equals("authorize"))row(group,"去授权","在电视上确认","guard-recovery",this::authorize,available);
-        else if(recovery.equals("computer")&&(repair==null||repairAttempted))row(group,"通过电脑设置与恢复","","guard-recovery",()->go("computer","guard-computer-back"),available);
+        else if(recovery.equals("computer")&&(repair==null||repairAttempted))row(group,"通过电脑设置与恢复","","guard-recovery",()->go("computer","sheet-close"),available);
         if(settings.optJSONObject("guardSetup")!=null)
             row(group,"设置桌面守护","","guard-local-setup",()->go("setup","guard-accessibility"),available);
-        if(!available)copy("正在处理桌面操作，请等待核对结果。",true);
+        if(!available)copy("正在更改桌面设置，请稍候。",true);
     }
     private void repair(boolean openSettings){
         if(working)return;
@@ -170,7 +173,7 @@ final class DesktopGuardSheet {
         sheet.heading.setText("设置桌面守护");
         JSONObject setup=localSetup();
         if(setup==null){
-            copy("桌面状态已变化，请返回核对。",false);
+            copy("桌面状态已变化，请返回查看。",false);
             return;
         }
         boolean available=!working&&!state.optBoolean("busy");
@@ -183,7 +186,7 @@ final class DesktopGuardSheet {
             row(group,"通知使用权",setup.optBoolean("notificationAllowed")?"已授权":setup.optBoolean("notificationSettings")?"用于后台恢复":"入口不可用",
                     "guard-notification",setup.optBoolean("notificationSettings")?()->permission("notification"):null,available);
         row(group,working?"正在设置":"启用桌面守护","","guard-enable",()->enable(setup.optString("original")),available&&allowed&&bound);
-        row(group,"通过电脑继续","","guard-computer",()->go("computer","guard-computer-back"),available);
+        row(group,"通过电脑继续","","guard-computer",()->go("computer","sheet-close"),available);
     }
     private void permission(String type){
         focus="guard-"+type;
@@ -223,19 +226,17 @@ final class DesktopGuardSheet {
     private void execute(){
         if(working||confirmation==null)return;working=true;String id=confirmation.optString("id"),revision=confirmationRevision;render();
         engine.worker.execute(()->{String failure="";JSONObject next=null;try{next=engine.manage(id,revision,()->!destroyed);}catch(Exception e){failure=DesktopSwitch.message(e);}
-            JSONObject response=next;String problem=failure;ui.runOnUiThread(()->{working=false;if(!open())return;if(response!=null)state=response;error=problem;result=response==null?"":response.optString("message");screen="home";focus=problem.isEmpty()?"":confirmationFocus;confirmation=null;render();refresh();if(!problem.isEmpty())ui.error("桌面操作未完成，请核对当前状态");else ui.success("桌面配置已更新，请核对遥控器 HOME 键的实际表现");});});
+            JSONObject response=next;String problem=failure;ui.runOnUiThread(()->{working=false;if(!open())return;if(response!=null)state=response;error=problem;result=response==null?"":response.optString("message");screen="home";focus=problem.isEmpty()?"":confirmationFocus;confirmation=null;render();refresh();if(!problem.isEmpty())ui.error("桌面操作未完成，请查看当前状态");else ui.success("桌面设置已更新，请按遥控器 HOME 键试一下");});});
     }
-    private void system(){Intent intent=MaintenanceHelpActivity.homeSettingsIntent(ui);if(intent==null||!ExternalActivityLauncher.open(ui,"maintenance.home_settings",intent)){go("computer","guard-computer-back");return;}result="请在电视系统中完成选择，返回后核对 HOME 行为。";refresh();render();}
+    private void system(){Intent intent=MaintenanceHelpActivity.homeSettingsIntent(ui);if(intent==null||!ExternalActivityLauncher.open(ui,"maintenance.home_settings",intent)){go("computer","sheet-close");return;}result="请在系统设置里选择默认桌面，再按遥控器 HOME 键试一下。";refresh();render();}
     private void computer(){
-        LinearLayout transfer=ui.row();transfer.setGravity(Gravity.CENTER_VERTICAL);transfer.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));transfer.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,9.6f));block(transfer,14.08f,19.2f);
+        LinearLayout transfer=ui.row();transfer.setGravity(Gravity.CENTER_VERTICAL);transfer.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));transfer.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,9.6f));block(transfer,14.08f,0);
         ImageView qr=new QrCodeView(ui,ui.unit);qr.setContentDescription("电脑配置与恢复说明二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setPadding(p(5.12f),p(5.12f),p(5.12f),p(5.12f));
         try{com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(MaintenanceHelpActivity.INSTALL_PAGE,com.google.zxing.BarcodeFormat.QR_CODE,384,384,java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN,2));int[] pixels=new int[384*384];for(int y=0;y<384;y++)for(int x=0;x<384;x++)pixels[y*384+x]=matrix.get(x,y)?0xff000000:0xffffffff;guide=android.graphics.Bitmap.createBitmap(pixels,384,384,android.graphics.Bitmap.Config.ARGB_8888);qr.setImageBitmap(guide);}catch(com.google.zxing.WriterException unavailable){qr.setContentDescription("电脑说明二维码不可用，请打开网址");}
         transfer.addView(qr,new LinearLayout.LayoutParams(p(184),p(184)));LinearLayout copy=ui.column();LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.leftMargin=p(24);transfer.addView(copy,cp);
         TextView title=text(DesktopTakeoverStatus.read(ui).code.equals("repair")?"通过电脑检查与修复":"通过电脑设置与恢复",19.2f,26.88f,UiPalette.TEXT);QuickControlPreviewView.weight(title,500);copy.addView(title);
         TextView note=text("扫码查看说明，在电脑上将请求复制给 AI 助手。",14.72f,25.024f,UiPalette.SECONDARY);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=np.bottomMargin=p(14.72f);copy.addView(note,np);
         TextView link=text("beatsad.github.io/quiet-tv/",18.688f,26.1632f,UiPalette.TEXT);link.setPaintFlags(link.getPaintFlags()|android.graphics.Paint.UNDERLINE_TEXT_FLAG);copy.addView(link);
-        copy("电脑会核对机型、固件和原有配置，具体改动由你确认。",false);copy("已有配置正常时无需重新配置；设置、修复和恢复分别处理。",true);
-        sheet.body.addView(button("返回桌面管理","guard-computer-back",()->go("home","guard-recovery"),false),new LinearLayout.LayoutParams(-2,p(46.08f)));
     }
 
     void resume(){if(open())start();}

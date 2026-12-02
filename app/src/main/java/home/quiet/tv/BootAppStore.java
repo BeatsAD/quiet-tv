@@ -16,7 +16,6 @@ final class BootAppStore {
     static final long NETWORK_WAIT_TIMEOUT_MS=15000;
     static final long NETWORK_SETTLE_MS=1500;
     static final long DEFERRED_WAKE_MAX_MS=WAKE_WINDOW_MS+NETWORK_WAIT_TIMEOUT_MS+15000;
-    static final int[] DELAY_OPTIONS={0,3,5,10};
     static final String HDMI="quiet:hdmi";
     static final class Pending {
         static final Pending EMPTY=new Pending("",false,false,false,0);
@@ -37,36 +36,13 @@ final class BootAppStore {
     boolean hdmiBoot(){return preferences.getBoolean("hdmi-boot",false);}
     boolean enabled(){return hdmiBoot()||!target().isEmpty();}
     boolean appBoot(){return !hdmiBoot()&&!target().isEmpty();}
-    boolean waitNetwork(){return preferences.getBoolean("wait-network",true);}
-    int delaySeconds(){return normalizeDelay(preferences.getInt("delay-seconds",0));}
-    void waitNetwork(boolean enabled) throws IOException {synchronized(BootAppStore.class){
-        commit(preferences,preferences.edit().putBoolean("wait-network",enabled));
+    boolean wakeEnabled(){return preferences.getBoolean("wake-enabled",true);}
+    void wakeEnabled(boolean enabled) throws IOException {synchronized(BootAppStore.class){
+        SharedPreferences.Editor editor=preferences.edit().putBoolean("wake-enabled",enabled);
+        if(!enabled)editor.putBoolean("sleeping",false).putBoolean("sleep-process",false).putLong("wake-at",-1)
+            .putLong("handled-wake",preferences.getLong("wake-generation",0));
+        commit(preferences,editor);
     }}
-    void delaySeconds(int seconds) throws IOException {synchronized(BootAppStore.class){
-        if(!validDelay(seconds))throw new IOException("启动延迟设置无效");
-        commit(preferences,preferences.edit().putInt("delay-seconds",seconds));
-    }}
-    static boolean validDelay(int seconds){
-        for(int option:DELAY_OPTIONS)if(option==seconds)return true;
-        return false;
-    }
-    static int normalizeDelay(int seconds){return validDelay(seconds)?seconds:0;}
-    static int nextDelay(int seconds){
-        for(int i=0;i<DELAY_OPTIONS.length;i++)if(DELAY_OPTIONS[i]==seconds)return DELAY_OPTIONS[(i+1)%DELAY_OPTIONS.length];
-        return DELAY_OPTIONS[0];
-    }
-    static String delayLabel(int seconds,boolean chinese){
-        int value=normalizeDelay(seconds);
-        if(value==0)return chinese?"立即":"Immediate";
-        return chinese?value+" 秒":value+" s";
-    }
-    String policySummary(boolean chinese){
-        boolean wait=waitNetwork();int delay=delaySeconds();
-        if(wait&&delay>0)return chinese?"等待联网  延迟 "+delay+" 秒":"Wait network  Delay "+delay+" s";
-        if(wait)return chinese?"等待联网后启动":"Wait for network";
-        if(delay>0)return chinese?"延迟 "+delay+" 秒启动":"Delay "+delay+" s";
-        return chinese?"立即启动":"Start immediately";
-    }
     static boolean networkReady(Context context){
         ConnectivityManager cm=(ConnectivityManager)context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         if(cm==null)return false;
@@ -101,7 +77,7 @@ final class BootAppStore {
     void hdmiBoot(boolean enabled) throws IOException {synchronized(BootAppStore.class){
         String boot=bootId();if(enabled&&(!tested()||boot.isEmpty()))throw new IOException("请先测试 HDMI 并确认画面和声音");
         SharedPreferences.Editor editor=preferences.edit().putBoolean("hdmi-boot",enabled).putString("handled-boot",boot);
-        if(enabled)editor.putString("package","").putBoolean("sleeping",false).putLong("wake-at",-1);
+        if(enabled)editor.putString("package","").putBoolean("sleeping",false).putBoolean("sleep-process",false).putLong("wake-at",-1);
         save(editor);
     }}
     private void save(SharedPreferences.Editor editor) throws IOException {
@@ -138,33 +114,97 @@ final class BootAppStore {
         if(!pkg.isEmpty() && (boot.isEmpty() || launchIntent(pkg)==null))throw new IOException("此应用或当前系统暂不支持开机自启");
         commit(preferences,preferences.edit().putBoolean("cover-pending",false).putBoolean("cover-armed",false).putBoolean("cover-stopped",true)
                 .putBoolean("hdmi-boot",false).putString("package",pkg).putString("label",label).putString("handled-boot",boot)
-                .putString("wake-boot",boot).putBoolean("sleeping",false).putLong("wake-at",-1)
-                .putLong("handled-wake",preferences.getLong("wake-generation",0)));
+                .putString("wake-boot",boot).putBoolean("sleeping",false).putBoolean("sleep-process",false).putBoolean("outside-home",false)
+                .putLong("wake-at",-1).putLong("handled-wake",preferences.getLong("wake-generation",0)));
     }}
     private boolean syncBoot(String boot){
         if(boot.isEmpty())return false;
         if(boot.equals(preferences.getString("wake-boot","")))return true;
-        return preferences.edit().putString("wake-boot",boot).putBoolean("sleeping",false).putLong("wake-at",-1)
+        return preferences.edit().putString("wake-boot",boot).putBoolean("sleeping",false).putBoolean("sleep-process",false)
+            .putBoolean("outside-home",false).putLong("wake-at",-1)
             .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit();
     }
+    void homeVisible(){synchronized(BootAppStore.class){
+        if(!preferences.getBoolean("outside-home",false))return;
+        preferences.edit().putBoolean("outside-home",false).commit();
+    }}
+    void leftHome(){synchronized(BootAppStore.class){
+        boolean hadPending=preferences.getBoolean("sleeping",false)||preferences.getBoolean("sleep-process",false)||preferences.getLong("wake-at",-1)>=0;
+        if(!hadPending && preferences.getBoolean("outside-home",false))return;
+        if(preferences.edit().putBoolean("sleeping",false).putBoolean("sleep-process",false).putBoolean("outside-home",true)
+                .putLong("wake-at",-1).putLong("handled-wake",preferences.getLong("wake-generation",0)).commit() && hadPending)
+            Log.i(TAG,"wake cancelled: left home");
+    }}
     void screenOff(boolean homeEligible){synchronized(BootAppStore.class){
-        if(!syncBoot(bootId()) || target().isEmpty())return;
-        if(preferences.getBoolean("sleeping",false)==homeEligible && preferences.getLong("wake-at",-1)<0)return;
-        if(preferences.edit().putBoolean("sleeping",homeEligible).putLong("wake-at",-1)
-                .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())Log.i(TAG,homeEligible?"sleep recorded":"sleep outside home");
+        if(!syncBoot(bootId()) || !appBoot())return;
+        if(!wakeEnabled()){
+            cancelWake("wake_disabled");
+            return;
+        }
+        boolean outside=!homeEligible;
+        if(preferences.getBoolean("sleeping",false)==homeEligible && preferences.getBoolean("outside-home",false)==outside
+                && !preferences.getBoolean("sleep-process",false) && preferences.getLong("wake-at",-1)<0)return;
+        if(preferences.edit().putBoolean("sleeping",homeEligible).putBoolean("sleep-process",false).putBoolean("outside-home",outside)
+                .putLong("wake-at",-1).putLong("handled-wake",preferences.getLong("wake-generation",0)).commit()){
+            Log.i(TAG,homeEligible?"sleep recorded":"sleep outside home");
+            DiagnosticLog.info("home.autostart.wake","event="+(homeEligible?"sleep_recorded":"sleep_outside_home"));
+        }
     }}
     void screenOn(){synchronized(BootAppStore.class){
-        if(!syncBoot(bootId()) || !preferences.getBoolean("sleeping",false))return;
+        if(!syncBoot(bootId()) || !appBoot())return;
+        if(!wakeEnabled()){
+            cancelWake("wake_disabled");
+            return;
+        }
+        boolean sleeping=preferences.getBoolean("sleeping",false);
+        boolean sleepProcess=preferences.getBoolean("sleep-process",false);
+        if(!sleeping && !sleepProcess)return;
         long generation=preferences.getLong("wake-generation",0)+1;
-        if(preferences.edit().putBoolean("sleeping",false).putLong("wake-generation",generation)
-                .putLong("wake-at",SystemClock.elapsedRealtime()).commit())Log.i(TAG,"wake recorded cycle="+generation);
+        String source=sleeping?"screen_on":"sleep_process";
+        if(preferences.edit().putBoolean("sleeping",false).putBoolean("sleep-process",false).putBoolean("outside-home",false)
+                .putLong("wake-generation",generation).putLong("wake-at",SystemClock.elapsedRealtime()).commit()){
+            Log.i(TAG,"wake recorded cycle="+generation+" source="+source);
+            DiagnosticLog.info("home.autostart.wake","event=wake_recorded cycle="+generation+" source="+source);
+        }
     }}
+    /** Record a standby candidate when the vendor recreates the HOME process while the panel is off. */
+    void processStarting(){synchronized(BootAppStore.class){
+        if(!appBoot() || !wakeEnabled() || HomeGuardState.interactive(context))return;
+        String boot=bootId();
+        if(boot.isEmpty() || !boot.equals(preferences.getString("wake-boot","")))return;
+        if(preferences.getBoolean("outside-home",false) || preferences.getBoolean("sleep-process",false))return;
+        if(preferences.edit().putBoolean("sleep-process",true).commit()){
+            Log.i(TAG,"sleep process recorded");
+            DiagnosticLog.info("home.autostart.wake","event=sleep_process_recorded");
+        }
+    }}
+    private void promotePendingSleep(String boot){
+        if(!appBoot() || !wakeEnabled()){
+            if(preferences.getBoolean("sleeping",false)||preferences.getBoolean("sleep-process",false))cancelWake("wake_disabled");
+            return;
+        }
+        if(!HomeGuardState.interactive(context) || !boot.equals(preferences.getString("wake-boot","")))return;
+        boolean sleeping=preferences.getBoolean("sleeping",false);
+        boolean sleepProcess=preferences.getBoolean("sleep-process",false);
+        if(!sleeping && !sleepProcess)return;
+        long generation=preferences.getLong("wake-generation",0)+1;
+        String source=sleepProcess?"sleep_process":"sleep_resume";
+        if(preferences.edit().putBoolean("sleeping",false).putBoolean("sleep-process",false).putBoolean("outside-home",false)
+                .putLong("wake-generation",generation).putLong("wake-at",SystemClock.elapsedRealtime()).commit()){
+            Log.i(TAG,"wake recorded cycle="+generation+" source="+source);
+            DiagnosticLog.info("home.autostart.wake","event=wake_recorded cycle="+generation+" source="+source);
+        }
+    }
     void cancelWake(String reason){synchronized(BootAppStore.class){
-        if(!preferences.getBoolean("sleeping",false) && preferences.getLong("wake-at",-1)<0)return;
-        if(preferences.edit().putBoolean("sleeping",false).putLong("wake-at",-1)
-                .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())Log.i(TAG,"wake cancelled: "+reason);
+        if(!preferences.getBoolean("sleeping",false) && !preferences.getBoolean("sleep-process",false) && preferences.getLong("wake-at",-1)<0)return;
+        if(preferences.edit().putBoolean("sleeping",false).putBoolean("sleep-process",false).putLong("wake-at",-1)
+                .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit()){
+            Log.i(TAG,"wake cancelled: "+reason);
+            DiagnosticLog.info("home.autostart.wake","event=wake_cancelled reason="+reason);
+        }
     }}
     private boolean pendingWake(){
+        if(!wakeEnabled())return false;
         long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
         if(at<0 || preferences.getLong("wake-generation",0)==preferences.getLong("handled-wake",0))return false;
         if(now<at || now-at>WAKE_WINDOW_MS){cancelWake("expired");return false;}
@@ -222,6 +262,8 @@ final class BootAppStore {
                 return new Pending(HDMI,false,true,false,0);
             }
             if(reboot)return new Pending(target(),false,true,false,0);
+            if(!wakeEnabled())return Pending.EMPTY;
+            promotePendingSleep(boot);
             if(!boot.equals(preferences.getString("wake-boot","")))return Pending.EMPTY;
             long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
             long generation=preferences.getLong("wake-generation",0);
@@ -237,6 +279,7 @@ final class BootAppStore {
             if(expectedReboot){
                 if(boot.equals(preferences.getString("handled-boot","")))return "";
             }else{
+                if(!wakeEnabled()){cancelWake("wake_disabled");return "";}
                 long at=preferences.getLong("wake-at",-1),now=SystemClock.elapsedRealtime();
                 long generation=preferences.getLong("wake-generation",0);
                 if(generation!=expectedWakeGeneration||generation==preferences.getLong("handled-wake",0))return "";
@@ -244,7 +287,7 @@ final class BootAppStore {
             }
             if(!preferences.edit().putString("cover-boot",expectedReboot?boot:"").putString("cover-target",configuredTarget()).putString("cover-input",watchRevision())
                     .putBoolean("cover-stopped",boot.equals(preferences.getString("boot-user-cycle",""))).putBoolean("cover-used",false).putBoolean("cover-pending",false).putBoolean("cover-armed",false)
-                    .putString("handled-boot",boot).putLong("wake-at",-1).putBoolean("sleeping",false)
+                    .putString("handled-boot",boot).putLong("wake-at",-1).putBoolean("sleeping",false).putBoolean("sleep-process",false)
                     .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())return "";
             Log.i(TAG,expectedReboot?"consumed deferred boot":"consumed deferred wake");
             return expectedTarget;
@@ -254,7 +297,7 @@ final class BootAppStore {
         synchronized(BootAppStore.class){
             String boot=bootId();
             SharedPreferences.Editor editor=preferences.edit()
-                .putBoolean("sleeping",false).putLong("wake-at",-1)
+                .putBoolean("sleeping",false).putBoolean("sleep-process",false).putLong("wake-at",-1)
                 .putLong("handled-wake",preferences.getLong("wake-generation",0))
                 .putBoolean("cover-stopped",true).putBoolean("cover-armed",false).putBoolean("cover-pending",false);
             if(!boot.isEmpty()){
@@ -279,11 +322,14 @@ final class BootAppStore {
             if(hdmiBoot()&&(!reboot||SystemClock.elapsedRealtime()>=HomeGuardPolicy.BOOT_WINDOW_MS)){
                 if(reboot)cancelHdmiBoot();return "";
             }
-            if(!reboot && !pendingWake())return "";
+            if(!reboot){
+                promotePendingSleep(boot);
+                if(!pendingWake())return "";
+            }
             // Consume before starting, including unavailable/blocked targets, so Home remains recoverable.
             if(!preferences.edit().putString("cover-boot",reboot?boot:"").putString("cover-target",configuredTarget()).putString("cover-input",watchRevision())
                     .putBoolean("cover-stopped",boot.equals(preferences.getString("boot-user-cycle",""))).putBoolean("cover-used",false).putBoolean("cover-pending",false).putBoolean("cover-armed",false)
-                    .putString("handled-boot",boot).putLong("wake-at",-1).putBoolean("sleeping",false)
+                    .putString("handled-boot",boot).putLong("wake-at",-1).putBoolean("sleeping",false).putBoolean("sleep-process",false)
                     .putLong("handled-wake",preferences.getLong("wake-generation",0)).commit())return "";
             if(!target().isEmpty())Log.i(TAG,reboot?"consumed boot":"consumed wake");
             return hdmiBoot()?HDMI:target();

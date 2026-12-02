@@ -52,8 +52,11 @@ export function AppFolderSettings({client,view,open,back,run,busy,canWrite}:{
       if(valid&&!disabled)void submit(rename?'rename':moving?'createMove':'create',rename?id:moving?pkg:'',cleaned);
     }}>
       <Group>
-        <Row title="文件夹名称"><input aria-label="文件夹名称" className="parent-pin" type="text"
-          value={name} disabled={disabled} onChange={event=>setName(event.target.value)} autoComplete="off" required/></Row>
+        <label className="setting-row app-folder-name-row">
+          <span className="row-title">文件夹名称</span>
+          <input className="text-input" type="text" value={name} disabled={disabled}
+            onChange={event=>setName(event.target.value)} autoComplete="off" required/>
+        </label>
         <button type="submit" className="setting-row" disabled={disabled||!valid}><span className="row-title">保存</span></button>
       </Group>
     </form>;

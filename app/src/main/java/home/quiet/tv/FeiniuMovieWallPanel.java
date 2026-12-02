@@ -60,7 +60,7 @@ final class FeiniuMovieWallPanel {
         View focus = close;
         View previous = close;
         if (libraries.isEmpty()) {
-            sheet.text(tr("该账号暂无可用媒体库", "This account has no available libraries"));
+            sheet.emptyListMessage(tr("该账号暂无可用媒体库", "This account has no available libraries"));
         } else {
             LinearLayout group = ui.listGroup();
             sheet.body.addView(group, new LinearLayout.LayoutParams(-1, -2));

@@ -14,6 +14,15 @@ final class DesktopRestoreState {
         Phase(String wire){this.wire=wire;}
     }
 
+    enum BackupStatus {
+        LOADING("正在读取备份…","progress"), RESTORING("正在恢复桌面…","progress"),
+        RECOVERING("正在恢复操作前的配置…","progress"), UNCONFIRMED("恢复结果未确认","warning"),
+        UNAVAILABLE("备份暂不可用","error"), EMPTY("未备份","neutral"), AVAILABLE("已备份","success");
+
+        final String text,tone;
+        BackupStatus(String text,String tone){this.text=text;this.tone=tone;}
+    }
+
     final Phase phase;
     final String taskId,message;
     private final String recordPhase,before,target;
@@ -31,7 +40,7 @@ final class DesktopRestoreState {
         if("complete".equals(phase))return new DesktopRestoreState(Phase.COMPLETE,"","桌面配置已恢复",phase,before,target);
         if("rolled-back".equals(phase))return new DesktopRestoreState(Phase.ROLLED_BACK,"","已恢复到操作前的桌面配置",phase,before,target);
         return new DesktopRestoreState(Phase.NEEDS_REVIEW,"",
-                problem.isEmpty()?"桌面恢复尚未完成，请核对恢复记录":problem,phase,before,target);
+                problem.isEmpty()?"无法确认上次恢复结果，请重新读取恢复记录":problem,phase,before,target);
     }
 
     static DesktopRestoreState unreadable(IOException failure){
@@ -43,7 +52,7 @@ final class DesktopRestoreState {
     }
 
     DesktopRestoreState recovering(){
-        return new DesktopRestoreState(Phase.RECOVERING,"","正在核对并恢复原桌面配置",recordPhase,before,target);
+        return new DesktopRestoreState(Phase.RECOVERING,"","正在恢复操作前的桌面配置",recordPhase,before,target);
     }
 
     DesktopRestoreState afterAttempt(DesktopRestoreState attempt,String problem){
@@ -59,6 +68,15 @@ final class DesktopRestoreState {
     boolean needsReview(){return phase==Phase.NEEDS_REVIEW;}
     boolean canChangeBackups(){return !running()&&!needsReview();}
     boolean coverDesktop(){return needsReview()||phase==Phase.RECOVERING||(phase==Phase.RESTORING&&!taskId.isEmpty());}
+
+    BackupStatus backupStatus(String error,int count){
+        if(phase==Phase.RESTORING)return BackupStatus.RESTORING;
+        if(phase==Phase.RECOVERING)return BackupStatus.RECOVERING;
+        if(needsReview())return BackupStatus.UNCONFIRMED;
+        if(!error.isEmpty())return BackupStatus.UNAVAILABLE;
+        if(count<0)return BackupStatus.LOADING;
+        return count==0?BackupStatus.EMPTY:BackupStatus.AVAILABLE;
+    }
 
     JSONObject lastRecord()throws JSONException {
         JSONObject result=new JSONObject();

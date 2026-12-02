@@ -23,6 +23,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
     }
     private ArrayList<String> pending;private String selected="",moving="",focusTag="",saveFocus="",pendingNotice="快捷功能已保存",error="";private boolean busy,active,destroyed,conflict,refreshing;private int listScroll;private Bundle restored;
     private boolean enterAfterRead;
+    private int tabEntries;
     private Picker picker;
     private final Runnable phoneChanged=this::phoneChanged;
     private void phoneChanged(){if(!active||destroyed)return;QuickControlStore.Snapshot next=store.cached();if(committed==null||next==null||next.revision!=committed.revision){if(!locked()&&!editing()&&!retentionDraft)load();}else updatePreview();}
@@ -53,8 +54,15 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private boolean editing(){return !moving.isEmpty()||picker!=null;}
     private boolean locked(){return busy||pending!=null||committed==null;}
     private String firstTag(){if(!error.isEmpty())return "quick-error-retry";return order.isEmpty()?"button-vacancy-0":"managed-"+(order.contains(selected)?selected:order.get(0));}
+    private String entryTag(){
+        if(!focusTag.isEmpty())return focusTag;
+        ArrayList<String> controls=verticalTargets();
+        return error.isEmpty()&&!controls.isEmpty()?controls.get(0):firstTag();
+    }
     private void load(){
-        if(busy||refreshing||destroyed)return;boolean contentHadFocus=pageRoot.hasFocus();
+        if(busy||refreshing||destroyed)return;
+        boolean contentHadFocus=pageRoot.hasFocus();
+        int entry=tabEntries;
         // Retain the editable surface while a warm tab checks for external changes.
         boolean refresh=committed!=null&&restored==null&&error.isEmpty()&&pending==null&&!editing()&&!retentionDraft;
         if(refresh)refreshing=true;else{busy=true;render();}worker.execute(()->{QuickControlStore.Snapshot value=null;try{value=store.read();}catch(IOException failure){}QuickControlStore.Snapshot ready=value;main.post(()->{
@@ -64,15 +72,33 @@ final class QuickControlEditorPanel extends ManagementPanel {
             if(refresh&&(busy||editing()||pending!=null||retentionDraft))return;
             if(ready==null){error="无法读取快捷功能，原文件已保留。请检查存储后重新读取。";render();if(enter&&active)focusManagementContent();return;}
             if(refresh&&ready.revision==committed.revision&&ready.ids.equals(committed.ids)){updatePreview();phoneChanged();return;}
-            committed=ready;order.clear();order.addAll(ready.ids);error="";conflict=false;pending=null;boolean restoreContent=enter||contentHadFocus||pageRoot.hasFocus();
-            if(restored!=null){Bundle saved=restored;restored=null;restoreContent|=saved.getBoolean("quick-content-focus");selected=saved.getString("quick-selected","");focusTag=saved.getString("quick-focus","");saveFocus=saved.getString("quick-save-focus","");pendingNotice=saved.getString("quick-save-notice","快捷功能已保存");listScroll=saved.getInt("quick-scroll");ArrayList<String> draft=saved.getStringArrayList("quick-order");boolean valid=draft!=null&&new HashSet<>(draft).size()==draft.size()&&QuickControlStore.ALL.containsAll(draft);
+            committed=ready;order.clear();order.addAll(ready.ids);error="";conflict=false;pending=null;
+            boolean restoreContent=enter||contentHadFocus&&entry==tabEntries||pageRoot.hasFocus();
+            if(restored!=null){
+                Bundle saved=restored;restored=null;
+                boolean restoreNavigation=tabEntries==0;
+                if(restoreNavigation){
+                    restoreContent|=saved.getBoolean("quick-content-focus");
+                    selected=saved.getString("quick-selected","");
+                    focusTag=saved.getString("quick-focus","");
+                    listScroll=saved.getInt("quick-scroll");
+                }
+                saveFocus=saved.getString("quick-save-focus","");
+                pendingNotice=saved.getString("quick-save-notice","快捷功能已保存");
+                ArrayList<String> draft=saved.getStringArrayList("quick-order");
+                boolean valid=draft!=null&&new HashSet<>(draft).size()==draft.size()&&QuickControlStore.ALL.containsAll(draft);
                 if(valid)draft=new ArrayList<>(QuickControlStore.normalize(draft));
                 if(valid&&(saved.getBoolean("quick-retention")||saved.getBoolean("quick-pending")||!saved.getString("quick-moving","").isEmpty())){
-                    if(saved.getBoolean("quick-pending")&&ready.ids.equals(draft)){focusTag=saveFocus;}
+                    if(saved.getBoolean("quick-pending")&&ready.ids.equals(draft)){if(restoreNavigation)focusTag=saveFocus;}
                     else{retentionDraft=saved.getBoolean("quick-retention");order.clear();order.addAll(draft);moving=saved.getString("quick-moving","");if(saved.getBoolean("quick-pending")||saved.getLong("quick-revision",-1)!=ready.revision){pending=new ArrayList<>(draft);conflict=saved.getLong("quick-revision",-1)!=ready.revision;error=conflict?"实际配置已变化，草稿已保留。请重新读取后再编辑。":"本次修改尚未确认保存，可重试保存或重新读取。";}}
                 }
             }
-            if(!order.contains(selected))selected=order.isEmpty()?"":order.get(0);int savedScroll=listScroll;render();listScroll=savedScroll;scroll.post(()->scroll.scrollTo(0,savedScroll));if(active&&(restoreContent||!managementTabFocused()))focus(focusTag.isEmpty()?firstTag():focusTag,true);phoneChanged();
+            if(!order.contains(selected))selected=order.isEmpty()?"":order.get(0);
+            int savedScroll=listScroll;
+            render();
+            listScroll=savedScroll;
+            if(active&&(restoreContent||!managementTabFocused()))focus(entryTag(),true);
+            phoneChanged();
         });});
     }
     private void submit(List<String> next,String target,String notice){
@@ -278,8 +304,9 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private void focus(String tag,boolean restoreScroll){focus(tag,restoreScroll,false);}
     private void focus(String tag,boolean restoreScroll,boolean directionKey){
         if(directionKey)KeyFeedback.ownMove(content);
+        int entry=tabEntries;
         Runnable move=()->{
-            if(!active)return;
+            if(!active||entry!=tabEntries)return;
             if(restoreScroll)scroll.scrollTo(0,listScroll);
             View target=tag.equals("quick-restore")?restore:targets.get(tag);
             if(target==null||!target.isEnabled())target=targets.get(firstTag());
@@ -306,9 +333,16 @@ final class QuickControlEditorPanel extends ManagementPanel {
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
         preview.render(order,selected,desktop.keySounds(),wallpaper.audible(),saver!=null&&saver.sound&&saver.video(wallpaper),desktop,activity.chinese());
     }
+    @Override void resetTabEntry(){
+        tabEntries++;
+        focusTag="";
+        selected=order.isEmpty()?"":QuickControlStore.buttons(order).get(0);
+        listScroll=0;
+        scroll.scrollTo(0,0);
+    }
     @Override void focusManagementContent(){
         if(busy&&pending==null){enterAfterRead=true;return;}
-        focus(focusTag.isEmpty()?firstTag():focusTag,true,KeyFeedback.isDirectionPress());
+        focus(entryTag(),true,KeyFeedback.isDirectionPress());
     }
     @Override public void handleBack(){tooltip.hide();if(busy)return;if(pending!=null){reload();return;}if(!moving.isEmpty()){cancelMove();return;}if(picker!=null){cancelPicker();return;}if(!managementTabFocused())managementTab().requestFocusFromTouch();else finish();}
     @Override void leaveManagement(Runnable action){
@@ -438,7 +472,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
                 line.addView(tile,size);
                 candidates.add(tile);
             }
-            if(candidates.isEmpty())sheet.text(range?"暂无可添加的调节项":"暂无可添加的快捷按钮");
+            if(candidates.isEmpty())sheet.emptyListMessage(range?"暂无可添加的调节项":"暂无可添加的快捷按钮");
             else for(int column=candidates.size()%columns;column>0&&column<columns;column++){
                 LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
                 size.leftMargin=px(8);

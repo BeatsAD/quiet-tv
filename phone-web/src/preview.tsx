@@ -20,6 +20,26 @@ export function dockEntries(apps:App[],values:Record<string,Value>){
     .filter((app):app is App=>!!app).slice(0,Number(values.dockLimit));
 }
 
+type FolderOutlineGeometry = {width:number;height:number;parts:string[]};
+
+function FolderFocusOutline({geometry}:{geometry:FolderOutlineGeometry}){
+  const mask=useId();
+  const {width,height,parts}=geometry;
+  return <svg className="tv-folder-focus-outline" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    <defs>
+      <mask id={mask} maskUnits="userSpaceOnUse" x={-width} y={-height} width={3*width} height={3*height}>
+        <rect x={-width} y={-height} width={3*width} height={3*height} fill="#fff"/>
+        <g className="tv-folder-focus-gap" fill="#000" stroke="#000" strokeLinejoin="round">
+          {parts.map(path=><path key={path} d={path} vectorEffect="non-scaling-stroke"/>)}
+        </g>
+      </mask>
+    </defs>
+    <g className="tv-folder-focus-ring" mask={`url(#${mask})`} fill="#fff" stroke="#fff" strokeLinejoin="round">
+      {parts.map(path=><path key={path} d={path} vectorEffect="non-scaling-stroke"/>)}
+    </g>
+  </svg>;
+}
+
 export function dockGeometry(count:number,v:Record<string,Value>){
   const square=v.iconShape!=='rectangle',aspect=square?1:16/9,size=String(v.iconSize),scale=Number(v.dockScale)/100;
   if(!count){const width=151.2*(size==='small'?5.6/8.2:size==='large'?10.4/8.2:1)*scale,height=width*203/360;const top=404+151.2*203/360-height;return{left:(960-width)/2,top,focusedTop:top,width,height,cardWidth:width,cardHeight:height,gap:0,padding:0,maximum:130};}
@@ -76,7 +96,19 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
   const galleryDial=movie?80:Math.max(80,Math.min(136,Math.floor(applicationTop-36-galleryLabels-(quote?66:0))));
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
-  function art(app:App,height:number,outline=false){return <div className={`tv-app ${v.iconShape==='circle'?'round-icon':''} ${outline?'tv-app-focus-outline':''}`} style={{'--preview-card-radius':v.iconShape==='circle'?'50%':unit(height*.22)} as CSSProperties}><div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`}>{app.cover&&<ResourceImage src={client.resource(app.cover)} alt={app.name}/>}</div>{(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}</div>;}
+  const folderOutlines=client.metadata?.folderFocusOutlines as Record<string,FolderOutlineGeometry>|undefined;
+  function art(app:App,height:number,outline=false){
+    const folderOutline=outline&&app.id.startsWith('quiet:folder:')?folderOutlines?.[String(v.iconShape)]:undefined;
+    const circle=v.iconShape==='circle';
+    return <div className={`tv-app ${circle?'round-icon':''} ${outline&&!folderOutline?'tv-app-focus-outline':''}`}
+      style={{'--preview-card-radius':circle?'50%':unit(height*.22)} as CSSProperties}>
+      <div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`}>
+        {app.cover&&<ResourceImage src={client.resource(app.cover)} alt={app.name}/>}
+      </div>
+      {folderOutline&&<FolderFocusOutline geometry={folderOutline}/>}
+      {(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}
+    </div>;
+  }
   const buttonIds=[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),...(v.quickControlVisibility==='focus'?[]:['control'])];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
   return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass={glass} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>

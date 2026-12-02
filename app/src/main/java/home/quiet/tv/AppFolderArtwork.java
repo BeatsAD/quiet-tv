@@ -3,12 +3,16 @@ package home.quiet.tv;
 import android.content.Context;
 import android.graphics.*;
 import java.util.*;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 final class AppFolderArtwork {
     private AppFolderArtwork(){}
 
     private static final int WIDTH=360;
     private static final RectF CIRCLE_BOUNDS=new RectF(3,3,357,357);
+    private static final String CIRCLE_OUTLINE="M357 180 A177 177 0 1 1 3 180 A177 177 0 1 1 357 180 Z";
     static final float PREVIEW_RADIUS=19;
     static final int FROST_ALPHA=204;
     private static final Shader CONTACT_SHADOW=new RadialGradient(0,0,1,
@@ -23,16 +27,29 @@ final class AppFolderArtwork {
         final RectF frame;
         final Path back, backRim, front;
         final Shader backGlass, frontGlass;
+        final String[] outlineParts;
 
         Shape(int height,int previewTop,int previewWidth,int previewHeight,int previewSpacing,boolean circle){
             this.height=height;
             this.previewTop=previewTop;this.previewWidth=previewWidth;
             this.previewHeight=previewHeight;this.previewSpacing=previewSpacing;
             frame=new RectF(0,0,WIDTH,height);
-            boolean square=height==WIDTH;
-            back=circle?circlePath():tabbedBack(square,true);
-            backRim=circle?back:tabbedBack(square,false);
-            front=circle?circleFront():tabbedFront(square);
+            if(circle){
+                back=new Path();
+                back.addOval(CIRCLE_BOUNDS,Path.Direction.CW);
+                backRim=back;
+                front=circleFront();
+                outlineParts=new String[]{CIRCLE_OUTLINE};
+            }else{
+                boolean square=height==WIDTH;
+                OutlinePath backOutline=tabbedBack(square);
+                backRim=new Path(backOutline.path);
+                closeTabbedBack(backOutline,square);
+                OutlinePath frontOutline=tabbedFront(square);
+                back=backOutline.path;
+                front=frontOutline.path;
+                outlineParts=new String[]{backOutline.svg.toString(),frontOutline.svg.toString()};
+            }
             backGlass=vertical(3,height,0xd4e5ebee,0x8cb3bec6);
             frontGlass=vertical(height*.45f,height,0xcceff2f4,0xe3c4cdd2);
         }
@@ -41,6 +58,17 @@ final class AppFolderArtwork {
             if("circle".equals(setting))return CIRCLE;
             return "square".equals(setting)?SQUARE:RECTANGLE;
         }
+    }
+
+    static JSONObject focusOutlines()throws JSONException{
+        JSONObject outlines=new JSONObject();
+        for(Shape shape:Shape.values()){
+            JSONArray parts=new JSONArray();
+            for(String part:shape.outlineParts)parts.put(part);
+            outlines.put(shape.name().toLowerCase(Locale.ROOT),new JSONObject()
+                .put("width",WIDTH).put("height",shape.height).put("parts",parts));
+        }
+        return outlines;
     }
 
     static Shape currentShape(Context context){
@@ -133,7 +161,7 @@ final class AppFolderArtwork {
             previewBounds(card,index,count,shape);
             int save=canvas.save();
             canvas.rotate(previewAngle(index,count),card.centerX(),card.centerY());
-            drawCover(canvas,apps.get(index),card,PREVIEW_RADIUS,1,opacity,paint,clip,art);
+            drawCover(canvas,apps.get(index),card,PREVIEW_RADIUS,1,opacity,false,paint,clip,art);
             canvas.restoreToCount(save);
         }
     }
@@ -169,13 +197,20 @@ final class AppFolderArtwork {
         canvas.restoreToCount(save);
     }
 
-    static void drawCover(Canvas canvas,Bitmap bitmap,RectF bounds,float radius,float crop,int opacity,Paint paint,Path clip,RectF art){
+    static void drawCover(Canvas canvas,Bitmap bitmap,RectF bounds,float radius,float crop,int opacity,
+                          boolean fadePreviewBacking,Paint paint,Path clip,RectF art){
         if(opacity<=0||bounds.isEmpty())return;
         SurfaceCorners.path(clip,bounds,radius);
         int save=canvas.save();canvas.clipPath(clip);
-        paint.setColor(withOpacity(androidx.core.graphics.ColorUtils.blendARGB(0xff303943,0xffe6ebee,crop),opacity));
-        canvas.drawRect(bounds,paint);
-        if(bitmap!=null&&!bitmap.isRecycled()){
+        boolean hasCover=bitmap!=null&&!bitmap.isRecycled();
+        boolean fadeBacking=fadePreviewBacking&&hasCover;
+        int backingOpacity=fadeBacking?Math.round(opacity*crop):opacity;
+        if(backingOpacity>0){
+            int backingColor=fadeBacking?0xffe6ebee:androidx.core.graphics.ColorUtils.blendARGB(0xff303943,0xffe6ebee,crop);
+            paint.setColor(withOpacity(backingColor,backingOpacity));
+            canvas.drawRect(bounds,paint);
+        }
+        if(hasCover){
             float scale=Math.max(bounds.width()/bitmap.getWidth(),bounds.height()/bitmap.getHeight());
             float dx=(scale*bitmap.getWidth()-bounds.width())*crop/2;
             float dy=(scale*bitmap.getHeight()-bounds.height())*crop/2;
@@ -186,39 +221,76 @@ final class AppFolderArtwork {
         canvas.restoreToCount(save);
     }
 
-    private static Path tabbedBack(boolean square,boolean fill){
+    private static OutlinePath tabbedBack(boolean square){
         int shelf=square?24:19,radius=square?46:29,foot=square?356:200;
-        Path path=new Path();
-        path.moveTo(3,foot-radius);path.lineTo(3,3+radius);
-        path.quadTo(3,3,3+radius,3);
-        path.lineTo(square?105:125,3);
-        path.cubicTo(153,3,156,shelf,190,shelf);
-        path.lineTo(357-radius,shelf);path.quadTo(357,shelf,357,shelf+radius);
-        path.lineTo(357,foot-radius);
-        if(fill){
-            path.quadTo(357,foot,357-radius,foot);path.lineTo(3+radius,foot);
-            path.quadTo(3,foot,3,foot-radius);path.close();
-        }
-        return path;
+        OutlinePath outline=new OutlinePath();
+        outline.moveTo(3,foot-radius);
+        outline.lineTo(3,3+radius);
+        outline.quadTo(3,3,3+radius,3);
+        outline.lineTo(square?105:125,3);
+        outline.cubicTo(153,3,156,shelf,190,shelf);
+        outline.lineTo(357-radius,shelf);
+        outline.quadTo(357,shelf,357,shelf+radius);
+        outline.lineTo(357,foot-radius);
+        return outline;
     }
 
-    private static Path tabbedFront(boolean square){
+    private static void closeTabbedBack(OutlinePath outline,boolean square){
+        int radius=square?46:29,foot=square?356:200;
+        outline.quadTo(357,foot,357-radius,foot);
+        outline.lineTo(3+radius,foot);
+        outline.quadTo(3,foot,3,foot-radius);
+        outline.close();
+    }
+
+    private static OutlinePath tabbedFront(boolean square){
         int lip=square?171:94,lowerLip=square?197:118;
         int shoulder=square?40:29,foot=square?357:201,corner=square?48:32;
-        Path path=new Path();
-        path.moveTo(2,lip+shoulder);path.quadTo(2,lip,2+shoulder,lip);
-        path.lineTo(square?116:128,lip);
-        path.cubicTo(159,lip,166,lowerLip,210,lowerLip);
-        path.lineTo(358-shoulder,lowerLip);path.quadTo(358,lowerLip,358,lowerLip+shoulder);
-        path.lineTo(358,foot-corner);path.quadTo(358,foot,358-corner,foot);
-        path.lineTo(2+corner,foot);path.quadTo(2,foot,2,foot-corner);path.close();
-        return path;
+        OutlinePath outline=new OutlinePath();
+        outline.moveTo(2,lip+shoulder);
+        outline.quadTo(2,lip,2+shoulder,lip);
+        outline.lineTo(square?116:128,lip);
+        outline.cubicTo(159,lip,166,lowerLip,210,lowerLip);
+        outline.lineTo(358-shoulder,lowerLip);
+        outline.quadTo(358,lowerLip,358,lowerLip+shoulder);
+        outline.lineTo(358,foot-corner);
+        outline.quadTo(358,foot,358-corner,foot);
+        outline.lineTo(2+corner,foot);
+        outline.quadTo(2,foot,2,foot-corner);
+        outline.close();
+        return outline;
     }
 
-    private static Path circlePath(){
-        Path path=new Path();
-        path.addOval(CIRCLE_BOUNDS,Path.Direction.CW);
-        return path;
+    /** Keep the Android artwork and the phone preview on the same coordinates. */
+    private static final class OutlinePath {
+        final Path path=new Path();
+        final StringBuilder svg=new StringBuilder();
+
+        void moveTo(int x,int y){
+            path.moveTo(x,y);
+            svg.append('M').append(x).append(' ').append(y);
+        }
+
+        void lineTo(int x,int y){
+            path.lineTo(x,y);
+            svg.append(" L").append(x).append(' ').append(y);
+        }
+
+        void quadTo(int x1,int y1,int x2,int y2){
+            path.quadTo(x1,y1,x2,y2);
+            svg.append(" Q").append(x1).append(' ').append(y1).append(' ').append(x2).append(' ').append(y2);
+        }
+
+        void cubicTo(int x1,int y1,int x2,int y2,int x3,int y3){
+            path.cubicTo(x1,y1,x2,y2,x3,y3);
+            svg.append(" C").append(x1).append(' ').append(y1).append(' ').append(x2).append(' ').append(y2)
+                .append(' ').append(x3).append(' ').append(y3);
+        }
+
+        void close(){
+            path.close();
+            svg.append(" Z");
+        }
     }
 
     private static Path circleFront(){

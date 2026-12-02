@@ -286,17 +286,24 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     }
     private TextView appName(String value,float size){TextView label=new TextView(getContext());label.setText(value);label.setTextColor(UiPalette.TEXT);label.setShadowLayer(2.25f,0,1,UiPalette.INK);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);label.setGravity(Gravity.CENTER);label.setSingleLine(true);label.setEllipsize(android.text.TextUtils.TruncateAt.END);label.setIncludeFontPadding(false);return label;}
     private ImageView artCard(Bitmap art,String shape,String pkg,boolean outline){
-        boolean circle="circle".equals(shape);
+        boolean circle="circle".equals(shape),folder=AppFolderStore.isFolder(pkg);
+        AppFolderArtwork.Shape folderShape=folder?AppFolderArtwork.Shape.from(shape):null;
         ImageView image=outline?new ImageView(getContext()){
             private final RectF bounds=new RectF();
             @Override protected void onDraw(Canvas canvas){
                 super.onDraw(canvas);
+                if(folderShape!=null){
+                    bounds.set(getDrawable().getBounds());
+                    getImageMatrix().mapRect(bounds);
+                    appFocusOutline.drawFolder(canvas,bounds,folderShape,1);
+                    return;
+                }
                 bounds.set(0,0,getWidth(),getHeight());
                 float radius=circle?Math.min(getWidth(),getHeight())/2f:SurfaceCorners.artworkRadius(getWidth(),getHeight());
                 appFocusOutline.draw(canvas,bounds,radius,1);
             }
         }:new ImageView(getContext());
-        if(AppFolderStore.isFolder(pkg)){image.setImageBitmap(art);image.setScaleType(ImageView.ScaleType.FIT_CENTER);return image;}
+        if(folder){image.setImageBitmap(art);image.setScaleType(ImageView.ScaleType.FIT_CENTER);return image;}
         image.setImageDrawable(AppShapeDrawable.desktop(art,circle,AppArtwork.displayedAsContain(getContext(),pkg)));image.setScaleType(ImageView.ScaleType.FIT_XY);return image;}
     private void drawWallpaper(Canvas canvas,Paint paint){backgrounds.drawDockBackground(canvas,paint);}
     void previewBackground(String id,boolean weather,boolean dayNight,boolean muted){mediaPreview=id;previewWeather=weather;previewDayNight=dayNight;previewMuted=muted;refresh();}

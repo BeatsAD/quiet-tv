@@ -38,12 +38,12 @@ import { QuickIcon, quickSoundOn, type QuickIcons, type QuickItem } from './Quic
 import { DailyWallpaperDetails } from './DailyWallpaperDetails';
 import { DailyWallpaperSource } from './DailyWallpaperSource';
 import { TaskResult } from './TaskResult';
-import { ToolBody, WeatherSettings, WeatherSummary } from './Tools';
+import { BackupSettingsStatus, ToolBody, WeatherSettings, WeatherSummary } from './Tools';
 import { FILE_TRANSFER_TITLE, FileDetail, FileTransfer, fileSource, type FileSource } from './FileTransfer';
-import { visibleTasks, taskHasAction, taskNeedsAttention, timerSummary, missingSettings, fieldPresentation, desktopFieldIcons } from './presentation';
+import { visibleTasks, taskHasAction, taskNeedsAttention, timerSummary, missingSettings, fieldPresentation, desktopFieldIcons, hasSavedSourceMenu } from './presentation';
 import { useContentMotion, usePageMotion, type PageDirection } from './motion';
 import { AboutSettings, type AboutTab } from './AboutSettings';
-const tabs=['桌面显示','快捷控制','管理应用','儿童模式','工具','通用设置','更新与帮助'];
+const tabs=['桌面显示','快捷控制','管理应用','儿童模式','常用工具','通用设置','更新与帮助'];
 const childTab=3,toolsTab=4,generalTab=5,helpTab=6;
 const desktopCategories=[
   ['home','首屏'],['wallpaper','壁纸'],['apps','菜单栏'],
@@ -71,7 +71,7 @@ type Theme='system'|'light'|'dark';
 const themeLabels:Record<Theme,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 const shortForms=new Set(['text']);
 const confirmViews=new Set(['quick-reset','tool-confirm','app-confirm','remove-media']);
-const syncLabels={synced:'已同步',saving:'正在保存',checking:'结果待核对',offline:'正在重连',failed:'保存未完成',conflict:'设置有冲突',ended:'连接已结束'};
+const syncLabels={synced:'已同步',saving:'正在保存',checking:'结果未确认',offline:'正在重连',failed:'保存未完成',conflict:'设置有冲突',ended:'连接已结束'};
 export function App(){
   const feedback=useOperationFeedback();
   const [theme,setTheme]=useState<Theme>(()=>{
@@ -136,10 +136,10 @@ export function App(){
   const syncStatus=reconnecting?'offline':ended?'ended':checking?'checking':offline?'offline':hasConflicts?'conflict':hasRejections||client.endedOperation?'failed':sync.saving?'saving':'synced';
   const syncMessages=reconnecting?['正在连接电视…']:ended?[sync.connection.message||syncLabels.ended]:[
     ...(offline?[sync.connection.message||syncLabels.offline]:[]),
-    ...(checking?[`${metadata?.fields[receipt.field]?.title||'上次操作'}结果待核对`]:[]),
+    ...(checking?[`${metadata?.fields[receipt.field]?.title||'上次操作'}结果未确认`]:[]),
     ...(hasConflicts?['有设置已在电视上更改，手机输入已保留']:[]),
     ...(hasRejections?['部分手机输入保存未完成']:[]),
-    ...(client.endedOperation?['上次操作结果待核对。请查看电视当前状态。']:[]),
+    ...(client.endedOperation?['上次操作结果未确认。请查看电视当前状态。']:[]),
   ];
   useEffect(()=>{if(appConfirmation&&!trail.some(item=>item.kind==='app'&&item.id===appConfirmation.app.id))setAppConfirmation(null);},[appConfirmation,trail]);
   const quickServer=(client.frame?.domains.quick?.quickControls||[]) as string[],quickRevision=client.frame?.revisions.quick||'',quickGeneration=client.frame?.generation||'';
@@ -449,7 +449,7 @@ export function App(){
       <Icon name="ExclamationTriangleIcon"/>
       <div>{reviewSync||reconnecting?syncMessages.map(message=><div key={message}>{message}</div>):'正在等待电视确认…'}</div>
       {ended?<button className="text-action" onClick={()=>void client.reconnect()}>{client.restoreReview?'重新连接并查看结果':'重新连接'}</button>:
-        reviewSync&&!reconnecting&&<button className="text-action" onClick={()=>open({kind:'sync',title:'核对设置'},true)}>核对</button>}
+        reviewSync&&!reconnecting&&<button className="text-action" onClick={()=>open({kind:'sync',title:'设置同步'},true)}>查看同步状态</button>}
     </div>;
   }
   const homeApps=(metadata?.homeApps||[]) as TvApp[],allApps=(metadata?.apps||metadata?.homeApps||[]) as TvApp[];
@@ -461,7 +461,7 @@ export function App(){
   }
 
   function pickFile(kind:string,target='',fromFiles=false){if(upload||!canWrite)return;fileIntent.current={kind,target};fileInput.current!.multiple=kind==='wallpaper';fileInput.current!.accept=kind==='wallpaper'?(target==='wall'?staticWallpaperAccept:fromFiles?'*/*':wallpaperAccept):kind==='file'?'*/*':kind==='backup'?'.json,.zip,application/json,application/zip':'image/*';fileInput.current!.click();}
-  async function sendFile(apply:boolean,prepared?:File){if(!file||upload)return false;const epoch=viewEpoch.current,context=feedbackKey(view),selected=prepared||file,kind=fileIntent.current.kind,resultLabel=kind==='icon'?'更换图标':kind==='file'?'发送文件':'上传素材',applyNow=['file','backup'].includes(kind)?false:apply;setError('');setUpload({name:selected.name,percent:0,message:'等待电视接收',context});try{const task=await client.upload(selected,kind,applyNow,fileIntent.current.target,(percent,message)=>setUpload({name:selected.name,percent,message,context}),cancel=>{cancelUpload.current=cancel;});setFile(null);feedback(taskNotice(resultLabel,task)||{kind:'info',title:'上传结果待核对',detail:task.message});if(epoch===viewEpoch.current){if(taskHasAction(task)||taskNeedsAttention(task))operationTasks.current[context]=[task.id];else if(kind==='icon'&&trail.at(-2)?.kind==='app-icons'){history.go(-2);}else back();}return true;}catch(error){const detail=error instanceof Error?error.message:'上传结果待核对';if(epoch===viewEpoch.current)setError(detail);feedback(error instanceof UploadError?taskNotice(resultLabel,error.task)||{kind:'info',title:'上传结果待核对',detail}:{kind:error instanceof ApiError&&error.status<500?'error':'info',title:error instanceof ApiError&&error.status<500?(kind==='icon'?'更换图标失败':'上传失败'):'上传结果待核对',detail});return false;}finally{setUpload(null);cancelUpload.current=null;}}
+  async function sendFile(apply:boolean,prepared?:File){if(!file||upload)return false;const epoch=viewEpoch.current,context=feedbackKey(view),selected=prepared||file,kind=fileIntent.current.kind,resultLabel=kind==='icon'?'更换图标':kind==='file'?'发送文件':'上传素材',applyNow=['file','backup'].includes(kind)?false:apply;setError('');setUpload({name:selected.name,percent:0,message:'等待电视接收',context});try{const task=await client.upload(selected,kind,applyNow,fileIntent.current.target,(percent,message)=>setUpload({name:selected.name,percent,message,context}),cancel=>{cancelUpload.current=cancel;});setFile(null);feedback(taskNotice(resultLabel,task)||{kind:'info',title:'上传结果未确认',detail:task.message});if(epoch===viewEpoch.current){if(taskHasAction(task)||taskNeedsAttention(task))operationTasks.current[context]=[task.id];else if(kind==='icon'&&trail.at(-2)?.kind==='app-icons'){history.go(-2);}else back();}return true;}catch(error){const detail=error instanceof Error?error.message:'上传结果未确认';if(epoch===viewEpoch.current)setError(detail);feedback(error instanceof UploadError?taskNotice(resultLabel,error.task)||{kind:'info',title:'上传结果未确认',detail}:{kind:error instanceof ApiError&&error.status<500?'error':'info',title:error instanceof ApiError&&error.status<500?(kind==='icon'?'更换图标失败':'上传失败'):'上传结果未确认',detail});return false;}finally{setUpload(null);cancelUpload.current=null;}}
   function feedbackKey(view?:View){return view?`${view.kind}:${view.id||''}:${(view.keys||[]).join(',')}`:`tab:${tab}`;}
   function taskDomains(view:View|undefined):string[]{
     if(view?.kind==='update')return ['update'];
@@ -473,12 +473,13 @@ export function App(){
     if((view.kind==='tool'&&(view.id==='desktop-switch'||view.id==='guard'))||(view.kind==='tool-confirm'&&view.id==='desktopSwitch'))return ['desktopSwitch'];
     if((view.kind==='tool'&&(view.id==='inputs'||view.id?.startsWith('input-')))||(view.kind==='tool-confirm'&&view.id==='inputs'))return ['inputs'];
     if(view.kind==='tool'&&view.id==='boot-ads')return ['bootAds'];
+    if(view.kind==='tool'&&view.id==='weather-sources')return ['weather'];
     if(view.kind==='tool-confirm'&&view.id==='backup')return ['backup'];
     if(view.kind==='tool')return view.id==='backup'||view.id?.startsWith('backup-')?['backup']:['files','file-browser','file-detail','file-preview'].includes(view.id||'')?['files']:(view.id==='diagnostics'||view.id?.startsWith('diagnostic-'))?['diagnostics']:[];
     return [];
   }
   function uploadDomain(){const kind=fileIntent.current.kind;return kind==='icon'?'icons':kind==='cover'?'apps':kind==='avatar'?'greeting':kind==='backup'?'backup':kind==='file'?'files':fileIntent.current.target==='screensaver'?'screensaver':'wallpaper';}
-  function taskFeedback(view:View|undefined){return <>{client.restoring&&<div className="transfer-status" role="status"><strong>{client.restoreStatus.message}</strong><span>处理完成前仅可查看</span></div>}{upload&&(upload.context===feedbackKey(view)||view?.kind==='tool'&&view.id==='files'&&fileIntent.current.kind==='file')&&<div className="transfer-status" role="status"><strong>{upload.name}</strong><progress max={100} value={upload.percent}/><span>{upload.message} {upload.percent}%</span><button className="text-action" onClick={()=>void cancelUpload.current?.().catch(error=>setError(error.message))}>取消上传</button></div>}{visibleTasks(client.tasks(),taskDomains(view),dismissedTasks,!!upload,operationTasks.current[feedbackKey(view)]).filter(task=>{if(task.domain==='files'&&['browse','permission'].includes(task.kind))return false;if(task.domain==='diagnostics'&&view?.kind==='tool'&&(view.id==='diagnostics'||view.id?.startsWith('diagnostic-')))return false;if(task.domain==='backup'&&typeof task.result?.download==='string'&&typeof task.result.backupId==='string'&&view?.kind==='tool'&&(view.id==='backup'||view.id?.startsWith('backup-')))return ['backup-download','backup-detail'].includes(view.id||'')&&task.result.backupId===view.keys?.[0];return taskHasAction(task)||task.message!==error&&task.message!==client.problem&&!(view?.id==='backup'&&task.message===v.backupError);}).map(task=><TaskResult key={task.id} task={task} client={client} uploading={!!upload} onDismiss={dismissTask} onReview={id=>open({kind:'tool',id:'backup-draft',title:'核对导入备份',keys:[id]},true)} onCancel={id=>void perform('uploads','cancel',id)}/>)}</>;}
+  function taskFeedback(view:View|undefined){return <>{client.restoring&&<div className="transfer-status" role="status"><strong>{client.restoreStatus.message}</strong><span>处理完成前仅可查看</span></div>}{upload&&(upload.context===feedbackKey(view)||view?.kind==='tool'&&view.id==='files'&&fileIntent.current.kind==='file')&&<div className="transfer-status" role="status"><strong>{upload.name}</strong><progress max={100} value={upload.percent}/><span>{upload.message} {upload.percent}%</span><button className="text-action" onClick={()=>void cancelUpload.current?.().catch(error=>setError(error.message))}>取消上传</button></div>}{visibleTasks(client.tasks(),taskDomains(view),dismissedTasks,!!upload,operationTasks.current[feedbackKey(view)]).filter(task=>{if(task.domain==='files'&&['browse','permission'].includes(task.kind))return false;if(task.domain==='diagnostics'&&view?.kind==='tool'&&(view.id==='diagnostics'||view.id?.startsWith('diagnostic-')))return false;if(task.domain==='backup'&&task.kind==='create'&&['backup','backup-history'].includes(view?.id||'')&&client.frame?.domains.backup?.backupCapture)return false;if(task.domain==='backup'&&typeof task.result?.download==='string'&&typeof task.result.backupId==='string'&&view?.kind==='tool'&&(view.id==='backup'||view.id?.startsWith('backup-')))return ['backup-download','backup-detail'].includes(view.id||'')&&task.result.backupId===view.keys?.[0];return taskHasAction(task)||task.message!==error&&task.message!==client.problem&&!(view?.id==='backup'&&task.message===v.backupError);}).map(task=><TaskResult key={task.id} task={task} client={client} uploading={!!upload} onDismiss={dismissTask} onReview={id=>open({kind:'tool',id:'backup-draft',title:'查看导入的备份',keys:[id]},true)} onCancel={id=>void perform('uploads','cancel',id)}/>)}</>;}
   function mediaHint(item:Media){const parts=[];if(item.width>0&&item.height>0)parts.push(`${item.width} × ${item.height}`);if(item.bytes>0)parts.push(fileSize(item.bytes));if(item.video&&item.durationMs>0){const seconds=Math.round(item.durationMs/1000);parts.push(`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`);}return parts.join('  ');}
   function screensaverSettings(){
     const clock=saverClockLayout(v);
@@ -831,14 +832,10 @@ export function App(){
     finally{setPairingBusy(false);}
   }
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
-  function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open} run={perform} busy={busy}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={client.restoring?client.restoreStatus.message:client.restoreStatus.canRetry||v.backupError?'读取待核对':((v.backups||[]) as unknown[]).length?`${((v.backups||[]) as unknown[]).length}份备份`:'尚未备份'} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':(client.frame?.domains.inputs?.configuration as Record<string,unknown>|undefined)?.entry?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
+  function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
         onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
-    </Group>
-    {client.frame?.domains.cache&&<Group title="存储与缓存">
-      <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate
-        onClick={()=>open({kind:'tool',title:'清除缓存',id:'cache'})}/>
-    </Group>}</>;}
+    </Group></>;}
   const appFolders=folderState(client);
   function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){
@@ -849,7 +846,17 @@ export function App(){
         <Switch title="自动更新" checked={automaticUpdate} disabled={busy||!canWrite}
           onChange={()=>void perform('update','automaticUpdate',!automaticUpdate)}/>
       </Row>}
-    </Group><Group title="问题与反馈">{actionExists('diagnostics.export')&&<Row title="诊断日志" icon="FileTextIcon" navigate onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'})}/>}<Row title="加入交流群" value="提反馈  提建议" icon="PersonIcon" navigate onClick={()=>open({kind:'community',title:'加入交流群'})}/></Group><Group title="关于"><Row title="关于 Quiet TV" value="版本与设备信息" icon="InfoCircledIcon" navigate onClick={()=>open({kind:'about',title:'关于 Quiet TV'})}/></Group></>;
+    </Group>
+    {client.frame?.domains.cache&&<Group title="存储与缓存">
+      <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate
+        onClick={()=>open({kind:'tool',title:'清除缓存',id:'cache'})}/>
+    </Group>}
+    <Group title="问题与反馈">{actionExists('diagnostics.export')&&<Row title="诊断日志" icon="FileTextIcon" navigate onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'})}/>}<Row title="加入交流群" value="提反馈  提建议" icon="PersonIcon" navigate onClick={()=>open({kind:'community',title:'加入交流群'})}/></Group><Group title="关于"><Row title="关于 Quiet TV" value="版本与设备信息" icon="InfoCircledIcon" navigate onClick={()=>open({kind:'about',title:'关于 Quiet TV'})}/></Group></>;
+  }
+  function homeButtonIcon(id:string){
+    const catalog=(metadata?.quickCatalog||[]) as QuickItem[];
+    const glyph=catalog.find(item=>item.id===id)?.glyph||id;
+    return <QuickIcon glyph={glyph} icons={metadata?.quickIcons as QuickIcons|undefined} fallback={quickGlyph(id)} className="row-icon"/>;
   }
   function sheet(view:View){switch(view.kind){
     case 'tool':
@@ -992,11 +999,11 @@ export function App(){
         onClick={()=>{client.update('dockApps',[...ids,app.id]);back();}}/>)}</Group>
         :<EmptyState icon="PanelBottomIcon" title="暂无可添加的 Dock 应用"/>;
     }
-    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={catalog.find(item=>item.id===id)?.title||id} icon={quickGlyph(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button><button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}{ids.length<3&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}</Group>;}
+    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={catalog.find(item=>item.id===id)?.title||id} icon={homeButtonIcon(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button><button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}{ids.length<3&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}</Group>;}
     case 'button-picker':{
       const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];
       const available=catalog.filter(item=>!ids.includes(item.id));
-      return available.length?<Group>{available.map(item=><Row key={item.id} title={item.title} icon={quickGlyph(item.id)}
+      return available.length?<Group>{available.map(item=><Row key={item.id} title={item.title} icon={homeButtonIcon(item.id)}
         onClick={()=>{client.update('homeButtons',view.id?ids.map(id=>id===view.id?item.id:id):[...ids,item.id]);back();}}/>)}</Group>
         :<EmptyState icon="SquareMousePointerIcon" title={view.id?'暂无可替换的首页按钮':'暂无可添加的首页按钮'}/>;
     }
@@ -1138,7 +1145,7 @@ export function App(){
         <p>电视当前值  {settingText(draft.key,draft.televisionValue)}</p>
         <p>手机输入  {settingText(draft.key,draft.value)}</p>
         {draft.error&&<p className="form-error">{draft.error}</p>}
-        {draft.state==='checking'&&<p>正在核对这项操作的回执</p>}
+        {draft.state==='checking'&&<p>正在向电视查询这项操作的结果</p>}
         {['conflict','rejected'].includes(draft.state)&&<div className="sync-draft-actions">
           <button className="text-action" disabled={!sync.canDiscard} onClick={()=>client.useTelevision(draft.key)}>采用电视值</button>
           <button className="text-action" disabled={!sync.canReapply} onClick={()=>void client.retry(draft.key,client.frame?.revisions[draft.domain])}>应用此项手机修改</button>
@@ -1146,10 +1153,10 @@ export function App(){
       </div>)}</Group>}
       {client.endedOperation&&<Group>
         <Row title="上次操作" value={client.endedOperation}/>
-        <Row title="已在电视核对" onClick={()=>client.clearEndedOperation()}/>
+        <Row title="已在电视查看结果" onClick={()=>client.clearEndedOperation()}/>
       </Group>}
       {ended?<button className="primary-button" onClick={()=>void client.reconnect()}>{client.restoreReview?'重新连接并查看结果':'重新连接'}</button>:
-        <button className="secondary-button" disabled={!sync.canRefresh||reconnecting} onClick={()=>void client.refresh()}>{checking?'核对原操作':'重新读取电视配置'}</button>}
+        <button className="secondary-button" disabled={!sync.canRefresh||reconnecting} onClick={()=>void client.refresh()}>{checking?'刷新操作结果':'重新读取电视配置'}</button>}
     </>;
     default:return <p className="section-note">正在读取电视提供的可用操作</p>;
   }}
@@ -1213,7 +1220,7 @@ export function App(){
           if(field==='remove'&&['file-detail','backup-detail'].includes(parent?.id||''))history.go(-2);
           else back();
         }}>
-        {exists?<p className="backup-confirm-copy">{message}</p>:<p>此项目已不可用。请返回列表核对。</p>}{detail}
+        {exists?<p className="backup-confirm-copy">{message}</p>:<p>此项目已不可用。请返回列表查看。</p>}{detail}
       </ConfirmDialog>;
     }
   }
@@ -1245,7 +1252,7 @@ export function App(){
     ?appFolders.folders.find(folder=>folder.id===pageView.keys?.[0])?.name:undefined;
   const pageTitle=currentFolderName||(pageView?viewTitle(pageView):'');
   const syncControl=<button type="button" className={`sync-status ${syncStatus}`} aria-label={`同步状态  ${syncLabels[syncStatus]}`} aria-disabled={!reviewSync}
-    onClick={()=>reviewSync&&open({kind:'sync',title:'核对设置'},true)}>
+    onClick={()=>reviewSync&&open({kind:'sync',title:'设置同步'},true)}>
     <Icon name={syncStatus==='synced'?'CheckCircledIcon':syncStatus==='saving'?'UpdateIcon':'ExclamationTriangleIcon'}/>{syncLabels[syncStatus]}
   </button>;
   return <div ref={root} className="quiet-app" onPointerDownCapture={event=>{event.currentTarget.dataset.inputModality='pointer';}}

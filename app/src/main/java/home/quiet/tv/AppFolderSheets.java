@@ -163,7 +163,7 @@ final class AppFolderSheets {
             if(first==null)first=choice;
         }
         grid.finish();
-        if(first==null)sheet.text("暂无可添加的应用");
+        if(first==null)sheet.emptyListMessage("暂无可添加的应用");
         show(first==null?navigation:first);
     }
 
@@ -350,7 +350,7 @@ final class AppFolderSheets {
             if(add){
                 paint.setColor(UiPalette.CONTROL);
                 SurfaceCorners.draw(canvas,frame,radius,radius,paint);
-            }else AppFolderArtwork.drawCover(canvas,artwork,frame,radius,0,255,paint,clip,scratch);
+            }else AppFolderArtwork.drawCover(canvas,artwork,frame,radius,0,255,false,paint,clip,scratch);
 
             boolean focused=((View)getParent()).isFocused()&&hasWindowFocus();
             if(focused||add)SurfaceCorners.artworkEdge(canvas,frame,radius,ui.px(focused?1.5f:.75f),

@@ -12,7 +12,16 @@ final class DesktopBackupStore {
     static final class Entry {
         final DesktopBackupRecord record;
         final JSONObject sources;
+        private long configurationBytes=-1,archiveBytes=-1;
         Entry(DesktopBackupRecord record,JSONObject sources){this.record=record;this.sources=sources;}
+        synchronized long estimate(boolean media)throws IOException{
+            if(media){
+                if(archiveBytes<0)archiveBytes=DesktopBackupArchive.estimate(record,true);
+                return archiveBytes;
+            }
+            if(configurationBytes<0)configurationBytes=DesktopBackupArchive.estimate(record,false);
+            return configurationBytes;
+        }
     }
     private final Context context;
     final DesktopBackupSnapshot snapshots;
@@ -39,7 +48,7 @@ final class DesktopBackupStore {
     synchronized List<Entry> entries()throws IOException{checkIndex();return new ArrayList<>(entries);}
     synchronized Entry find(String id)throws IOException{checkIndex();for(Entry entry:entries)if(entry.record.id.equals(id))return entry;throw new IOException("备份记录已不可用，请重新读取");}
     synchronized void remove(String id)throws IOException{
-        find(id);DesktopBackupRecord.require(!recoveryPending(),"桌面恢复尚未完成，请核对恢复结果后再删除备份");
+        find(id);DesktopBackupRecord.require(!recoveryPending(),"桌面恢复尚未完成，请等恢复结束后再删除备份");
         try{JSONArray records=new JSONArray();for(Entry entry:entries)if(!entry.record.id.equals(id))records.put(new JSONObject().put("record",entry.record.json).put("sources",entry.sources));JSONObject next=new JSONObject(index.toString());next.put("records",records);save(next);}
         catch(JSONException failure){throw new IOException("备份记录未删除，请重新读取",failure);}
         // Only remove the selected restore point. Live, shared and imported media files stay intact.
@@ -49,9 +58,13 @@ final class DesktopBackupStore {
     synchronized void software(String version)throws IOException{try{JSONObject next=new JSONObject(index.toString());next.put("software",version);save(next);}catch(JSONException failure){throw new IOException("升级保护标记未保存",failure);}}
     synchronized void automatic(boolean value)throws IOException{try{JSONObject next=new JSONObject(index.toString());next.put("automatic",value);save(next);}catch(JSONException failure){throw new IOException("自动备份设置未保存",failure);}}
     private void save(JSONObject next)throws IOException{checkIndex();ensure();write(indexFile,next);index=next;load();}
-    synchronized Entry capture(String kind)throws IOException{
-        checkIndex();Entry entry=snapshot(kind);if(kind.equals("auto")&&!entries.isEmpty()&&entries.get(0).record.fingerprint.equals(entry.record.fingerprint))return entries.get(0);
-        return add(entry);
+    Entry capture(String kind)throws IOException{
+        Entry entry=snapshot(kind);
+        synchronized(this){
+            checkIndex();
+            if(kind.equals("auto")&&!entries.isEmpty()&&entries.get(0).record.fingerprint.equals(entry.record.fingerprint))return entries.get(0);
+            return add(entry);
+        }
     }
     private Entry snapshot(String kind)throws IOException{
         DesktopBackupRecord record=snapshots.capture(kind);

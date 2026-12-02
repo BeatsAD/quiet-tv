@@ -11,7 +11,7 @@ export const fieldPresentation:Record<string,{title:string;icon?:string}>={
   weatherEnabled:{title:'天气',icon:'SunIcon'},autoLocation:{title:'自动定位',icon:'TargetIcon'},provider:{title:'天气来源',icon:'LayersIcon'},
   keySounds:{title:'按键音',icon:'SpeakerLoudIcon'},keySoundTheme:{title:'按键音色'},wallSound:{title:'背景声音'},wallMode:{title:'切换方式'},rotation:{title:'轮换间隔'},dayNight:{title:'随昼夜变化'},
   idle:{title:'闲置等待时间'},saverDoubleOk:{title:'双击 OK 进屏保'},saverContent:{title:'屏保内容'},saverSound:{title:'屏保声音'},quickControlVisibility:{title:'快捷控制按钮'},saverClock:{title:'显示时钟'},saverWeather:{title:'显示天气'},
-  quizInterval:{title:'答题间隔'},quizGrade:{title:'年级'},restTheme:{title:'休息屏保'},boot:{title:'开机去向'},bootWaitNetwork:{title:'等待联网后启动'},bootDelaySeconds:{title:'启动延迟'},volume:{title:'音量'},
+  quizInterval:{title:'答题间隔'},quizGrade:{title:'年级'},restTheme:{title:'休息屏保'},boot:{title:'开机去向'},bootWakeEnabled:{title:'待机唤醒后也打开应用'},volume:{title:'音量'},
 };
 
 export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
@@ -35,7 +35,11 @@ export const desktopFieldIcons: Readonly<Partial<Record<string,string>>> = {
 };
 
 export function timerSummary(state:unknown){return ({OFF:'未开启',CONNECTING:'连接中',READY:'已连接',FAULT:'服务异常',UNKNOWN:'状态待核对'} as Record<string,string>)[String(state)]||'状态待核对';}
-export function guardSummary(code:unknown){return ({incomplete:'尚未完成',paused:'已暂停',pending:'待验证',unconfigured:'尚未配置',repair:'需要修复',limited:'能力受限',verified:'已验证可用'} as Record<string,string>)[String(code)]||'状态待核对';}
+export function guardSummary(code:unknown){return ({incomplete:'尚未完成',paused:'已暂停',pending:'待验证',unconfigured:'尚未配置',repair:'需要修复',limited:'能力受限',verified:'已验证可用'} as Record<string,string>)[String(code)]||'无法确认桌面状态';}
+export function hasSavedSourceMenu(configuration:unknown){
+  const entry=(configuration as {entry?:unknown}|null|undefined)?.entry;
+  return entry!==null&&typeof entry==='object'&&'id' in entry;
+}
 
 export function taskHasAction(task:Task){return typeof task.result?.download==='string'||typeof task.result?.draftId==='string';}
 export function taskNeedsAttention(task:Task){return ['failed','unknown'].includes(task.state)||task.result?.requiresReview===true||task.result?.waitingTelevision===true;}

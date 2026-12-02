@@ -20,7 +20,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
     private volatile boolean closed;
     private boolean busy;
     private LinearLayout root;
-    private TextView status;
+    private TextView status,empty;
     private ListView list;
     private File boundary,folder;
     private Button choose;
@@ -32,7 +32,17 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(32,24,32,24);root.setBackgroundColor(0xff000000);setContentView(root);
         Button back=new KeyFeedback.Button(this);back.setText("取消");back.setOnClickListener(v->{finish();KeyFeedback.returned(this);});root.addView(back);
         status=new TextView(this);status.setTextColor(UiPalette.TEXT);status.setTextSize(20);status.setPadding(0,16,0,16);root.addView(status);
-        list=new KeyFeedback.List(this);root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout content=new FrameLayout(this);
+        list=new KeyFeedback.List(this);
+        content.addView(list,new FrameLayout.LayoutParams(-1,-1));
+        empty=new TextView(this);
+        empty.setTextColor(UiPalette.SECONDARY);
+        empty.setTextSize(20);
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(24,0,24,0);
+        empty.setVisibility(View.GONE);
+        content.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+        root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         choose=new KeyFeedback.Button(this);choose.setText("系统选择文件");choose.setOnClickListener(v->systemPicker());root.addView(choose);files();
     }
     private void systemPicker(){
@@ -58,7 +68,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         if(request==2){browse(null);if(results.length==0||results[0]!=PackageManager.PERMISSION_GRANTED)status.setText("未获得完整读取授权，可使用系统选择文件或局域网上传。");}
     }
     private void browse(File target){
-        folder=target;int request=++listing;status.setText("正在读取目录…");list.setEnabled(false);
+        folder=target;int request=++listing;status.setText("");showEmpty("正在读取目录…");list.setVisibility(View.INVISIBLE);list.setEnabled(false);
         worker.execute(()->{
             ArrayList<File> choices=new ArrayList<>();
             try{
@@ -71,7 +81,11 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
                 }
             }catch(SecurityException ignored){choices.clear();}
             runOnUiThread(()->{
-                if(closed||request!=listing)return;list.setEnabled(true);status.setText(choices.isEmpty()?"没有可读取的文件；请检查 U 盘是否已挂载或使用局域网上传。":target==null?"选择本地存储或 U 盘":"选择图片或视频  "+target.getName());
+                if(closed||request!=listing)return;
+                list.setVisibility(View.VISIBLE);
+                list.setEnabled(true);
+                showEmpty(choices.isEmpty()?"没有可读取的文件；请检查 U 盘是否已挂载或使用局域网上传。":"");
+                if(!choices.isEmpty())status.setText(target==null?"选择本地存储或 U 盘":"选择图片或视频  "+target.getName());
                 ArrayList<String> labels=new ArrayList<>();if(target!=null)labels.add("返回上一级");for(File file:choices)labels.add(target==null?(file.equals(Environment.getExternalStorageDirectory())?"本地存储":"U 盘  "+file.getName()):file.isDirectory()?"[文件夹] "+file.getName():file.getName());
                 list.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,labels));
                 list.setOnItemClickListener((p,v,index,id)->{
@@ -83,12 +97,16 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
             });
         });
     }
+    private void showEmpty(String message){
+        empty.setText(message);
+        empty.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
+    }
     private static void addRoot(List<File> roots,File file){
         if(!file.isDirectory()||!file.canRead())return;
         try{for(File root:roots)if(root.getCanonicalFile().equals(file.getCanonicalFile()))return;roots.add(file);}catch(IOException ignored){}
     }
     private void importFile(Uri uri,File file){
-        if(busy)return;busy=true;list.setEnabled(false);status.setText("正在导入，完成后可拔出 U 盘…");
+        if(busy)return;busy=true;list.setEnabled(false);showEmpty("");status.setText("正在导入，完成后可拔出 U 盘…");
         worker.execute(()->{
             try{
                 String name=file==null?"wallpaper":file.getName(),mime=file==null?getContentResolver().getType(uri):null;long size=file==null?-1:file.length();

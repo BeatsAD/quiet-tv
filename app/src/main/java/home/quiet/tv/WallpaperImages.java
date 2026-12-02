@@ -204,7 +204,7 @@ final class WallpaperImages {
         }catch(IOException|RuntimeException|OutOfMemoryError unavailable){return null;}
         finally{if(decoder!=null)decoder.recycle();}
     }
-    private static Matrix orientation(ExifInterface exif){
+    static Matrix orientation(ExifInterface exif){
         Matrix matrix=new Matrix();if(exif.isFlipped())matrix.postScale(-1,1);matrix.postRotate(exif.getRotationDegrees());return matrix;
     }
     static int displaySample(int width,int height,int targetWidth,int targetHeight,int memoryEdge){

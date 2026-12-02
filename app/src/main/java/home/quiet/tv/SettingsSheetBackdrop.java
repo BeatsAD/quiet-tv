@@ -12,6 +12,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     static final float DIM_AMOUNT=0x35/255f;
     static final int DARK_TINT=0x35000000,DARK_SHADE_TOP=0x1f000000,DARK_SHADE_BOTTOM=0x33000000;
     static final int DARK_EDGE=0x4dffffff,DARK_FLAT=0xff202124;
+    private static final float SHADOW_RADIUS=7.68f,SHADOW_OFFSET=2.4f;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final RectF area=new RectF();
     private final View panel;
@@ -19,9 +20,10 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private Bitmap shaderImage;
     private BitmapShader imageShader;
     private final Matrix imageMatrix=new Matrix();
+    private final Matrix shadeMatrix=new Matrix();
     private Shader shade;
-    private float shadeBottom,cornerRadius=SurfaceCorners.PANEL;
-    private boolean prepared,light,capsule,translucentFallback,coolTint;
+    private float cornerRadius=SurfaceCorners.PANEL;
+    private boolean prepared,light,capsule,translucentFallback;
     private Runnable firstFrameReady,pendingReady;
     private volatile int generation;
     private final ManagementUi host;
@@ -56,7 +58,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     }
     // Plain dialogs and AlertDialogs keep their layouts/listeners; observe their window through the panel.
     void followWindowFocus(){followFocus=true;if(panel.getWindowToken()!=null)watchFocus();}
-    private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(image==null&&glassStyle.rendering())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
+    private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(background!=null&&image==null&&glassStyle.rendering())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
     void release(){++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
     @Override public void glassChanged(){
         Runnable pending=firstFrameReady;
@@ -77,7 +79,6 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         if(glassStyle.rendering()&&panel.getWindowToken()!=null&&panel.isShown()&&panel.hasWindowFocus())prepare(true,null);
     }
     void light(){light=true;shade=null;invalidateSelf();}
-    void coolTint(boolean enabled){if(coolTint!=enabled){coolTint=enabled;shade=null;invalidateSelf();}}
     SettingsSheetBackdrop cornerRadius(float radius){cornerRadius=radius;invalidateSelf();return this;}
     SettingsSheetBackdrop capsule(){capsule=true;return this;}
     SettingsSheetBackdrop translucentFallback(){translucentFallback=true;return this;}
@@ -105,7 +106,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     void prepareForFocusedWindow(Runnable ready){prepare(true,ready);}
     private void prepare(boolean refresh,Runnable complete){
         if(complete!=null)pendingReady=complete;
-        if(!glassStyle.rendering()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
+        if(background==null||!glassStyle.rendering()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
         Bitmap captured;
@@ -141,23 +142,70 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         image.setPixels(pixels,0,w,0,0,w,h);return true;
     }
     @Override public void draw(Canvas canvas){
+        area.set(getBounds());
+        drawSurface(canvas,null);
+    }
+    void drawAnimated(Canvas canvas,RectF bounds,Path outline,int opacity){
+        if(opacity==0||bounds.isEmpty())return;
+        area.set(bounds);
+        if(opacity==255){
+            drawSurface(canvas,outline);
+            return;
+        }
+        // Fade the composed surface together while the folder outline moves.
+        float outset=(SHADOW_RADIUS+SHADOW_OFFSET)*unit;
+        int layer=canvas.saveLayerAlpha(area.left-outset,area.top-outset,area.right+outset,area.bottom+outset,opacity,Canvas.ALL_SAVE_FLAG);
+        drawSurface(canvas,outline);
+        canvas.restoreToCount(layer);
+    }
+    private void drawSurface(Canvas canvas,Path outline){
+        if(area.isEmpty())return;
         if(!glassStyle.rendering()&&image!=null)release();
-        area.set(getBounds());float radius=capsule?area.height()/2:(light?18:cornerRadius)*unit;paint.setShader(null);
+        float radius=capsule?area.height()/2:(light?18:cornerRadius)*unit;
+        paint.setShader(null);
         if(image!=null||!translucentFallback){
             paint.setColor(light?0xffcdd4e2:Color.BLACK);
-            if(glassStyle.rendering()&&!capsule)paint.setShadowLayer(7.68f*unit,0,2.4f*unit,0x21000000);
-            SurfaceCorners.draw(canvas,area,radius,radius,paint);
+            if(glassStyle.rendering()&&!capsule)paint.setShadowLayer(SHADOW_RADIUS*unit,0,SHADOW_OFFSET*unit,0x21000000);
+            drawShape(canvas,outline,radius);
             paint.clearShadowLayer();
         }
-        if(image!=null){if(shaderImage!=image){shaderImage=image;imageShader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}panel.getLocationOnScreen(position);imageMatrix.setScale(screenWidth/image.getWidth(),screenHeight/image.getHeight());imageMatrix.postTranslate(-position[0],-position[1]);imageShader.setLocalMatrix(imageMatrix);paint.setShader(imageShader);SurfaceCorners.draw(canvas,area,radius,radius,paint);paint.setShader(null);paint.setColor(light?0xf2d4dae8:DARK_TINT);SurfaceCorners.draw(canvas,area,radius,radius,paint);if(shade==null||shadeBottom!=area.bottom){
-            shadeBottom=area.bottom;
-            int top=light?0x0cffffff:coolTint?0x80213d59:DARK_SHADE_TOP;
-            int bottom=light?0x15001058:coolTint?0x84101b2a:DARK_SHADE_BOTTOM;
-            shade=new LinearGradient(0,0,0,area.bottom,top,bottom,Shader.TileMode.CLAMP);
-        }paint.setShader(shade);}
-        else paint.setColor(light?0xffcdd4e2:translucentFallback?0xcc202124:DARK_FLAT);
-        if(capsule){paint.setShader(null);paint.setColor(image==null?0xff454641:0x88545550);SurfaceCorners.draw(canvas,area,radius,radius,paint);return;}
-        SurfaceCorners.draw(canvas,area,radius,radius,paint);paint.setShader(null);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.75f*unit);paint.setColor(light?0xe6ffffff:DARK_EDGE);area.inset(.375f*unit,.375f*unit);SurfaceCorners.draw(canvas,area,radius-.375f*unit,radius-.375f*unit,paint);paint.setStyle(Paint.Style.FILL);
+        if(image!=null){
+            if(shaderImage!=image){shaderImage=image;imageShader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
+            panel.getLocationOnScreen(position);
+            imageMatrix.setScale(screenWidth/image.getWidth(),screenHeight/image.getHeight());
+            imageMatrix.postTranslate(-position[0],-position[1]);
+            imageShader.setLocalMatrix(imageMatrix);
+            paint.setShader(imageShader);
+            drawShape(canvas,outline,radius);
+            paint.setShader(null);
+            paint.setColor(light?0xf2d4dae8:DARK_TINT);
+            drawShape(canvas,outline,radius);
+            if(shade==null){
+                int top=light?0x0cffffff:DARK_SHADE_TOP;
+                int bottom=light?0x15001058:DARK_SHADE_BOTTOM;
+                shade=new LinearGradient(0,0,0,1,top,bottom,Shader.TileMode.CLAMP);
+            }
+            shadeMatrix.setScale(1,area.height());
+            shadeMatrix.postTranslate(0,area.top);
+            shade.setLocalMatrix(shadeMatrix);
+            paint.setShader(shade);
+        }else paint.setColor(light?0xffcdd4e2:translucentFallback?0xcc202124:DARK_FLAT);
+        if(capsule){paint.setShader(null);paint.setColor(image==null?0xff454641:0x88545550);drawShape(canvas,outline,radius);return;}
+        drawShape(canvas,outline,radius);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(.75f*unit);
+        paint.setColor(light?0xe6ffffff:DARK_EDGE);
+        if(outline==null){
+            area.inset(.375f*unit,.375f*unit);
+            radius-=.375f*unit;
+        }
+        drawShape(canvas,outline,radius);
+        paint.setStyle(Paint.Style.FILL);
+    }
+    private void drawShape(Canvas canvas,Path outline,float radius){
+        if(outline==null)SurfaceCorners.draw(canvas,area,radius,radius,paint);
+        else canvas.drawPath(outline,paint);
     }
     @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
     @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}

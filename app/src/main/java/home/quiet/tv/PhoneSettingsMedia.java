@@ -71,7 +71,7 @@ final class PhoneSettingsMedia {
             };
             JSONObject result=new JSONObject();String message;
             if("file".equals(upload.kind)){result=files.receive(progress,length,upload.name,valid::valid,(n,total)->job.stage("正在传输文件",(int)(n*100/total)));message="文件已保存到电视已接收";}
-            else if("backup".equals(upload.kind)){committing=true;result=backups.receive(progress,length,valid::valid);message="备份已校验，请核对内容并确认导入；当前桌面未改变";}
+            else if("backup".equals(upload.kind)){committing=true;result=backups.receive(progress,length,valid::valid);message="备份检查通过。打开详情即可查看并保存";}
             else if("wallpaper".equals(upload.kind)){
                 prepared=WallpaperImport.prepare(context,progress,length,upload.name,WallpaperImport.video(upload.name,upload.mime),valid,"phone");
                 committing=true;WallpaperCatalog.Entry entry=prepared.save(upload.displayName,valid);WallpaperStore store=WallpaperStore.get(context);boolean applied=false;

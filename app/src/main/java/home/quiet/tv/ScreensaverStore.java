@@ -17,7 +17,7 @@ final class ScreensaverStore {
             if(file.getBaseFile().exists()||new File(file.getBaseFile().getPath()+".bak").exists()){
                 try{state=ScreensaverSettings.read(new JSONObject(new String(file.readFully(),Charsets.UTF_8)));}
                 catch(JSONException e){throw new IOException("Unable to read screensaver settings",e);}
-            }else{save(new ScreensaverSettings(catalog.current,10,true,true,ScreensaverSettings.FOLLOW));}
+            }else{save(new ScreensaverSettings(catalog.current,10*60,true,true,ScreensaverSettings.FOLLOW));}
         }
         reconcile(catalog);
     }

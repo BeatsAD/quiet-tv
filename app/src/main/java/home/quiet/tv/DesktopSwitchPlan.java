@@ -23,7 +23,7 @@ final class DesktopSwitchPlan {
     }
     private static final String ENABLE_PACKAGE_CONNECTION="需要已授权的管理连接，且系统须支持恢复原包状态。";
     private static final String ENABLE_COMPONENT_CONNECTION="需要管理连接以启用并恢复原桌面组件。";
-    private static final String SWITCH_HOME_CONNECTION="需要已授权的管理连接以切换并核对 HOME。";
+    private static final String SWITCH_HOME_CONNECTION="需要已授权的管理连接才能切换和读取默认桌面。";
     private static final String RESTORE_HOME_CONNECTION="需要已授权的管理连接以恢复切换前的 HOME。";
     private static final String RESTORE_DISABLED_CONNECTION="管理连接或恢复原禁用状态的命令不可用。";
     private final Port port;
@@ -44,7 +44,7 @@ final class DesktopSwitchPlan {
             actions.put(action("stock",env.optBoolean("stockEnabled")?"切换到原桌面":"启用并切换到原桌面",problem,"暂停现有接管后使用原桌面；可从 Quiet TV 或手机设置切回。"));
         }
         JSONObject legacy=new JSONObject().put("revision",revision(env,record)).put("phase",returning?record.optString("phase"):"quiet").put("original",env.optString("original")).put("originalLabel",env.optString("label")).put("originalEnabled",env.optBoolean("stockEnabled")).put("originalStatus",env.optBoolean("stockEnabled")?"已启用":"已禁用")
-            .put("mode",returning?("stock".equals(record.optString("phase"))?"原桌面":"切换待核对"):"Quiet TV").put("route",env.optString("routeLabel")).put("message",returning?record.optString("message"):reason).put("problem",reason).put("actions",actions);
+            .put("mode",returning?("stock".equals(record.optString("phase"))?"原桌面":"切换结果未确认"):"Quiet TV").put("route",env.optString("routeLabel")).put("message",returning?record.optString("message"):reason).put("problem",reason).put("actions",actions);
         return DesktopManagementState.present(legacy,env,port.runtime(),record,port.management());
     }
     private static JSONObject action(String id,String title,String problem,String explanation)throws JSONException {
@@ -54,8 +54,8 @@ final class DesktopSwitchPlan {
             .put("reason",problem).put("explanation",explanation).put("requiresManagement",requiresManagement);
     }
     private static String stockProblem(JSONObject e){
-        if(e.optBoolean("externalHelper"))return "当前有独立中转助手接管，请通过电脑核对原方案。";
-        if(!e.optBoolean("homeKnown")&&!e.optBoolean("retainedHome"))return "系统 HOME 尚未确认，请先核对管理连接与默认桌面。";
+        if(e.optBoolean("externalHelper"))return "当前有独立中转助手接管，请通过电脑查看原有设置。";
+        if(!e.optBoolean("homeKnown")&&!e.optBoolean("retainedHome"))return "无法确认默认桌面，请检查管理连接和系统设置。";
         if(!e.optBoolean("packageEnabled")&&(!e.optBoolean("canEnable")||!e.optBoolean("canRestorePackage")))return ENABLE_PACKAGE_CONNECTION;
         if(!e.optBoolean("componentEnabled")&&(!e.optBoolean("canEnable")||!e.optBoolean("canRestoreComponent")))return ENABLE_COMPONENT_CONNECTION;
         if(!e.optString("stockHome").equals(e.optString("home"))&&!e.optBoolean("canHome"))return SWITCH_HOME_CONNECTION;
@@ -69,22 +69,22 @@ final class DesktopSwitchPlan {
         return "";
     }
     private static void validate(JSONObject e,JSONObject b)throws Exception {
-        for(String key:new String[]{"original","guardKey","fingerprint","stockHome"})require(e.optString(key).equals(b.optString(key)),"原桌面记录或接管配置已变化，请核对后重试。");
-        require(e.getLong("version")==b.getLong("version")&&e.getInt("user")==b.getInt("user"),"原桌面版本或当前用户已变化，请核对后重试。");
+        for(String key:new String[]{"original","guardKey","fingerprint","stockHome"})require(e.optString(key).equals(b.optString(key)),"原桌面记录或接管配置已变化，请查看当前设置后重试。");
+        require(e.getLong("version")==b.getLong("version")&&e.getInt("user")==b.getInt("user"),"原桌面版本或当前用户已变化，请查看当前设置后重试。");
     }
     private static void validateReturn(JSONObject e,JSONObject r)throws Exception {
-        JSONObject b=r.getJSONObject("baseline");if(r.optBoolean("paused")&&!r.optBoolean("resumeAttempted"))require("OFF".equals(e.getJSONObject("guard").optString("mode")),"接管开关已被其他操作修改，请先核对。");String home=e.optString("home");require((e.optBoolean("homeKnown")||e.optBoolean("retainedHome"))&&(home.equals(b.optString("home"))||home.equals(b.optString("stockHome"))),"当前 HOME 已被其他操作修改，保留现状，请核对。" );
-        for(String key:new String[]{"packageSetting","componentSetting"})require(e.optInt(key,-1)==b.getInt(key)||e.optInt(key,-1)==1,"原桌面启用状态已被其他操作修改，保留现状，请核对。");
+        JSONObject b=r.getJSONObject("baseline");if(r.optBoolean("paused")&&!r.optBoolean("resumeAttempted"))require("OFF".equals(e.getJSONObject("guard").optString("mode")),"桌面守护开关已变化，请返回查看。");String home=e.optString("home");require((e.optBoolean("homeKnown")||e.optBoolean("retainedHome"))&&(home.equals(b.optString("home"))||home.equals(b.optString("stockHome"))),"默认桌面已被其他操作修改，请在系统设置里查看。" );
+        for(String key:new String[]{"packageSetting","componentSetting"})require(e.optInt(key,-1)==b.getInt(key)||e.optInt(key,-1)==1,"原桌面的启用状态已变化，请返回查看。");
     }
     private void save(JSONObject r,String phase,String message)throws Exception{r.put("phase",phase).put("message",message);port.save(r);}
     private void enable(JSONObject r,boolean component,int wanted)throws Exception {
         String key=component?"componentSetting":"packageSetting";JSONObject e=port.read();if(e.getInt(key)==wanted)return;
         r.put("step",component?"恢复原桌面组件状态":"恢复原桌面包状态").put(component?"componentTouched":"packageTouched",true);port.save(r);port.check();port.enabled(component,wanted);
-        e=port.read();validate(e,r.getJSONObject("baseline"));require(e.getInt(key)==wanted,"原桌面状态写入后未确认，请核对实际状态。");
+        e=port.read();validate(e,r.getJSONObject("baseline"));require(e.getInt(key)==wanted,"无法确认原桌面的启用状态，请返回查看。");
     }
     private void home(JSONObject r,String wanted,boolean deferred)throws Exception {
         if(port.read().optString("home").equals(wanted))return;
-        r.put("step","核对 HOME");port.save(r);port.check();port.home(wanted,deferred);if(!deferred)require(port.read().optString("home").equals(wanted),"系统 HOME 切换结果未确认，请核对实际状态。");
+        r.put("step","检查默认桌面");port.save(r);port.check();port.home(wanted,deferred);if(!deferred)require(port.read().optString("home").equals(wanted),"无法确认默认桌面是否已切换，请在系统设置里查看。");
     }
     static boolean managementAction(String id){return Arrays.asList("stock","quiet","quiet-disable","guard-pause","guard-resume","original-enable","original-disable","quiet-then-disable-original").contains(id);}
     JSONObject manage(String id,String expected)throws Exception {
@@ -95,7 +95,7 @@ final class DesktopSwitchPlan {
         require(selected!=null,"当前状态不支持此操作");require(selected.optBoolean("enabled"),selected.optString("reason"));
         if(Arrays.asList("stock","quiet","quiet-disable").contains(id))return run(id,expected);
         port.check();JSONObject m=port.management(),before=port.read();
-        JSONObject pending=new JSONObject().put("action",id).put("phase","running").put("message","正在核对桌面配置");
+        JSONObject pending=new JSONObject().put("action",id).put("phase","running").put("message","正在读取桌面设置");
         m.put("pending",pending);port.management(m);
         try{
             if(id.equals("guard-pause")){
@@ -104,10 +104,10 @@ final class DesktopSwitchPlan {
                 pending.put("message","守护已暂停，系统默认桌面保持当前设置。");
             }else if(id.equals("guard-resume")){
                 JSONObject b=m.getJSONObject("guardPause");validate(before,b);
-                require(before.optString("home").equals(b.optString("home")),"系统 HOME 已变化，请先核对。");
-                require("OFF".equals(before.getJSONObject("guard").optString("mode")),"守护开关已变化，请重新核对。");
+                require(before.optString("home").equals(b.optString("home")),"默认桌面已变化，请在系统设置里查看。");
+                require("OFF".equals(before.getJSONObject("guard").optString("mode")),"桌面守护开关已变化，请返回查看。");
                 pending.put("message","正在恢复原有守护配置");port.management(m);port.check();port.resume(b);port.launch(false);
-                m.remove("guardPause");pending.put("message","已恢复原有守护设置，运行及实体效果请分别核对。");
+                m.remove("guardPause");pending.put("message","已恢复原来的守护设置。请查看守护状态，再按遥控器 HOME 键试一下。");
             }else{
                 if(id.equals("quiet-then-disable-original")){
                     // The return transaction retains its own exact baseline and must finish first.
@@ -116,7 +116,7 @@ final class DesktopSwitchPlan {
                 JSONObject b=id.equals("original-enable")?originalBaseline(m,before):before;
                 validate(before,b);
                 if(!id.equals("original-enable")){
-                    require(port.runtime().optBoolean("homeOwn"),"请先切回并核对 Quiet TV 桌面。");
+                    require(port.runtime().optBoolean("homeOwn"),"请先将 Quiet TV 设为默认桌面。");
                     require(DesktopManagementState.disableProblem(before).isEmpty(),DesktopManagementState.disableProblem(before));
                 }
                 JSONObject record=new JSONObject().put("baseline",b).put("action",id).put("step","准备修改原桌面状态");
@@ -128,7 +128,7 @@ final class DesktopSwitchPlan {
                     pending.put("message","原桌面已启用，主桌面与守护设置保留。");
                 }else{
                     setOriginal(m,record,false,3);require(!port.read().optBoolean("stockEnabled"),"原桌面禁用未确认");
-                    pending.put("message",id.equals("quiet-then-disable-original")?"已切回 Quiet TV 并禁用原桌面，请核对 HOME 行为。":"原桌面已禁用，安装和应用数据已保留。");
+                    pending.put("message",id.equals("quiet-then-disable-original")?"已切回 Quiet TV 并禁用原桌面。请按遥控器 HOME 键试一下。":"原桌面已禁用，安装和应用数据已保留。");
                 }
                 record.put("completed",true);
             }
@@ -149,12 +149,12 @@ final class DesktopSwitchPlan {
     }
     private void setOriginal(JSONObject m,JSONObject record,boolean component,int value)throws Exception {
         String key=component?"componentSetting":"packageSetting";if(port.read().optInt(key)==value)return;
-        record.put("step",component?"核对原桌面组件状态":"核对原桌面包状态");port.management(m);port.check();port.enabled(component,value);
+        record.put("step",component?"检查原桌面组件状态":"检查原桌面应用状态");port.management(m);port.check();port.enabled(component,value);
         JSONObject after=port.read();validate(after,record.getJSONObject("baseline"));require(after.optInt(key)==value,"原桌面状态写入后未确认。");
     }
     JSONObject verify(String scene,String result,String expected)throws Exception {
         require(Arrays.asList("home","reboot","coldBoot","wake").contains(scene)&&Arrays.asList("通过","失败","待验证").contains(result),"验证内容无效");
-        JSONObject view=state();require(expected.equals(view.optString("revision")),"配置已变化，请重新核对验证项目。");
+        JSONObject view=state();require(expected.equals(view.optString("revision")),"设置已变化，请返回查看当前状态。");
         require(view.optBoolean("canVerify"),"此路线尚不支持记录当前配置的验证结果。");port.check();port.verify(scene,result);return state();
     }
 
@@ -175,7 +175,7 @@ final class DesktopSwitchPlan {
                 if(!env.getBoolean("componentEnabled"))enable(r,true,1);
                 r.put("step","暂停接管");port.save(r);port.check();port.pause();r.put("paused",true);port.save(r);
                 require(port.read().optBoolean("stockEnabled"),"原桌面尚未就绪");home(r,baseline.getString("stockHome"),false);
-                r.put("step","显示原桌面");port.save(r);port.check();port.launch(true);save(r,"stock","已核对原桌面启用及 HOME 状态，并请求显示原桌面；请在电视确认画面。");
+                r.put("step","显示原桌面");port.save(r);port.check();port.launch(true);save(r,"stock","原桌面已启用，并已请求打开。请看看当前电视画面。");
             }else{
                 validateReturn(port.read(),r);home(r,baseline.getString("home"),"quiet-disable".equals(id)&&baseline.optBoolean("requiresStockDisabled"));
                 if("quiet-disable".equals(id)){
@@ -183,10 +183,10 @@ final class DesktopSwitchPlan {
                     if(r.optBoolean("componentTouched"))enable(r,true,baseline.getInt("componentSetting"));
                     if(r.optBoolean("packageTouched"))enable(r,false,baseline.getInt("packageSetting"));
                 }
-                require(port.read().optString("home").equals(baseline.getString("home")),"HOME 恢复结果未确认，请核对实际状态。");
-                port.check();r.put("step","恢复接管").put("resumeAttempted",true);port.save(r);port.resume(baseline);port.launch(false);save(r,"quiet","已恢复切换前配置并请求显示 Quiet TV；请核对 HOME 和实际画面。");
+                require(port.read().optString("home").equals(baseline.getString("home")),"无法确认默认桌面是否已恢复，请在系统设置里查看。");
+                port.check();r.put("step","恢复接管").put("resumeAttempted",true);port.save(r);port.resume(baseline);port.launch(false);save(r,"quiet","已恢复切换前的设置，并请求打开 Quiet TV。请按遥控器 HOME 键试一下。");
             }
-        }catch(Exception failure){try{save(r,"incomplete",(r.optString("step").isEmpty()?"":r.optString("step")+"：")+(failure.getMessage()==null?"切换结果待核对":failure.getMessage()));}catch(Exception saveFailure){failure=new IOException("切换结果待核对，记录保存未确认："+failure.getMessage(),saveFailure);}throw failure;}
+        }catch(Exception failure){try{save(r,"incomplete",(r.optString("step").isEmpty()?"":r.optString("step")+"：")+(failure.getMessage()==null?"切换结果未确认":failure.getMessage()));}catch(Exception saveFailure){failure=new IOException("切换结果未确认，记录保存未确认："+failure.getMessage(),saveFailure);}throw failure;}
         return state();
     }
 }

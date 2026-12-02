@@ -3,6 +3,7 @@ package home.quiet.tv;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.*;
+import android.graphics.drawable.Drawable;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.*;
@@ -10,7 +11,7 @@ import android.widget.*;
 import java.util.*;
 
 /** The source card and the shared folder panel are painted in the same HOME window. */
-final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener {
+final class AppFolderOverlay extends FrameLayout {
     static final int COLUMNS=4, VISIBLE_ROWS=2;
     private static final int PANEL_INSET=19, GRID_GAP=10, CARD_WIDTH=155, ROW_HEIGHT=112;
     private static final int HEADER_HEIGHT=27, HEADER_GAP=13;
@@ -28,19 +29,14 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
     private final Rect tilePosition=new Rect();
     private final Path outline=new Path(),coverClip=new Path();
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
-    private final Shader shade=new LinearGradient(0,0,0,1,SettingsSheetBackdrop.DARK_SHADE_TOP,
-        SettingsSheetBackdrop.DARK_SHADE_BOTTOM,Shader.TileMode.CLAMP);
-    private final Matrix shadeMatrix=new Matrix();
     private final Matrix sourcePosition=new Matrix(),frontFold=new Matrix();
     private final Path foldedFront=new Path(),screenFront=new Path();
     private final float[] projection={1,0,0,0,1,0,0,0,1};
     private final ArrayList<Bitmap> sourcePreviews=new ArrayList<>(3);
     private Bitmap sourceFrost;
-    private final GlassStyle glassStyle;
-    private final DockBackdropDrawable.Background background;
+    private final SettingsSheetBackdrop backdrop;
     private final boolean hasSource,compact;
     private final AppFolderArtwork.Shape shape;
-    private BitmapShader backdrop;
     private final Actions actions;
     private final float unit;
     private final boolean chinese;
@@ -64,14 +60,15 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
     };
 
     AppFolderOverlay(Context context,float unit,boolean chinese,RectF origin,boolean hasSource,boolean compact,
-                    DockBackdropDrawable.Background background,HomeActivity.App folder,Actions actions){
+                    DockBackdropDrawable.Background background,java.util.concurrent.Executor filter,HomeActivity.App folder,Actions actions){
         super(context);
         this.unit=unit;this.chinese=chinese;this.origin.set(origin);this.hasSource=hasSource;this.compact=compact;
         shape=folder.folderShape;
-        this.background=background;this.folder=folder;this.actions=actions;
+        this.folder=folder;this.actions=actions;
         sourcePosition.setRectToRect(shape.frame,this.origin,Matrix.ScaleToFit.FILL);
         prepareSourceArtwork();
-        glassStyle=GlassStyle.get(context);
+        backdrop=new SettingsSheetBackdrop(this,unit,background,filter);
+        backdrop.setCallback(this);
         setWillNotDraw(false);setFocusableInTouchMode(true);setClickable(true);
         if(android.os.Build.VERSION.SDK_INT>=19)setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         setOnClickListener(v->close(null));
@@ -129,28 +126,16 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
 
     void open(){
         requestFocus();
-        glassStyle.observe(this);
         androidx.core.view.OneShotPreDrawListener.add(this,()->{
-            if(!closing&&!disposed){requestItemFocus(0);animateTo(1);}
+            if(closing||disposed)return;
+            backdrop.prepareFirstFrame(()->{
+                if(!closing&&!disposed){requestItemFocus(0);animateTo(1);}
+            });
         });
     }
-    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){
-        super.onSizeChanged(w,h,oldw,oldh);
-        glassChanged();
-    }
-    @Override public void glassChanged(){
-        backdrop=null;
-        if(glassStyle.rendering()&&getWidth()>0&&getHeight()>0){
-            int width=Math.min(256,getWidth()),height=Math.max(1,Math.round(width*getHeight()/(float)getWidth()));
-            Bitmap sample=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-            Canvas canvas=new Canvas(sample);canvas.scale(width/(float)getWidth(),height/(float)getHeight());
-            background.draw(canvas,paint);
-            SettingsSheetBackdrop.gaussian(sample,width*20f/1280f);
-            backdrop=new BitmapShader(sample,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
-            Matrix matrix=new Matrix();matrix.setScale(getWidth()/(float)width,getHeight()/(float)height);
-            backdrop.setLocalMatrix(matrix);
-        }
-        invalidate();
+    @Override public void invalidateDrawable(Drawable drawable){
+        if(drawable==backdrop)invalidate();
+        else super.invalidateDrawable(drawable);
     }
     void refresh(HomeActivity.App updated){
         if(closing)return;
@@ -255,7 +240,7 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
     }
     void dispose(){
         if(disposed)return;
-        clearPress();disposed=true;afterClose=null;glassStyle.forget(this);backdrop=null;
+        clearPress();disposed=true;afterClose=null;backdrop.release();backdrop.setCallback(null);
         sourceFrost=null;sourcePreviews.clear();
         if(hasSource)actions.sourceArtworkChanged();
         if(animation!=null){animation.removeAllUpdateListeners();animation.cancel();}
@@ -396,22 +381,7 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
         outline.quadTo(left,top,left+radius,top);outline.close();
 
         int opacity=Math.round(255*smooth(panelProgress,0,.78f));
-        if(backdrop!=null){
-            paint.setColor(Color.WHITE);paint.setAlpha(opacity);paint.setShader(backdrop);
-            canvas.drawPath(outline,paint);paint.setShader(null);
-            paint.setColor(AppFolderArtwork.withOpacity(SettingsSheetBackdrop.DARK_TINT,opacity));
-            canvas.drawPath(outline,paint);
-            shadeMatrix.setScale(1,current.height());shadeMatrix.postTranslate(0,current.top);
-            shade.setLocalMatrix(shadeMatrix);
-            paint.setColor(Color.WHITE);paint.setAlpha(opacity);paint.setShader(shade);
-            canvas.drawPath(outline,paint);paint.setShader(null);
-        }else{
-            paint.setColor(AppFolderArtwork.withOpacity(SettingsSheetBackdrop.DARK_FLAT,opacity));
-            canvas.drawPath(outline,paint);
-        }
-        paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.75f*unit);
-        paint.setColor(AppFolderArtwork.withOpacity(SettingsSheetBackdrop.DARK_EDGE,opacity));
-        canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
+        backdrop.drawAnimated(canvas,current,outline,opacity);
     }
 
     private void previewBounds(int index,int count){
@@ -467,7 +437,7 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
     private void drawCover(Canvas canvas,Bitmap image,RectF bounds,float angle,float radius,float crop,int opacity){
         int save=canvas.save();
         canvas.rotate(angle,bounds.centerX(),bounds.centerY());
-        AppFolderArtwork.drawCover(canvas,image,bounds,radius,crop,opacity,paint,coverClip,coverArtwork);
+        AppFolderArtwork.drawCover(canvas,image,bounds,radius,crop,opacity,true,paint,coverClip,coverArtwork);
         canvas.restoreToCount(save);
     }
 
@@ -510,7 +480,7 @@ final class AppFolderOverlay extends FrameLayout implements GlassStyle.Listener 
         @Override protected void onDraw(Canvas canvas){
             if(fraction<1||rect.isEmpty())return;
             float radius=cornerRadius();
-            AppFolderArtwork.drawCover(canvas,app.banner,rect,radius,0,255,art,clip,cover);
+            AppFolderArtwork.drawCover(canvas,app.banner,rect,radius,0,255,true,art,clip,cover);
             if(isFocused())drawFocusRim(canvas,rect,radius,255);
             drawLabel(canvas,rect.centerX(),rect.bottom+px(17),255);
         }

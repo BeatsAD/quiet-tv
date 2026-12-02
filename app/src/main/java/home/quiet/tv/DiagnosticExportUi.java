@@ -63,7 +63,7 @@ final class DiagnosticExportUi {
             recordingRow.setOnClickListener(v->DiagnosticLog.setRecording(ui,!DiagnosticLog.recording()));
             block(recordingRow,14.08f,0);recordingRow.getLayoutParams().height=ui.px(42);
         }else if(!InputSourceObservation.hasEvidence(ui)){
-            copy("暂无信号源配对或测试记录。",true);
+            sheet.emptyListMessage("暂无信号源配对或测试记录。");
         }
         Button download=null;
         if(busy){

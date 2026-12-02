@@ -232,6 +232,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     op.stage("SCREEN_ON_CALLBACK");
                     if(homeResumeOperation!=null)homeResumeOperation.stage("SCREEN_ON_CALLBACK");
                     homeHeader.clockActive(resumed);homeResumeEvent("home.wake","evidence=screen_on_delivery_not_panel");
+                    ChildMobileServer.restore(HomeActivity.this);
                 }
                 updateClock();if(screensaver!=null&&!Intent.ACTION_TIME_TICK.equals(i.getAction()))screensaver.timeChanged();if(wallpapers!=null)wallpapers.environmentChanged();
             }finally{if(watch!=null)watch.end();if(op!=null)op.finish();}
@@ -453,6 +454,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private void updateNetwork() {
+        ChildMobileServer.restore(this);
         onBootAppNetworkChanged();
         refreshDailyQuote(true);
         scheduleHomeUpdate();
@@ -623,8 +625,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     private BootAppStore.Pending pendingBootApp;
     private String pendingBootLabel="";
-    private boolean bootAppWaitingReady,pendingBootWaitingNetwork,pendingBootSettling;
-    private int pendingBootRemainingSeconds;
+    private boolean bootAppWaitingReady,pendingBootSettling;
     private final Runnable bootAppTick=this::advanceBootApp;
     private final Runnable bootAppReadyFallback=()->{bootAppWaitingReady=false;launchBootApp(true);};
     private boolean bootAppScheduled(){return pendingBootApp!=null||bootAppWaitingReady;}
@@ -659,14 +660,6 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             launchStartupApp(pkg);
             return;
         }
-        boolean waitNetwork=store.waitNetwork();int delaySeconds=store.delaySeconds();
-        if(!waitNetwork&&delaySeconds==0){
-            String pkg=store.consume();
-            DiagnosticLog.info("home.autostart.check","elapsedMs="+(SystemClock.uptimeMillis()-started)+" consumed="+!pkg.isEmpty());
-            if(pkg.isEmpty())return;
-            launchStartupApp(pkg);
-            return;
-        }
         if(store.launchIntent(pending.target)==null){
             String pkg=store.consume();
             if(!pkg.isEmpty())launchStartupApp(pkg);
@@ -681,44 +674,26 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             return;
         }
         bootAppWaitingReady=false;main.removeCallbacks(bootAppReadyFallback);
-        startBootAppSchedule(pending,store.label(),waitNetwork,delaySeconds);
+        startBootAppSchedule(pending,store.label());
     }
-    private void startBootAppSchedule(BootAppStore.Pending pending,String label,boolean waitNetwork,int delaySeconds){
-        pendingBootApp=pending;pendingBootLabel=label;pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=delaySeconds;
-        if(waitNetwork&&!BootAppStore.networkReady(this)){
-            pendingBootWaitingNetwork=true;
-            DiagnosticLog.info("home.autostart.wait","phase=network target="+pending.target+" delaySeconds="+delaySeconds);
+    private void startBootAppSchedule(BootAppStore.Pending pending,String label){
+        pendingBootApp=pending;pendingBootLabel=label;pendingBootSettling=false;
+        if(!BootAppStore.networkReady(this)){
+            DiagnosticLog.info("home.autostart.wait","phase=network target="+pending.target);
             OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
                 tr("等待网络后打开 "+label+"  按返回取消","Waiting for network to open "+label+"  Press Back to cancel"));
             main.removeCallbacks(bootAppTick);
             main.postDelayed(bootAppTick,BootAppStore.NETWORK_WAIT_TIMEOUT_MS);
             return;
         }
-        if(delaySeconds>0){
-            DiagnosticLog.info("home.autostart.wait","phase=delay target="+pending.target+" seconds="+delaySeconds);
-            startBootAppCountdown(delaySeconds);
-            return;
-        }
         dispatchDeferredBootApp("network_ready");
     }
-    private void startBootAppCountdown(int seconds){
-        pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=seconds;
-        OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
-            tr(seconds+" 秒后打开 "+pendingBootLabel+"  按返回取消","Opening "+pendingBootLabel+" in "+seconds+" s  Press Back to cancel"));
-        main.removeCallbacks(bootAppTick);
-        main.postDelayed(bootAppTick,1000);
-    }
     private void onBootAppNetworkChanged(){
-        if(pendingBootApp==null||!pendingBootWaitingNetwork||pendingBootSettling)return;
+        if(pendingBootApp==null||pendingBootSettling)return;
         if(!resumed||isFinishing()||!hasWindowFocus()||!HomeGuardState.canShow(this))return;
         if(!BootAppStore.networkReady(this))return;
         pendingBootSettling=true;
         main.removeCallbacks(bootAppTick);
-        if(pendingBootRemainingSeconds>0){
-            DiagnosticLog.info("home.autostart.wait","phase=network_ready_delay target="+pendingBootApp.target+" seconds="+pendingBootRemainingSeconds);
-            startBootAppCountdown(pendingBootRemainingSeconds);
-            return;
-        }
         DiagnosticLog.info("home.autostart.wait","phase=network_ready target="+pendingBootApp.target+" settleMs="+BootAppStore.NETWORK_SETTLE_MS);
         OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
             tr("网络已连接  即将打开 "+pendingBootLabel+"  按返回取消","Network connected  Opening "+pendingBootLabel+"  Press Back to cancel"));
@@ -727,21 +702,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void advanceBootApp(){
         if(pendingBootApp==null)return;
         if(isFinishing()||!resumed||!hasWindowFocus()||!HomeGuardState.canShow(this)){clearBootAppSchedule(false);return;}
-        if(pendingBootWaitingNetwork){
-            if(pendingBootSettling){dispatchDeferredBootApp("network_settled");return;}
-            boolean connected=BootAppStore.networkReady(this);
-            DiagnosticLog.info("home.autostart.wait","phase=network_timeout connected="+connected+" target="+pendingBootApp.target);
-            dispatchDeferredBootApp("network_timeout");
-            return;
-        }
-        --pendingBootRemainingSeconds;
-        if(pendingBootRemainingSeconds>0){
-            OperationFeedback.get(this).show(OperationFeedback.Kind.PROGRESS,
-                tr(pendingBootRemainingSeconds+" 秒后打开 "+pendingBootLabel+"  按返回取消","Opening "+pendingBootLabel+" in "+pendingBootRemainingSeconds+" s  Press Back to cancel"));
-            main.postDelayed(bootAppTick,1000);
-            return;
-        }
-        dispatchDeferredBootApp("delay_done");
+        if(pendingBootSettling){dispatchDeferredBootApp("network_settled");return;}
+        boolean connected=BootAppStore.networkReady(this);
+        DiagnosticLog.info("home.autostart.wait","phase=network_timeout connected="+connected+" target="+pendingBootApp.target);
+        dispatchDeferredBootApp("network_timeout");
     }
     private void dispatchDeferredBootApp(String reason){
         BootAppStore.Pending pending=pendingBootApp;
@@ -761,7 +725,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private void clearBootAppSchedule(boolean hideFeedback){
         boolean active=pendingBootApp!=null;
-        bootAppWaitingReady=false;pendingBootApp=null;pendingBootLabel="";pendingBootWaitingNetwork=false;pendingBootSettling=false;pendingBootRemainingSeconds=0;
+        bootAppWaitingReady=false;pendingBootApp=null;pendingBootLabel="";pendingBootSettling=false;
         main.removeCallbacks(bootAppTick);main.removeCallbacks(bootAppReadyFallback);
         if(hideFeedback&&active&&operationFeedback!=null)operationFeedback.hide();
     }
@@ -1275,7 +1239,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             .putExtra("anchor-x",x).putExtra("anchor-y",y);
         if(!cardBounds.isEmpty())intent.putExtra("anchor-bounds",cardBounds);
         boolean preservePreview=row==0&&topShelf.showing(TopShelfContent.source(app.pkg));
-        addSettingsBackdrop(intent,preservePreview);
+        addSettingsBackdrop(intent,preservePreview&&AppFolderStore.isFolder(app.pkg));
         cancelInputWork();
         if(!preservePreview)topShelf.show(null);
         prepareWallpaperForLeave(()->{
@@ -1672,7 +1636,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         }
         folderSourceTile=tile;
         folderOverlay=new AppFolderOverlay(this,unit,chinese,origin,tile!=null,tile!=null&&tile.compactFolder(),
-            wallpapers::drawDockBackground,app,new AppFolderOverlay.Actions(){
+            wallpapers::drawDockBackground,loader,app,new AppFolderOverlay.Actions(){
             @Override public void launch(App member){launchApp(member);}
             @Override public void menu(App member){openFolderMemberActions(app.pkg,member);}
             @Override public void sourceArtworkChanged(){
@@ -1946,7 +1910,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 try{drawArtwork(c,rect,radius,radius);finishLegacyTrial(app,true);}
                 catch(RuntimeException|OutOfMemoryError failure){drawTrialPlaceholder(c,rect,radius,radius);finishLegacyTrial(app,false);}
             }else drawTrialPlaceholder(c,rect,radius,radius);
-            if(showsFocusOutline()&&!folderArtworkReplaced())appFocusOutline.draw(c,rect,radius,unit/getScaleX());
+            if(showsFocusOutline()&&!folderArtworkReplaced()){
+                float outlineUnit=unit/getScaleX();
+                if(app.members!=null)appFocusOutline.drawFolder(c,rect,app.folderShape,outlineUnit);
+                else appFocusOutline.draw(c,rect,radius,outlineUnit);
+            }
             if(!add&&(showLabel&&desktopSettings.showAllAppsNames()||!showLabel&&"below".equals(desktopSettings.appTitlePosition()))){
                 drawAppLabel(c,h);
             }

@@ -27,6 +27,7 @@ final class GreetingInputServer extends NanoHTTPD {
 
     GreetingInputServer(String host,int port,String draft,Assets assets,Receiver receiver){
         super(host,port);this.host=host;this.draft=draft;this.assets=assets;this.receiver=receiver;
+        setServerSocketFactory(LocalServerSocketFactory.plain("greeting_input",null));
         SecureRandom random=new SecureRandom();byte[] bytes=new byte[16];random.nextBytes(bytes);
         StringBuilder path=new StringBuilder();for(byte b:bytes)path.append(String.format(Locale.ROOT,"%02x",b&255));token=path.toString();code=String.format(Locale.ROOT,"%06d",random.nextInt(1000000));
         setAsyncRunner(new AsyncRunner(){

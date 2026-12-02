@@ -11,6 +11,7 @@ import org.json.*;
 final class DesktopRoutes {
     static final String VENDOR_ACTION="com.skyworth.noriceguide.show";
     static final String PROXY_UPGRADE="proxyUpgradeRevision";
+    static final String CONFIGURATION_CHANGED="设备或启动配置已变化";
     private static String attemptedProxyUpgrade="";
     private final Context context;
     private final HomeGuardState state;
@@ -81,7 +82,7 @@ final class DesktopRoutes {
         HomeGuardRecovery.cancel();HomeGuardService.cancelPending();
         HomeGuardSync.refresh(context);
         HomeGuardRecovery.ensureBinding(context,"直接 HOME 开机补偿");
-        state.status("系统 HOME 已设置，开机补偿待核对");
+        state.status("默认桌面已设置，开机行为未确认");
     }
     void nativeObserver(){
         if(!state.nativeObserverAvailable() || !state.validSelection())throw new IllegalStateException("系统 HOME 或原桌面观察目标已变化");
@@ -118,7 +119,7 @@ final class DesktopRoutes {
         // Resume the selected direct route; do not silently add observation or key interception.
         HomeGuardSync.refresh(context);
         HomeGuardRecovery.ensureBinding(context,"恢复开机补偿");
-        state.status("系统直接启动，开机补偿待核对");
+        state.status("Quiet TV 已设为默认，开机行为未确认");
     }
     String home(){return current()?prefs.getString("routeHome",state.enabled()?"RELAY":"UNKNOWN"):"UNKNOWN";}
     String homeLabel(){if(state.directHomeConfigured())return "直接 HOME 按键补偿";if("RELAY".equals(home()) && proxySelected())return "HOME 代理中转";return "DIRECT".equals(home())?"系统直接启动":"RELAY".equals(home())?"原主页中转":"待检测";}
@@ -127,7 +128,7 @@ final class DesktopRoutes {
     /** Configuration checks never infer physical HOME, power-on or panel-display success. */
     String configurationProblem(){
         if(!state.automatic())return "自动配置尚未启用";
-        if(!current())return "设备或启动配置已变化";
+        if(!current())return CONFIGURATION_CHANGED;
         try{
             JSONObject takeover=new SetupStore(context).get().optJSONObject("takeover");
             if(takeover!=null && !java.util.Arrays.asList("applied","restored","rolled-back").contains(takeover.optString("state")))return "上次桌面切换未完成，请先恢复原桌面";
@@ -139,7 +140,7 @@ final class DesktopRoutes {
         }
         if("DIRECT".equals(home())){
             try{if(!new HomeController(context).inspect().isOwn(context))return "系统默认桌面已变化";}
-            catch(Exception unavailable){return "无法核对系统默认桌面";}
+            catch(Exception unavailable){return "无法读取默认桌面";}
             if(!state.enabled())return state.privateHomeAvailable()?"酷开私有主页尚未配置中转":"";
         }else if(!"RELAY".equals(home()))return "启动方式尚未确认";
         String problem=state.enableProblem();if(!problem.isEmpty())return problem;
@@ -220,7 +221,7 @@ final class DesktopRoutes {
                 if(match.activityInfo==null || !own.equals(new ComponentName(match.activityInfo.packageName,match.activityInfo.name)))
                     return "开机动作已有其他处理应用，未启用跳板";
             }
-        }catch(PackageManager.NameNotFoundException|JSONException|SecurityException failure){return "无法核对厂商开机组件";}
+        }catch(PackageManager.NameNotFoundException|JSONException|SecurityException failure){return "无法读取电视的开机设置";}
         return "";
     }
     boolean vendorReady(){return state.automatic() && current() && prefs.getBoolean("vendorBoot",false)

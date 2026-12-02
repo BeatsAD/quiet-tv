@@ -91,7 +91,7 @@ final class ScreensaverController {
     }
     void interaction(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;
-        ScreensaverSettings current=store.current();if(current!=null&&current.idleMinutes>0)main.postDelayed(idle,current.idleMinutes*60000L);
+        ScreensaverSettings current=store.current();if(current!=null&&current.idleSeconds>0)main.postDelayed(idle,current.idleSeconds*1000L);
     }
     void enter(){
         main.removeCallbacks(idle);if(state!=State.OFF||!allowed())return;

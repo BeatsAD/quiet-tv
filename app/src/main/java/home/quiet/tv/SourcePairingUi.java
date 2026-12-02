@@ -75,7 +75,7 @@ final class SourcePairingUi {
         if(!snapshot.optString("error").isEmpty())sheet.text(snapshot.optString("error"));
         List<SourceSearch.Candidate> values=pairing.candidates();LinkedHashMap<String,List<SourceSearch.Candidate>> groups=new LinkedHashMap<>();
         for(SourceSearch.Candidate candidate:values){if(!groups.containsKey(candidate.key))groups.put(candidate.key,new ArrayList<>());groups.get(candidate.key).add(candidate);}
-        if(groups.isEmpty())sheet.text("暂未找到可配置的信号源，可记录一次原厂操作辅助识别。");
+        if(groups.isEmpty())sheet.delegate.emptyListMessage("暂未找到可配置的信号源，可记录一次原厂操作辅助识别。");
         Button first=null;String section="";
         for(List<SourceSearch.Candidate> group:groups.values()){
             SourceSearch.Candidate item=group.get(0);String heading=item.panel==null?"电视输入":"信号源菜单";

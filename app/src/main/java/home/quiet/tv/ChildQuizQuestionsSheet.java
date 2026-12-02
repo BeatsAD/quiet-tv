@@ -75,7 +75,7 @@ final class ChildQuizQuestionsSheet {
         closeButton.setNextFocusDownId(add.getId());
         View first=add;
         JSONArray rows=store.read().data.getJSONArray("customQuestions");
-        if(rows.length()==0)sheet.text("尚未添加自定义题目");
+        if(rows.length()==0)sheet.emptyListMessage("尚未添加自定义题目");
         for(int i=0;i<rows.length();i++){
             JSONObject item=rows.getJSONObject(i);String id=item.getString("id");
             CheckBox check=new CheckBox(ui);check.setText(item.getString("prompt"));

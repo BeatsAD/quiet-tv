@@ -9,7 +9,6 @@ import android.widget.*;
 import com.google.zxing.*;
 import com.google.zxing.common.BitMatrix;
 import java.io.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -25,7 +24,7 @@ final class DesktopBackupSheet {
             automatic=store.automatic();
         }
     }
-    private final ManagementUi ui;
+    private final AppManagementActivity ui;
     private final Runnable closed;
     private final DesktopBackups manager;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -35,7 +34,7 @@ final class DesktopBackupSheet {
     private Button close;
     private volatile DesktopBackupServer server;
     private volatile int generation,sessionVersion;
-    private boolean active,destroyed,busy,starting,external,media,recentRestore,importSession;
+    private boolean active,destroyed,busy,starting,external,media,importSession;
     private String phase="list",focus="backup-save",error="",message="",recordId="",draftId="",heldId="",host="",transferName="";
     private File exported,folder,boundary;
     private Uri tree,current;
@@ -43,16 +42,29 @@ final class DesktopBackupSheet {
     private int source,listVersion;
     private List<FileTransferSource.Item> files=Collections.emptyList();
     private Model model;
+    private DesktopBackups.CaptureStatus observedCapture;
+    private String listProblem="";
     private DesktopBackupStore.Entry chosen;
     private Bitmap qr;
     private TextView progress;
     private long received,total,lastProgress;
-    private final Runnable changed=()->{if(open()&&!busy&&showsEntries())read();};
+    private final Runnable changed=this::managerChanged;
     private final Runnable check=new Runnable(){public void run(){DesktopBackupServer value=server;if(value==null||!open())return;if(value.expired()||!host.equals(WallpaperUploadPanel.lanAddress(ui)))expire();else main.postDelayed(this,2000);}};
     private final BroadcastReceiver screen=new BroadcastReceiver(){public void onReceive(Context context,Intent intent){if(server!=null)expire();}};
 
-    DesktopBackupSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;manager=DesktopBackups.get(ui);manager.listen(changed);androidx.core.content.ContextCompat.registerReceiver(ui,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);}
+    DesktopBackupSheet(AppManagementActivity ui,Runnable closed){this.ui=ui;this.closed=closed;manager=DesktopBackups.get(ui);manager.listen(changed);androidx.core.content.ContextCompat.registerReceiver(ui,screen,new IntentFilter(Intent.ACTION_SCREEN_OFF),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);}
     private boolean open(){return !destroyed&&sheet!=null&&!ui.isFinishing()&&!UiCompat.destroyed(ui);}
+    private void managerChanged(){
+        if(!open()||busy||!showsEntries())return;
+        DesktopBackups.CaptureStatus capture=manager.captureStatus();
+        if(capture.saving())render();else read();
+        if(capture==observedCapture)return;
+        observedCapture=capture;
+        if(!active||external)return;
+        if(capture.saving())ui.progress(capture.message);
+        else if(capture.phase.equals("saved"))ui.success(capture.message);
+        else if(capture.phase.equals("failed"))ui.error("这次备份没保存。"+capture.message);
+    }
     private int p(float size){return ui.px(size*.75f);}
     private void identify(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});}
     private TextView text(String value,float size,float line,int color){TextView view=ui.label(value,12);QuickControlPreviewView.type(view,size,line,ui.unit,color);return view;}
@@ -66,30 +78,24 @@ final class DesktopBackupSheet {
     private LinearLayout actions(){LinearLayout actions=ui.row();actions.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,p(46.08f));lp.topMargin=p(24);sheet.body.addView(actions,lp);return actions;}
     private void action(LinearLayout parent,String title,String tag,Runnable action,boolean primary){Button view=button(title,tag,action,primary);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-1);if(parent.getChildCount()>0)lp.leftMargin=p(8);parent.addView(view,lp);}
     private static String kind(String kind){return kind.equals("auto")?"自动备份":kind.equals("before")?"恢复前备份":kind.equals("upgrade")?"升级前备份":kind.equals("imported")?"导入备份":"手动备份";}
-    private static String date(DesktopBackupRecord record,boolean full){
-        SimpleDateFormat year=new SimpleDateFormat("yyyy",Locale.ROOT);
-        Date created=new Date(record.created);
-        String pattern=full||!year.format(created).equals(year.format(new Date()))?"yyyy年M月d日  HH:mm":"M月d日  HH:mm";
-        return new SimpleDateFormat(pattern,Locale.ROOT).format(created);
-    }
-    private boolean showsEntries(){return phase.equals("list")||phase.equals("history");}
-    void show(){if(open())return;phase="list";focus="backup-save";error=message="";recordId=draftId=heldId="";chosen=null;model=null;recentRestore=false;create();read();}
+    private boolean showsEntries(){return phase.equals("list");}
+    void show(){if(open())return;phase="list";focus="backup-save";error=message=listProblem="";recordId=draftId=heldId="";chosen=null;model=null;create();read();}
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("桌面备份与恢复");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::back);identify(close,"sheet-close");sheet.settingsActions(false);sheet.contentSize(489.6f,460);
+        observedCapture=manager.captureStatus();
         sheet.dialog.setOnKeyListener((dialog,key,event)->KeyFeedback.backKey(ui,event,open()&&!busy,this::back));
         sheet.dialog.setOnCancelListener(dialog->{if(busy){own.dialog.show();return;}close();});sheet.dialog.setCancelable(false);
         sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;stopSession();sheet=null;++generation;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
         String target=focus;render();sheet.show(null);focus=target;restoreFocus();if(external)sheet.dialog.hide();
+        if(active&&!external&&showsEntries()&&observedCapture.saving())ui.progress(observedCapture.message);
     }
     private void restoreFocus(){if(!open()||external)return;String target=focus;ManagementUi.Sheet own=sheet;sheet.body.post(()->{if(!open()||external||sheet!=own)return;View view=sheet.box.findViewWithTag(target);if(view==null||!view.isEnabled()||!view.isShown())view=sheet.box.findViewWithTag("sheet-close");if(view!=null&&view.isEnabled()){view.requestFocusFromTouch();Rect rect=new Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});}
     private void go(String next,String target){OperationFeedback.get(ui).hide();phase=next;focus=target;error=message="";render();}
     private void render(){
-        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.settingsActions(false);close.setText(phase.equals("list")?"关闭":"返回");close.setContentDescription(close.getText());close.setVisibility(phase.equals("delete")||phase.equals("record")||phase.equals("review")?View.GONE:View.VISIBLE);close.setEnabled(!busy);sheet.box.setEnabled(!busy);
+        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.settingsActions(false);close.setText(phase.equals("list")?"关闭":"返回");close.setContentDescription(close.getText());close.setVisibility(phase.equals("delete")||phase.equals("record")||phase.equals("review")?View.GONE:View.VISIBLE);close.setEnabled(!busy&&!(showsEntries()&&manager.captureStatus().saving()));sheet.box.setEnabled(!busy);
         switch(phase){
-            case "history":sheet.heading.setText("全部备份");break;
-            case "actions":sheet.heading.setText("备份详情");break;
             case "delete":sheet.heading.setText("删除这份备份？");break;
-            case "record":sheet.heading.setText(recentRestore?"恢复最近备份？":"恢复这份备份？");break;
+            case "record":sheet.heading.setText("恢复这份备份？");break;
             case "review":sheet.heading.setText("导入备份文件？");break;
             case "formats":sheet.heading.setText("导出备份");break;
             case "import":sheet.heading.setText("导入备份文件");break;
@@ -98,8 +104,6 @@ final class DesktopBackupSheet {
             default:sheet.heading.setText("桌面备份与恢复");
         }
         if(phase.equals("list"))list();
-        else if(phase.equals("history"))history();
-        else if(phase.equals("actions"))recordActions();
         else if(phase.equals("delete"))deletion();
         else if(phase.equals("record")||phase.equals("review"))detail();
         else if(phase.equals("formats"))formats();else if(phase.equals("import"))imports();else if(phase.equals("files"))files();else if(phase.equals("file-options"))fileOptionsBody();else if(phase.equals("session"))connection();else if(phase.equals("expired")){note("连接已结束。已保存的备份和当前桌面保持不变。");LinearLayout actions=actions();action(actions,"重新开启连接","backup-restart",()->{if(importSession)startImport();else startServer();},true);action(actions,"返回","backup-return",this::back,false);}else if(phase.equals("receiving")){heading(transferName);progress=text(FileTransferSource.size(received)+" / "+FileTransferSource.size(total),16,25.6f,UiPalette.SECONDARY);sheet.body.addView(progress);note("正在接收并校验备份，当前桌面不会改变。");Button cancel=button("取消接收","backup-cancel-receive",()->{++generation;draftId="";stopSession();busy=false;go("import","backup-phone-import");},false);cancel.setEnabled(true);cancel.setOnClickListener(v->{++generation;draftId="";stopSession();busy=false;go("import","backup-phone-import");});sheet.body.addView(cancel,new LinearLayout.LayoutParams(-2,p(46.08f)));}
@@ -108,58 +112,167 @@ final class DesktopBackupSheet {
     }
     private void list(){
         DesktopRestoreState restore=manager.restoreState();
-        boolean available=model!=null&&manager.error().isEmpty()&&!busy&&restore.canChangeBackups();
-        int count=model==null?0:model.entries.size();
-        DesktopBackupStore.Entry latest=count==0?null:model.entries.get(0);
-        LinearLayout main=group("");
-        row(main,"立即备份","保存到这台电视","backup-save",this::capture).available(available);
-        row(main,"恢复最近备份",latest==null?(model==null?"":"暂无备份"):date(latest.record,false),"backup-latest",
-                ()->recover(latest,true)).available(available&&latest!=null);
-        row(main,"全部备份",model==null?"":count+" 份","backup-history",()->showEntries("history",firstRecord())).available(available);
-        row(main,"导入备份文件","","backup-import",()->go("import","backup-phone-import")).available(restore.canChangeBackups());
-        DesktopSettingsRow automatic=row(group(""),"自动备份","","backup-automatic",()->automatic(!model.automatic));
-        automatic.checked(model!=null&&model.automatic);automatic.available(available);
+        DesktopBackups.CaptureStatus capture=manager.captureStatus();
+        boolean ready=model!=null&&listProblem.isEmpty();
+        boolean available=ready&&!busy&&!capture.saving()&&restore.canChangeBackups();
+        boolean failed=ready&&capture.phase.equals("failed");
+
+        LinearLayout toolbar=ui.row();
+        toolbar.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams toolbarSpace=new LinearLayout.LayoutParams(-1,ui.px(34));
+        toolbarSpace.bottomMargin=ui.px(10);
+        sheet.body.addView(toolbar,toolbarSpace);
+        toolbarButton(toolbar,failed?"重试备份":"立即备份","backup-save",this::capture,true,available);
+        toolbarButton(toolbar,"导入备份","backup-import",()->go("import","backup-phone-import"),false,
+                !busy&&!capture.saving()&&restore.canChangeBackups());
+        if(failed&&capture.wallpaper)toolbarButton(toolbar,"查看壁纸","backup-view-wallpaper",this::viewWallpaper,false,!busy);
+        toolbar.addView(new View(ui),new LinearLayout.LayoutParams(0,1,1));
+        DesktopSettingsRow automatic=row(toolbar,"自动备份","","backup-automatic",()->automatic(!model.automatic));
+        automatic.checked(model!=null&&model.automatic);
+        automatic.setLayoutParams(new LinearLayout.LayoutParams(ui.px(132),-1));
+        automatic.available(available);
+
+        if(!capture.saving()&&!listProblem.isEmpty())listReadError();
         if(restore.phase==DesktopRestoreState.Phase.COMPLETE||restore.phase==DesktopRestoreState.Phase.ROLLED_BACK)
             note("上次恢复  "+restore.message);
         else if(restore.phase==DesktopRestoreState.Phase.FAILED)note(restore.message);
-        String problem=manager.error();
-        if(!problem.isEmpty()||model==null&&!error.isEmpty()){
-            if(!problem.isEmpty()&&!problem.equals(error))copy(problem,16,25.6f,0,0,UiPalette.TEXT);
-            LinearLayout retry=actions();action(retry,"重新读取","backup-reload",()->manager.retryRecovery(()->{
-                if(open()&&!DesktopBackups.redirect(ui))read();
-            }),false);
+
+        records(ready,available);
+    }
+
+    private void toolbarButton(LinearLayout toolbar,String label,String tag,Runnable onClick,boolean primary,boolean enabled){
+        Button item=button(label,tag,onClick,primary);
+        item.setEnabled(enabled);
+        LinearLayout.LayoutParams insets=new LinearLayout.LayoutParams(-2,ui.px(31));
+        if(toolbar.getChildCount()>0)insets.leftMargin=ui.px(8);
+        toolbar.addView(item,insets);
+    }
+
+    private void listReadError(){
+        LinearLayout panel=ui.listGroup();
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(-1,-2);
+        spacing.bottomMargin=ui.px(12);
+        sheet.body.addView(panel,spacing);
+        LinearLayout line=ui.row();
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setPadding(ui.px(10),ui.px(5),ui.px(8),ui.px(5));
+        panel.addView(line,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams iconSize=new LinearLayout.LayoutParams(ui.px(12),ui.px(12));
+        iconSize.rightMargin=ui.px(6);
+        ImageView icon=new ImageView(ui);
+        icon.setImageDrawable(new QuickControlIcon("circle-exclamation-point"));
+        icon.setColorFilter(UiPalette.STATUS_ERROR);
+        line.addView(icon,iconSize);
+        LinearLayout explanation=ui.column();
+        line.addView(explanation,new LinearLayout.LayoutParams(0,-2,1));
+        explanation.addView(text("无法读取备份记录",16,22,UiPalette.STATUS_ERROR));
+        explanation.addView(text(listProblem,14,20,UiPalette.SECONDARY));
+        Button next=button("重新读取","backup-status-action",this::retryList,false);
+        LinearLayout.LayoutParams nextSize=new LinearLayout.LayoutParams(-2,ui.px(28));
+        nextSize.leftMargin=ui.px(6);
+        line.addView(next,nextSize);
+    }
+
+    private void viewWallpaper(){
+        close();
+        ui.openBackupWallpaperSettings();
+    }
+
+    private void retryList(){
+        if(busy)return;
+        busy=true;render();
+        manager.retryRecovery(()->{
+            if(!open())return;
+            busy=false;
+            if(!DesktopBackups.redirect(ui))read();
+        });
+    }
+
+    private void records(boolean ready,boolean available){
+        if(!ready){
+            if(listProblem.isEmpty())sheet.emptyListMessage("正在读取备份记录…");
+            return;
         }
-    }
-    private String firstRecord(){
-        return model!=null&&!model.entries.isEmpty()?"backup-record-"+model.entries.get(0).record.id:"sheet-close";
-    }
-    private void history(){
-        if(model==null){if(error.isEmpty())note("正在读取备份记录…");return;}
-        if(model.entries.isEmpty()){note("暂无备份");return;}
-        LinearLayout records=group("");
+        LinearLayout title=ui.row();
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(text("备份记录",17.28f,25.92f,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,1));
+        title.addView(text(model.entries.size()+" 份",15,22,UiPalette.SECONDARY));
+        LinearLayout.LayoutParams titleSpace=new LinearLayout.LayoutParams(-1,-2);
+        titleSpace.bottomMargin=ui.px(5);
+        sheet.body.addView(title,titleSpace);
+        if(model.entries.isEmpty()){sheet.emptyListMessage("尚未备份");return;}
+
+        LinearLayout list=ui.listGroup();
+        sheet.body.addView(list,new LinearLayout.LayoutParams(-1,-2));
+        Button[] previous=null;
         for(DesktopBackupStore.Entry entry:model.entries){
-            String id=entry.record.id;
-            row(records,date(entry.record,false),kind(entry.record.kind),"backup-record-"+id,()->{
-                chosen=entry;recordId=id;go("actions","sheet-close");
-            });
+            if(previous!=null){
+                View divider=new View(ui);
+                androidx.core.view.ViewCompat.setImportantForAccessibility(divider,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                divider.setBackgroundColor(UiPalette.EDGE);
+                LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,ui.px(.5f));
+                line.leftMargin=line.rightMargin=ui.px(11);
+                list.addView(divider,line);
+            }
+            LinearLayout row=ui.row();
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(ui.px(11),0,ui.px(14),0);
+            list.addView(row,new LinearLayout.LayoutParams(-1,ui.px(57.6f)));
+            LinearLayout description=ui.column();
+            row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
+            String name=entry.record.displayName(),source=kind(entry.record.kind),id=entry.record.id;
+            description.addView(text(name,19,26,UiPalette.TEXT));
+            description.addView(text(source,15,22,UiPalette.SECONDARY));
+            Button[] operations={
+                recordButton(row,"恢复","backup-restore-"+id,name,()->recover(entry),available),
+                recordButton(row,"导出","backup-export-"+id,name,()->{chosen=entry;recordId=id;export();},available),
+                recordButton(row,"删除","backup-delete-"+id,name,()->{chosen=entry;recordId=id;go("delete","backup-delete-cancel");},available)
+            };
+            for(int i=0;i<operations.length;i++){
+                if(i>0){
+                    operations[i].setNextFocusLeftId(operations[i-1].getId());
+                    operations[i-1].setNextFocusRightId(operations[i].getId());
+                }
+                if(previous!=null){
+                    operations[i].setNextFocusUpId(previous[i].getId());
+                    previous[i].setNextFocusDownId(operations[i].getId());
+                }
+            }
+            previous=operations;
         }
     }
-    private void recordActions(){
-        if(chosen==null){note("正在读取备份…");return;}
-        heading(date(chosen.record,true));note(kind(chosen.record.kind));
-        LinearLayout options=group("");
-        row(options,"恢复到电视","","backup-restore-"+recordId,()->recover(chosen,false));
-        row(options,"导出备份","","backup-export-"+recordId,this::export);
-        row(options,"删除备份","","backup-delete-"+recordId,()->go("delete","backup-delete-cancel"));
+
+    private Button recordButton(LinearLayout row,String label,String tag,String name,Runnable onClick,boolean enabled){
+        Button item=button(label,tag,onClick,false);
+        item.setContentDescription(label+"  "+name);
+        item.setEnabled(enabled);
+        item.setFocusable(enabled);
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(ui.px(45),ui.px(28));
+        spacing.leftMargin=ui.px(5);
+        item.setPadding(0,0,0,0);
+        row.addView(item,spacing);
+        return item;
     }
-    private void showEntries(String next,String target){go(next,target);read();}
+
+    private String neighborAfterDelete(String id){
+        if(model==null||model.entries.size()<2)return "backup-save";
+        for(int i=0;i<model.entries.size();i++)if(model.entries.get(i).record.id.equals(id)){
+            int neighbor=i+1<model.entries.size()?i+1:i-1;
+            return "backup-restore-"+model.entries.get(neighbor).record.id;
+        }
+        return "backup-save";
+    }
+
+    private void returnToList(String target){chosen=null;recordId=heldId="";go("list",target);read();}
     private void read(){
         if(!open()||busy)return;
         ManagementUi.Sheet own=sheet;
+        String requested=focus;
         manager.read(Model::new,(value,failure)->{
             if(!open()||sheet!=own||busy||!showsEntries())return;
+            if(model==null&&value!=null&&requested.equals("backup-save")&&focus.equals("sheet-close"))focus=requested;
             model=value;
-            if(!failure.isEmpty())error=failure;
+            listProblem=failure;
             render();
         });
     }
@@ -180,20 +293,23 @@ final class DesktopBackupSheet {
         });
     }
     private void capture(){
-        mutate(store->store.capture("manual"),entry->{focus="backup-history";message="当前配置已备份";});
+        if(busy||manager.captureStatus().saving())return;
+        error=message="";focus="backup-save";
+        manager.capture((saved,failure)->PhoneSettingsSession.get(ui).configurationChanged());
+        render();
     }
     private void automatic(boolean enabled){
         mutate(store->{store.automatic(enabled);return enabled;},value->{message=value?"自动备份已开启":"自动备份已关闭";if(value)DesktopBackups.changed();focus="backup-automatic";});
     }
-    private void recover(DesktopBackupStore.Entry entry,boolean recent){
-        chosen=entry;recordId=entry.record.id;recentRestore=recent;go("record","backup-cancel");
+    private void recover(DesktopBackupStore.Entry entry){
+        chosen=entry;recordId=entry.record.id;go("record","backup-cancel");
     }
     private void detail(){
         if(chosen==null){note("正在读取备份…");return;}
         boolean importing=phase.equals("review");
         DesktopBackupStore.Entry selected=chosen;
-        note(date(selected.record,true)+"  "+kind(selected.record.kind));
-        if(importing)note("此文件将保存到「全部备份」。");
+        note(selected.record.displayName()+"  "+kind(selected.record.kind));
+        if(importing)note("此文件将保存到「备份记录」。");
         else{
             note("将用这份备份替换当前桌面配置。");
             note("恢复后需要重新扫码连接手机设置。");
@@ -201,29 +317,29 @@ final class DesktopBackupSheet {
         LinearLayout controls=actions();
         action(controls,"取消","backup-cancel",this::back,false);
         if(importing)action(controls,"保存备份","backup-confirm",()->mutate(store->store.add(selected),saved->{
-            stopSession();chosen=null;draftId=recordId="";phase="list";focus="backup-history";message="备份已导入";
+            stopSession();chosen=null;draftId=recordId="";phase="list";focus="backup-import";message="备份已导入";
         }),true);
         else action(controls,"确认恢复","backup-confirm",()->{
             String id=selected.record.id;
             mutateWith((DesktopBackups.Result<String> result)->{
-                if(!manager.beginRestore("")){result.complete(null,"有其他桌面恢复需要先完成，请核对恢复记录");return;}
+                if(!manager.beginRestore("")){result.complete(null,"还有恢复操作未完成，请稍后查看恢复结果");return;}
                 PhoneSettingsSession.get(ui).end();
                 manager.runRestore(id,result);
             },saved->{
                 PhoneSettingsSession.get(ui).configurationChanged();
-                chosen=null;phase=recentRestore?"list":"history";focus=recentRestore?"backup-latest":"backup-record-"+saved;
+                chosen=null;phase="list";focus="backup-restore-"+saved;
                 recordId="";message="桌面配置已恢复";
             });
         },true);
     }
     private void deletion(){
         if(chosen==null){note("正在读取备份…");return;}
-        note(date(chosen.record,true)+"  "+kind(chosen.record.kind));
+        note(chosen.record.displayName()+"  "+kind(chosen.record.kind));
         note("删除后无法恢复这份备份。");
         LinearLayout controls=actions();action(controls,"取消","backup-delete-cancel",this::back,false);
         String id=recordId;
         action(controls,"确认删除","backup-delete-confirm",()->mutate(store->{store.remove(id);return id;},removed->{
-            chosen=null;recordId="";phase="history";focus="sheet-close";message="备份已删除";
+            chosen=null;recordId="";phase="list";focus=neighborAfterDelete(id);message="备份已删除";
         }),true);
     }
     private void export(){
@@ -236,19 +352,36 @@ final class DesktopBackupSheet {
             heldId=id;go("formats","backup-format-config");
         });
     }
-    private String estimate(boolean withMedia){if(chosen==null)return "";try{return "约 "+FileTransferSource.size(DesktopBackupArchive.estimate(chosen.record,withMedia));}catch(IOException unavailable){return "大小无法读取";}}
+    private String estimate(boolean withMedia){
+        try{return "约 "+FileTransferSource.size(chosen.estimate(withMedia));}
+        catch(IOException unavailable){return "大小无法读取";}
+    }
     private void formats(){
-        note("选择导出内容");LinearLayout types=group("备份文件");row(types,"仅配置",estimate(false)+(media?"":"  已选择"),"backup-format-config",()->{media=false;focus="backup-format-config";render();});row(types,"配置及素材",estimate(true)+(media?"  已选择":""),"backup-format-media",()->{media=true;focus="backup-format-media";render();});note(media?"打包壁纸、视频、头像和应用封面，可在其他设备恢复。":"只导出配置和素材清单；恢复时本机需有匹配的素材。");LinearLayout destinations=group("保存到");row(destinations,"手机或电脑下载","同一局域网","backup-export-phone",()->prepareExport(false));row(destinations,"本机或 U 盘","系统选择保存位置","backup-export-local",()->prepareExport(true));
+        if(chosen==null){note("正在读取备份…");return;}
+        note(chosen.record.displayName()+"  "+kind(chosen.record.kind));
+        LinearLayout types=group("导出内容");
+        formatChoice(types,false,"仅配置","JSON","backup-format-config");
+        formatChoice(types,true,"配置和素材","ZIP","backup-format-media");
+        note(media?"包含壁纸、视频、头像和应用封面，可在其他设备恢复。":"用 JSON 恢复时，电视上需保留原来的壁纸等素材。");
+        LinearLayout destinations=group("保存到");
+        row(destinations,"手机或电脑下载","同一局域网","backup-export-phone",()->prepareExport(false));
+        row(destinations,"本机或 U 盘","系统选择保存位置","backup-export-local",()->prepareExport(true));
+    }
+    private void formatChoice(LinearLayout group,boolean includesMedia,String label,String extension,String tag){
+        DesktopSettingsRow option=row(group,label,extension+"  "+estimate(includesMedia),tag,()->{media=includesMedia;focus=tag;render();});
+        boolean selected=media==includesMedia;
+        option.tail(selected?"settings-check":"");
+        if(selected)option.setContentDescription(option.getContentDescription()+"  已选择");
     }
     private void prepareExport(boolean local){
         if(busy||chosen==null)return;if(!local&&WallpaperUploadPanel.lanAddress(ui)==null){error="未连接局域网，请连接 Wi-Fi 或网线";render();return;}int version=++generation;busy=true;error=message="";exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),UUID.randomUUID()+(media?".zip":".json"));render();manager.export(chosen,media,exported,()->!destroyed&&version==generation,(file,failure)->{if(!open()||version!=generation)return;busy=false;if(!failure.isEmpty()){error=failure;render();return;}exported=file;importSession=false;if(local)saveFile();else startServer();});
     }
-    private String exportName(){return "QuietTV_桌面备份_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.ROOT).format(new Date(chosen==null?System.currentTimeMillis():chosen.record.created))+(media?".zip":".json");}
+    private String exportName(){return chosen.record.exportName(media);}
     private void saveFile(){if(Build.VERSION.SDK_INT<19){error="此系统未提供文件保存器，可通过手机或电脑下载";render();return;}try{Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(media?"application/zip":"application/json").putExtra(Intent.EXTRA_TITLE,exportName()).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION);external=true;sheet.dialog.hide();ui.startActivityForResult(intent,SAVE);}catch(ActivityNotFoundException|SecurityException failure){external=false;sheet.dialog.show();error="系统文件保存器不可用，可通过手机或电脑下载";render();}}
-    private void imports(){LinearLayout sources=group("导入方式");row(sources,"手机或电脑传入","同一局域网","backup-phone-import",this::startImport);row(sources,"系统选择文件","JSON 或 ZIP","backup-system-import",this::pick);row(sources,"本机文件","浏览存储","backup-local-import",()->source(0));row(sources,"U 盘文件","浏览 U 盘","backup-usb-import",()->source(1));row(sources,"已接收文件","文件传输记录","backup-received-import",()->source(2));note("接收后先核对备份，再在电视确认保存。导入不会立即恢复桌面。");}
+    private void imports(){LinearLayout sources=group("导入方式");row(sources,"手机或电脑传入","同一局域网","backup-phone-import",this::startImport);row(sources,"系统选择文件","JSON 或 ZIP","backup-system-import",this::pick);row(sources,"本机文件","浏览存储","backup-local-import",()->source(0));row(sources,"U 盘文件","浏览 U 盘","backup-usb-import",()->source(1));row(sources,"已接收文件","文件传输记录","backup-received-import",()->source(2));note("接收后可在电视上查看并保存备份。导入不会立即恢复桌面。");}
     private void startImport(){if(busy)return;chosen=null;draftId="";importSession=true;startServer();}
     private void startServer(){
-        if(busy)return;String address=WallpaperUploadPanel.lanAddress(ui);if(address==null){error="未连接局域网，请连接 Wi-Fi 或网线";render();return;}if(!importSession&&(exported==null||!exported.isFile())){go("formats","backup-export-phone");error="导出文件已不可用，请重新导出";render();return;}stopSession();host=address;int version=sessionVersion;busy=starting=true;error="";render();boolean importing=importSession;File download=importing?null:exported;String filename=importing?"桌面备份":exportName();
+        if(busy)return;String address=WallpaperUploadPanel.lanAddress(ui);if(address==null){error="未连接局域网，请连接 Wi-Fi 或网线";render();return;}if(!importSession&&(chosen==null||exported==null||!exported.isFile())){go("formats","backup-export-phone");error="导出文件已不可用，请重新导出";render();return;}stopSession();host=address;int version=sessionVersion;busy=starting=true;error="";render();boolean importing=importSession;File download=importing?null:exported;String filename=importing?"桌面备份":exportName();
         worker.execute(()->{DesktopBackupServer candidate=new DesktopBackupServer(address,download,filename,media,Math.max(0,ui.getFilesDir().getUsableSpace()-DesktopBackupStore.RESERVE),name->ui.getAssets().open("desktop-backup/"+name),importing?(input,length,name,live)->{String id=manager.receive(input,length,()->live.valid()&&!destroyed&&version==sessionVersion);main.post(()->{if(open()&&version==sessionVersion){draftId=id;busy=false;loadDraft(id);}});try{return new org.json.JSONObject().put("name",name).put("prepared",true);}catch(org.json.JSONException impossible){throw new IOException("备份接收结果无法生成",impossible);}}:null,new DesktopBackupServer.Listener(){public void started(String name,long length){main.post(()->{if(open()&&version==sessionVersion){transferName=name;received=0;total=length;error=message="";busy=true;phase="receiving";focus="backup-cancel-receive";render();}});}public void progress(long bytes,long length){long now=SystemClock.uptimeMillis();if(now-lastProgress<150&&bytes!=length)return;lastProgress=now;main.post(()->{if(open()&&version==sessionVersion&&phase.equals("receiving")){received=bytes;total=length;if(progress!=null)progress.setText(FileTransferSource.size(bytes)+" / "+FileTransferSource.size(length));}});}public void finished(String failure){if(!failure.isEmpty())main.post(()->{if(open()&&version==sessionVersion){busy=false;phase="session";error=failure;focus="backup-end-session";render();}});}});
             try{candidate.listen();BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(candidate.address(),BarcodeFormat.QR_CODE,240,240,Collections.singletonMap(EncodeHintType.MARGIN,1));int[] pixels=new int[240*240];for(int y=0;y<240;y++)for(int x=0;x<240;x++)pixels[y*240+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;Bitmap image=Bitmap.createBitmap(pixels,240,240,Bitmap.Config.ARGB_8888);main.post(()->{if(!open()||!active||version!=sessionVersion){candidate.stop();return;}server=candidate;qr=image;busy=starting=false;go("session","backup-end-session");main.postDelayed(check,2000);});}catch(IOException|WriterException unavailable){candidate.stop();main.post(()->{if(open()&&version==sessionVersion){busy=starting=false;error="无法开启备份连接，请检查网络后重试";render();}});}
         });
@@ -261,7 +394,7 @@ final class DesktopBackupSheet {
     private void source(int value){source=value;folder=boundary=null;tree=current=null;parents.clear();if(source<2&&Build.VERSION.SDK_INT>=21){tree=FileTransferSource.Documents.remembered(ui,source==1);if(tree!=null&&FileTransferSource.Documents.persistedRead(ui,tree))current=FileTransferSource.Documents.root(tree);else tree=null;}go("files","backup-file-up");readFiles();}
     private void readFiles(){if(!open())return;int version=++listVersion;files=Collections.emptyList();busy=true;error="";render();int at=source;File path=folder;Uri root=tree,location=current;worker.execute(()->{List<FileTransferSource.Item> values=new ArrayList<>();String failure="";try{if(at==2){FileTransferStore store=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));for(FileTransferStore.Entry entry:store.list())if(backupName(entry.name))values.add(new FileTransferSource.Item(entry.name,entry.bytes,false,Uri.fromFile(store.file(entry.id)),store.file(entry.id)));}else for(FileTransferSource.Item item:root!=null?FileTransferSource.Documents.children(ui,root,location):path==null?FileTransferSource.volumes(ui,at==1):FileTransferSource.children(path))if(item.directory||backupName(item.name))values.add(item);}catch(IOException|RuntimeException unavailable){failure="目录无法读取，请检查授权或存储连接";}String problem=failure;main.post(()->{if(!open()||version!=listVersion||!phase.equals("files"))return;busy=false;files=values;error=problem;render();});});}
     private static boolean backupName(String name){String value=name.toLowerCase(Locale.ROOT);return value.endsWith(".json")||value.endsWith(".zip");}
-    private void files(){LinearLayout options=ui.row();Button up=button("上一级","backup-file-up",()->{if(tree!=null){if(parents.isEmpty()){tree=current=null;}else current=parents.pop();}else if(folder!=null){folder=folder.equals(boundary)?null:folder.getParentFile();}else{go("import","backup-local-import");return;}readFiles();},false);options.addView(up,new LinearLayout.LayoutParams(-2,p(46.08f)));if(source<2){Button choose=button("读取选项","backup-file-options",this::fileOptions,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,p(46.08f));lp.leftMargin=p(8);options.addView(choose,lp);}sheet.body.addView(options);copy(source==2?"已接收文件":tree!=null?"已授权目录":folder==null?"存储根目录":folder.getName(),16,25.6f,12,8,UiPalette.SECONDARY);LinearLayout rows=ui.listGroup();sheet.body.addView(rows);if(files.isEmpty()&&!busy)note("没有可读取的备份，可使用系统选择文件、授权目录或手机传入。");for(FileTransferSource.Item item:files)row(rows,item.name,item.directory?"文件夹":FileTransferSource.size(item.bytes),"backup-file-"+item.uri,()->{if(item.directory){if(tree!=null){parents.push(current);current=item.uri;}else{if(folder==null)boundary=item.file;folder=item.file;}focus="backup-file-up";readFiles();}else importFile(item);});}
+    private void files(){LinearLayout options=ui.row();Button up=button("上一级","backup-file-up",()->{if(tree!=null){if(parents.isEmpty()){tree=current=null;}else current=parents.pop();}else if(folder!=null){folder=folder.equals(boundary)?null:folder.getParentFile();}else{go("import","backup-local-import");return;}readFiles();},false);options.addView(up,new LinearLayout.LayoutParams(-2,p(46.08f)));if(source<2){Button choose=button("读取选项","backup-file-options",this::fileOptions,false);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,p(46.08f));lp.leftMargin=p(8);options.addView(choose,lp);}sheet.body.addView(options);copy(source==2?"已接收文件":tree!=null?"已授权目录":folder==null?"存储根目录":folder.getName(),16,25.6f,12,8,UiPalette.SECONDARY);LinearLayout rows=ui.listGroup();sheet.body.addView(rows);if(files.isEmpty()&&!busy)sheet.emptyListMessage("没有可读取的备份，可使用系统选择文件、授权目录或手机传入。");for(FileTransferSource.Item item:files)row(rows,item.name,item.directory?"文件夹":FileTransferSource.size(item.bytes),"backup-file-"+item.uri,()->{if(item.directory){if(tree!=null){parents.push(current);current=item.uri;}else{if(folder==null)boundary=item.file;folder=item.file;}focus="backup-file-up";readFiles();}else importFile(item);});}
     private void fileOptions(){go("file-options","backup-file-pick");}
     private void fileOptionsBody(){sheet.heading.setText("读取桌面备份");LinearLayout options=group("读取选项");row(options,"系统选择文件","单个备份","backup-file-pick",this::pick);if(Build.VERSION.SDK_INT>=21)row(options,"授权目录","选择本机或 U 盘目录","backup-file-tree",()->{try{external=true;sheet.dialog.hide();ui.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),TREE);}catch(ActivityNotFoundException|SecurityException unavailable){external=false;sheet.dialog.show();error="系统目录授权不可用";go("files","backup-file-options");}});row(options,"重新读取存储","刷新","backup-file-reread",()->{phase="files";if(Build.VERSION.SDK_INT>=23&&Build.VERSION.SDK_INT<33&&ui.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE)!=android.content.pm.PackageManager.PERMISSION_GRANTED){ui.requestPermissions(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE},PERMISSION);}else readFiles();});restoreFocus();}
     private void importFile(FileTransferSource.Item item){if(busy)return;if(!backupName(item.name)){error="请选择 JSON 或 ZIP 桌面备份";render();return;}int version=++generation;busy=true;error=message="";render();worker.execute(()->{try(InputStream input=item.file!=null?new FileInputStream(item.file):ui.getContentResolver().openInputStream(item.uri)){if(input==null)throw new IOException("文件无法读取");String id=manager.receive(input,item.bytes,()->!destroyed&&version==generation);main.post(()->{if(open()&&version==generation){busy=false;draftId=id;loadDraft(id);}});}catch(IOException|RuntimeException unavailable){String problem=unavailable.getMessage();main.post(()->{if(open()&&version==generation){busy=false;error=problem==null?"备份未导入，请检查文件和授权":problem;render();}});}});}
@@ -270,49 +403,44 @@ final class DesktopBackupSheet {
     }
     void permissionResult(int request){if(request==PERMISSION&&open()){phase="files";readFiles();}}
     private void back(){
-        if(busy)return;
+        if(busy||showsEntries()&&manager.captureStatus().saving())return;
         switch(phase){
             case "list":close();return;
-            case "history":showEntries("list","backup-history");return;
-            case "actions":
-                chosen=null;showEntries("history","backup-record-"+recordId);return;
-            case "record":
-                if(recentRestore){chosen=null;showEntries("list","backup-latest");}
-                else go("actions","backup-restore-"+recordId);
-                return;
-            case "delete":go("actions","backup-delete-"+recordId);return;
-            case "formats":
-                if(recordId.isEmpty()){chosen=null;showEntries("list","backup-history");}
-                else go("actions","backup-export-"+recordId);
-                return;
+            case "record":returnToList("backup-restore-"+recordId);return;
+            case "delete":returnToList("backup-delete-"+recordId);return;
+            case "formats":returnToList(recordId.isEmpty()?"backup-save":"backup-export-"+recordId);return;
             case "session":case "expired":
                 stopSession();go(importSession?"import":"formats",importSession?"backup-phone-import":"backup-export-phone");return;
             case "review":
                 stopSession();chosen=null;draftId="";go("import","backup-phone-import");return;
             case "files":case "file-options":go("import","backup-local-import");return;
             default:
-                chosen=null;recordId=draftId="";showEntries("list","backup-import");
+                draftId="";returnToList("backup-import");
         }
     }
     void resume(){
         active=true;if(!open()||external)return;
         sheet.dialog.show();
-        if(showsEntries())read();
+        if(showsEntries()){
+            read();
+            DesktopBackups.CaptureStatus capture=manager.captureStatus();
+            if(capture.saving())ui.progress(capture.message);
+        }
         else if(phase.equals("files"))readFiles();
         else if(phase.equals("file-options"))fileOptions();
         else render();
     }
     void pause(){active=false;if(server!=null||starting){expire();}else if(phase.equals("session")||phase.equals("receiving")){stopSession();busy=false;phase="expired";focus="backup-restart";}else if(!external&&phase.equals("formats")&&busy){++generation;busy=false;exported=null;error="导出已停止，请重新选择保存位置";}}
-    void save(Bundle state){if(!open())return;Bundle value=new Bundle();String scene=phase.equals("session")||phase.equals("receiving")?"expired":phase;value.putString("phase",scene);value.putString("focus",scene.equals("expired")?"backup-restart":focus);value.putString("error",error);value.putString("message",message);value.putString("record",recordId);value.putString("draft",draftId);value.putString("held",heldId);value.putBoolean("media",media);value.putBoolean("recent-restore",recentRestore);value.putBoolean("importing",importSession);value.putBoolean("external",external);value.putInt("source",source);if(exported!=null)value.putString("export",exported.getName());if(folder!=null)value.putString("folder",folder.getAbsolutePath());if(boundary!=null)value.putString("boundary",boundary.getAbsolutePath());if(tree!=null){value.putString("tree",tree.toString());value.putString("location",current.toString());ArrayList<String> links=new ArrayList<>();for(Uri parent:parents)links.add(parent.toString());value.putStringArrayList("parents",links);}state.putBundle("desktop-backup",value);}
-    void restore(Bundle state){Bundle value=state==null?null:state.getBundle("desktop-backup");if(value==null)return;phase=value.getString("phase","list");focus=value.getString("focus","backup-save");error=value.getString("error","");message=value.getString("message","");recordId=value.getString("record","");draftId=value.getString("draft","");heldId=value.getString("held","");media=value.getBoolean("media");recentRestore=value.getBoolean("recent-restore");importSession=value.getBoolean("importing");external=value.getBoolean("external");source=value.getInt("source");String name=value.getString("export");if(name!=null&&name.matches("[a-f0-9-]{36}\\.(json|zip)"))exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),name);if(value.containsKey("folder"))folder=new File(value.getString("folder"));if(value.containsKey("boundary"))boundary=new File(value.getString("boundary"));if(value.containsKey("tree")){tree=Uri.parse(value.getString("tree"));current=Uri.parse(value.getString("location"));ArrayList<String> links=value.getStringArrayList("parents");if(links!=null)for(String link:links)parents.addLast(Uri.parse(link));}create();
+    void save(Bundle state){if(!open())return;Bundle value=new Bundle();String scene=phase.equals("session")||phase.equals("receiving")?"expired":phase;value.putString("phase",scene);value.putString("focus",scene.equals("expired")?"backup-restart":focus);value.putString("error",error);value.putString("message",message);value.putString("record",recordId);value.putString("draft",draftId);value.putString("held",heldId);value.putBoolean("media",media);value.putBoolean("importing",importSession);value.putBoolean("external",external);value.putInt("source",source);if(exported!=null)value.putString("export",exported.getName());if(folder!=null)value.putString("folder",folder.getAbsolutePath());if(boundary!=null)value.putString("boundary",boundary.getAbsolutePath());if(tree!=null){value.putString("tree",tree.toString());value.putString("location",current.toString());ArrayList<String> links=new ArrayList<>();for(Uri parent:parents)links.add(parent.toString());value.putStringArrayList("parents",links);}state.putBundle("desktop-backup",value);}
+    void restore(Bundle state){Bundle value=state==null?null:state.getBundle("desktop-backup");if(value==null)return;phase=value.getString("phase","list");focus=value.getString("focus","backup-save");if(phase.equals("history")||phase.equals("actions")){phase="list";focus="backup-save";}error=value.getString("error","");message=value.getString("message","");recordId=value.getString("record","");draftId=value.getString("draft","");heldId=value.getString("held","");media=value.getBoolean("media");importSession=value.getBoolean("importing");external=value.getBoolean("external");source=value.getInt("source");String name=value.getString("export");if(name!=null&&name.matches("[a-f0-9-]{36}\\.(json|zip)"))exported=new File(new File(ui.getCacheDir(),"desktop-backup-export"),name);if(value.containsKey("folder"))folder=new File(value.getString("folder"));if(value.containsKey("boundary"))boundary=new File(value.getString("boundary"));if(value.containsKey("tree")){tree=Uri.parse(value.getString("tree"));current=Uri.parse(value.getString("location"));ArrayList<String> links=value.getStringArrayList("parents");if(links!=null)for(String link:links)parents.addLast(Uri.parse(link));}create();
         ManagementUi.Sheet restored=sheet;
         if(phase.equals("review")&&!draftId.isEmpty())loadDraft(draftId);
-        else if((phase.equals("actions")||phase.equals("record")||phase.equals("delete"))&&!recordId.isEmpty()){
+        else if((phase.equals("record")||phase.equals("delete"))&&!recordId.isEmpty()){
             String scene=phase,id=recordId;
             manager.read(store->store.find(id),(entry,failure)->{
                 if(!open()||sheet!=restored||!phase.equals(scene)||!recordId.equals(id))return;
                 chosen=entry;
-                if(!failure.isEmpty()){phase="history";focus="sheet-close";error=failure;read();}
+                if(!failure.isEmpty()){phase="list";focus="backup-save";error=failure;read();}
                 render();
             });
         }else if((phase.equals("formats")||phase.equals("expired")&&!importSession)&&!heldId.isEmpty()){
@@ -320,7 +448,7 @@ final class DesktopBackupSheet {
             manager.held(held,(entry,failure)->{
                 if(!open()||sheet!=restored||!phase.equals(scene)||!heldId.equals(held))return;
                 chosen=entry;
-                if(!failure.isEmpty()){phase="list";focus="backup-history";error=failure;read();}
+                if(!failure.isEmpty()){phase="list";focus="backup-save";error=failure;read();}
                 render();
             });
         }else if(showsEntries())read();

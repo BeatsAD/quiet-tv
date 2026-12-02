@@ -44,6 +44,7 @@ final class WallpaperUploadServer extends NanoHTTPD {
     }
     WallpaperUploadServer(String host,int port,Assets assets,Importer importer,long maximum,String information,boolean videos,int codeDigits) {
         super(host,port);this.videos=videos;this.maximum=maximum;this.information=information;this.host=host;this.assets=assets;this.importer=importer;
+        setServerSocketFactory(LocalServerSocketFactory.plain("wallpaper_upload",null));
         SecureRandom randomSource=new SecureRandom();byte[] random=new byte[16];randomSource.nextBytes(random);
         StringBuilder text=new StringBuilder();for(byte b:random)text.append(String.format(Locale.ROOT,"%02x",b&255));token=text.toString();
         connectionCode=String.format(Locale.ROOT,"%0"+codeDigits+"d",randomSource.nextInt(codeDigits==8?100000000:1000000));

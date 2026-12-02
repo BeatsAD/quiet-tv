@@ -265,16 +265,24 @@ final class HomeQuickControlView extends LinearLayout {
         if(resumed&&isShown()&&phone.state().equals("qr-expired"))phone.start();
         String state=phone.state(),address=phone.address();
         String code=resumed&&isShown()&&Arrays.asList("waiting","connected").contains(state)?phone.pairingCode():"";
-        String signature=state+address+code+phone.failure()+phone.paired();if(signature.equals(phoneRender))return;phoneRender=signature;String previous=focus;
+        boolean paired=phone.paired();
+        String signature=state+address+code+phone.failure()+paired;if(signature.equals(phoneRender))return;phoneRender=signature;String previous=focus;
         // Keep a stable panel focus while removing the currently focused connection button.
         if(phoneBody.hasFocus()){int descendants=getDescendantFocusability();setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);requestFocus();setDescendantFocusability(descendants);}
         phoneBody.removeAllViews();qrView=null;targets.keySet().removeAll(Arrays.asList("phone-end","phone-restart"));
         boolean starting=state.equals("starting");
         if(starting||state.equals("waiting")||state.equals("connected")){
-            LinearLayout connection=row();connection.setGravity(Gravity.CENTER_VERTICAL);connection.setPadding(p(8),p(8),p(8),p(8));connection.setBackgroundDrawable(phoneSurface());QrCodeView image=new QrCodeView(context,unit);image.setContentDescription("手机设置连接二维码");
-            if(!starting)prepareQr(address,image);connection.addView(image,new LayoutParams(p(QrCodeView.SIDE),p(QrCodeView.SIDE)));
-            LinearLayout copy=column();TextView title=text(phone.paired()?"手机设置桌面":"手机扫码设置桌面",18,26);title.setTextColor(0xff171717);QuickControlPreviewView.weight(title,600);copy.addView(title,new LayoutParams(-1,-2));
-            TextView hint=text(starting?"正在生成二维码…":phone.paired()?"旧收藏打不开？请重新扫码":"扫码打开设置页",16,24);hint.setTextColor(0xff484846);copy.addView(hint,new LayoutParams(-1,-2));
+            int inset=p(8),qrSide=p(QrCodeView.SIDE);
+            LinearLayout connection=row();
+            connection.setBackgroundDrawable(phoneSurface());
+            connection.setPadding(inset,inset,inset,inset);
+            QrCodeView image=new QrCodeView(context,unit);image.setContentDescription("手机设置连接二维码");
+            if(!starting)prepareQr(address,image);
+            connection.addView(image,new LayoutParams(qrSide,qrSide));
+            LinearLayout copy=column();TextView title=text(paired?"手机设置桌面":"手机扫码设置桌面",18,26);title.setTextColor(0xff171717);QuickControlPreviewView.weight(title,600);copy.addView(title,new LayoutParams(-1,-2));
+            if(starting||!paired){
+                TextView hint=text(starting?"正在生成二维码…":"扫码打开设置页",16,24);hint.setTextColor(0xff484846);copy.addView(hint,new LayoutParams(-1,-2));
+            }
             if(!code.isEmpty()){
                 TextView pairing=text("配对码  "+code,16,24);pairing.setTextColor(0xff484846);copy.addView(pairing,new LayoutParams(-1,-2));
             }
@@ -282,14 +290,15 @@ final class HomeQuickControlView extends LinearLayout {
                 LinearLayout status=row();ImageView checked=icon("check-circle");((QuickControlIcon)checked.getDrawable()).color(0xff1d7c47);status.addView(checked,new LayoutParams(p(20),p(20)));
                 TextView connected=text("手机已连接",16,24);connected.setTextColor(0xff1d7c47);QuickControlPreviewView.weight(connected,600);LayoutParams label=new LayoutParams(-2,-2);label.leftMargin=p(6);status.addView(connected,label);copy.addView(status,new LayoutParams(-1,-2));
             }
-            if(phone.paired()){
+            if(paired){
                 Button end=button("解除全部配对","phone-end",phone::revoke);end.setTextColor(0xff343432);end.setGravity(Gravity.CENTER);
                 android.graphics.drawable.GradientDrawable normal=new SurfaceDrawable(unit);normal.setColor(0x05000000);normal.setCornerRadius(SurfaceCorners.CONTROL*unit);normal.setStroke(p(1),0xff92928e);
                 android.graphics.drawable.GradientDrawable focused=new SurfaceDrawable(unit);focused.setColor(0xffdeded8);focused.setCornerRadius(SurfaceCorners.CONTROL*unit);focused.setStroke(p(1.5f),0xff343432);
                 android.graphics.drawable.StateListDrawable background=new android.graphics.drawable.StateListDrawable();background.addState(new int[]{android.R.attr.state_focused},focused);background.addState(new int[0],normal);end.setBackgroundDrawable(background);
                 LayoutParams action=new LayoutParams(p(112),p(30));action.topMargin=p(4);copy.addView(end,action);
             }
-            LayoutParams cp=new LayoutParams(0,-2,1);cp.leftMargin=p(16);connection.addView(copy,cp);phoneBody.addView(connection);
+            LayoutParams cp=new LayoutParams(0,-2,1);cp.leftMargin=p(16);connection.addView(copy,cp);
+            phoneBody.addView(connection,new LayoutParams(-1,qrSide+2*inset));
         }else{String message=state.equals("error")?phone.failure():state.equals("ended")?"连接已结束":state.equals("network-changed")?"网络已变化，请重新连接":state.equals("qr-expired")?"二维码已过期":"连接已超时";phoneBody.addView(text(message,18,25.2f));phoneBody.addView(button(state.equals("qr-expired")?"刷新二维码":"重新连接","phone-restart",phone::restart),new LayoutParams(-1,p(44)));}
         requestLayout();if(previous.startsWith("phone-"))focus(previous);
     }

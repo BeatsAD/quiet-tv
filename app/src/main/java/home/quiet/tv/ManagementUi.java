@@ -244,11 +244,13 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     @Override public boolean dispatchKeyEvent(KeyEvent event){return InputDiagnostics.dispatch(this,event,"management_window",()->KeyFeedback.dispatch(getWindow().getDecorView(),event,()->{DiagnosticLog.navigationKey("quiet_tv_management",event);return super.dispatchKeyEvent(event);}));}
     void connectionPanel(){startActivity(new Intent(this,MaintenanceHelpActivity.class));}
     void managementMore(){
-        LinearLayout menu=new KeyFeedback.Menu(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(7),px(7),px(7),px(7));menu.setBackgroundDrawable(surface(0xfa000000,0xfa000000,0,18));
+        LinearLayout menu=new KeyFeedback.Menu(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(7),px(7),px(7),px(7));
+        SettingsSheetBackdrop backdrop=new SettingsSheetBackdrop(this,menu).cornerRadius(18);
+        menu.setBackgroundDrawable(backdrop);
+        backdrop.followWindowFocus();
         managementMoreOptions(menu);
         int width=px(180);managementMorePopup=new KeyFeedback.Popup(this,menu,width,-2);
         managementMorePopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        if(Build.VERSION.SDK_INT>=21)managementMorePopup.setElevation(px(14));
         managementMorePopup.setOutsideTouchable(true);
         View anchor=unifiedSettings()?managementTab():managementMoreButton;
         managementMorePopup.setOnDismissListener(()->{managementMorePopup=null;anchor.requestFocus();});
@@ -359,6 +361,13 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     TextView label(String text,int size){TextView view=new TextView(this);view.setText(text);view.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(size));view.setTextColor(unifiedSettings()?UiPalette.TEXT:TEXT);view.setGravity(Gravity.CENTER_VERTICAL);view.setIncludeFontPadding(false);return view;}
     TextView muted(String text,int size){TextView view=label(text,size);view.setTextColor(unifiedSettings()?UiPalette.SECONDARY:MUTED);return view;}
     TextView center(String text,int size){TextView view=label(text,size);view.setGravity(Gravity.CENTER);return view;}
+    TextView emptyListMessage(String text,int size){
+        TextView message=muted(text,size);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(px(24),px(12),px(24),px(12));
+        message.setMinimumHeight(px(56));
+        return message;
+    }
     GradientDrawable surface(int top,int bottom,int stroke,float radius){GradientDrawable shape=new SurfaceDrawable(unit,unifiedSettings()?GradientDrawable.Orientation.TOP_BOTTOM:GradientDrawable.Orientation.TL_BR,new int[]{top,bottom});shape.setCornerRadius(px(radius));shape.setStroke(px(1),stroke);return shape;}
     Drawable focusSurface(float radius){return unifiedSettings()?new SettingsFocusDrawable(unit,radius,0x10ffffff):ControlStyle.action(unit,radius,0x10ffffff,0x22ffffff);}
     void focusable(View view,float radius){view.setSoundEffectsEnabled(false);view.setFocusable(true);view.setBackgroundDrawable(focusSurface(radius));ControlStyle.useCustomFocus(view);}
@@ -526,15 +535,26 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         };
         final TextView heading;
         final ScrollView scroll;
+        final OperationFeedback.Host feedbackHost;
         float bodyMaximum=240;
-        private float feedbackReserved;
         private boolean contentSized,fixedSize;
         private float contentMinimum,contentMaximum,heightMaximum;
         private boolean fullWindow;
         private SettingsSheetBackdrop backdrop;
+        // Keep a RecyclerView bounded by the sheet when it scrolls its own content.
+        void bodyOwnsScroll(boolean own){
+            if(own&&body.getParent()==scroll){
+                scroll.removeView(body);
+                box.addView(body,box.indexOfChild(scroll),new LinearLayout.LayoutParams(-1,0,1));
+                scroll.setVisibility(View.GONE);
+            }else if(!own&&body.getParent()==box){
+                box.removeView(body);
+                scroll.addView(body,new ScrollView.LayoutParams(-1,-2));
+                scroll.setVisibility(View.VISIBLE);
+            }
+        }
         void contentWidth(float minimum,float maximum){if(fixedSize)return;contentSized=true;contentMinimum=minimum;contentMaximum=maximum;box.requestLayout();}
         void lightSurface(){backdrop.light();}
-        void coolTint(boolean enabled){backdrop.coolTint(enabled);}
         // Keep the panel and its chrome anchored; only the content viewport scrolls.
         void fixedSize(float width,float height){
             fixedSize=true;contentSized=false;heightMaximum=0;
@@ -558,23 +578,23 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
         Sheet(String title){this(title,null);}
         Sheet(String title,Sheet underlay){
-            OperationFeedback.get(ManagementUi.this).watch(dialog,box,actions,height->{feedbackReserved=height;box.requestLayout();});
+            feedbackHost=OperationFeedback.get(ManagementUi.this).watch(dialog,box,actions);
             box.setOrientation(LinearLayout.VERTICAL);if(unifiedSettings())box.setClipChildren(false);
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);box.setPadding(px(30),px(27),px(30),px(25));
             if(unifiedSettings()){box.setPadding(px(18),px(18),px(18),px(18));box.setClipChildren(false);box.setClipToPadding(false);}
             backdrop=underlay==null?new SettingsSheetBackdrop(ManagementUi.this,box):
-                    new SettingsSheetBackdrop(box,unit,(canvas,paint)->{
-                        drawSheetBackdrop(canvas);
-                        int[] position=new int[2];
-                        underlay.box.getLocationOnScreen(position);
-                        int save=canvas.save();
-                        canvas.translate(position[0],position[1]);
-                        underlay.box.draw(canvas);
-                        canvas.restoreToCount(save);
-                    },ManagementUi.this::filterSheetBackdrop);
+                    new SettingsSheetBackdrop(box,unit,(canvas,paint)->underlay.drawWithBackdrop(canvas),
+                            ManagementUi.this::filterSheetBackdrop);
             box.setBackgroundDrawable(backdrop);
             heading=center(title,23);if(unifiedSettings()){heading.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);heading.setTextSize(TypedValue.COMPLEX_UNIT_PX,18*unit);}box.addView(heading,new LinearLayout.LayoutParams(-1,-2));gap(box,unifiedSettings()?12:18);
-            scroll=new SettingsScrollView(){@Override protected void onMeasure(int w,int h){if(fixedSize)super.onMeasure(w,h);else super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(View.MeasureSpec.getMode(h)==View.MeasureSpec.UNSPECIFIED?px(Math.max(48,bodyMaximum-feedbackReserved)):Math.min(px(Math.max(48,bodyMaximum-feedbackReserved)),View.MeasureSpec.getSize(h)),View.MeasureSpec.AT_MOST));}};
+            scroll=new SettingsScrollView(){
+                @Override protected void onMeasure(int width,int height){
+                    if(fixedSize){super.onMeasure(width,height);return;}
+                    int limit=px(Math.max(48,bodyMaximum));
+                    if(View.MeasureSpec.getMode(height)!=View.MeasureSpec.UNSPECIFIED)limit=Math.min(limit,View.MeasureSpec.getSize(height));
+                    super.onMeasure(width,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST));
+                }
+            };
             scroll.setFillViewport(false);
             scroll.addView(body);
             LinearLayout.LayoutParams viewport=new LinearLayout.LayoutParams(-1,-2);
@@ -588,15 +608,28 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             dialog.setContentView(box);Window window=dialog.getWindow();window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);window.setDimAmount(SettingsSheetBackdrop.DIM_AMOUNT);
             // Bound long package histories and app pickers without clipping the dialog actions.
         }
+        void drawWithBackdrop(Canvas canvas){
+            drawSheetBackdrop(canvas);
+            int[] position=new int[2];
+            box.getLocationOnScreen(position);
+            int save=canvas.save();
+            canvas.translate(position[0],position[1]);
+            box.draw(canvas);
+            canvas.restoreToCount(save);
+        }
         void text(String text){TextView description=center(text,13);description.setTextColor(fullWindow?UiPalette.SECONDARY:UiPalette.SECONDARY);description.setLineSpacing(px(5),1);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);if(fullWindow){description.setGravity(Gravity.START);description.setTextSize(TypedValue.COMPLEX_UNIT_PX,12.96f*unit);Paint.FontMetrics fm=description.getPaint().getFontMetrics();float leading=Math.max(0,22.032f*unit-(fm.descent-fm.ascent));description.setLineSpacing(leading,1);description.setPadding(0,Math.round(leading/2),0,Math.round(leading/2));description.setMinimumHeight(px(22.032f));p.topMargin=px(12.96f);p.bottomMargin=px(12.96f);}body.addView(description,p);}
         Button action(String text,Runnable action){Button b=button(text,action);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-1);if(fullWindow){b.setTextSize(TypedValue.COMPLEX_UNIT_PX,11.712f*unit);b.setPadding(px(13.71f),0,px(13.71f),0);b.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.CONTROL,false,UiPalette.EDGE));b.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));if(actions.getChildCount()>0)p.leftMargin=px(6);}else p.setMargins(px(5),0,px(5),0);actions.addView(b,p);return b;}
         Button option(String text,Runnable action){Button b=button(text,action);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setBackgroundDrawable(useSettingListStyle()?listSurface():focusSurface(9));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(43));p.bottomMargin=px(6);body.addView(b,p);return b;}
         Button option(String text,int resource,Runnable action){Button b=option(text,action);Drawable icon=uiGlyph(resource);icon.setBounds(0,0,px(17),px(17));b.setCompoundDrawables(icon,null,null,null);b.setCompoundDrawablePadding(px(10));return b;}
+        void emptyListMessage(String text){
+            body.addView(ManagementUi.this.emptyListMessage(text,13),new LinearLayout.LayoutParams(-1,-2));
+        }
         void confirmationLayout(Runnable cancel){settingsLayout(null,cancel);}
         Button settingsLayout(String closeLabel,Runnable close){
             return settingsLayout(closeLabel,close,new FrameLayout(ManagementUi.this));
         }
         Button settingsLayout(String closeLabel,Runnable close,FrameLayout overlay){
+            feedbackHost.overlay=overlay;
             fullWindow=true;box.setClickable(true);box.setFocusable(false);box.setPadding(px(18.75f),px(18.75f),px(18.75f),px(18.75f));box.setBackgroundDrawable(backdrop);
             box.removeView(heading);LinearLayout title=row();styleSheetHeading(heading,unit);heading.setSingleLine(true);heading.setEllipsize(android.text.TextUtils.TruncateAt.END);title.addView(heading,new LinearLayout.LayoutParams(0,px(26.88f),1));
             Button dismiss=null;

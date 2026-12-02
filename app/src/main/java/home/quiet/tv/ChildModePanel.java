@@ -40,6 +40,7 @@ final class ChildModePanel extends ManagementPanel {
     private boolean catalogLoaded,catalogRebind;
     private TextView ruleError;
     private String selected="",focusTag="",shownDay="",learningError="";
+    private boolean focusFirstAppOnEntry;
     private int loadGeneration,filter;
     private boolean authorized,loading;private String authorizationStamp="";
     private android.os.Parcelable listState;
@@ -111,7 +112,10 @@ final class ChildModePanel extends ManagementPanel {
     private void selectFilter(int next){filter=next;applyFilter();render();}
     @android.annotation.SuppressLint("NotifyDataSetChanged") private void applyFilter(){
         ArrayList<ResolveInfo> previous=new ArrayList<>(visible);visible.clear();for(ResolveInfo app:apps){boolean on=enabled(app.activityInfo.packageName);if(filter==0||filter==1&&on||filter==2&&!on)visible.add(app);}
-        if(current()==null)selected=visible.isEmpty()?"":visible.get(0).activityInfo.packageName;for(int i=0;i<filters.size();i++)filters.get(i).setSelected(i==filter);
+        String previousSelection=selected;
+        if(focusFirstAppOnEntry||current()==null)selected=visible.isEmpty()?"":visible.get(0).activityInfo.packageName;
+        if(!previousSelection.equals(selected))updateAppSelection();
+        for(int i=0;i<filters.size();i++)filters.get(i).setSelected(i==filter);
         boolean replaced=catalogRebind||!previous.equals(visible);catalogRebind=false;
         for(int i=0;i<visible.size();i++){String pkg=visible.get(i).activityInfo.packageName;String text=enabled(pkg)?"儿童模式已开启  "+summary(store.rule(pkg)):"儿童模式未开启";String old=appStates.put(pkg,text);if(!replaced&&!text.equals(old))cards.notifyItemChanged(i,Boolean.TRUE);}
         if(replaced)cards.notifyDataSetChanged();if(listState!=null){list.getLayoutManager().onRestoreInstanceState(listState);listState=null;}
@@ -152,11 +156,14 @@ final class ChildModePanel extends ManagementPanel {
     private void refreshSelectedCard(){for(int i=0;i<visible.size();i++)if(selected.equals(visible.get(i).activityInfo.packageName)){cards.notifyItemChanged(i);return;}}
     private void focusRule(int index){for(int i=Math.max(0,index);i<ruleRows.size();i++)if(ruleRows.get(i).isEnabled()){ruleRows.get(i).requestFocusFromTouch();return;}}
     private void focusShared(int oldIndex){int index=oldIndex==0?0:oldIndex-1;if(parents!=null&&index>=0&&index<sharedRows.size())sharedRows.get(index).requestFocusFromTouch();else if(showing)parentButton.requestFocusFromTouch();}
+    private void updateAppSelection(){
+        for(int i=0;i<list.getChildCount();i++)
+            list.getChildAt(i).setSelected(("child-app-"+selected).equals(list.getChildAt(i).getTag()));
+    }
     private void focusApp(){focusApp(false);}
     private void focusApp(boolean directionKey){
         String requested=selected;
-        for(int i=0;i<list.getChildCount();i++)
-            list.getChildAt(i).setSelected(("child-app-"+requested).equals(list.getChildAt(i).getTag()));
+        updateAppSelection();
         for(int i=0;i<visible.size();i++){
             if(!requested.equals(visible.get(i).activityInfo.packageName))continue;
             int position=i;
@@ -177,6 +184,13 @@ final class ChildModePanel extends ManagementPanel {
             return;
         }
         filters.get(filter).requestFocusFromTouch();
+    }
+    @Override void resetTabEntry(){
+        focusTag="";
+        filter=0;
+        focusFirstAppOnEntry=true;
+        listState=null;
+        list.scrollToPosition(0);
     }
     @Override View managementEntryFocus(){return filters.get(0);}
     @Override void focusManagementContent(){View value=focusTag.isEmpty()?null:pageRoot.findViewWithTag(focusTag);if(value!=null&&value.isEnabled()&&value.isShown())value.requestFocusFromTouch();else focusApp(KeyFeedback.isDirectionPress());}
@@ -250,7 +264,13 @@ final class ChildModePanel extends ManagementPanel {
         }
         @Override public void onBindViewHolder(Holder holder,int position){
             ResolveInfo info=visible.get(position);String pkg=info.activityInfo.packageName;holder.title.setText(appName(info));Drawable art=appIcons.get(pkg);holder.icon.setImageDrawable(art.getConstantState()==null?art:art.getConstantState().newDrawable(getResources()));holder.box.setTag("child-app-"+pkg);bindState(holder,pkg);
-            holder.box.setOnFocusChangeListener((view,focused)->{if(focused){focusTag="child-app-"+pkg;if(!selected.equals(pkg)){selected=pkg;for(int i=0;i<list.getChildCount();i++)list.getChildAt(i).setSelected(("child-app-"+pkg).equals(list.getChildAt(i).getTag()));render();}}});holder.box.setOnClickListener(view->{holder.box.requestFocusFromTouch();if(!selected.equals(pkg)){selected=pkg;render();}focusRule(0);KeyFeedback.confirm(activity);});
+            holder.box.setOnFocusChangeListener((view,focused)->{
+                if(!focused)return;
+                focusFirstAppOnEntry=false;
+                focusTag="child-app-"+pkg;
+                if(!selected.equals(pkg)){selected=pkg;updateAppSelection();render();}
+            });
+            holder.box.setOnClickListener(view->{holder.box.requestFocusFromTouch();if(!selected.equals(pkg)){selected=pkg;render();}focusRule(0);KeyFeedback.confirm(activity);});
         }
         @Override public void onBindViewHolder(Holder holder,int position,List<Object> payloads){if(payloads.isEmpty())onBindViewHolder(holder,position);else bindState(holder,visible.get(position).activityInfo.packageName);}
         private void bindState(Holder holder,String pkg){holder.state.setText(appStates.get(pkg));holder.box.setSelected(pkg.equals(selected));holder.box.setContentDescription(holder.title.getText()+"  "+holder.state.getText());}

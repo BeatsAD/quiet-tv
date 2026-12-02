@@ -107,7 +107,11 @@ final class WeatherCityPicker {
         list.setClipToPadding(false);
         list.setPadding(side,top,side,bottom);
         ScrollView scroll=ui.settingsScroll();scroll.setClipChildren(false);scroll.addView(list);
-        scroll.setBackgroundDrawable(ui.surface(0xfa000000,0xfa000000,0,14));
+        ManagementUi.Sheet underlay=editor;
+        SettingsSheetBackdrop backdrop=new SettingsSheetBackdrop(scroll,ui.unit,
+                (canvas,paint)->underlay.drawWithBackdrop(canvas),ui::filterSheetBackdrop).cornerRadius(14);
+        scroll.setBackgroundDrawable(backdrop);
+        backdrop.followWindowFocus();
         KeyFeedback.Menu menu=new KeyFeedback.Menu(ui);
         menu.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
         int width=Math.max(anchor.getWidth(),ui.px(180))+2*extraSide;
@@ -124,7 +128,7 @@ final class WeatherCityPicker {
         results.removeAllViews();String text=query.getText().toString().trim();if(text.isEmpty())return;
         List<WeatherRegions.Region> matches=regions.search(text,20);
         if(!online){displayResults(matches,false);return;}
-        hideKeyboard();ManagementUi.Sheet sheet=editor;results.addView(ui.muted(tr("正在联网搜索…","Searching online…"),12));
+        hideKeyboard();ManagementUi.Sheet sheet=editor;results.addView(ui.emptyListMessage(tr("正在联网搜索…","Searching online…"),12));
         searchRequest=worker.submit(()->{
             try{
                 List<WeatherRegions.Region> remote=searchClient.cities(text);java.util.LinkedHashMap<String,WeatherRegions.Region> merged=new java.util.LinkedHashMap<>();
@@ -138,7 +142,7 @@ final class WeatherCityPicker {
     }
     private void displayResults(List<WeatherRegions.Region> matches,boolean focus){
         results.removeAllViews();
-        if(matches.isEmpty())results.addView(ui.muted(tr("未找到本地地点，点击搜索联网查找","No local places. Select Search to look online."),12));
+        if(matches.isEmpty())results.addView(ui.emptyListMessage(tr("未找到本地地点，点击搜索联网查找","No local places. Select Search to look online."),12));
         for(WeatherRegions.Region region:matches){
             Button option=ui.button(region.label(),()->{select(region);hideKeyboard();save.requestFocus();});option.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);option.setSingleLine(true);option.setEllipsize(TextUtils.TruncateAt.END);option.setBackgroundDrawable(ui.listSurface());option.setSelected(draft!=null&&draft.code.equals(region.code));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,ui.px(42));p.topMargin=ui.px(5);results.addView(option,p);
         }

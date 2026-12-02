@@ -53,7 +53,7 @@ final class PhoneSettingsTasks {
     }
     synchronized boolean restoring(){for(Job job:jobs.values())if(job.committed&&!job.terminal())return true;return false;}
     synchronized JSONObject activeRestore()throws JSONException{for(Job job:jobs.values())if(job.committed&&!job.terminal())return new JSONObject().put("state",job.state).put("message",job.message).put("progress",job.progress);return new JSONObject();}
-    synchronized boolean cancel(String id){Job job=jobs.get(id);if(job==null)return false;synchronized(job){if(job.terminal()||!job.cancellable)return false;job.cancelled=true;job.message=job.started?"已请求取消，正在核对结果":"已取消";if(!job.started){job.state="cancelled";job.diagnostic.finish("CANCELLED","before_start");}else job.diagnostic.stage("CANCEL_REQUESTED");return true;}}
+    synchronized boolean cancel(String id){Job job=jobs.get(id);if(job==null)return false;synchronized(job){if(job.terminal()||!job.cancellable)return false;job.cancelled=true;job.message=job.started?"已请求取消，正在查询结果":"已取消";if(!job.started){job.state="cancelled";job.diagnostic.finish("CANCELLED","before_start");}else job.diagnostic.stage("CANCEL_REQUESTED");return true;}}
     void fail(Job job,String message){job.state=job.cancelled||!job.authority.valid()?"cancelled":"failed";job.message=message;job.diagnostic.finish(job.state.toUpperCase(java.util.Locale.ROOT),"explicit_failure");}
     void complete(Job job,JSONObject result,String message){synchronized(job){job.result=result;job.message=message;job.progress=100;job.state="completed";job.diagnostic.finish("COMPLETED","explicit_completion");}}
     void unknown(Job job,JSONObject result,String message){synchronized(job){job.result=result;job.message=message;job.state="unknown";job.diagnostic.finish("UNKNOWN","result_unconfirmed");}}
@@ -64,7 +64,7 @@ final class PhoneSettingsTasks {
             try{job.diagnostic.stage("RUNNING");job.check();job.started=true;job.state="running";JSONObject result=work.run(job);synchronized(job){job.result=result;job.state="completed";job.progress=100;if(job.cancelled)job.message="任务已完成，取消未生效";else if(job.message.isEmpty()||job.message.equals("等待处理"))job.message="已完成";}}
             catch(InterruptedIOException e){job.state="cancelled";job.message="已取消或连接已结束";}
             catch(Problem e){job.state=e.unknown?"unknown":"failed";job.message=e.getMessage();}
-            catch(Exception|OutOfMemoryError e){DiagnosticLog.error("phone.task.failed",e);job.state=job.cancelled?"cancelled":"failed";job.message=job.cancelled?"已取消":"操作未完成，请检查电视状态后重新核对";}
+            catch(Exception|OutOfMemoryError e){DiagnosticLog.error("phone.task.failed",e);job.state=job.cancelled?"cancelled":"failed";job.message=job.cancelled?"已取消":"操作未完成，请查看电视当前状态";}
             finally{job.diagnostic.finish(job.state.toUpperCase(java.util.Locale.ROOT),job.committed?"committed":job.cancelled?"cancel_requested":"worker_returned");DiagnosticOperation.restore(previousParent);}
         });
     }

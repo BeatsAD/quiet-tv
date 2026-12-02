@@ -11,7 +11,7 @@ type GuardRepair={canRetry:boolean;accessibilitySettings:boolean;accessibilityBo
 type Settings={rows:DesktopRow[];recovery:string;reason:string;guardSetup?:GuardSetup;guardRepair?:GuardRepair};
 type GuardState={state?:string;label?:string};
 const guardTones: Readonly<Partial<Record<string,StatusTone>>> = {
-  running:'success',paused:'warning',authorization:'warning',review:'warning',
+  direct:'success',running:'success',paused:'warning',authorization:'warning',review:'warning',
   disconnected:'error',working:'progress',
   verified:'success',incomplete:'warning',pending:'warning',repair:'warning',limited:'warning',needs_repair:'warning',
 };
@@ -21,7 +21,7 @@ const desktopStatuses: Readonly<Partial<Record<string,{tone:StatusTone;icon?:str
   '无法确认':{tone:'warning'},
   '不可用':{tone:'error'},
   '已启用  守护依赖':{tone:'warning'},
-  '记录待核对':{tone:'warning'},
+  '记录未确认':{tone:'warning'},
   '已禁用':{tone:'neutral'},
   '组件不可用':{tone:'error'},
 };
@@ -34,7 +34,8 @@ export function DesktopManagementStatus({state,legacyCode}:{state?:Record<string
   const guard=state?.guard as GuardState|undefined;
   const summary=typeof state?.summary==='string'?state.summary:'';
   const code=guard?.state||String(legacyCode||'review');
-  return <GuardStatus state={code} label={guard?.label||summary||guardSummary(legacyCode)}/>;
+  const label=code==='direct'?'Quiet TV 已设为默认':guard?.label||summary||guardSummary(legacyCode);
+  return <GuardStatus state={code} label={label}/>;
 }
 
 export function DesktopSwitch({client,open,run,busy}:{client:PhoneClient;open:Open;run:(domain:string,field:string,value?:Value)=>Promise<boolean>;busy:boolean}){
@@ -98,7 +99,7 @@ export function DesktopSwitch({client,open,run,busy}:{client:PhoneClient;open:Op
       {!repair&&settings.reason&&<p className="section-note" role="status">{settings.reason}</p>}
         {(recovery==='computer'&&(!repair||repairAttempted)||localSetupBlocked)&&typeof setupGuide==='string'&&setupGuide&&<a className="text-action desktop-management-guide" href={setupGuide} target="_blank" rel="noreferrer">通过电脑设置与恢复</a>}
       </>:
-      <><p className="sheet-intro">{String(state.mode||'桌面状态待核对')}</p>
+      <><p className="sheet-intro">{String(state.mode||'无法确认桌面状态')}</p>
         {((state.actions||[]) as unknown as Action[]).map(action=><Row key={action.id} title={action.title}
           hint={action.enabled?undefined:action.reason} navigate disabled={disabled||!action.enabled}
           onClick={()=>open({kind:'tool-confirm',id:'desktopSwitch',title:action.title+'？',keys:['switch'],
@@ -108,7 +109,7 @@ export function DesktopSwitch({client,open,run,busy}:{client:PhoneClient;open:Op
       destructive={confirmation.action.id.includes('disable')} confirmLabel="确认" busyLabel="正在处理…"
       onCancel={()=>setConfirmation(null)} onConfirm={async()=>{
         if(await run('desktopSwitch','manage',{action:confirmation.action.id,revision:confirmation.revision}))setConfirmation(null);
-        else setConfirmationError(client.problem||'操作未完成，请取消后重新核对电视状态。');
+        else setConfirmationError(client.problem||'操作未完成，请返回查看当前桌面。');
       }}>
       <p>{confirmation.action.explanation}</p>
       <p className="section-note">操作将在当前连接的电视上生效。</p>
