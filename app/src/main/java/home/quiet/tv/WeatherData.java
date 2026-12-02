@@ -1,5 +1,6 @@
 package home.quiet.tv;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.text.ParsePosition;
@@ -17,12 +18,14 @@ final class WeatherData {
     final String placeCode;
     final long fetchedAt, observedAt;
     final WeatherAtmosphere atmosphere;
+    private final JSONArray attributions;
     WeatherData(JSONObject json,long fetchedAt,String source)throws JSONException {
         city=required(json,"city");province=json.optString("province","");adcode=json.optString("adcode","");
         latitude=json.optDouble("latitude",Double.NaN);longitude=json.optDouble("longitude",Double.NaN);placeCode=json.optString("placeCode",adcode);
         description=required(json,"weather");icon=json.optString("weather_icon","999");temperature=json.getDouble("temperature");
         if(Double.isNaN(temperature)||Double.isInfinite(temperature))throw new JSONException("Invalid temperature");
         this.fetchedAt=fetchedAt;locationSource=source;provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json);
+        attributions=json.optJSONArray("attributions");
         observedAt=json.has("observedAt")?json.getLong("observedAt"):reportTime(json.optString("report_time",""),fetchedAt);
     }
     private WeatherData(JSONObject json)throws JSONException {
@@ -31,6 +34,7 @@ final class WeatherData {
         description=required(json,"weather");icon=json.optString("weather_icon","999");temperature=json.getDouble("temperature");
         if(Double.isNaN(temperature)||Double.isInfinite(temperature))throw new JSONException("Invalid temperature");
         fetchedAt=json.getLong("fetchedAt");observedAt=json.optLong("observedAt",0);locationSource=required(json,"source");provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json);
+        attributions=json.optJSONArray("attributions");
     }
     static WeatherData read(JSONObject json)throws JSONException{return new WeatherData(json);}
     private static String required(JSONObject json,String key)throws JSONException{
@@ -44,9 +48,21 @@ final class WeatherData {
     boolean stale(long now){return age(now)>=STALE_MS;}
     String temperatureText(){return Math.round(temperature)+"°C";}
     String providerName(){return WeatherClient.providerName(provider);}
+    String attribution(boolean chinese) {
+        if (!"qweather".equals(provider)) return "";
+        StringBuilder credit = new StringBuilder(chinese ? "和风天气" : "QWeather");
+        if (attributions == null || attributions.length() == 0) {
+            return credit.append("  ").append(WeatherClient.website(provider)).toString();
+        }
+        for (int i = 0; i < attributions.length(); i++) {
+            credit.append(i == 0 ? "  " : "\n").append(attributions.optString(i, ""));
+        }
+        return credit.toString();
+    }
     JSONObject json()throws JSONException{
         JSONObject result=new JSONObject().put("city",city).put("province",province).put("adcode",adcode).put("weather",description)
             .put("weather_icon",icon).put("temperature",temperature).put("fetchedAt",fetchedAt).put("observedAt",observedAt).put("source",locationSource).put("provider",provider).put("placeCode",placeCode);
+        if(attributions!=null)result.put("attributions",attributions);
         if(WeatherRegions.coordinates(latitude,longitude))result.put("latitude",latitude).put("longitude",longitude);atmosphere.write(result);return result;
     }
     static long reportTime(String text,long received){

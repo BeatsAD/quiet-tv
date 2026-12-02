@@ -214,7 +214,7 @@ final class ScreensaverController {
         information.setBackgroundColor(displayed.clockOnly()?0xff000000:Color.TRANSPARENT);
         boolean visible=weatherData!=null&&weatherData.usable(now);
         refreshQuote(false);
-        information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"");
+        information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"",visible?weatherData.attribution(chinese):"");
     }
     void destroy(){pause();movieWall.removeListener(movieWallChanged);wall.destroy();destroyed=true;if(flipSound!=null)flipSound.destroy();activity.unregisterReceiver(screen);main.removeCallbacksAndMessages(null);}
 }

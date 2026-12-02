@@ -18,6 +18,7 @@ final class PhoneSettingsGeneral {
     JSONObject weatherInfo()throws JSONException{
         WeatherData data=new WeatherStore(context).cached(true);long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
         JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
+        value.put("weatherAttribution",data==null?"":data.attribution(true));
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
