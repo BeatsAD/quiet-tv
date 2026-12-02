@@ -9,6 +9,10 @@ import android.view.ViewTreeObserver;
 
 /** One bounded settings snapshot supplies the sheet's frosted surface, without another player. */
 final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listener {
+    interface SourceState {
+        boolean available();
+        boolean preblurred();
+    }
     static final float DIM_AMOUNT=0x35/255f;
     static final int DARK_TINT=0x35000000,DARK_SHADE_TOP=0x1f000000,DARK_SHADE_BOTTOM=0x33000000;
     static final int DARK_EDGE=0x4dffffff,DARK_FLAT=0xff202124;
@@ -29,6 +33,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private final ManagementUi host;
     private final GlassStyle glassStyle;
     private final DockBackdropDrawable.Background background;
+    private SourceState sourceState;
     private final java.util.concurrent.Executor filter;
     private final float unit,screenWidth,screenHeight;
     private final int[] position=new int[2];
@@ -82,6 +87,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     SettingsSheetBackdrop cornerRadius(float radius){cornerRadius=radius;invalidateSelf();return this;}
     SettingsSheetBackdrop capsule(){capsule=true;return this;}
     SettingsSheetBackdrop translucentFallback(){translucentFallback=true;return this;}
+    SettingsSheetBackdrop sourceState(SourceState state){sourceState=state;return this;}
     void prepare(){prepare(false,null);}
     void prepareFirstFrame(Runnable complete){
         firstFrameReady=complete;
@@ -107,11 +113,29 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private void prepare(boolean refresh,Runnable complete){
         if(complete!=null)pendingReady=complete;
         if(background==null||!glassStyle.rendering()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
+        if(sourceState!=null&&!sourceState.available()){
+            ++generation;refreshOnHostBlur=false;shaderImage=null;imageShader=null;paint.setShader(null);
+            if(image!=null){image.recycle();image=null;}
+            prepared=true;if(!translucentFallback)panel.setAlpha(1f);
+            invalidateSelf();
+            Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();
+            return;
+        }
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
         Bitmap captured;
         try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
+        if(sourceState!=null&&sourceState.preblurred()){
+            ++generation;
+            Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
+            if(previous!=null)previous.recycle();
+            prepared=true;
+            invalidateSelf();
+            Runnable notify=pendingReady;pendingReady=null;
+            if(notify!=null)notify.run();
+            return;
+        }
         Bitmap snapshot=captured;int version=++generation,styleRevision=glassStyle.revision();
         filter.execute(()->{
             if(version!=generation){snapshot.recycle();return;}
