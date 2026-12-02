@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import type { ToolView } from './Tools';
 import { ConfirmDialog, EmptyState, Group, Row, Switch } from './widgets';
+import { hasSavedSourceMenu } from './presentation';
 
 type Candidate={id:string;group:string;label:string;kind:string;connection:number;directHdmi:boolean;isDefault?:boolean;defaultEligible?:boolean;method?:string};
 type DefaultSelection={group:string;label:string;candidate:string;state:string};
@@ -9,7 +10,7 @@ type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean
 const testLabels:Record<string,string>={PENDING:'等待电视打开',PREPARING:'正在准备',DISPATCHING:'正在试切',DISPATCHED_UNVERIFIED:'等待确认实际画面',CONFIRMED:'正在保存',SAVED:'已保存',CANCELLED:'已结束，未确认',CANCELLED_UNVERIFIED:'已结束，未确认',FAILED:'试切未完成',REJECTED:'已保留原配置',EXPIRED:'试切已过期'};
 
 export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props){
-  const state=client.frame?.domains.inputs||{},watch=(state.watch||{}) as Record<string,Value>,configuration=(state.configuration||{}) as Record<string,unknown>;
+  const state=client.frame?.domains.inputs||{},watch=(state.watch||{}) as Record<string,Value>;
   const candidates=(state.candidates||[]) as Candidate[],test=state.test as Record<string,string>|undefined,revision=String(state.revision||'');
   const inputs=new Map<string,Candidate>();
   for(const item of candidates){const key=item.group||item.id;if(!inputs.has(key)||item.isDefault)inputs.set(key,item);}
@@ -20,7 +21,7 @@ export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props
   useEffect(()=>{setName(drafts[draftKey]??view.message??'');},[draftKey,view.message]);
   const taskRunning=client.tasks().some(task=>task.domain==='inputs'&&['queued','running','ready'].includes(task.state));
   const locked=busy||submitting||taskRunning||!!state.saving||client.status!=='connected',searching=state.searchState==='SEARCHING',foreign=!!state.busy&&!state.owned;
-  const present=!!watch.targetPresent,label=present?String(watch.label||'HDMI'):configuration.entry?'原厂信号源菜单':'请选择';
+  const present=!!watch.targetPresent,label=present?String(watch.label||'HDMI'):hasSavedSourceMenu(state.configuration)?'原厂信号源菜单':'请选择';
   function search(calibrate=false){open({kind:'tool',id:'input-search',title:calibrate?'校正端口名称':'选择默认信号源',keys:calibrate?['calibrate']:[]},true);void run('inputs','search');}
   const confirm=(title:string,field:string,value:Value,message:string)=>open({kind:'tool-confirm',title,id:'inputs',keys:[field],message:JSON.stringify({value,message})},true);
   const currentTest=test&&test.state!=='SAVED'&&<Group title="当前测试"><Row title="状态" value={testLabels[test.state]||'状态待核对'}/><Row title="端口名称" value={test.label||tested?.label}/>{test.failure&&<p className="form-error">{test.failure}</p>}{test.state==='DISPATCHED_UNVERIFIED'&&<><Row title={tested?.kind==='panel'?'原厂菜单已正常打开，保存入口':tested?.directHdmi?'端口、画面和声音均正常，设为默认':'端口、画面和声音均正常，记录结果'} disabled={locked||!state.owned} onClick={()=>confirm('保存试切结果？','confirm',{request:test.request,worked:true,physical:true},'请按电视实际端口、画面和声音确认。原厂菜单正常打开只保存菜单入口。')}/><Row title="不正常，保留原配置" disabled={locked||!state.owned} onClick={()=>void run('inputs','confirm',{request:test.request,worked:false,physical:false})}/></>}{state.owned&&['PENDING','PREPARING','DISPATCHING','DISPATCHED_UNVERIFIED','CONFIRMED'].includes(test.state)&&<Row title="结束当前测试" disabled={locked} onClick={()=>void run('inputs','cancel')}/>}</Group>;

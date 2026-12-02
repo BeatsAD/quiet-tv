@@ -157,7 +157,7 @@ final class SourceToolsSheet {
         String searchError=snapshot.optString("error");
         if(state.equals("TIMEOUT"))copy(snapshot.optString("stage","搜索超时"),true);
         if(!searchError.isEmpty())copy(searchError,true);
-        else if(!searching&&groups.isEmpty()&&!state.equals("TIMEOUT"))copy("暂未找到可配置的信号源。",true);
+        else if(!searching&&groups.isEmpty()&&!state.equals("TIMEOUT"))sheet.emptyListMessage("暂未找到可配置的信号源。");
         Button retryButton=retry?action(actions(),"重新检测",SEARCH_RETRY,this::search,groups.isEmpty()):null;
 
         if(searching||busy)return target;
@@ -232,7 +232,7 @@ final class SourceToolsSheet {
         boolean searching=snapshot.optString("searchState").equals("SEARCHING");
         List<SourceSearch.Candidate> items=pairing.candidates();
         if(searching)copy(snapshot.optString("stage","正在读取电视输入"),true);
-        else if(items.isEmpty())copy("暂未找到可测试的调用方式。",true);
+        else if(items.isEmpty())sheet.emptyListMessage("暂未找到可测试的调用方式。");
         else for(SourceSearch.Candidate item:items)option(item.label+"  "+item.methodLabel(),"source-method-"+item.id,()->{
             diagnosticTest=true;groupKey=item.key;candidateId=item.id;request="";
             go("test","source-test-start");

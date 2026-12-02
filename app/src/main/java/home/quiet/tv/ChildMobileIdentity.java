@@ -20,7 +20,7 @@ import org.json.*;
 final class ChildMobileIdentity {
     final JSONObject peer;
     final String tvId,pin;
-    final SSLServerSocketFactory factory;
+    final SSLSocketFactory factory;
     ChildMobileIdentity(Context context,String host)throws IOException{
         try{
             SharedPreferences preferences=context.getSharedPreferences("child-mobile",0);String id=preferences.getString("tvId","");if(id.isEmpty()){id=UUID.randomUUID().toString();if(!preferences.edit().putString("tvId",id).commit())throw new IOException("电视身份保存失败");}tvId=id;

@@ -14,6 +14,14 @@ final class DesktopBackups {
     interface Job<T> {T run(DesktopBackupStore store)throws IOException;}
     interface Result<T> {void complete(T value,String error);}
     interface Start<T> {void run(Result<T> result);}
+    static final class CaptureStatus {
+        final String phase,message,recordId;
+        final boolean wallpaper;
+        CaptureStatus(String phase,String message,boolean wallpaper,String recordId){
+            this.phase=phase;this.message=message;this.wallpaper=wallpaper;this.recordId=recordId;
+        }
+        boolean saving(){return "saving".equals(phase);}
+    }
     private static DesktopBackups instance;
     private final Context context;
     private final AtomicFile restoreJournal;
@@ -25,6 +33,7 @@ final class DesktopBackups {
     private volatile DesktopBackupStore store;
     private volatile Set<String> retained=Collections.emptySet();
     private volatile String error="";
+    private volatile CaptureStatus capture=new CaptureStatus("idle","",false,"");
     private volatile DesktopRestoreState restore=DesktopRestoreState.idle();
     private volatile boolean unknown;
     private java.lang.ref.WeakReference<Activity> foreground=new java.lang.ref.WeakReference<>(null);
@@ -72,13 +81,24 @@ final class DesktopBackups {
         DesktopRestoreState state=restore;
         if(state.needsReview())throw new IOException(state.message);
     }
-    <T> void run(Job<T> job,Result<T> result){run(job,null,result);}
-    private <T> void run(Job<T> job,DesktopRestoreState operation,Result<T> result){
+    CaptureStatus captureStatus(){return capture;}
+    synchronized void capture(Result<DesktopBackupStore.Entry> result){
+        if(capture.saving()){
+            main.post(()->result.complete(null,"正在保存备份，请稍候。"));
+            return;
+        }
+        capture=new CaptureStatus("saving","正在保存备份…",false,"");
+        main.post(this::notifyListeners);
+        run(store->store.capture("manual"),null,result,true);
+    }
+    private void notifyListeners(){for(Runnable listener:listeners)listener.run();}
+    <T> void run(Job<T> job,Result<T> result){run(job,null,result,false);}
+    private <T> void run(Job<T> job,DesktopRestoreState operation,Result<T> result,boolean manualCapture){
         worker.execute(()->{
-            T value=null;String failure="";unknown=true;
-            try{requireRecoveryClear();value=job.run(store());error="";}
+            T value=null;String failure="";boolean wallpaper=false;unknown=true;
+            try{requireRecoveryClear();value=job.run(store());}
             catch(IOException|RuntimeException unavailable){
-                failure=message(unavailable);error=failure;
+                failure=message(unavailable);wallpaper=unavailable instanceof DesktopBackupSnapshot.WallpaperProblem;
                 if(unavailable instanceof RuntimeException)DiagnosticLog.error("backup.operation.failed",unavailable);
             }finally{
                 if(operation!=null){
@@ -91,14 +111,20 @@ final class DesktopBackups {
                 if(store!=null)try{retained=Collections.unmodifiableSet(store.retainedPaths());unknown=false;}catch(IOException invalid){unknown=true;}
             }
             T ready=value;String problem=failure;
+            boolean wallpaperProblem=wallpaper;
             main.post(()->{
+                if(manualCapture){
+                    DesktopBackupStore.Entry saved=ready instanceof DesktopBackupStore.Entry?(DesktopBackupStore.Entry)ready:null;
+                    capture=saved!=null?new CaptureStatus("saved","备份已保存到这台电视",false,saved.record.id)
+                            :new CaptureStatus("failed",problem,wallpaperProblem,"");
+                }
                 Activity activity=foreground.get();if(activity!=null)redirect(activity);
-                for(Runnable listener:listeners)listener.run();
+                notifyListeners();
                 result.complete(ready,problem);
             });
         });
     }
-    <T> void read(Job<T> job,Result<T> result){worker.execute(()->{T value=null;String failure="";try{value=job.run(store());}catch(IOException unavailable){failure=unavailable.getMessage();}catch(RuntimeException|OutOfMemoryError unavailable){DiagnosticLog.error("backup.read.failed",unavailable);failure="备份处理失败，请检查电视状态后重试";}T ready=value;String problem=failure;main.post(()->result.complete(ready,problem));});}
+    <T> void read(Job<T> job,Result<T> result){worker.execute(()->{T value=null;String failure="";try{value=job.run(store());}catch(IOException unavailable){failure=message(unavailable);}catch(RuntimeException|OutOfMemoryError unavailable){DiagnosticLog.error("backup.read.failed",unavailable);failure="备份处理失败，请检查电视状态后重试";}T ready=value;String problem=failure;main.post(()->result.complete(ready,problem));});}
     void export(DesktopBackupStore.Entry entry,boolean media,File target,DesktopBackupArchive.Active active,Result<File> result){
         worker.execute(()->{String failure="";try{requireRecoveryClear();DesktopBackupArchive archive=new DesktopBackupArchive(context,store);DesktopBackupRecord.require(target.getParentFile().isDirectory()||target.getParentFile().mkdirs(),"备份导出目录不可用");DesktopBackupRecord.require(target.getParentFile().getUsableSpace()>archive.estimate(entry.record,media)+DesktopBackupStore.RESERVE,"导出备份所需空间不足");try(FileOutputStream output=new FileOutputStream(target)){archive.export(entry,media,output,active);output.getFD().sync();}DesktopBackupRecord.require(active.valid(),"备份操作已取消");}catch(IOException unavailable){failure=unavailable.getMessage();}catch(RuntimeException|OutOfMemoryError unavailable){DiagnosticLog.error("backup.export.failed",unavailable);failure="备份导出失败，请检查电视状态后重试";}String problem=failure;main.post(()->result.complete(problem.isEmpty()?target:null,problem));});
     }
@@ -113,7 +139,7 @@ final class DesktopBackups {
         if(restore.running()){worker.execute(()->main.post(done));return;}
         if(restore.needsReview())restore=restore.recovering();
         DesktopRestoreState expected=restore;
-        worker.execute(()->{load(expected);main.post(done);});
+        worker.execute(()->{load(expected);main.post(()->{notifyListeners();done.run();});});
     }
     DesktopRestoreState restoreState(){return restore;}
     synchronized boolean beginRestore(String taskId){
@@ -121,7 +147,7 @@ final class DesktopBackups {
         restore=restore.restoring(taskId);return true;
     }
     void showPhoneRestore(Runnable ready){main.post(()->{Activity activity=foreground.get();if(activity!=null)redirect(activity);ready.run();});}
-    void runRestore(String id,Result<String> result){run(value->{value.restore(id);return id;},restore,result);}
+    void runRestore(String id,Result<String> result){run(value->{value.restore(id);return id;},restore,result,false);}
     String error(){return error;}
     void listen(Runnable listener){listeners.addIfAbsent(listener);}
     void unlisten(Runnable listener){listeners.remove(listener);}

@@ -88,10 +88,15 @@ public class AppManagementActivity extends ManagementUi {
     void bootAdTool(){if(bootAds==null)bootAds=new BootAdSheet(this);bootAds.show();}
     void startupTool(){boot.show();}
     void backupTool(){backups.show();}
+    void openBackupWallpaperSettings(){
+        selectManagementPage(SettingsPages.DESKTOP);
+        if(current instanceof DesktopDisplayPanel)((DesktopDisplayPanel)current).openWallpaperSettings();
+    }
     void guardTool(){guard.show();}
     void adbTool(){adbManagement.show();}
     void sourceTool(){sources.show();}
     void helpTool(String kind){help.show(kind);}
+    void helpUpdateGuide(String reason){help.showUpdateGuide(reason);}
     void weatherSettingsChanged(){for(int route:new int[]{SettingsPages.WEATHER,SettingsPages.GENERAL})if(panels[route]!=null)((WeatherSettingsPanel)panels[route]).settingsChanged();}
     void wireRows(DesktopSettingsRow[] rows,View tab){for(int i=0;i<rows.length;i++){DesktopSettingsRow row=rows[i];row.setNextFocusUpId(i==0?tab.getId():rows[i-1].getId());row.setNextFocusDownId(rows[Math.min(rows.length-1,i+1)].getId());row.setNextFocusLeftId(row.getId());row.setNextFocusRightId(row.getId());}}
     TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
@@ -164,6 +169,10 @@ public class AppManagementActivity extends ManagementUi {
             panels[next]=next==SettingsPages.QUICK?new QuickControlEditorPanel(this):next==SettingsPages.APPS?new AppListPanel(this):next==SettingsPages.CHILD?new ChildModePanel(this):next==SettingsPages.TOOLS?new ToolsSettingsPanel(this):next==SettingsPages.ABOUT?new VersionUpdatePanel(this):next==SettingsPages.FILES?new FileTransferPanel(this):next==SettingsPages.DESKTOP?new DesktopDisplayPanel(this):next==SettingsPages.STARTUP?new StartupDestinationPanel(this):next==SettingsPages.WEATHER||next==SettingsPages.GENERAL?new WeatherSettingsPanel(this,next==SettingsPages.GENERAL):new SettingsHubPanel(this,next);
             current=panels[next];current.onCreate(savedPanels[next]);
         }else current=panels[next];
+        if(previous!=null&&SettingsPages.section(oldPage)!=SettingsPages.section(next)){
+            contentFocus[next]=null;
+            current.resetTabEntry();
+        }
         current.pageRoot.setVisibility(View.VISIBLE);
         if(previous!=null){UiMotion.settle(previous.pageRoot);previous.pageRoot.setVisibility(View.GONE);UiMotion.panel(current.pageRoot,px(tabPosition(next)>tabPosition(oldPage)?10:-10));}
         View tab=managementTab();

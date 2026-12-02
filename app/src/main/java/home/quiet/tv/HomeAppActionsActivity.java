@@ -103,7 +103,16 @@ public final class HomeAppActionsActivity extends ManagementUi {
         mode=page;++generation;
         if(page.equals("menu")){
             if(menuBox!=null)sheetContent.removeView(menuBox);sheet.box.setVisibility(View.GONE);
-            menuBox=new AppMenu();menuBox.setClickable(true);menuBox.setBackgroundDrawable(new MenuBackdrop());
+            menuBox=new AppMenu();menuBox.setClickable(true);
+            boolean folderMenu=AppFolderStore.isFolder(pkg);
+            MenuBackdrop menuDecoration=new MenuBackdrop(folderMenu);
+            if(folderMenu)menuBox.setBackgroundDrawable(menuDecoration);
+            else{
+                DockBackdropDrawable.Background source=backdrop==null?null:(canvas,paint)->drawSheetBackdrop(canvas);
+                SettingsSheetBackdrop surface=new SettingsSheetBackdrop(menuBox,unit,source,this::filterSheetBackdrop);
+                menuBox.setBackgroundDrawable(new LayerDrawable(new Drawable[]{surface,menuDecoration}));
+                surface.followWindowFocus();
+            }
             menuScroll=new ScrollView(this){
                 @Override protected void onScrollChanged(int l,int t,int oldl,int oldt){
                     super.onScrollChanged(l,t,oldl,oldt);
@@ -324,6 +333,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
     }
     private final class MenuBackdrop extends Drawable {
+        private final boolean folderMenu;
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final RectF area=new RectF();
         private final Path clip=new Path(),outline=new Path();
@@ -331,25 +341,32 @@ public final class HomeAppActionsActivity extends ManagementUi {
         private final Rect focusRow=new Rect();
         private final RectF focusArea=new RectF();
         private final int[] location=new int[2];
-        private final SurfaceDrawable fallback=menuSurface(0xff30343e,0xff23272f,0x38ffffff,SurfaceCorners.PANEL);
+        private final SurfaceDrawable fallback;
         private final float stroke=Math.max(1,px(.5f));
         private Shader tint;
+        MenuBackdrop(boolean folderMenu){
+            this.folderMenu=folderMenu;
+            fallback=folderMenu?menuSurface(0xff30343e,0xff23272f,0x38ffffff,SurfaceCorners.PANEL):null;
+        }
         @Override protected void onBoundsChange(Rect bounds){
-            fallback.setBounds(bounds);
-            fallback.path(clip);
             area.set(bounds);
             float radius=SurfaceCorners.radius(area,SurfaceCorners.PANEL*unit,unit);
+            SurfaceCorners.path(clip,area,radius);
+            if(!folderMenu)return;
+            fallback.setBounds(bounds);
             area.inset(stroke/2,stroke/2);
             SurfaceCorners.path(outline,area,radius-stroke/2);
             tint=bounds.isEmpty()?null:new LinearGradient(0,bounds.top,0,bounds.bottom,0x30e6e8ec,0x202c3038,Shader.TileMode.CLAMP);
         }
         @Override public void draw(Canvas canvas){
             if(clip.isEmpty())return;
-            if(backdrop==null||!GlassStyle.get(HomeAppActionsActivity.this).rendering())fallback.draw(canvas);
-            else drawGlass(canvas);
+            if(folderMenu){
+                if(backdrop==null||!GlassStyle.get(HomeAppActionsActivity.this).rendering())fallback.draw(canvas);
+                else drawFolderGlass(canvas);
+            }
             drawFocus(canvas);
         }
-        private void drawGlass(Canvas canvas){
+        private void drawFolderGlass(Canvas canvas){
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(0x18000000);
             int save=canvas.save();

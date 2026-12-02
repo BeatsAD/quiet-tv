@@ -28,6 +28,8 @@ abstract class ManagementPanel extends ContextWrapper {
         if(showing&&pageRoot!=null&&pageRoot.hasFocus()){managementTab().requestFocusFromTouch();return;}
         finish();
     }
+    // A top-level tab switch restarts navigation within the destination panel.
+    void resetTabEntry(){}
     View managementEntryFocus(){return null;}
     void focusManagementContent(){}
     void managementConnected(){}

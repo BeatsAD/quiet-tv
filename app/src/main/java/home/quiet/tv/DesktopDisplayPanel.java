@@ -98,6 +98,11 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
             focusTag="display-time";
         }
     }
+    void openWallpaperSettings(){
+        selectSection(Section.WALLPAPER);
+        focusTag=wallControls.openFromQuick();
+        focusManagementContent();
+    }
     private DesktopSettingsRow setting(String name,String icon,String tag){return activity.setting(name,icon,tag);}
     private TextView desktopLabel(String text){return activity.section(text);}
     private LinearLayout group(LinearLayout controls,Section category){
@@ -615,6 +620,14 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private void remember(){View focus=getCurrentFocus();if(focus!=null&&pageRoot.hasFocus()&&focus.getTag() instanceof String)focusTag=(String)focus.getTag();scrollY=desktopScroll.getScrollY();}
     @Override void managementMoreOptions(LinearLayout menu){managementMoreOption(menu,tr("设为桌面","Set as Home"),()->startActivity(new Intent(activity,MaintenanceHelpActivity.class)));super.managementMoreOptions(menu);}
     void weatherComponent(){selectSection(Section.WALLPAPER);revealSection();wallControls.focusComponent();OptionalComponentsUi.show(activity,"weather");}
+    @Override void resetTabEntry(){
+        focusTag=null;
+        selectSection(Section.HOME);
+        scrollY=0;
+        desktopScroll.scrollTo(0,0);
+        tabScroll.scrollTo(0,0);
+        updateTabHints();
+    }
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=sectionTabs.get(section);target.requestFocus();}
     @Override protected void onResume(){
         super.onResume();

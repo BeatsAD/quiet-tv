@@ -72,6 +72,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             JSONObject metadata=new JSONObject().put("device",new JSONObject().put("name",android.os.Build.MODEL).put("version",BuildConfig.VERSION_NAME).put("build",BuildConfig.VERSION_CODE).put("sdk",android.os.Build.VERSION.SDK_INT).put("channel",BuildConfig.UPDATE_CHANNEL))
                 .put("fields",fields).put("wallpapers",library()).put("uploadLimits",media.limits()).put("homeApps",preview.entries()).put("folderApps",preview.folderApps()).put("apps",applications.entries()).put("childApps",children.apps()).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
                 .put("iconLibrary",icons.metadata()).put("dailyWallpaper",dailyInfo()).put("actions",new JSONObject().put("backup.list",true).put("diagnostics.export",true).put("guard.open",true).put("bootAds.open",true).put("inputs.open",true).put("quick.run",true).put("quick.reset",true).put("quick.add",true).put("wallpaper.daily",true).put("files.preview",true)).put("pollIntervalMs",1000);
+            metadata.put("folderFocusOutlines",AppFolderArtwork.focusOutlines());
             JSONObject extra=help.metadata();
             for(Iterator<String> keys=extra.keys();keys.hasNext();){
                 String key=keys.next();metadata.put(key,extra.get(key));
@@ -161,8 +162,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         fields.put("autoLocation",field("weather","自动定位","toggle")).put("cityCode",field("weather","天气城市","select"));
         List<Object> providers=new ArrayList<>();List<String> names=new ArrayList<>();WeatherClient client=new WeatherClient(context);for(String id:new String[]{"auto","qweather","uapi","openweather","openmeteo"})if(client.available(id)){providers.add(id);names.add("auto".equals(id)?"自动切换":WeatherClient.providerName(id));}choice(fields,"provider","weather","天气来源",providers.toArray(),names.toArray(new String[0]));
         List<Object> ids=new ArrayList<>();List<String> labels=new ArrayList<>();ids.add("");labels.add("QuietTV 首页");BootAppStore boot=new BootAppStore(context);for(android.content.pm.ResolveInfo app:new HomeAppCatalog(context).launchable().values()){String pkg=app.activityInfo.packageName;if(boot.launchIntent(pkg)!=null){ids.add(pkg);labels.add(new AppNameStore(context).display(pkg,app.loadLabel(context.getPackageManager()).toString()));}}if(boot.tested()){ids.add(BootAppStore.HDMI);labels.add(boot.watchLabel());}choice(fields,"boot","boot","开机去向",ids.toArray(),labels.toArray(new String[0]));
-        fields.put("bootWaitNetwork",field("boot","等待联网后启动","toggle"));
-        choice(fields,"bootDelaySeconds","boot","启动延迟",new Object[]{0,3,5,10},new String[]{"立即","3 秒","5 秒","10 秒"});
+        fields.put("bootWakeEnabled",field("boot","待机唤醒后也打开应用","toggle"));
     }
     private QuickControlStore quick(){return new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));}
     private void mediaFields(JSONObject fields)throws JSONException,IOException{
@@ -176,7 +176,13 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
         if(catalog.dynamic()){fields.put("wallSound",field("wallpaper","背景声音","toggle"));if(catalog.rotating||catalog.weather)fields.getJSONObject("wallSound").put("disabledReason","当前方式保持静音");}
-        Object[] waits=new Object[ScreensaverSettings.WAITS.length];String[] labels=new String[waits.length];for(int i=0;i<waits.length;i++){waits[i]=ScreensaverSettings.WAITS[i];labels[i]=ScreensaverSettings.WAITS[i]==0?"关闭":waits[i]+" 分钟后";}
+        int[] idleSeconds=ScreensaverSettings.IDLE_SECONDS;
+        Object[] waits=new Object[idleSeconds.length];String[] labels=new String[waits.length];
+        for(int i=0;i<waits.length;i++){
+            int seconds=idleSeconds[i];
+            waits[i]=saverIdleValue(seconds);
+            labels[i]=ScreensaverSettings.idleLabel(seconds,true)+(seconds==0?"":"后");
+        }
         choice(fields,"idle","screensaver","闲置等待时间",waits,labels);fields.put("saverDoubleOk",field("screensaver","双击 OK 进屏保","toggle"));choice(fields,"saverContent","screensaver","屏保内容",new Object[]{ScreensaverSettings.FOLLOW,ScreensaverSettings.CLOCK,ScreensaverSettings.FLIP,ScreensaverSettings.CUSTOM,ScreensaverSettings.WALL,ScreensaverSettings.MOVIE_WALL},new String[]{"跟随桌面","数字时间","翻页时钟","自定义","壁纸墙","影视墙"});
         ScreensaverSettings saver=ScreensaverStore.get(context).snapshot(catalog);fields.put("saverSound",field("screensaver","屏保声音","toggle"));if(!saver.video(catalog))fields.getJSONObject("saverSound").put("disabledReason","选择视频屏保后可开启");
         fields.put("saverFlipSeconds",field("screensaver","显示秒","toggle")).put("saverFlipSound",field("screensaver","翻页声音","toggle"));
@@ -190,7 +196,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         choice(fields,"saverClockPosition","screensaver","时钟位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});choice(fields,"saverWeatherPosition","screensaver","天气位置",ScreensaverSettings.POSITIONS,new String[]{"左上角","右上角","居中","左下角","右下角"});
     }
     static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog)throws JSONException{
-        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saver.idleMinutes).put("saverDoubleOk",saver.doubleOk).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.video(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
+        return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",saver.doubleOk).put("saverContent",saver.mode).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.video(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverAnalogClock",saver.clock.analog).put("saverAnalogStyle",saver.clock.style)
             .put("saverDigitalLayout",saver.clock.layout).put("saverCalendar",saver.clock.calendar)
             .put("saverLunarDate",saver.clock.lunar).put("saverSeconds",saver.clock.seconds);}
@@ -392,6 +398,10 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         }
         changed.run();return new PhoneSettingsState.Result(read("wallpaper"));
     }
+    private static final String IDLE_HALF_MINUTE="30s";
+    private static Object saverIdleValue(int seconds){
+        return seconds==ScreensaverSettings.HALF_MINUTE?IDLE_HALF_MINUTE:seconds/60;
+    }
     private PhoneSettingsState.Result writeSaver(String field,Object value,String expected,PhoneSettingsServer.Active active)throws IOException{
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();
         ScreensaverStore store=ScreensaverStore.get(context);
@@ -401,7 +411,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 if(!PhoneSettingsState.revision(saverValues(current,catalog)).equals(expected))throw new PhoneSettingsServer.Conflict();
                 ScreensaverSettings next;
                 switch(field){
-                    case "idle":next=current.waitMinutes(integer(value,0,30));break;
+                    case "idle":next=current.waitSeconds(IDLE_HALF_MINUTE.equals(value)?ScreensaverSettings.HALF_MINUTE:integer(value,0,30)*60);break;
                     case "saverDoubleOk":next=current.doubleOk((Boolean)value);break;
                     case "saverContent":if(!(value instanceof String))throw new IllegalArgumentException();next=current.content((String)value);break;
                     case "saverClock":next=current.time((Boolean)value);break;

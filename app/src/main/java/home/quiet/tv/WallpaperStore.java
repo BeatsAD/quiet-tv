@@ -33,8 +33,13 @@ final class WallpaperStore {
         directory=new File(context.getFilesDir(),"wallpapers");
         if(!directory.isDirectory() && !directory.mkdirs()) throw new IllegalStateException("Wallpaper storage unavailable");
         catalogFile=new AtomicFile(new File(directory,"catalog.json"));
+        boolean legacyColor=false;
         if(catalogFile.getBaseFile().exists() || new File(directory,"catalog.json.bak").exists()) {
-            try { catalog=WallpaperCatalog.read(new JSONObject(new String(catalogFile.readFully(),Charsets.UTF_8))); }
+            try {
+                JSONObject saved=new JSONObject(new String(catalogFile.readFully(),Charsets.UTF_8));
+                catalog=WallpaperCatalog.read(saved);
+                legacyColor=WallpaperCatalog.DEFAULT.equals(saved.optString("current",WallpaperCatalog.DEFAULT));
+            }
             catch(IOException|JSONException e) { Log.w("QuietTV","Wallpaper catalog could not be read");DiagnosticLog.error("wallpaper.catalog.failed",e); catalog=new WallpaperCatalog(); }
         } else {
             catalog=WallpaperCatalog.freshInstall();
@@ -43,6 +48,12 @@ final class WallpaperStore {
         // A missing upload must never leave the home screen pointing at an absent file.
         for(Iterator<WallpaperCatalog.Entry> it=catalog.custom.iterator();it.hasNext();) if(!file(it.next().id).isFile()) it.remove();
         catalog.normalize();
+        if(legacyColor){
+            WallpaperCatalog next=catalog.copy();
+            if(next.migrateLegacyColor()){
+                try{persist(next);}catch(IOException e){DiagnosticLog.error("wallpaper.legacy_color_migration.failed",e);}
+            }
+        }
         try{screensavers.initialize(catalog);}catch(IOException e){DiagnosticLog.error("screensaver.load.failed",e);}
     }
     synchronized WallpaperCatalog snapshot() { return catalog.copy(); }
@@ -67,7 +78,12 @@ final class WallpaperStore {
         try{return WallpaperCatalog.read(new JSONObject(new String(catalogFile.readFully(),Charsets.UTF_8)));}catch(JSONException failure){throw new IOException("壁纸清单无法读取，自动备份已暂停",failure);}
     }
     synchronized void restoreBackup(JSONObject values)throws IOException{
-        try{WallpaperCatalog next=WallpaperCatalog.read(values);next.dailyImages.putAll(catalog.dailyImages);persist(next);manualVersion++;DesktopBackups.changed();}catch(JSONException failure){throw new IOException("壁纸清单无法恢复",failure);}
+        try{
+            WallpaperCatalog next=WallpaperCatalog.read(values);
+            next.migrateLegacyColor();
+            next.dailyImages.putAll(catalog.dailyImages);
+            persist(next);manualVersion++;DesktopBackups.changed();
+        }catch(JSONException failure){throw new IOException("壁纸清单无法恢复",failure);}
     }
     synchronized long manualVersion(){return manualVersion;}
     synchronized String dailyPending(){return dailyPending;}

@@ -18,7 +18,12 @@ final class DesktopSettingsRow extends LinearLayout {
     private String statusGlyph;
     private int statusNormal,statusFocused;
     private final ManagementUi ui;
-    private boolean checkable,checked,childStyle,fullColorIcon,updateLabelVisible;
+    private boolean checkable,checked,childStyle,fullColorIcon;
+    private TextView releaseBadge,updateResult;
+    private OperationFeedback.Icon updateSpinner;
+    private View resultDivider;
+    private String releaseChannel="";
+    private OperationFeedback.Kind updateFeedback;
     private Toggle toggle;
     private ValueAnimator chevron;
     private String tailGlyph="";
@@ -50,19 +55,55 @@ final class DesktopSettingsRow extends LinearLayout {
     void icon(Drawable drawable){start.setImageDrawable(drawable);start.clearColorFilter();}
     void brandIcon(int resource){fullColorIcon=true;icon(resource);start.setVisibility(VISIBLE);LayoutParams size=(LayoutParams)start.getLayoutParams();size.width=size.height=ui.px(24);size.rightMargin=ui.px(12);start.setLayoutParams(size);}
     void value(String text){value.setText(text);updateDescription();}
-    void updateLabel(boolean visible){
-        if(updateLabelVisible==visible)return;
-        updateLabelVisible=visible;
-        LayoutParams size=(LayoutParams)value.getLayoutParams();
-        size.height=visible?ui.px(24):-1;
-        value.setLayoutParams(size);
-        value.setBackgroundDrawable(visible?ui.surface(0xffc9253f,0xffc9253f,Color.WHITE,12):null);
-        int inset=visible?ui.px(9):0;
-        value.setPadding(inset,0,inset,0);
-        value.setTextColor(valueColor(isFocused()&&hasWindowFocus()));
+    void updateVersion(String version,String channel,String result,OperationFeedback.Kind feedback){
+        if(releaseBadge!=null&&releaseChannel.equals(channel)&&value().equals(version)
+                &&result.contentEquals(updateResult.getText())&&updateFeedback==feedback)return;
+        if(releaseBadge==null){
+            releaseBadge=UpdateVersionLabel.badge(ui,channel,10);
+            LayoutParams badgeSize=new LayoutParams(-2,ui.px(14));badgeSize.leftMargin=ui.px(6);
+            addView(releaseBadge,indexOfChild(end),badgeSize);
+            updateResult=ui.muted("",11);
+            updateResult.setSingleLine(true);updateResult.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            updateResult.setTextSize(TypedValue.COMPLEX_UNIT_PX,value.getTextSize());updateResult.setMaxWidth(ui.px(320));
+            addView(updateResult,indexOfChild(value),new LayoutParams(-2,-2));
+            updateSpinner=OperationFeedback.progressIcon(ui);
+            updateSpinner.setVisibility(GONE);
+            LayoutParams spinnerSize=new LayoutParams(ui.px(16),ui.px(16));spinnerSize.rightMargin=ui.px(8);
+            addView(updateSpinner,indexOfChild(updateResult),spinnerSize);
+            resultDivider=new View(ui);
+            LayoutParams ruleSize=new LayoutParams(Math.max(1,ui.px(0.5f)),ui.px(15));
+            ruleSize.leftMargin=ruleSize.rightMargin=ui.px(10);
+            addView(resultDivider,indexOfChild(value),ruleSize);
+            for(View child:new View[]{releaseBadge,updateResult,resultDivider})
+                androidx.core.view.ViewCompat.setImportantForAccessibility(child,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+        if(!releaseChannel.equals(channel)){releaseChannel=channel;releaseBadge.setText(UpdatePanel.channel(channel));}
+        if(!value().equals(version))value.setText(version);
+        if(!result.contentEquals(updateResult.getText())||updateFeedback!=feedback){
+            updateFeedback=feedback;updateResult.setText(result);
+            if(feedback==null||feedback==OperationFeedback.Kind.PROGRESS)updateResult.setCompoundDrawables(null,null,null,null);
+            else OperationFeedback.status(updateResult,feedback);
+            updateSpinner.setVisibility(feedback==OperationFeedback.Kind.PROGRESS&&!result.isEmpty()?VISIBLE:GONE);
+        }
+        updateResult.setVisibility(result.isEmpty()?GONE:VISIBLE);
+        resultDivider.setVisibility(result.isEmpty()?GONE:VISIBLE);
+        tintUpdate(isFocused()&&hasWindowFocus());updateDescription();
+    }
+    private void tintUpdate(boolean focused){
+        if(resultDivider==null)return;
+        UpdateVersionLabel.tint(ui,releaseBadge,releaseChannel,focused);
+        resultDivider.setBackgroundColor(focused?0x28000000:UiPalette.EDGE_STRONG);
+        updateResult.setTextColor(focused?UiPalette.INK:UiPalette.TEXT);
+        if(updateFeedback==OperationFeedback.Kind.PROGRESS)updateSpinner.tint(focused?UiPalette.INK_SECONDARY:0xff9ecaf1);
+        Drawable icon=updateResult.getCompoundDrawables()[0];
+        if(icon instanceof QuickControlIcon){
+            int color=updateFeedback==OperationFeedback.Kind.SUCCESS?(focused?0xff166738:0xff7ce1a5)
+                    :updateFeedback==OperationFeedback.Kind.ERROR?(focused?0xff935109:0xffffc796)
+                    :(focused?UiPalette.INK_SECONDARY:0xff9ecaf1);
+            ((QuickControlIcon)icon).color(color);
+        }
     }
     private int valueColor(boolean focused){
-        if(updateLabelVisible)return Color.WHITE;
         if(!isEnabled())return UiPalette.FAINT;
         return focused?UiPalette.INK_SECONDARY:UiPalette.SECONDARY;
     }
@@ -73,7 +114,8 @@ final class DesktopSettingsRow extends LinearLayout {
             addView(statusIcon,indexOfChild(value),layout);
             androidx.core.view.ViewCompat.setImportantForAccessibility(statusIcon,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
-        if(!glyph.equals(statusGlyph)){statusGlyph=glyph;statusIcon.setImageDrawable(new QuickControlIcon(glyph));}
+        if(!glyph.equals(statusGlyph)){statusGlyph=glyph;statusIcon.setImageDrawable(glyph.isEmpty()?null:new QuickControlIcon(glyph));}
+        statusIcon.setVisibility(glyph.isEmpty()?GONE:VISIBLE);
         statusNormal=normal;statusFocused=focused;value(text);refreshStatusTint(hasWindowFocus());
     }
     private void refreshStatusTint(boolean windowFocused){
@@ -103,10 +145,13 @@ final class DesktopSettingsRow extends LinearLayout {
     void description(String text){description.setText(text);description.setVisibility(text.isEmpty()?GONE:VISIBLE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(ui.unifiedSettings()?(text.isEmpty()?13:14):(text.isEmpty()?16:17)));updateDescription();}
     private void updateDescription(){
         setContentDescription(title.getText()+(statusName==null?"":"  "+statusName.getText())
-                +(value.length()==0?"":"  "+value.getText())+(description.length()==0?"":"  "+description.getText()));
+                +(updateResult==null||updateResult.length()==0?"":"  "+updateResult.getText())
+                +(value.length()==0?"":"  "+value.getText())+(releaseBadge==null?"":"  "+releaseBadge.getText())
+                +(description.length()==0?"":"  "+description.getText()));
     }
     void tail(String symbol){
-        String glyph="settings-up".equals(symbol)?"chevron-up":"down".equals(symbol)?"chevron-down":("arrow".equals(symbol)||"settings-arrow".equals(symbol))?"chevron-right":null;
+        if(symbol.isEmpty()){end.setVisibility(GONE);return;}
+        String glyph="settings-up".equals(symbol)?"chevron-up":"down".equals(symbol)?"chevron-down":("arrow".equals(symbol)||"settings-arrow".equals(symbol))?"chevron-right":"settings-check".equals(symbol)?"check":null;
         String kind=glyph==null?symbol:glyph;boolean shown=end.getVisibility()==VISIBLE;
         if(!kind.equals(tailGlyph)){
             float previous=tailRotation+end.getRotation(),target="chevron-up".equals(glyph)?-90:"chevron-down".equals(glyph)?90:0;
@@ -131,13 +176,14 @@ final class DesktopSettingsRow extends LinearLayout {
         boolean focused=isEnabled()&&isFocused()&&hasWindowFocus();
         title.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(valueColor(focused));description.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);
         refreshStatusTint(hasWindowFocus());
+        tintUpdate(focused);
         if(statusName!=null)statusName.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);
         if(fullColorIcon)start.clearColorFilter();else if(!isEnabled())start.setColorFilter(UiPalette.FAINT);else if(focused)start.setColorFilter(UiPalette.INK);else start.clearColorFilter();
         if(checkable){end.clearColorFilter();if(toggle!=null)toggle.update(checked,focused,isEnabled(),false);}else if(!isEnabled())end.setColorFilter(UiPalette.FAINT);else if(focused)end.setColorFilter(UiPalette.INK_FAINT);else end.clearColorFilter();
     }
     private void finishMotion(){if(toggle!=null)toggle.finish();if(chevron!=null){chevron.cancel();chevron=null;}if(end!=null)end.setRotation(0);}
     @Override protected void onDetachedFromWindow(){finishMotion();super.onDetachedFromWindow();}
-    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);refreshStatusTint(focused);if(!focused)finishMotion();}
+    @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);refreshStatusTint(focused);tintUpdate(focused&&isFocused());if(!focused)finishMotion();}
     void displayDescription(String text){description(text);displayStyle();if(!text.isEmpty()){QuickControlPreviewView.type(description,13.44f,20.832f,ui.unit,isFocused()&&hasWindowFocus()?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);((LayoutParams)description.getLayoutParams()).topMargin=ui.px(6);if(getLayoutParams()!=null)getLayoutParams().height=ui.px(57.12f);}}
     void textSizes(float titleSize,float valueSize){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,titleSize*ui.unit);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,valueSize*ui.unit);}
     void available(boolean enabled){setEnabled(enabled);setAlpha(ui.unifiedSettings()?1f:enabled?1f:.55f);}

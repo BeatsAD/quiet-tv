@@ -37,7 +37,7 @@ public final class UpdateReminderActivity extends ManagementUi {
     @Override protected void onPause(){if(panel!=null){repository.remove(changed);panel.pause();}super.onPause();}
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==UpdateInstaller.REQUEST_INSTALL&&repository!=null)repository.fileInstallReturned(result,data);
+        if(request==UpdateInstaller.REQUEST_INSTALL&&repository!=null){if(panel!=null)panel.installerReturned();repository.fileInstallReturned(result,data);}
     }
     @Override public void finish(){super.finish();overridePendingTransition(0,0);}
     @Override protected void onDestroy(){

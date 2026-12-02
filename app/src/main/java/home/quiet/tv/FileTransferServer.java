@@ -25,6 +25,7 @@ final class FileTransferServer extends NanoHTTPD {
     private int failures;private long blocked;
     FileTransferServer(String host,FileTransferStore store,Assets assets,Listener listener){
         super(host,0);this.host=host;this.store=store;this.assets=assets;this.listener=listener;
+        setServerSocketFactory(LocalServerSocketFactory.plain("file_transfer",null));
         SecureRandom random=new SecureRandom();byte[] bytes=new byte[16];random.nextBytes(bytes);StringBuilder value=new StringBuilder();for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));token=value.toString();
         code=String.format(Locale.ROOT,"%06d",random.nextInt(1000000));
         setAsyncRunner(new AsyncRunner(){

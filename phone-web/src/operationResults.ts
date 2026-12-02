@@ -1,7 +1,7 @@
 import type { Metadata, Task, Value } from './api';
 
 export type OperationNotice={kind:'success'|'error'|'info';title:string;detail?:string};
-export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot','bootWaitNetwork','bootDelaySeconds']);
+export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode','homeButtons','dockApps','gridOrder','boot','bootWakeEnabled']);
 const labels:Record<string,Record<string,string>>={
   appFolders:{enable:'应用文件夹',create:'新建文件夹',createMove:'移到文件夹',rename:'重命名',move:'移到文件夹',remove:'移出文件夹',earlier:'前移',later:'后移',pin:'显示在首页',unpin:'移除首页位置',delete:'删除文件夹'},
   catalog:{renameMedia:'重命名'},apps:{renameApp:'重命名',refresh:'刷新应用列表',open:'打开应用',restoreCover:'恢复默认封面',boot:'设置开机应用',hide:'隐藏应用',show:'恢复应用显示',dockAdd:'添加到首页',dockRemove:'移除首页位置',UNINSTALL:'卸载应用',systemUninstall:'卸载应用',DISABLE:'停用应用',ENABLE:'启用应用',RESTORE:'恢复应用'},
@@ -9,7 +9,7 @@ const labels:Record<string,Record<string,string>>={
   quick:{quickControls:'保存快捷控制',reset:'恢复默认快捷控制',run:'发送电视操作'},buttons:{homeButtons:'保存首页按钮'},dock:{dockApps:'保存 Dock 应用',gridOrder:'保存应用顺序'},
   child:{rule:'保存儿童设置',grant:'追加使用时间',permission:'打开计时授权',quizNow:'发送答题请求'},quiz:{quizSettings:'保存答题设置',quizAppSettings:'保存答题设置',selectedCustomIds:'保存所选题目',question:'保存题目',deleteQuestion:'删除题目'},
   memos:{save:'保存备忘录',remove:'删除备忘录',toggle:'更新备忘录'},files:{receive:'保存文件',remove:'删除文件',wallpaper:'应用壁纸',install:'安装应用',permission:'打开目录授权'},
-  backup:{remove:'删除备份',create:'创建备份',export:'导出备份',prepareFromFile:'校验备份',admit:'导入备份',restore:'恢复备份',retry:'核对恢复记录'},
+  backup:{remove:'删除备份',create:'创建备份',export:'导出备份',prepareFromFile:'校验备份',admit:'导入备份',restore:'恢复备份',retry:'重新读取恢复记录'},
   weather:{refresh:'刷新天气',cityCode:'保存天气城市'},diagnostics:{recording:'记录诊断日志',export:'下载日志',exportInputs:'下载信号源诊断包'},management:{connect:'连接 ADB',disconnect:'断开 ADB',check:'检查 ADB 状态'},
   bootAds:{check:'检查广告设置',apply:'应用广告设置',restore:'恢复广告设置'},
   systemSettings:{open:'打开电视原设置',next:'尝试其他打开方式',detect:'重新检测入口',remember:'保存原设置入口'},
@@ -31,7 +31,7 @@ export function completedNotice(label:string,operation?:Record<string,unknown>,d
   return {kind:'success',title:`${label}成功`,detail};
 }
 export function taskNotice(label:string,task:Task):OperationNotice|null{
-  if(task.state==='unknown'||task.result?.requiresReview)return {kind:'info',title:'结果待核对',detail:task.message};
+  if(task.state==='unknown'||task.result?.requiresReview)return {kind:'info',title:'结果未确认',detail:task.message};
   if(task.result?.waitingTelevision)return {kind:'info',title:'请在电视继续操作',detail:task.message};
   if(task.state==='failed')return {kind:'error',title:`${label}失败`,detail:task.message};
   if(task.state==='cancelled')return {kind:'info',title:'操作已取消',detail:task.message};
@@ -39,7 +39,7 @@ export function taskNotice(label:string,task:Task):OperationNotice|null{
   if(task.domain==='bootAds')return {kind:'success',title:task.kind==='apply'?'广告设置已应用':task.kind==='restore'?'已恢复原设置':'已检查广告设置',detail:task.message};
   if(task.domain==='apps'&&task.kind==='open')return {kind:'info',title:'打开请求已发送',detail:task.message};
   if(task.result?.download)return {kind:'success',title:'文件已生成',detail:'可下载到手机'};
-  if(task.result?.draftId)return {kind:'success',title:'备份校验完成',detail:'请核对内容后确认导入'};
+  if(task.result?.draftId)return {kind:'success',title:'备份检查通过',detail:'打开详情即可查看并保存'};
   if(task.result?.offline)return {kind:'info',title:'正在使用缓存',detail:task.message};
   if(task.result?.unchanged)return {kind:'info',title:'暂无新内容',detail:task.message};
   if(task.message.startsWith('已请求'))return {kind:'info',title:'请求已发送',detail:task.message};

@@ -15,7 +15,7 @@ type DraftStatus = 'queued'|'sending'|'checking'|'conflict'|'rejected';
 type WriteReceipt = {state:'idle'}|{state:'sending'|'checking';requestId:string;domain:string;field:string;message:string};
 type RestorePhase = 'idle'|'restoring'|'recovering'|'complete'|'rolled-back'|'failed'|'needs-review';
 type RestoreStatus = {phase:RestorePhase;message:string;canChangeBackups:boolean;canRetry:boolean};
-export class UploadError extends Error { constructor(public task:Task){super(task.message||'上传结果待核对');} }
+export class UploadError extends Error { constructor(public task:Task){super(task.message||'上传结果未确认');} }
 export class ApiError extends Error { constructor(public status:number,message:string){super(message);} }
 export class PhoneClient {
   frame:Frame|null=null;metadata:Metadata|null=null;status:ConnectionStatus='waiting';
@@ -61,7 +61,7 @@ export class PhoneClient {
       const response=await fetch(this.resource(path),{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',signal:controller.signal,headers,body:body===undefined?undefined:JSON.stringify(body)});
       if(response.status===204)return null;
       const data=await response.json();if(!response.ok)throw new ApiError(response.status,data.message||'操作未确认');return data;
-    }catch(error){if(error instanceof ApiError)throw error;throw new Error(controller.signal.aborted?'电视响应超时，正在重新连接并核对结果':'暂时无法连接电视，正在重连，请保持手机与电视处于同一局域网');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+    }catch(error){if(error instanceof ApiError)throw error;throw new Error(controller.signal.aborted?'电视响应超时，正在重连并查询结果':'暂时无法连接电视，正在重连，请保持手机与电视处于同一局域网');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
   }
   private merge(frame:Frame){
     if(this.frame&&this.frame.generation!==frame.generation){this.endChildManagement();this.status='ended';this.connectionProblem='连接已更换，请重新打开收藏的网址';this.publish();throw new ApiError(410,this.connectionProblem);}
@@ -84,7 +84,7 @@ export class PhoneClient {
     const {domain,field,value}=attempt.request;if(attempt.announce===false||domain==='icons'||domain==='uploads')return;
     const label=operationLabel(domain,field,this.metadata),operation=result.operation;if(quietResult(domain,field,value))return;
     if(operation?.endsConnection){this.onOperation?.(completedNotice(label,operation,domain,field));return;}
-    if(requiresTask(domain,field)&&typeof operation?.taskId!=='string'){this.onOperation?.({kind:'info',title:'结果待核对',detail:'电视未返回操作任务，请重新读取当前状态'});return;}
+    if(requiresTask(domain,field)&&typeof operation?.taskId!=='string'){this.onOperation?.({kind:'info',title:'结果未确认',detail:'电视未返回操作任务，请重新读取当前状态'});return;}
     if(typeof operation?.taskId==='string'){this.resultTasks.set(operation.taskId,{label,state:''});this.reportTasks();return;}
     if(attempt.version!==undefined&&!resultFields.has(field))return;
     if(domain==='components'&&['start','uninstall'].includes(field)||domain==='update'&&['check','download','install'].includes(field)||domain==='inputs'&&field==='search')this.deferredResults.add(`${domain}/${field}`);
@@ -119,7 +119,7 @@ export class PhoneClient {
     if(active&&Object.keys(active).length>0)return {phase:'restoring',message:active.message||'正在恢复桌面',canChangeBackups:false,canRetry:false};
     const record=backup?.lastRestore as {phase?:string}|undefined;
     if(backup?.backupRecoveryError||record?.phase==='applying'||record?.phase==='unknown'){
-      return {phase:'needs-review',message:String(backup?.backupRecoveryError||'桌面恢复结果待核对'),canChangeBackups:!backup?.backupRecoveryError,canRetry:!!backup?.backupRecoveryError};
+      return {phase:'needs-review',message:String(backup?.backupRecoveryError||'桌面恢复结果未确认'),canChangeBackups:!backup?.backupRecoveryError,canRetry:!!backup?.backupRecoveryError};
     }
     if(record?.phase==='complete')return {phase:'complete',message:'桌面配置已恢复',canChangeBackups:true,canRetry:false};
     if(record?.phase==='rolled-back')return {phase:'rolled-back',message:'已恢复到操作前的桌面配置',canChangeBackups:true,canRetry:false};
@@ -137,8 +137,8 @@ export class PhoneClient {
   private acceptReceipt(result:Receipt,attempt:Attempt){
     const request=attempt.request;const lastRestore=this.frame?.domains.backup?.lastRestore;
     if(result.generation!==this.frame?.generation)throw new ApiError(410,'连接已更换，请重新打开收藏的网址');
-    if(result.requestStatus==='rejected')throw new ApiError(result.errorStatus||400,result.message||'电视未接受此操作，请核对设置');
-    if(result.requestStatus!=='completed')throw new ApiError(500,'电视尚未确认操作结果，请先核对当前设置');
+    if(result.requestStatus==='rejected')throw new ApiError(result.errorStatus||400,result.message||'电视未接受此操作，请查看当前设置');
+    if(result.requestStatus!=='completed')throw new ApiError(500,'电视尚未返回操作结果，请查看当前设置');
     // Older TVs return a full frame; new receipts carry only the committed domain.
     if('domains' in result)this.merge(result as Frame);
     else if(this.frame){
@@ -160,7 +160,7 @@ export class PhoneClient {
     }
   }
   private rejectAttempt(error:unknown,attempt:Attempt){
-    const detail=error instanceof Error?error.message:'操作结果待核对';
+    const detail=error instanceof Error?error.message:'操作结果未确认';
     if(attempt.childManagement&&detail==='家长管理已锁定，请重新解锁')this.endChildManagement(attempt.childManagement);
     if(error instanceof ApiError&&error.status<500){
       if(attempt.version!==undefined){const item=this.pending.get(attempt.request.field);if(item?.version===attempt.version){item.error=error.message;item.errorStatus=error.status;}}
@@ -257,7 +257,7 @@ export class PhoneClient {
   async refreshNow(){
     if(this.running)return;
     await this.refresh();
-    if(this.attempt?.uncertain&&this.status!=='ended')this.onOperation?.({kind:'info',title:'操作结果仍待核对',detail:this.attempt.problem});
+    if(this.attempt?.uncertain&&this.status!=='ended')this.onOperation?.({kind:'info',title:'操作结果仍未确认',detail:this.attempt.problem});
     else this.onOperation?.(this.status==='connected'?{kind:'success',title:'状态已更新'}:{kind:'error',title:'刷新失败',detail:this.connectionProblem||'请重新连接电视后重试'});
   }
   useTelevision(key:string){
@@ -287,7 +287,7 @@ export class PhoneClient {
     this.waitingCommands++;try{while(this.running)await new Promise(resolve=>setTimeout(resolve,50));}finally{this.waitingCommands--;}
     if(scoped&&(!childManagement||childManagement!==this.childManagementToken||!this.childManaging))
       throw new Error('家长管理已锁定，请重新解锁');
-    const problem=!this.frame||this.status==='ended'?'连接已结束':this.status!=='connected'?'暂未连接电视，请重连后操作':this.attempt?'上次操作结果待确认，请先核对设置':this.restoring?'桌面正在恢复，请等待完成后核对配置':'';if(problem){if(announce&&domain!=='icons')this.onOperation?.({kind:'info',title:'操作尚未提交',detail:problem});throw new Error(problem);}this.running=true;this.version++;
+    const problem=!this.frame||this.status==='ended'?'连接已结束':this.status!=='connected'?'暂未连接电视，请重连后操作':this.attempt?'上次操作结果未确认，请刷新操作结果':this.restoring?'桌面正在恢复，请等待完成后查看结果':'';if(problem){if(announce&&domain!=='icons')this.onOperation?.({kind:'info',title:'操作尚未提交',detail:problem});throw new Error(problem);}this.running=true;this.version++;
     const request={requestId:`action_${Date.now().toString(36)}_${++this.requestCount}`,generation:this.frame!.generation,sequence:++this.sequence,domain,field,revision:expected??this.frame!.revisions[domain],value};
     try{return await this.send({request,announce,childManagement});}finally{this.running=false;this.publish();void this.drain();}
   }
@@ -334,8 +334,8 @@ export class PhoneClient {
       await new Promise<void>((resolve,reject)=>{
         xhr.open('POST',this.resource(`api/uploads/${id}`));xhr.withCredentials=true;xhr.timeout=30*60*1000;xhr.setRequestHeader('Content-Type','application/octet-stream');
         xhr.upload.onprogress=event=>{if(event.lengthComputable){const percent=Math.round(event.loaded/event.total*100);onProgress(percent,percent===100?'正在校验素材':'正在上传');}};
-        xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new ApiError(xhr.status,'上传结果待核对'));
-        xhr.onerror=()=>reject(new Error('上传连接中断'));xhr.ontimeout=()=>reject(new Error('上传结果待核对'));xhr.onabort=()=>reject(new Error('已请求取消上传'));xhr.send(file);
+        xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new ApiError(xhr.status,'上传结果未确认'));
+        xhr.onerror=()=>reject(new Error('上传连接中断'));xhr.ontimeout=()=>reject(new Error('上传结果未确认'));xhr.onabort=()=>reject(new Error('已请求取消上传'));xhr.send(file);
       });
     }catch(error){const task:Task=await this.fetch(`api/tasks/${id}`);await this.refresh();if(task.state==='completed')return task;throw new UploadError(task);}
     const task:Task=await this.fetch(`api/tasks/${id}`);await this.refresh();if(task.state!=='completed')throw new UploadError(task);return task;

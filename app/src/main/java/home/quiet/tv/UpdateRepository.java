@@ -92,6 +92,10 @@ final class UpdateRepository {
     }
     boolean online(){try{ConnectivityManager manager=(ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();return network!=null&&network.isConnected();}catch(RuntimeException e){return false;}}
     void foreground(){reconcile();notifyChanged();if(automaticUpdate()&&!checking&&!downloading&&online()&&UpdatePolicy.due(now(),prefs.getLong("success",0),prefs.getLong("failure",0)))check(false);}
+    void readback(){
+        UpdateState state=snapshot();
+        if(state.needsReadback||state.install.waiting()){reconcile();notifyChanged();}
+    }
     private long now(){long wall=System.currentTimeMillis(),elapsed=SystemClock.elapsedRealtime();
         // Within a process, elapsed time prevents timezone/manual-clock changes from advancing intervals.
         if(lastWall==0){lastWall=wall;lastElapsed=elapsed;}return lastWall+elapsed-lastElapsed;
@@ -105,7 +109,7 @@ final class UpdateRepository {
             if(!installedTarget.isEmpty()&&device.code>=installedCode&&UpdateManifest.compare(device.version,installedTarget)>=0){
                 diagnosticReadback(true);
                 prefs.edit().remove("pendingVersion").remove("pendingCode").remove("installSession").remove("installPhase").remove("installHash").remove("installFallback").remove("installRoute").apply();
-                installSession=-1;installConfirmation=null;installState=UpdateState.Install.SUCCESS;installNotice=true;
+                installSession=-1;installConfirmation=null;installState=UpdateState.Install.SUCCESS;installError="";installNotice=true;
                 DiagnosticLog.info("update.install.reconciled","result=installed version="+device.version+" build="+device.code);
             }
             if(installTarget==null&&available!=null&&available.sha256.equals(prefs.getString("installHash","")))installTarget=available;

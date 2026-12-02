@@ -37,6 +37,7 @@ final class ToolsSettingsPanel extends ManagementPanel {
     @Override protected void onResume(){super.onResume();home.quiet.components.ComponentRepository.get(activity).add(componentsChanged);PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);memos.refreshCount();refreshFiles();refreshFolders();scroll.post(()->{if(showing)scroll.scrollTo(0,scrollY);});}
     @Override protected void onPause(){home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);remember();super.onPause();}
     @Override protected void onDestroy(){destroyed=true;memos.destroy();toolsWorker.shutdown();super.onDestroy();}
+    @Override void resetTabEntry(){focusTag=null;scrollY=0;}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=filesRow;target.requestFocus();}
     @Override public void handleBack(){if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
     @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);memos.saveState(state);}

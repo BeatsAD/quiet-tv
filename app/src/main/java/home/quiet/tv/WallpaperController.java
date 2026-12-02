@@ -964,12 +964,17 @@ final class WallpaperController implements GlassStyle.Listener {
         WallpaperCatalog state=store.snapshot();List<WallpaperCatalog.Entry> pool=dynamicTab?state.videos():state.pictures();
         if(pool.size()<2){notice(OperationFeedback.Kind.INFO,tr(dynamicTab?"至少需要两个视频才能轮播":"至少需要两张图片才能轮播",dynamicTab?"Add at least two videos for rotation":"Add at least two photos for rotation"));return;}
         boolean rotating=state.rotating&&state.dynamic()==dynamicTab;
-        LinearLayout menu=new KeyFeedback.Menu(activity);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(6),px(6),px(6),px(6));menu.setBackgroundDrawable(ui.surface(0xe6000000,14,0x38ffffff,1));
+        LinearLayout menu=new KeyFeedback.Menu(activity);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(6),px(6),px(6),px(6));
+        SettingsSheetBackdrop backdrop=new SettingsSheetBackdrop(menu,unit,(canvas,paint)->{
+            drawDockBackground(canvas,paint);
+            if(content!=null)content.draw(canvas);
+        },decoder).cornerRadius(14);
+        menu.setBackgroundDrawable(backdrop);
+        backdrop.followWindowFocus();
         KeyFeedback.Popup popup=new KeyFeedback.Popup(activity,menu,Math.max(auto.getWidth(),px(245)),-2);rotationMenu=popup;
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));popup.setOutsideTouchable(true);
         popup.setInputMethodMode(PopupWindow.INPUT_METHOD_NEEDED);
         popup.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        if(Build.VERSION.SDK_INT>=21)popup.setElevation(px(10));
         TextView off=button(rotationLabel(0),false,()->{popup.closeQuietly();setRotation(0);});
         rotationOff=off;
         off.setBackgroundDrawable(ControlStyle.listRow(unit,10));
@@ -1024,12 +1029,13 @@ final class WallpaperController implements GlassStyle.Listener {
         applySaver=ui.compactButton(tr("设为屏保","Set saver"),this::applySaver);bar.addView(applySaver,new LinearLayout.LayoutParams(px(chinese?88:95),px(27)));gap(bar,16);
         TextView wait=label(tr("自动进入","Idle"),11);wait.setTextColor(WallpaperUi.MUTED);wait.setSingleLine(true);bar.addView(wait);gap(bar,8);
         LinearLayout choices=row();choices.setPadding(px(2),px(2),px(2),px(2));choices.setBackgroundDrawable(ui.surface(0x66000000,100,Color.TRANSPARENT,0));saverWaits.clear();
-        for(int minutes:ScreensaverSettings.WAITS){
-            TextView option=ui.compactButton(minutes==0?tr("关闭","Off"):String.valueOf(minutes),()->{ScreensaverSettings state=saverSettings();if(state!=null)saveSaver(state.waitMinutes(minutes),false);});
-            option.setContentDescription(minutes==0?tr("关闭自动进入屏保","Disable automatic screensaver"):tr(minutes+" 分钟后进入屏保","Screensaver after "+minutes+" minutes"));
-            ControlStyle.choice(option,unit,100,Color.TRANSPARENT,0);saverWaits.put(minutes,option);option.setPadding(px(9.6f),0,px(9.6f),0);choices.addView(option,new LinearLayout.LayoutParams(px(minutes==0?60:50),px(23)));
+        for(int seconds:ScreensaverSettings.IDLE_SECONDS){
+            String duration=ScreensaverSettings.idleLabel(seconds,chinese);
+            TextView option=ui.compactButton(duration,()->{ScreensaverSettings state=saverSettings();if(state!=null)saveSaver(state.waitSeconds(seconds),false);});
+            option.setContentDescription(seconds==0?tr("关闭自动进入屏保","Disable automatic screensaver"):tr(duration+"后进入屏保","Screensaver after "+duration));
+            ControlStyle.choice(option,unit,100,Color.TRANSPARENT,0);saverWaits.put(seconds,option);choices.addView(option,new LinearLayout.LayoutParams(px(68),px(23)));
         }
-        bar.addView(choices);gap(bar,8);TextView minutes=label(tr("分钟","min"),10);minutes.setTextColor(WallpaperUi.MUTED);minutes.setSingleLine(true);bar.addView(minutes);gap(bar,16);
+        bar.addView(choices);gap(bar,16);
         saverTime=ui.compactButton(tr("时间","Time"),()->{ScreensaverSettings state=saverSettings();if(state!=null)saveSaver(state.time(!state.showTime),false);});
         saverWeather=ui.compactButton(tr("天气","Weather"),()->{ScreensaverSettings state=saverSettings();if(state!=null)saveSaver(state.weather(!state.showWeather),false);});
         for(TextView toggle:new TextView[]{saverTime,saverWeather}){toggle.setPadding(px(9.6f),0,px(9.6f),0);toggle.setBackgroundDrawable(ControlStyle.action(unit,100,Color.TRANSPARENT,0));bar.addView(toggle,new LinearLayout.LayoutParams(-2,px(27)));if(toggle==saverTime)gap(bar,12);}
@@ -1040,7 +1046,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(applySaver==null)return;ScreensaverSettings state=saverSettings();boolean enabled=state!=null;
         for(TextView control:saverControls())control.setEnabled(enabled);
         boolean selected=enabled&&state.mediaId.equals(preview);applySaver.setText(selected?tr("当前屏保","Current saver"):tr("设为屏保","Set saver"));applySaver.setEnabled(enabled&&preview!=null&&!selected);
-        for(Map.Entry<Integer,TextView> option:saverWaits.entrySet()){boolean chosen=enabled&&state.idleMinutes==option.getKey();TextView view=option.getValue();view.setSelected(chosen);view.setText(SettingsSelectionMark.label(option.getKey()==0?tr("关闭","Off"):String.valueOf(option.getKey()),chosen,unit));}
+        for(Map.Entry<Integer,TextView> option:saverWaits.entrySet()){boolean chosen=enabled&&state.idleSeconds==option.getKey();TextView view=option.getValue();view.setSelected(chosen);view.setText(SettingsSelectionMark.label(ScreensaverSettings.idleLabel(option.getKey(),chinese),chosen,unit));}
         for(TextView toggle:new TextView[]{saverTime,saverWeather}){
             boolean on=enabled&&(toggle==saverTime?state.showTime:state.showWeather);Drawable art=toggleDrawable(on);art.setBounds(0,0,px(22),px(13));toggle.setCompoundDrawables(null,null,art,null);toggle.setCompoundDrawablePadding(px(6));
             toggle.setContentDescription((toggle==saverTime?tr("屏保时间","Screensaver time"):tr("屏保天气","Screensaver weather"))+(on?tr("，开",", on"):tr("，关",", off")));
@@ -1228,7 +1234,14 @@ final class WallpaperController implements GlassStyle.Listener {
             card.setOnLongClickListener(v->{confirmDelete(id,KeyEvent.KEYCODE_UNKNOWN,0);return true;});
             card.setOnKeyListener((v,key,event)->{if(confirmKey(key))return cardKey(id,key,event);if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT)return false;if(event.getAction()==KeyEvent.ACTION_DOWN){cancelCardPress();List<String> ids=focusableCards();int index=ids.indexOf(id)+(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1);if(index>=0&&index<ids.size())cards.get(ids.get(index)).requestFocus();}return true;});
         }
-        if(entries.isEmpty()){TextView empty=label(tr("上传视频作为动态壁纸","Upload a video wallpaper"),16);empty.setTextColor(WallpaperUi.MUTED);rail.addView(empty);display(store.snapshot().staticBeforeVideo,false);}else if(state.find(preview).video())startVideo(preview,false);else display(preview,true);
+        scroll.setFillViewport(entries.isEmpty());
+        if(entries.isEmpty()){
+            TextView empty=label(tr("上传视频作为动态壁纸","Upload a video wallpaper"),16);
+            empty.setTextColor(WallpaperUi.MUTED);
+            empty.setGravity(Gravity.CENTER);
+            rail.addView(empty,new LinearLayout.LayoutParams(-1,-1));
+            display(store.snapshot().staticBeforeVideo,false);
+        }else if(state.find(preview).video())startVideo(preview,false);else display(preview,true);
         details();if(focusCard)focusCard(preview);
     }
     private List<String> focusableCards(){List<String> ids=new ArrayList<>();for(Map.Entry<String,View> item:cards.entrySet())if(item.getValue().isFocusable())ids.add(item.getKey());return ids;}
@@ -1265,6 +1278,9 @@ final class WallpaperController implements GlassStyle.Listener {
         refreshRotationMenu(dynamicTab?state.videoRotationSeconds:state.imageRotationSeconds,rotating);
         auto.setText(tr("轮播：","Rotate: ")+rotationLabel(rotating?state.rotationSeconds:0));auto.setCompoundDrawables(null,null,ui.icon("chevron-down",12,WallpaperUi.INK),null);auto.setCompoundDrawablePadding(px(4));auto.setEnabled(count>=2);auto.setAlpha(count>=2?1:.4f);auto.setContentDescription(count<2?unavailable:auto.getText());
         WallpaperUi.toolbarFocus(staticTab,videoTab,auto,dynamicToggle,soundToggle,localFile,upload);
+        int detailsGravity=entry==null?Gravity.CENTER:Gravity.TOP|Gravity.START;
+        title.setGravity(detailsGravity);
+        subtitle.setGravity(detailsGravity);
         if(entry==null){title.setText(tr("还没有动态壁纸","No video wallpapers"));subtitle.setText(unavailable);subtitle.setVisibility(View.VISIBLE);for(TextView control:new TextView[]{staticTab,videoTab,dynamicToggle,soundToggle,localFile,upload})control.setNextFocusDownId(upload.getId());return;}
         title.setText(entry.label(chinese));boolean isDaily=WallpaperCatalog.DAILY.equals(preview);
         subtitle.setVisibility(isDaily||entry.custom()?View.VISIBLE:View.GONE);

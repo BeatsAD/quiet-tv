@@ -106,6 +106,14 @@ final class WallpaperCatalog {
         if(DAILY.equals(id))id=lastFixed;
         return DEFAULT.equals(id)?wallpaperBuiltinHidden?firstCustomPicture():BUILTIN:id;
     }
+    boolean migrateLegacyColor(){
+        if(!DEFAULT.equals(current))return false;
+        String replacement=fixedCandidate(current);
+        if(DEFAULT.equals(replacement))return false;
+        current=replacement;
+        if(!weather||DEFAULT.equals(lastFixed))lastFixed=replacement;
+        return true;
+    }
     void normalize() {
         if(wallpaperBuiltinHidden){
             if(BUILTIN.equals(current))current=firstCustomPicture();

@@ -4,6 +4,7 @@ package home.quiet.tv;
 final class UpdateState {
     enum Check { IDLE, CHECKING, FAILED }
     enum Download { IDLE, DOWNLOADING, SWITCHING, VERIFYING, READY, FAILED }
+    enum Transfer { SHOW_PROGRESS, SHOW_ERROR, SHOW_DETAILS, START_INSTALL, CLOSE }
     enum Install {
         IDLE(""), PREPARING("preparing"), PREPARED("prepared"), FILE_DISPATCHED("file_dispatched"),
         COMMITTING("committing"), SUBMITTED("submitted"), CONFIRMATION("confirmation"),
@@ -12,6 +13,8 @@ final class UpdateState {
         final String wire;
         Install(String wire){this.wire=wire;}
         static Install read(String value){for(Install phase:values())if(phase.wire.equals(value))return phase;return UNKNOWN;}
+        boolean waiting(){return this==FILE_DISPATCHED||this==SUBMITTED||this==CONFIRMING||this==AWAITING_VERSION;}
+        boolean unsuccessful(){return this==FAILED||this==CANCELLED||this==INTERRUPTED;}
     }
     final Check check;
     final Download download;
@@ -36,4 +39,12 @@ final class UpdateState {
     String diagnostics(){return "check="+check+" download="+download+" install="+install.wire
         +" savedInstall="+savedInstall.wire+" attempt="+attempt+" session="+session
         +" canDispatch="+canDispatch+" canConfirm="+canConfirm+" canRetryFile="+canRetryFile+" needsReadback="+needsReadback;}
+    Transfer transfer(boolean stopPrompt,boolean approvedTargetReady){
+        if(download==Download.FAILED)return Transfer.SHOW_ERROR;
+        if(stopPrompt||download==Download.DOWNLOADING||download==Download.SWITCHING||download==Download.VERIFYING)
+            return Transfer.SHOW_PROGRESS;
+        if(download==Download.READY)return approvedTargetReady?Transfer.START_INSTALL:Transfer.SHOW_DETAILS;
+        return Transfer.CLOSE;
+    }
+    boolean awaitingSystemPrompt(){return install==Install.SUBMITTED&&session>=0;}
 }

@@ -19,6 +19,7 @@ import java.util.concurrent.Future;
 @SuppressLint("ViewConstructor") // Constructed with live directory entries and the dialog callback.
 final class UsbFileGrid extends RecyclerView {
     static final int COLUMNS=6;
+    static final String FIRST="usb-first";
     private static final int THUMB_WIDTH=320;
     interface Choice {
         void open(FileTransferSource.Item item);
@@ -29,11 +30,12 @@ final class UsbFileGrid extends RecyclerView {
     private final List<FileTransferSource.Item> items;
     private final Choice choice;
     private final int headerFocusId;
+    private final Rect tileBounds=new Rect();
     private final LruCache<String,Bitmap> thumbs=new LruCache<>(4*1024*1024){
         @Override protected int sizeOf(String key,Bitmap value){return value.getRowBytes()*value.getHeight();}
     };
     private String selected;
-    private String focusOnLayout;
+    private int focusOnLayout=NO_POSITION;
     private boolean busy;
 
     UsbFileGrid(ManagementUi ui,ExecutorService previews,List<FileTransferSource.Item> items,int headerFocusId,Choice choice){
@@ -52,6 +54,7 @@ final class UsbFileGrid extends RecyclerView {
     }
 
     static String tag(FileTransferSource.Item item){return "usb-item-"+item.uri;}
+    static boolean focusTag(String tag){return FIRST.equals(tag)||tag.startsWith("usb-item-");}
     void select(String key,boolean busy){
         this.selected=key;
         this.busy=busy;
@@ -61,18 +64,57 @@ final class UsbFileGrid extends RecyclerView {
     void focus(String key){
         if(items.isEmpty())return;
         int position=0;
-        for(int i=0;i<items.size();i++)if(tag(items.get(i)).equals(key)){position=i;break;}
-        View tile=getLayoutManager().findViewByPosition(position);
-        if(tile!=null){tile.requestFocusFromTouch();return;}
-        focusOnLayout=tag(items.get(position));
-        scrollToPosition(position);
+        if(!FIRST.equals(key))for(int i=0;i<items.size();i++)if(tag(items.get(i)).equals(key)){position=i;break;}
+        focusPosition(position,null);
+    }
+
+    private void focusPosition(int position,View previousRow){
+        GridLayoutManager layout=(GridLayoutManager)getLayoutManager();
+        View tile=layout.findViewByPosition(position);
+        if(tile==null||getHeight()==0){
+            focusOnLayout=position;
+            int offset=0;
+            if(previousRow!=null){
+                layout.getDecoratedBoundsWithMargins(previousRow,tileBounds);
+                offset=Math.max(0,getHeight()-getPaddingTop()-getPaddingBottom()-tileBounds.height());
+            }
+            layout.scrollToPositionWithOffset(position,offset);
+            return;
+        }
+        layout.getDecoratedBoundsWithMargins(tile,tileBounds);
+        int top=tileBounds.top-getPaddingTop();
+        int bottom=tileBounds.bottom-getHeight()+getPaddingBottom();
+        if(top<0)scrollBy(0,top);
+        else if(bottom>0)scrollBy(0,bottom);
+        tile.requestFocusFromTouch();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int key=event.getKeyCode();
+        if(key!=KeyEvent.KEYCODE_DPAD_DOWN&&key!=KeyEvent.KEYCODE_DPAD_UP)return super.dispatchKeyEvent(event);
+        View tile=findFocus();
+        int position=tile!=null&&tile.getParent()==this?getChildAdapterPosition(tile):NO_POSITION;
+        if(position==NO_POSITION||key==KeyEvent.KEYCODE_DPAD_UP&&position<COLUMNS)return super.dispatchKeyEvent(event);
+        if(event.getAction()==KeyEvent.ACTION_DOWN&&focusOnLayout==NO_POSITION){
+            boolean down=key==KeyEvent.KEYCODE_DPAD_DOWN;
+            int row=position/COLUMNS+(down?1:-1);
+            if(row*COLUMNS<items.size())focusPosition(Math.min(row*COLUMNS+position%COLUMNS,items.size()-1),down?tile:null);
+        }
+        return true;
+    }
+
+    @Override protected void dispatchDraw(Canvas canvas){
+        int save=canvas.save();
+        canvas.clipRect(0,0,getWidth(),getHeight());
+        super.dispatchDraw(canvas);
+        canvas.restoreToCount(save);
     }
 
     @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
         super.onLayout(changed,l,t,r,b);
-        if(focusOnLayout!=null){
-            View tile=findViewWithTag(focusOnLayout);
-            focusOnLayout=null;
+        if(focusOnLayout!=NO_POSITION){
+            View tile=getLayoutManager().findViewByPosition(focusOnLayout);
+            focusOnLayout=NO_POSITION;
             if(tile!=null)tile.requestFocusFromTouch();
         }
     }

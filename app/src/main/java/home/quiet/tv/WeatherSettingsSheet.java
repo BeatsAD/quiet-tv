@@ -12,7 +12,10 @@ import android.view.*;
 import android.widget.*;
 import java.io.IOException;
 import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /** Native weather location and source settings. */
@@ -26,14 +29,50 @@ final class WeatherSettingsSheet {
     private final Runnable changed,closed;
     private ManagementUi.Sheet sheet;
     private final Map<String,LinearLayout> providers=new LinkedHashMap<>();
-    private DesktopSettingsRow automatic,city,serviceRow;
+    private DesktopSettingsRow automatic,city,refreshRow,serviceRow;
     private TextView status,autoSummary,serviceCopy;
     private String root="sources",error="",lastWeatherState;
-    private boolean active,destroyed,wallpaperPreview,serviceExpanded;
+    private boolean active,destroyed,wallpaperPreview,serviceExpanded,weatherLoading,manualRefresh;
     private View origin;
     private int renderGeneration;
     WeatherSettingsSheet(AppManagementActivity ui,Runnable changed){this(ui,changed,()->{});}
-    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,busy)->{error=message;refresh();String signature=weatherState(data,message);if(!signature.equals(lastWeatherState)){lastWeatherState=signature;changed.run();}});cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});}
+    WeatherSettingsSheet(AppManagementActivity ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new WeatherStore(ui);sources=new WeatherClient(ui);controller=new WeatherController(ui,ui.chinese(),this::weatherChanged);cities=new WeatherCityPicker(ui,store,()->{controller.settingsChanged();refresh();changed.run();});}
+    private void weatherChanged(WeatherData data,String message,boolean loading){
+        boolean completed=manualRefresh&&weatherLoading&&!loading;
+        weatherLoading=loading;
+        if(completed)manualRefresh=false;
+        String failure=controller.errorMessage();
+        error=failure.isEmpty()?message:failure;
+        refresh();
+        String signature=weatherState(data,error);
+        if(!signature.equals(lastWeatherState)){lastWeatherState=signature;changed.run();}
+        if(completed){
+            if(failure.isEmpty()&&data!=null)ui.success(tr("天气已更新","Weather updated"));
+            else ui.error(failure.isEmpty()?tr("天气更新未完成","Weather update incomplete"):failure);
+        }
+    }
+    private void refreshWeather(){
+        if(!store.enabled())return;
+        if(weatherLoading){ui.feedback(tr("正在刷新天气，请稍候","Updating weather. Please wait."));return;}
+        manualRefresh=true;
+        controller.refresh(true);
+        if(!weatherLoading){
+            manualRefresh=false;
+            String failure=controller.errorMessage();
+            if(failure.isEmpty())ui.feedback(tr("请稍后再次刷新","Please try refreshing again shortly."));
+            else ui.error(failure);
+        }
+    }
+    static String updateLabel(AppManagementActivity ui,boolean enabled,WeatherData data,boolean loading,String failure){
+        if(!enabled)return ui.tr("天气已关闭","Weather is off");
+        if(loading)return ui.tr("刷新中…","Updating…");
+        long now=System.currentTimeMillis();
+        if(data!=null&&data.usable(now)){
+            if(!failure.isEmpty()||data.stale(now))return ui.tr("沿用上次天气","Using last weather data");
+            return new SimpleDateFormat("HH:mm",Locale.US).format(new Date(data.fetchedAt))+ui.tr(" 更新"," updated");
+        }
+        return failure.isEmpty()?ui.tr("尚未更新","Not updated"):ui.tr("更新失败","Update failed");
+    }
     private static String weatherState(WeatherData data,String message){return (data==null?"":data.fetchedAt+"|"+data.city+"|"+data.description+"|"+data.icon+"|"+data.temperature+"|"+data.provider)+"|"+(message==null?"":message);}
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private TextView copy(String value){TextView text=ui.muted(value,14);text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.44f*ui.unit);text.setLineSpacing(ui.px(3.84f),1);return text;}
@@ -45,36 +84,46 @@ final class WeatherSettingsSheet {
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet(root.equals("location")?tr("天气位置","Weather location"):tr("来源与服务","Sources and services"));ManagementUi.Sheet current=sheet;
         sheet.settingsLayout(tr("关闭","Close"),this::close);sheet.settingsActions(false);if(root.equals("sources"))sheet.contentSize(520,365);sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,sheet!=null,this::close));
-        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();sheet.show(null);updateDemand();
+        sheet.dialog.setOnDismissListener(d->{if(sheet==current){sheet=null;manualRefresh=false;updateDemand();if(active)closed.run();if(active&&origin!=null&&origin.isShown())origin.requestFocusFromTouch();}});render();sheet.show(null);updateDemand();
     }
     void showCity(){
         boolean restore=sheet!=null;if(restore)sheet.dialog.hide();cities.show(()->{if(destroyed)return;if(restore&&sheet!=null&&active){sheet.dialog.show();render();}changed.run();});
     }
     private void render(){
         if(sheet==null)return;int version=++renderGeneration;ManagementUi.Sheet current=sheet;View focused=sheet.dialog.getCurrentFocus();Object tag=focused==null?null:focused.getTag();
-        sheet.body.removeAllViews();providers.clear();automatic=city=serviceRow=null;autoSummary=serviceCopy=null;
+        sheet.body.removeAllViews();providers.clear();automatic=city=refreshRow=serviceRow=null;status=autoSummary=serviceCopy=null;
         if(root.equals("location")){
             LinearLayout group=ui.group();sheet.body.addView(group,new LinearLayout.LayoutParams(-1,-2));
             automatic=row(group,tr("自动定位","Automatic location"),"weather-sheet-auto",this::automatic,true);
             city=row(group,tr("手动选择位置","Choose location manually"),"weather-sheet-city",this::showCity,false);
-        }else renderSources();
-        status=copy("");
-        androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
-        sheet.body.addView(status);
+        }else{
+            LinearLayout group=ui.group();
+            LinearLayout.LayoutParams header=new LinearLayout.LayoutParams(-1,-2);
+            header.bottomMargin=ui.px(8);
+            sheet.body.addView(group,header);
+            refreshRow=row(group,tr("立即刷新","Refresh now"),"weather-sheet-refresh",this::refreshWeather,false);
+            refreshRow.tail("");
+            androidx.core.view.ViewCompat.setAccessibilityLiveRegion(refreshRow,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
+            status=copy("");
+            androidx.core.view.ViewCompat.setAccessibilityLiveRegion(status,androidx.core.view.ViewCompat.ACCESSIBILITY_LIVE_REGION_POLITE);
+            sheet.body.addView(status);
+            renderSources();
+        }
         refresh();
         sheet.body.post(()->{
             if(sheet!=current||version!=renderGeneration||!sheet.dialog.isShowing())return;
             View target=tag==null?null:sheet.box.findViewWithTag(tag);
             if(target==null||!target.isShown()||!target.isEnabled())
-                target=root.equals("location")?automatic:providers.get(store.provider());
+                target=automatic!=null?automatic:refreshRow.isEnabled()?refreshRow:providers.get(store.provider());
             if(target!=null)target.requestFocusFromTouch();
         });
     }
     private void renderSources(){
-        sheet.body.addView(sourceCard("auto"),new LinearLayout.LayoutParams(-1,ui.px(58)));
+        int cardHeight=ui.px(51);
+        sheet.body.addView(sourceCard("auto"),new LinearLayout.LayoutParams(-1,cardHeight));
         for(String[] pair:new String[][]{{"qweather","uapi"},{"openweather","openmeteo"}}){
             LinearLayout line=ui.row();
-            LinearLayout.LayoutParams rowLayout=new LinearLayout.LayoutParams(-1,ui.px(51));
+            LinearLayout.LayoutParams rowLayout=new LinearLayout.LayoutParams(-1,cardHeight);
             rowLayout.topMargin=ui.px(8);
             sheet.body.addView(line,rowLayout);
             for(int i=0;i<pair.length;i++){
@@ -154,6 +203,7 @@ final class WeatherSettingsSheet {
         try{
             store.savePhoneSetting("provider",value);
             error="";
+            manualRefresh=false;
             controller.settingsChanged();refresh();changed.run();
             ui.success(tr("天气来源已更新","Weather source updated"));
         }catch(IOException e){error=tr("天气来源保存未确认","Weather source could not be saved");refresh();}
@@ -165,8 +215,14 @@ final class WeatherSettingsSheet {
     }
     private void refresh(){
         if(sheet==null)return;
-        if(city!=null){WeatherData data=store.cached(ui.chinese());city.value(store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());}
+        WeatherData data=store.cached(ui.chinese());
+        if(city!=null)city.value(store.automatic()?(data==null?tr("未定位","Not located"):data.city):store.city());
         if(automatic!=null)automatic.checked(store.automatic());
+        if(refreshRow!=null){
+            boolean enabled=store.enabled();
+            refreshRow.available(enabled);
+            refreshRow.value(updateLabel(ui,enabled,data,weatherLoading,controller.errorMessage()));
+        }
         String selected=store.provider();
         for(Map.Entry<String,LinearLayout> entry:providers.entrySet()){
             boolean current=entry.getKey().equals(selected);
@@ -178,7 +234,6 @@ final class WeatherSettingsSheet {
             serviceRow.tail(serviceExpanded?"down":"arrow");
             serviceCopy.setVisibility(serviceExpanded?View.VISIBLE:View.GONE);
             if(serviceExpanded){
-                WeatherData data=store.cached(ui.chinese());
                 boolean meteoData=data!=null&&"openmeteo".equals(data.provider);
                 String information=data==null?"":tr("当前来源  ","Current source  ")+WeatherClient.providerName(data.provider)+"\n";
                 information+=tr("天气请求会向所选来源发送地点或坐标。","Weather requests send the location or coordinates to the selected service.");
@@ -188,15 +243,15 @@ final class WeatherSettingsSheet {
                 serviceCopy.setText(information);
             }
         }
-        if(status!=null){status.setText(error);status.setVisibility(error.isEmpty()?View.GONE:View.VISIBLE);}
+        if(status!=null){status.setText(error);status.setVisibility(error.isEmpty()||weatherLoading?View.GONE:View.VISIBLE);}
     }
     void permissionResult(int request){if(request==LOCATION_REQUEST&&sheet!=null&&active){controller.resume();controller.settingsChanged();}}
     boolean isOpen(){return sheet!=null;}
-    void settingsChanged(){if(sheet!=null){controller.settingsChanged();refresh();}}
+    void settingsChanged(){if(sheet!=null){manualRefresh=false;controller.settingsChanged();refresh();}}
     private void updateDemand(){controller.wallpaperWeather(sheet!=null||wallpaperPreview);if(active&&(sheet!=null||wallpaperPreview))controller.resume();else controller.pause();}
     void wallpaperPreview(boolean value){if(wallpaperPreview==value)return;wallpaperPreview=value;updateDemand();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}
-    void pause(){active=false;controller.pause();cities.pause();if(sheet!=null)sheet.dialog.hide();}
+    void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();cities.pause();if(sheet!=null)sheet.dialog.hide();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}
     void save(Bundle state){if(sheet!=null){Bundle value=new Bundle();value.putString("root",root);value.putBoolean("service-expanded",serviceExpanded);value.putString("error",error);View focus=sheet.dialog.getCurrentFocus();if(focus!=null&&focus.getTag() instanceof String)value.putString("focus",(String)focus.getTag());value.putFloat("scroll",sheet.scroll.getScrollY()/ui.unit);state.putBundle("wall-weather-sheet",value);}}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("wall-weather-sheet");if(value==null)return;root=value.getString("root","sources");if(!root.equals("location"))root="sources";serviceExpanded=value.getBoolean("service-expanded");error=value.getString("error","");create();sheet.body.post(()->{if(sheet==null)return;View focus=sheet.box.findViewWithTag(value.getString("focus",""));if(focus!=null)focus.requestFocusFromTouch();sheet.scroll.scrollTo(0,Math.round(value.getFloat("scroll")*ui.unit));});}

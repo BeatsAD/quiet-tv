@@ -30,6 +30,7 @@ final class WeatherInputServer extends NanoHTTPD {
     }
     WeatherInputServer(String host,Assets assets,WeatherRegions regions,Search search,Receiver receiver){
         super(host,0);this.search=search;this.host=host;this.assets=assets;this.regions=regions;this.receiver=receiver;
+        setServerSocketFactory(LocalServerSocketFactory.plain("weather_input",null));
         SecureRandom random=new SecureRandom();byte[] bytes=new byte[16];random.nextBytes(bytes);StringBuilder value=new StringBuilder();for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));token=value.toString();code=String.format(Locale.ROOT,"%06d",random.nextInt(1000000));
         setAsyncRunner(new AsyncRunner(){
             @Override public void exec(ClientHandler client){synchronized(clients){if(closed||clients.size()>=4){client.close();return;}clients.add(client);}Thread thread=new Thread(client,"weather-input-http");thread.setDaemon(true);thread.start();}

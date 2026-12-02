@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import java.io.*;
 import java.security.*;
+import java.text.SimpleDateFormat;
 import java.util.*;
 import org.json.*;
 
@@ -53,6 +54,12 @@ final class DesktopBackupRecord {
     }
     static DesktopBackupRecord media(DesktopBackupRecord record,boolean included)throws IOException{
         try{JSONObject value=new JSONObject(record.json.toString());value.remove("checksum");value.put("includesAssets",included);value.put("checksum",hash(canonical(value).getBytes(Charsets.UTF_8)));return new DesktopBackupRecord(value);}catch(JSONException failure){throw new IOException("备份素材包含方式无法编码",failure);}
+    }
+    String displayName(){
+        return "QuietTV_备份_"+new SimpleDateFormat("yyyyMMdd_HHmmss",Locale.ROOT).format(new Date(created));
+    }
+    String exportName(boolean media){
+        return displayName()+(media?".zip":".json");
     }
     static Set<String> names(String value){return Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(value.split(" "))));}
     @SafeVarargs private static Set<String> union(Set<String>... groups){Set<String> result=new LinkedHashSet<>();for(Set<String> group:groups)result.addAll(group);return Collections.unmodifiableSet(result);}

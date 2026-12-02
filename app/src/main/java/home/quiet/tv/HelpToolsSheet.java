@@ -36,6 +36,12 @@ final class HelpToolsSheet {
         childState=null;active=true;aboutTab=0;openAboutLicense=false;
         create();
     }
+    void showUpdateGuide(String reason){
+        if(open())return;
+        entry="update";focus="";active=true;childState=new Bundle();
+        childState.putString("mode","guide");childState.putString("guideReason",reason);
+        create();
+    }
     void installFromPhone(String hash){
         if(open()&&!entry.equals("update")){
             leave();
@@ -56,12 +62,7 @@ final class HelpToolsSheet {
         identify(close,"sheet-close");
         ManagementUi.Sheet own=sheet;
         BackNavigation.install(sheet.dialog,this::back);
-        sheet.dialog.setOnDismissListener(d->{
-            if(sheet!=own)return;
-            leave();sheet=null;
-            if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();
-            returned.run();
-        });
+        sheet.dialog.setOnDismissListener(d->finishSheet(own));
         if(entry.equals("about")){
             sheet.box.setTag("about-dialog");
             sheet.settingsActions(false);
@@ -70,9 +71,20 @@ final class HelpToolsSheet {
             about.start(aboutTab,active);
             if(focus.isEmpty())focus=about.tabFocus();
         }else render();
+        if(sheet!=own)return;
         sheet.show(null);
         if(about!=null&&openAboutLicense)about.showLicense();
         else if(!entry.equals("update"))restoreFocus();
+    }
+    private void finishSheet(ManagementUi.Sheet own){
+        if(sheet!=own)return;
+        leave();sheet=null;
+        if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();
+        returned.run();
+    }
+    private void returnFromUpdate(){
+        if(!open())return;
+        if(sheet.dialog.isShowing())sheet.dialog.dismiss();else finishSheet(sheet);
     }
     private void leave(){
         if(about!=null){about.detach();about=null;}
@@ -90,7 +102,7 @@ final class HelpToolsSheet {
             community();
         }else if(entry.equals("logs"))diagnostics.show(sheet);
         else if(entry.equals("update")){
-            updates.openIn(sheet,()->{if(open())sheet.dialog.dismiss();},childState);
+            updates.openIn(sheet,this::returnFromUpdate,childState,true);
             childState=null;
         }
         focus=key;

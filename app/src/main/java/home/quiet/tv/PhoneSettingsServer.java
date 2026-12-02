@@ -58,6 +58,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
     }
     PhoneSettingsServer(String host,int port,PhonePairing pairing,Assets assets,BackendFactory backends,Runnable changed){
         super(null,port);this.host=host;this.pairing=pairing;this.assets=assets;this.backends=backends;this.changed=changed;
+        setServerSocketFactory(LocalServerSocketFactory.plain("phone_settings",null));
         diagnosticState();
         setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(closed||clients.size()>=4){handler.close();return;}clients.add(handler);}Thread thread=new Thread(handler,"phone-settings-http");thread.setDaemon(true);thread.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
     }
