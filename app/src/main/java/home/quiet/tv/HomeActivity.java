@@ -2137,7 +2137,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         @Override public boolean dispatchTouchEvent(MotionEvent event){
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
-                    touchHeld=event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)||event.isFromSource(InputDevice.SOURCE_STYLUS);
+                    int source=event.getSource();
+                    touchHeld=(source&InputDevice.SOURCE_TOUCHSCREEN)==InputDevice.SOURCE_TOUCHSCREEN
+                            ||(source&InputDevice.SOURCE_STYLUS)==InputDevice.SOURCE_STYLUS;
                     downRawX=event.getRawX();downRawY=event.getRawY();
                     break;
                 case MotionEvent.ACTION_POINTER_DOWN:
