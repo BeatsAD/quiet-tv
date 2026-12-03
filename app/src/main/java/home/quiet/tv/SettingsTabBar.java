@@ -186,7 +186,7 @@ class SettingsTabBar extends LinearLayout {
 
     @Override protected void dispatchDraw(Canvas canvas) {
         if (!capsule.isEmpty() && !SettingsFocusDrawable.backdropSampling()) {
-            if (!SettingsFocusMotion.reduced()) fill.setShadowLayer(11.52f*unit,0,6.72f*unit,0x55000000);
+            if (!GlassStyle.liquidActive()&&!SettingsFocusMotion.reduced()) fill.setShadowLayer(11.52f*unit,0,6.72f*unit,0x55000000);
             float radius=capsule.height()/2;
             canvas.drawRoundRect(capsule,radius,radius,fill);
             fill.clearShadowLayer();

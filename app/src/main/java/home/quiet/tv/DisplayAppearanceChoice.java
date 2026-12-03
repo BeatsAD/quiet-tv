@@ -17,14 +17,14 @@ final class DisplayAppearanceChoice extends LinearLayout {
     private String operationError="";
     private final ManagementUi ui;private final Access access;private final boolean inline;private final String key,title;private final String[] values,names;private final Preview preview;private final Runnable rewired;
     private final ArrayList<View[]> rows=new ArrayList<>();private String committed,draft;private boolean opened,updating;private TextView pendingLabel;
-    private boolean dialogStyle,optionsOnly,twoColumns,solidSelection,available=true,saving,asyncSave,rendered;
+    private boolean dialogStyle,optionsOnly,twoColumns,singleRow,solidSelection,available=true,saving,asyncSave,rendered;
     private DesktopSettingsRow trigger;
     private View expandedContent;
     private UiMotion.Exit collapsing;
     private androidx.core.view.OneShotPreDrawListener pendingReflow;
     private final android.view.ViewTreeObserver.OnGlobalFocusChangeListener outside=(old,next)->{if(inside(old)&&!inside(next))cancel(false);};
     DisplayAppearanceChoice(ManagementUi ui,DesktopSettingsStore store,String key,String title,String[] values,String[] names,Preview preview,Runnable rewired){
-        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"clock-style".equals(key)?store.clockStyle():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)?Integer.valueOf(value):value);}},values.length<=3,preview,rewired);asyncSave=true;
+        this(ui,key,title,values,names,new Access(){public String read(){return "quick-control-visibility".equals(key)?store.quickControlVisibility():"clock-style".equals(key)?store.clockStyle():"app-title-position".equals(key)?store.appTitlePosition():DesktopSettingsStore.APP_FOCUS_STYLE.equals(key)?store.appFocusStyle():GlassStyle.KEY.equals(key)?store.glassStyle().id:"icon-size".equals(key)?store.iconSize():"icon-shape".equals(key)?store.iconShape():String.valueOf(store.appearance(key));}public void save(String value)throws IOException{store.saveAppearance(key,"dock-limit".equals(key)?Integer.valueOf(value):value);}},values.length<=3&&!GlassStyle.KEY.equals(key),preview,rewired);asyncSave=true;
     }
     DisplayAppearanceChoice(ManagementUi ui,String key,String title,String[] values,String[] names,Access access,boolean inline,Preview preview,Runnable rewired){
         super(ui);this.ui=ui;failure=ui::error;this.access=access;this.inline=inline;this.key=key;this.title=title;this.values=values;this.names=names;this.preview=preview;this.rewired=rewired;setOrientation(VERTICAL);setClipChildren(false);setClipToPadding(false);committed=current();draft=committed;
@@ -69,7 +69,8 @@ final class DisplayAppearanceChoice extends LinearLayout {
             LinearLayout expanded=ui.column();
             addView(expanded,new LayoutParams(-1,-2));
             LinearLayout options=new LinearLayout(ui);
-            options.setOrientation(inline?HORIZONTAL:VERTICAL);
+            boolean horizontal=inline||singleRow;
+            options.setOrientation(horizontal?HORIZONTAL:VERTICAL);
             options.setClipChildren(false);
             options.setClipToPadding(false);
             if(!inline&&!optionsOnly){
@@ -79,7 +80,11 @@ final class DisplayAppearanceChoice extends LinearLayout {
             }else expanded.addView(options,new LayoutParams(-1,-2));
             ArrayList<View> segment=new ArrayList<>();
             ArrayList<Button> buttons=new ArrayList<>();
-            for(int i=0;i<values.length;i++){String id=values[i];Button b=ui.button(names[i],()->choose(id));b.setText(SettingsSelectionMark.label(names[i],committed.equals(id),ui.unit));identify(b,"appearance-"+key+"-"+id);b.setContentDescription(names[i]);b.setSelected(committed.equals(id));b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(inline?(dialogStyle?12f:10.08f):11.52f)*ui.unit);b.setIncludeFontPadding(false);b.setPadding(p(inline?8:12.8f),p(inline?9.96f:8.96f),p(inline?8:12.8f),p(inline?9.96f:8.96f));if(inline||twoColumns)b.setSingleLine(true);b.setGravity(Gravity.CENTER);b.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{new SettingsFocusDrawable(ui.unit,12,committed.equals(id)?0x1cffffff:UiPalette.CONTROL,false,committed.equals(id)?0x4dffffff:UiPalette.EDGE,twoColumns&&committed.equals(id)),new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)}));if(solidSelection){android.graphics.drawable.StateListDrawable surface=new android.graphics.drawable.StateListDrawable();surface.addState(new int[]{android.R.attr.state_selected},ui.surface(UiPalette.TEXT,UiPalette.TEXT,0,12));surface.addState(new int[0],new SettingsFocusDrawable(ui.unit,12,UiPalette.CONTROL,false,UiPalette.EDGE));b.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{surface,new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)}));b.setPadding(p(inline?8:12.8f),p(9.96f),p(inline?8:12.8f),p(9.96f));b.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_selected},{android.R.attr.state_focused,android.R.attr.state_window_focused},{}},new int[]{UiPalette.INK,UiPalette.INK,UiPalette.TEXT}));}else b.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));if("icon-shape".equals(key)){android.graphics.drawable.Drawable shape=new ShapeIcon(id);shape.setBounds(0,0,p("rectangle".equals(id)?48.64f:32),p(40.96f));b.setCompoundDrawables(null,shape,null,null);b.setCompoundDrawablePadding(p(7.04f));b.setHorizontallyScrolling(false);if(Build.VERSION.SDK_INT>=17)b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);}if(inline){b.setIncludeFontPadding(true);if(!"icon-shape".equals(key))b.setPadding(b.getPaddingLeft(),0,b.getPaddingRight(),0);}b.setOnFocusChangeListener((v,f)->{if(f){draft=id;if(pendingLabel!=null)pendingLabel.setText(draft.equals(committed)?"":"待确定");preview.value(key,value(id));}});
+            for(int i=0;i<values.length;i++){String id=values[i];Button b=ui.button(names[i],()->choose(id));b.setText(SettingsSelectionMark.label(names[i],committed.equals(id),ui.unit));identify(b,"appearance-"+key+"-"+id);b.setContentDescription(names[i]);b.setSelected(committed.equals(id));b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,(inline?(dialogStyle?12f:10.08f):11.52f)*ui.unit);b.setIncludeFontPadding(false);b.setPadding(p(inline?8:12.8f),p(inline?9.96f:8.96f),p(inline?8:12.8f),p(inline?9.96f:8.96f));if(horizontal||twoColumns)b.setSingleLine(true);b.setGravity(Gravity.CENTER);b.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ui.settingsControl(12,committed.equals(id)?0x1cffffff:UiPalette.CONTROL,committed.equals(id)?0x4dffffff:UiPalette.EDGE,twoColumns&&committed.equals(id)),new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)}));if(solidSelection){android.graphics.drawable.StateListDrawable surface=new android.graphics.drawable.StateListDrawable();surface.addState(new int[]{android.R.attr.state_selected},ui.surface(UiPalette.TEXT,UiPalette.TEXT,0,12));surface.addState(new int[0],ui.settingsControl(12,UiPalette.CONTROL,UiPalette.EDGE,false));b.setBackgroundDrawable(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{surface,new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)}));b.setPadding(p(inline?8:12.8f),p(9.96f),p(inline?8:12.8f),p(9.96f));b.setTextColor(new android.content.res.ColorStateList(new int[][]{{android.R.attr.state_selected},{android.R.attr.state_focused,android.R.attr.state_window_focused},{}},new int[]{UiPalette.INK,UiPalette.INK,UiPalette.TEXT}));}else b.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));if("icon-shape".equals(key)){android.graphics.drawable.Drawable shape=new ShapeIcon(id);shape.setBounds(0,0,p("rectangle".equals(id)?48.64f:32),p(40.96f));b.setCompoundDrawables(null,shape,null,null);b.setCompoundDrawablePadding(p(7.04f));b.setHorizontallyScrolling(false);if(Build.VERSION.SDK_INT>=17)b.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);}if(inline){b.setIncludeFontPadding(true);if(!"icon-shape".equals(key))b.setPadding(b.getPaddingLeft(),0,b.getPaddingRight(),0);}b.setOnFocusChangeListener((v,f)->{if(f){draft=id;if(pendingLabel!=null)pendingLabel.setText(draft.equals(committed)?"":"待确定");preview.value(key,value(id));}});
+                if(singleRow){
+                    b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,9.6f*ui.unit);
+                    b.setPadding(p(3.2f),0,p(3.2f),0);
+                }
                 buttons.add(b);
             }
             int columns=twoColumns?gridColumns(buttons):1;LinearLayout gridRow=null;ArrayList<View> gridSegment=new ArrayList<>();
@@ -88,19 +93,19 @@ final class DisplayAppearanceChoice extends LinearLayout {
                 else{
                     int height=matchLayoutButtons?ui.px(LAYOUT_BUTTON_HEIGHT):p(inline?(dialogStyle?51.2f:"icon-shape".equals(key)?86.4f:43.52f):43.52f);
                     if(inline&&"icon-shape".equals(key)){b.setMinHeight(height);b.setMinimumHeight(height);height=-2;}
-                    LayoutParams bp=new LayoutParams(inline?0:-1,height,inline?1:0);
-                    if(inline){if(i>0)bp.leftMargin=ui.px(LAYOUT_BUTTON_GAP);}
+                    LayoutParams bp=new LayoutParams(horizontal?0:-1,height,horizontal?1:0);
+                    if(horizontal){if(i>0)bp.leftMargin=ui.px(LAYOUT_BUTTON_GAP);}
                     else bp.setMargins(p(3.2f),p(3.2f),p(3.2f),p(3.2f));
                     options.addView(b,bp);
-                    if(inline)segment.add(b);else rows.add(new View[]{b});
+                    if(horizontal)segment.add(b);else rows.add(new View[]{b});
                 }
             }
-            if(inline)rows.add(segment.toArray(new View[0]));
+            if(horizontal)rows.add(segment.toArray(new View[0]));
             if(!inline&&!optionsOnly){expandedContent=expanded;if(!wasExpanded){expanded.setAlpha(0);UiMotion.reveal(expanded,-p(6));}}
         }
         available(available);updating=false;post(rewired);
     }
-    private int optionSidePadding(){return twoColumns?ui.px(18):p(8.32f)+p(25.6f);}
+    private int optionSidePadding(){return singleRow?p(8):twoColumns?ui.px(18):p(8.32f)+p(25.6f);}
     private ScrollView optionScroll(LinearLayout options){
         int side=optionSidePadding(),top=p(6.4f)+p(10.24f),bottom=ui.px(24);
         int maxHeight=p(217.6f)+top+bottom;
@@ -145,6 +150,7 @@ final class DisplayAppearanceChoice extends LinearLayout {
     DisplayAppearanceChoice dialogStyle(){dialogStyle=true;if(rendered)render();return this;}
     DisplayAppearanceChoice optionsOnly(){optionsOnly=true;if(rendered)render();return this;}
     DisplayAppearanceChoice twoColumns(){twoColumns=true;if(rendered)render();return this;}
+    DisplayAppearanceChoice singleRow(){singleRow=true;if(rendered)render();return this;}
     DisplayAppearanceChoice solidSelection(){solidSelection=true;if(rendered)render();return this;}
     boolean isOpen(){return opened;}
     boolean drafting(){return !draft.equals(committed);}

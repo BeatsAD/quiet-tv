@@ -83,8 +83,8 @@ final class HomeQuickControlView extends LinearLayout {
         addView(heading,new LayoutParams(-1,p(34)));
         scroll=new ScrollView(context){@Override protected void onMeasure(int w,int h){int available=Math.max(p(32),scrollLimit);super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(available,MeasureSpec.getSize(h)==0?available:MeasureSpec.getSize(h)),MeasureSpec.AT_MOST));}@Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(getScrollX(),getScrollY(),getScrollX()+getWidth(),getScrollY()+getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}};
         scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(false);scroll.setClipChildren(false);scroll.setClipToPadding(false);scroll.setPadding(p(8),p(6),p(8),p(6));scroll.setOverScrollMode(OVER_SCROLL_NEVER);
-        modules=new QuickControlCards(context,unit);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
-        adjustHint=text("确定保存  返回取消",14,21);adjustHint.setTextColor(UiPalette.SECONDARY);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
+        modules=new QuickControlCards(context,unit);backdrop.quickPanel(modules);modules.heading(title);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
+        adjustHint=text("确定保存  返回取消",14,21);modules.heading(adjustHint);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
         phoneBody=column();phoneBody.setMinimumHeight(p(152));LayoutParams pp=new LayoutParams(-1,-2);pp.topMargin=p(4);addView(phoneBody,pp);
         if(inline)modules.addView(text(chinese?"正在读取快捷控制…":"Loading controls…",16,24));
         getViewTreeObserver().addOnPreDrawListener(revealOnPreDraw);
@@ -113,7 +113,7 @@ final class HomeQuickControlView extends LinearLayout {
         super.onMeasure(w,h);
     }
     private TextView text(String value,float size,float line){TextView t=label(value);QuickControlPreviewView.controlType(t,size,line,unit,UiPalette.TEXT);return t;}
-    private void identify(View view,String id){view.setId(androidx.core.view.ViewCompat.generateViewId());view.setTag(id);targets.put(id,view);view.setFocusable(true);view.setFocusableInTouchMode(true);view.setSoundEffectsEnabled(false);view.setOnFocusChangeListener((v,has)->{if(has){focus=id;ui.quickPanelFocused();View frame=v instanceof RangeSlider?((RangeSlider)v).card:v;Rect r=new Rect();frame.getDrawingRect(r);r.inset(0,-p(4));frame.requestRectangleOnScreen(r,false);}else{modules.cardLostFocus(v);if(v instanceof RangeSlider)((RangeSlider)v).cancel();}});}
+    private void identify(View view,String id){view.setId(androidx.core.view.ViewCompat.generateViewId());view.setTag(id);targets.put(id,view);view.setFocusable(true);view.setFocusableInTouchMode(true);view.setSoundEffectsEnabled(false);view.setOnFocusChangeListener((v,has)->{if(has){focus=id;ui.quickPanelFocused();View frame=v instanceof RangeSlider?((RangeSlider)v).card:v;Rect r=new Rect();frame.getDrawingRect(r);r.inset(0,-p(4));frame.requestRectangleOnScreen(r,false);}else{modules.cardLostFocus(v);if(v instanceof RangeSlider)((RangeSlider)v).commit();}});}
 
     private Button button(String value,String id,Runnable action){Button b=actionButton(value,()->{focus=id;action.run();});identify(b,id);b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,p(16));b.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));b.setIncludeFontPadding(true);b.setPadding(p(8),0,p(8),0);b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);b.setBackgroundDrawable(new SettingsFocusDrawable(unit*.75f,12,Color.TRANSPARENT));return b;}
     void reload(){reload(null);}
@@ -149,7 +149,7 @@ final class HomeQuickControlView extends LinearLayout {
                     drawable.setFocused(focused);
                     drawable.setSoundOn(active);
                     name.setTextColor(color);
-                });
+                },icon,name);
                 card.setOnClickListener(v->{if(QuickControlStore.SCREENSAVER_SOUND.equals(id))toggleScreensaverSound();else execute.accept(id);});SettingsTouchClick.attach(card);
             }
         }
@@ -159,11 +159,11 @@ final class HomeQuickControlView extends LinearLayout {
         rendered=true;contentReady=true;
     }
     private void addRange(String id){
-        LinearLayout card=column();card.setClipChildren(false);card.setClipToPadding(false);card.setPadding(p(12),p(7.333f),p(12),p(7.333f));LayoutParams cp=new LayoutParams(-1,p(74.667f));cp.topMargin=p(8);modules.addView(card,cp);
+        LinearLayout card=column();card.setClipChildren(false);card.setClipToPadding(false);card.setPadding(p(12),p(7.333f),p(12),p(3.333f));LayoutParams cp=new LayoutParams(-1,p(74.667f));cp.topMargin=p(8);modules.addView(card,cp);
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(QuickControlStore.title(id,chinese),16,22);line.addView(title,new LayoutParams(0,-2,1));TextView level=text("",16,22);line.addView(level);card.addView(line,new LayoutParams(-1,p(20)));
         LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);ImageView low=icon(QuickControlPreviewView.rangeGlyph(id,false)),high=icon(QuickControlPreviewView.rangeGlyph(id,true));controls.addView(low,new LayoutParams(p(24),p(24)));
-        RangeSlider track=new RangeSlider(id,card,level);identify(track,id);track.setContentDescription(QuickControlStore.title(id,chinese)+"  左右调整  确定保存  上下保存并切换  返回取消");LayoutParams trackSize=new LayoutParams(0,p(24),1);trackSize.leftMargin=trackSize.rightMargin=p(10);controls.addView(track,trackSize);controls.addView(high,new LayoutParams(p(24),p(24)));LayoutParams rowSize=new LayoutParams(-1,p(24));rowSize.topMargin=p(16);card.addView(controls,rowSize);rangeViews.put(id,track);
-        modules.register(track,card,(color,focused,active)->{title.setTextColor(color);level.setTextColor(color);((QuickControlIcon)low.getDrawable()).color(color);((QuickControlIcon)high.getDrawable()).color(color);track.ink=color;track.invalidate();});
+        RangeSlider track=new RangeSlider(id,card,level);identify(track,id);track.setContentDescription(QuickControlStore.title(id,chinese)+"  左右调整  确定保存  上下保存并切换  返回取消");LayoutParams trackSize=new LayoutParams(0,p(32),1);trackSize.leftMargin=trackSize.rightMargin=p(10);controls.addView(track,trackSize);controls.addView(high,new LayoutParams(p(24),p(24)));LayoutParams rowSize=new LayoutParams(-1,p(32));rowSize.topMargin=p(12);card.addView(controls,rowSize);rangeViews.put(id,track);
+        modules.register(track,card,(color,focused,active)->{title.setTextColor(color);level.setTextColor(color);((QuickControlIcon)low.getDrawable()).color(color);((QuickControlIcon)high.getDrawable()).color(color);track.ink=color;track.invalidate();},title,level,low,track,high);
     }
     void memoCount(int count){memoCount=count;refresh();}
     void refresh(){
@@ -197,7 +197,8 @@ final class HomeQuickControlView extends LinearLayout {
         }catch(IOException error){feedback(error.getMessage());}
     }
     void beginRange(String id){if(!QuickControlStore.range(id)||savingValues.containsKey(id))return;RangeSlider track=rangeViews.get(id);if(track==null){forcedRange=id;pendingRange=id;if(!loading)reload();return;}if(track.begin()){focus(id);KeyFeedback.confirm(context);}}
-    boolean cancelAdjustments(){boolean cancelled=false;for(RangeSlider track:rangeViews.values())cancelled=track.cancel()||cancelled;return cancelled;}
+    boolean cancelAdjustments(){commitAdjustments();return false;}
+    private void commitAdjustments(){for(RangeSlider track:rangeViews.values())track.commit();}
     private int volumeMaximum(){return audio==null?0:audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);}
     private int volumeValue(){return audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);}
     private boolean volumeAvailable(){return audio!=null&&volumeMaximum()>0&&(android.os.Build.VERSION.SDK_INT<21||!Api21.fixed(audio));}
@@ -205,21 +206,55 @@ final class HomeQuickControlView extends LinearLayout {
     private boolean writeVolume(int value){try{audio.setStreamVolume(AudioManager.STREAM_MUSIC,value,0);return true;}catch(RuntimeException unavailable){feedback("音量由系统控制，请使用电视音量键");return false;}}
     private final class RangeSlider extends View {
         final String id;final boolean sound;final SettingsRangeDraft draft;final LinearLayout card;final TextView level;private final Paint paint=new Paint(3);
+        private final Runnable autoCommit=this::commit;
         int ink=UiPalette.TEXT;
         RangeSlider(String id,LinearLayout card,TextView level){super(context);this.id=id;sound="volume".equals(id);this.card=card;this.level=level;draft=new SettingsRangeDraft(minimum(),maximum(),sound?1:5);setBackgroundColor(Color.TRANSPARENT);}
         int current(){return sound?volumeValue():QuickControlStore.rangeValue(id,desktop);}
         int minimum(){return QuickControlStore.rangeMinimum(id);}int maximum(){return sound?volumeMaximum():"dockScale".equals(id)?HomeActivity.maximumQuickDockScale(context):QuickControlStore.rangeMaximum(id);}
         boolean available(){return sound?volumeAvailable():!"dockMagnification".equals(id)||desktop.dockMagnify();}
-        boolean begin(){if(!isEnabled()||savingValues.containsKey(id))return false;for(RangeSlider track:rangeViews.values())if(track!=this)track.cancel();draft.maximum(maximum());if(!draft.editing())draft.begin(current());setActivated(true);HomeQuickControlView.this.refresh();return true;}
-        boolean cancel(){if(!draft.editing())return false;if(sound&&draft.value()!=draft.original())writeVolume(draft.original());draft.cancel();setActivated(false);if(!sound)HomeActivity.previewQuickAdjustment(id,null);refresh();return true;}
+        boolean begin(){if(!isEnabled()||savingValues.containsKey(id))return false;for(RangeSlider track:rangeViews.values())if(track!=this)track.commit();draft.maximum(maximum());if(!draft.editing())draft.begin(current());setActivated(true);HomeQuickControlView.this.refresh();return true;}
+        boolean cancel(){settingsMain.removeCallbacks(autoCommit);if(!draft.editing())return false;if(sound&&draft.value()!=draft.original())writeVolume(draft.original());draft.cancel();setActivated(false);if(!sound)HomeActivity.previewQuickAdjustment(id,null);refresh();return true;}
         boolean commit(){
+            settingsMain.removeCallbacks(autoCommit);
             if(!draft.editing())return true;int candidate=draft.value(),original=draft.original();draft.commit();setActivated(false);if(sound){HomeQuickControlView.this.refresh();return true;}
             if(candidate==original){HomeActivity.previewQuickAdjustment(id,null);HomeQuickControlView.this.refresh();return true;}
-            savingValues.put(id,candidate);qrWorker.execute(()->{String failure="";try{String key=QuickControlStore.rangeProperty(id);if("brightness".equals(id)||"homeBlur".equals(id))desktop.saveWallpaperEffect(false,key,candidate,original);else desktop.saveAppearance(key,candidate);}catch(IOException error){failure=error.getMessage();}String result=failure;settingsMain.post(()->{savingValues.remove(id);HomeActivity.previewQuickAdjustment(id,null);if(destroyed)return;if(result.isEmpty()){phone.configurationChanged();OperationFeedback.success(context,"设置已保存");}else feedback(result);HomeQuickControlView.this.refresh();});});return true;
+            savingValues.put(id,candidate);qrWorker.execute(()->{String failure="";try{String key=QuickControlStore.rangeProperty(id);if("brightness".equals(id)||"homeBlur".equals(id))desktop.saveWallpaperEffect(false,key,candidate);else desktop.saveAppearance(key,candidate);}catch(IOException error){failure=error.getMessage();}String result=failure;settingsMain.post(()->{Integer latest=savingValues.get(id);if(latest!=null&&latest==candidate){savingValues.remove(id);HomeActivity.previewQuickAdjustment(id,null);}if(destroyed)return;if(result.isEmpty())phone.configurationChanged();else feedback(result);HomeQuickControlView.this.refresh();});});return true;
         }
-        void preview(int value){if(sound){int next=Math.max(0,Math.min(maximum(),value));if(!writeVolume(next))return;draft.preview(next);}else{draft.preview(value);HomeActivity.previewQuickAdjustment(id,draft.value());}HomeQuickControlView.this.refresh();}
-        void refresh(){if(!available()&&draft.editing())cancel();setEnabled(available());draft.maximum(maximum());int value=savingValues.containsKey(id)?savingValues.get(id):draft.editing()?draft.value():current();value=Math.max(minimum(),Math.min(maximum(),value));level.setText(!isEnabled()?(sound?"系统控制":"未开启聚焦放大"):sound?Math.round(100f*value/Math.max(1,maximum()))+"%":value+"%");setContentDescription(QuickControlStore.title(id,chinese)+"  "+level.getText()+"  左右调整  确定保存  上下保存并切换  返回取消");invalidate();}
-        @Override protected void onDraw(Canvas c){float left=p(7),right=getWidth()-p(7),mid=getHeight()/2f;int value=savingValues.containsKey(id)?savingValues.get(id):draft.editing()?draft.value():current();float x=left+(right-left)*(Math.max(minimum(),Math.min(maximum(),value))-minimum())/Math.max(1,maximum()-minimum());paint.setColor(QuickControlCards.trackTint(ink));RectF track=new RectF(left,mid-p(1.5f),right,mid+p(1.5f));c.drawRoundRect(track,p(2),p(2),paint);track.right=x;paint.setColor(ink);c.drawRoundRect(track,p(2),p(2),paint);paint.setShadowLayer(p(2),0,p(1),0x33000000);c.drawCircle(x,mid,p(7),paint);paint.clearShadowLayer();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(p(.5f));paint.setColor(0x14000000);c.drawCircle(x,mid,p(7)-paint.getStrokeWidth()/2,paint);paint.setStyle(Paint.Style.FILL);}
+        void preview(int value){if(sound){int next=Math.max(0,Math.min(maximum(),value));if(!writeVolume(next))return;draft.preview(next);}else{draft.preview(value);HomeActivity.previewQuickAdjustment(id,draft.value());settingsMain.removeCallbacks(autoCommit);settingsMain.postDelayed(autoCommit,350);}HomeQuickControlView.this.refresh();}
+        void refresh(){if(!available()&&draft.editing())cancel();setEnabled(available());draft.maximum(maximum());int value=savingValues.containsKey(id)?savingValues.get(id):draft.editing()?draft.value():current();value=Math.max(minimum(),Math.min(maximum(),value));level.setText(!isEnabled()?(sound?"系统控制":"未开启聚焦放大"):sound?Math.round(100f*value/Math.max(1,maximum()))+"%":value+"%");setContentDescription(QuickControlStore.title(id,chinese)+"  "+level.getText()+"  左右调整即刻生效");invalidate();}
+        private final GlassStyle rangeGlass=GlassStyle.get(context);
+        private final RectF rail=new RectF();
+        private final QuickControlSliderGlass liquidSlider=new QuickControlSliderGlass(unit*.75f);
+        @Override protected void onDraw(Canvas canvas){
+            float left=p(7),right=getWidth()-p(7),mid=getHeight()/2f;
+            int value=savingValues.containsKey(id)?savingValues.get(id):draft.editing()?draft.value():current();
+            float progress=(Math.max(minimum(),Math.min(maximum(),value))-minimum())/(float)Math.max(1,maximum()-minimum());
+            if(rangeGlass.mode()==GlassStyle.Mode.LIQUID){
+                liquidSlider.draw(canvas,getWidth(),getHeight(),progress,ink,isEnabled());
+                return;
+            }
+            float x=left+(right-left)*progress;
+            rail.set(left,mid-p(1.5f),right,mid+p(1.5f));
+            paint.setColor(QuickControlCards.trackTint(ink));
+            canvas.drawRoundRect(rail,p(2),p(2),paint);
+            rail.right=x;paint.setColor(ink);
+            canvas.drawRoundRect(rail,p(2),p(2),paint);
+            paint.setShadowLayer(p(2),0,p(1),0x33000000);
+            canvas.drawCircle(x,mid,p(7),paint);
+            paint.clearShadowLayer();
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(p(.5f));paint.setColor(0x14000000);
+            canvas.drawCircle(x,mid,p(7)-paint.getStrokeWidth()/2,paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        @Override protected void onDetachedFromWindow(){liquidSlider.reset();super.onDetachedFromWindow();}
+        @Override public void onWindowFocusChanged(boolean focused){
+            super.onWindowFocusChanged(focused);
+            if(!focused)liquidSlider.reset();
+        }
+        @Override protected void onFocusChanged(boolean focused,int direction,Rect previous){
+            super.onFocusChanged(focused,direction,previous);
+            if(!focused&&liquidSlider!=null)liquidSlider.reset();
+        }
         private long acceptedConfirm=-1;
         @Override public boolean onKeyDown(int key,KeyEvent event){
             if(KeyFeedback.confirmKey(key)){
@@ -229,6 +264,7 @@ final class HomeQuickControlView extends LinearLayout {
             }
             if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){
                 if(!draft.editing()&&!begin())return true;
+                liquidSlider.key(this,event);
                 int before=draft.value();
                 draft.move(key==KeyEvent.KEYCODE_DPAD_LEFT?-1:1,event.getRepeatCount()>0?event.getEventTime()-event.getDownTime():0);
                 int next=draft.value();
@@ -243,10 +279,6 @@ final class HomeQuickControlView extends LinearLayout {
                 if(commit())navigate(this,key==KeyEvent.KEYCODE_DPAD_UP?FOCUS_UP:FOCUS_DOWN);
                 return true;
             }
-            if(draft.editing()&&(key==KeyEvent.KEYCODE_BACK||key==KeyEvent.KEYCODE_ESCAPE)){
-                if(cancel())KeyFeedback.returned(context);
-                return true;
-            }
             return super.onKeyDown(key,event);
         }
         @Override public boolean onKeyUp(int key,KeyEvent event){
@@ -255,15 +287,34 @@ final class HomeQuickControlView extends LinearLayout {
                 acceptedConfirm=-1;
                 return true;
             }
-            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
+            if(key==KeyEvent.KEYCODE_DPAD_LEFT||key==KeyEvent.KEYCODE_DPAD_RIGHT){liquidSlider.key(this,event);return true;}
             return super.onKeyUp(key,event);
         }
-        @Override public boolean onTouchEvent(MotionEvent e){if(!isEnabled()||savingValues.containsKey(id))return false;if(e.getAction()==MotionEvent.ACTION_DOWN){requestFocusFromTouch();if(!begin())return false;getParent().requestDisallowInterceptTouchEvent(true);}if(e.getAction()==MotionEvent.ACTION_DOWN||e.getAction()==MotionEvent.ACTION_MOVE||e.getAction()==MotionEvent.ACTION_UP){int step=sound?1:5;preview(minimum()+Math.round((maximum()-minimum())*(e.getX()-p(7))/Math.max(1,getWidth()-p(14))/step)*step);if(e.getAction()==MotionEvent.ACTION_UP){commit();performClick();}return true;}if(e.getAction()==MotionEvent.ACTION_CANCEL){cancel();return true;}return true;}
+        @Override public boolean onTouchEvent(MotionEvent event){
+            liquidSlider.touch(this,event);
+            if(!isEnabled()||savingValues.containsKey(id))return false;
+            int action=event.getAction();
+            if(action==MotionEvent.ACTION_CANCEL){cancel();return true;}
+            if(action==MotionEvent.ACTION_DOWN){
+                requestFocusFromTouch();
+                if(!begin())return false;
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE||action==MotionEvent.ACTION_UP){
+                float progress=rangeGlass.mode()==GlassStyle.Mode.LIQUID
+                        ?liquidSlider.progressAt(event.getX(),getWidth())
+                        :(event.getX()-p(7))/Math.max(1,getWidth()-p(14));
+                int step=sound?1:5;
+                preview(minimum()+Math.round((maximum()-minimum())*progress/step)*step);
+                if(action==MotionEvent.ACTION_UP){commit();performClick();}
+            }
+            return true;
+        }
         @Override public boolean performClick(){super.performClick();return true;}
     }
     private void renderPhone(){
         if(resumed&&isShown()&&phone.state().equals("qr-expired"))phone.start();
-        String state=phone.state(),address=phone.address();
+        String state=phone.state(),address=phone.qrAddress();
         String code=resumed&&isShown()&&Arrays.asList("waiting","connected").contains(state)?phone.pairingCode():"";
         boolean paired=phone.paired();
         String signature=state+address+code+phone.failure()+paired;if(signature.equals(phoneRender))return;phoneRender=signature;String previous=focus;
@@ -281,7 +332,7 @@ final class HomeQuickControlView extends LinearLayout {
             connection.addView(image,new LayoutParams(qrSide,qrSide));
             LinearLayout copy=column();TextView title=text(paired?"手机设置桌面":"手机扫码设置桌面",18,26);title.setTextColor(0xff171717);QuickControlPreviewView.weight(title,600);copy.addView(title,new LayoutParams(-1,-2));
             if(starting||!paired){
-                TextView hint=text(starting?"正在生成二维码…":"扫码打开设置页",16,24);hint.setTextColor(0xff484846);copy.addView(hint,new LayoutParams(-1,-2));
+                TextView hint=text(starting?"正在生成二维码…":"扫码自动配对",16,24);hint.setTextColor(0xff484846);copy.addView(hint,new LayoutParams(-1,-2));
             }
             if(!code.isEmpty()){
                 TextView pairing=text("配对码  "+code,16,24);pairing.setTextColor(0xff484846);copy.addView(pairing,new LayoutParams(-1,-2));
@@ -314,7 +365,7 @@ final class HomeQuickControlView extends LinearLayout {
         });
     }
     private void showQr(){if(qrView!=null&&qr!=null)qrView.setImageBitmap(qr);}
-    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(phone!=null){if(visibility==VISIBLE&&resumed){if(inline)startInline();else{phone.start();renderPhone();}}else if(visibility!=VISIBLE){if(inline){cancelInlineDraw();inlineDecorated=false;}cancelAdjustments();}}}
+    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(phone!=null){if(visibility==VISIBLE&&resumed){if(inline)startInline();else{phone.start();renderPhone();}}else if(visibility!=VISIBLE){if(inline){cancelInlineDraw();inlineDecorated=false;}commitAdjustments();}}}
     String focusId(){return focus;}
     boolean firstRowFocused(){View current=findFocus();int index=current==null?-1:grid.indexOf(current.getTag());return index>=0&&index<3;}
     private View next(View current,int direction){
@@ -405,7 +456,7 @@ final class HomeQuickControlView extends LinearLayout {
     void focusWhenReady(String id){if(contentReady)focus(id);else restoredFocus=id;}
     void pause(){
         resumed=false;removeCallbacks(refreshOnResume);inlineActivated=false;inlineDecorated=false;cancelInlineDraw();
-        if(!context.isChangingConfigurations())cancelAdjustments();
+        if(!context.isChangingConfigurations())commitAdjustments();
         if(networkObserved){context.unregisterReceiver(networkChanged);networkObserved=false;}
         phone.forget(sessionChanged);phone.forgetConfiguration(configurationChanged);
         context.getSharedPreferences("desktop-settings",0).unregisterOnSharedPreferenceChangeListener(preferencesChanged);

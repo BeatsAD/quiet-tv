@@ -1,0 +1,45 @@
+package home.quiet.tv;
+
+import android.annotation.TargetApi;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.RuntimeShader;
+
+/** Rounded-rectangle refraction adapted from QWEA0/Liquid-Glass-Android v2.0.11 (MIT).
+ * Draw just the bevel over the shared diffuse body. Children and focus draw afterwards. */
+@TargetApi(33)
+final class QuickGlassOptics {
+    private final RuntimeShader lens = new RuntimeShader(
+            "uniform shader desktop; uniform float4 box; uniform float radius; uniform float bevel;" +
+            "float sdf(float2 p){float2 q=abs(p-box.xy)-box.zw+radius;" +
+            "return length(max(q,0.))+min(max(q.x,q.y),0.)-radius;}" +
+            "half4 main(float2 p){float d=sdf(p);float edge=clamp(1.+d/bevel,0.,1.);" +
+            "if(edge<=0. || d>0.75) return half4(0.);" +
+            "float2 n=float2(sdf(p+float2(1,0))-sdf(p-float2(1,0))," +
+            "sdf(p+float2(0,1))-sdf(p-float2(0,1)));n/=max(length(n),0.001);" +
+            "float2 bend=n*(bevel*1.6*edge*edge);" +
+            "float3 rgb=float3(desktop.eval(p-1.014*bend).r,desktop.eval(p-bend).g,desktop.eval(p-0.986*bend).b);" +
+            "float facing=dot(n,float2(-0.7071,-0.7071));" +
+            "float hair=clamp(1.-abs(d+1.)/2.,0.,1.);" +
+            "rgb+=0.46*hair*pow(abs(facing),4.5);" +
+            "float a=clamp(0.5-d/1.5,0.,1.)*smoothstep(0.,0.85,edge)*0.83;" +
+            "return half4(half3(clamp(rgb,0.,1.)*a),half(a));}");
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    static void filter(BitmapShader shader) {
+        // RuntimeShader inputs otherwise use nearest-neighbour sampling on Android 13.
+        shader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+    }
+
+    void draw(Canvas canvas, RectF bounds, float radius, float unit, BitmapShader desktop) {
+        float r = Math.min(radius, Math.min(bounds.width(), bounds.height()) / 2);
+        lens.setInputShader("desktop", desktop);
+        lens.setFloatUniform("box", bounds.centerX(), bounds.centerY(), bounds.width()/2, bounds.height()/2);
+        lens.setFloatUniform("radius", r);
+        lens.setFloatUniform("bevel", Math.min(12 * unit, Math.min(bounds.width(), bounds.height()) * .20f));
+        paint.setShader(lens);
+        SurfaceCorners.draw(canvas, bounds, r, r, paint);
+    }
+}

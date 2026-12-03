@@ -74,10 +74,10 @@ final class TvInputPanels {
         }
         String problem(boolean chinese){
             if(profilesUnavailable)return chinese?"原厂信号源适配信息读取失败。":"Unable to read native input compatibility information.";
-            for(Panel p:panels)if(p.state==PanelState.RESTRICTED)return chinese?"已识别原厂信号源入口，但系统未向 Quiet TV 开放调用权限。":"The native input panel was found, but the system restricts access.";
-            for(Panel p:panels)if(p.state==PanelState.DISABLED)return chinese?"已识别原厂信号源组件，但组件已停用。":"The native input component is disabled.";
-            for(Panel p:panels)if(p.state==PanelState.FAILED)return chinese?"读取原厂信号源入口时发生异常。":"Inspecting the native input panel failed.";
-            return chinese?"尚未识别到本机可调用的原厂信号源入口。":"No callable native input panel was found on this firmware.";
+            for(Panel p:panels)if(p.state==PanelState.RESTRICTED)return chinese?"系统未授权打开原厂信号源。":"The native input panel was found, but the system restricts access.";
+            for(Panel p:panels)if(p.state==PanelState.DISABLED)return chinese?"原厂信号源组件已停用。":"The native input component is disabled.";
+            for(Panel p:panels)if(p.state==PanelState.FAILED)return chinese?"无法读取原厂信号源。":"Inspecting the native input panel failed.";
+            return "";
         }
     }
     private final Context context;

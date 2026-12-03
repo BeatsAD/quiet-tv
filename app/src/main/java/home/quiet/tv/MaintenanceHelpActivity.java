@@ -14,10 +14,22 @@ public final class MaintenanceHelpActivity extends ManagementUi {
     static Intent homeSettingsIntent(Context context){
         if(!BuildConfig.DECLARES_HOME)return null;
         try{
-            Intent intent=new HomeController(context).requestIntent();if(intent==null)return null;
-            android.content.pm.ResolveInfo resolved=context.getPackageManager().resolveActivity(intent,0);
-            return resolved!=null && resolved.activityInfo!=null && TvInputController.canOpen(context,new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name))?intent:null;
-        }catch(RuntimeException unavailable){return null;}
+            for(Intent intent:new HomeController(context).requestIntents()){
+                android.content.pm.ResolveInfo resolved=context.getPackageManager().resolveActivity(intent,0);
+                if(resolved!=null && resolved.activityInfo!=null && TvInputController.canOpen(context,new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name)))return intent;
+            }
+        }catch(RuntimeException unavailable){}return null;
+    }
+    static boolean openHomeSettings(Context context,String route){
+        if(!BuildConfig.DECLARES_HOME)return false;
+        try{
+            for(Intent intent:new HomeController(context).requestIntents()){
+                android.content.pm.ResolveInfo resolved=context.getPackageManager().resolveActivity(intent,0);
+                if(resolved==null || resolved.activityInfo==null || !TvInputController.canOpen(context,new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name)))continue;
+                if(!(context instanceof android.app.Activity))intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if(ExternalActivityLauncher.open(context,route,intent))return true;
+            }
+        }catch(RuntimeException unavailable){}return false;
     }
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);((TextView)header.getChildAt(1)).setText("设为桌面与恢复");
@@ -26,8 +38,7 @@ public final class MaintenanceHelpActivity extends ManagementUi {
         status=label("",22);status.setTag("takeover-status");body.addView(status);gap(body,12);
         next=muted("",14);next.setTag("takeover-next");body.addView(next);gap(body,22);
         choose=button("选择系统默认桌面",()->{
-            Intent intent=homeSettingsIntent(this);
-            if(intent==null || !ExternalActivityLauncher.open(this,"maintenance.home_settings",intent))message("系统未提供可用入口，请扫描右侧二维码通过电脑配置。");
+            if(!openHomeSettings(this,"maintenance.home_settings"))message("系统未提供可用入口，请扫描右侧二维码通过电脑配置。");
         });choose.setTag("choose-home");body.addView(choose,new LinearLayout.LayoutParams(-1,px(42)));gap(body,10);
         Button pause=button("暂停桌面接管",()->confirm(false));body.addView(pause,new LinearLayout.LayoutParams(-1,px(42)));gap(body,10);
         Button restore=button("恢复原桌面",()->confirm(true));body.addView(restore,new LinearLayout.LayoutParams(-1,px(42)));gap(body,10);
@@ -55,6 +66,7 @@ public final class MaintenanceHelpActivity extends ManagementUi {
     @Override protected void onDestroy(){super.onDestroy();if(qrBitmap!=null){qrBitmap.recycle();qrBitmap=null;}}
     private void confirm(boolean restore){
         Sheet sheet=new Sheet(restore?"恢复原桌面？":"暂停桌面接管？");
+        sheet.confirmationLayout(sheet.dialog::dismiss);
         sheet.text(restore?"先暂停自动接管，再打开原桌面或系统默认桌面设置。":"暂停后不再自动返回 Quiet TV，系统默认桌面保持当前设置。");
         Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         sheet.action("继续",()->{sheet.dialog.dismiss();perform(restore);});sheet.show(cancel);

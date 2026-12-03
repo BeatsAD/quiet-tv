@@ -87,22 +87,29 @@ def identity(adb, user):
 
 
 def home_commands(adb, sdk, user):
+    import home_capabilities
     failures = []
+    role_setter = home_capabilities.role_home_command(adb, sdk, user)
     for tool in (('cmd', 'package'), ('pm',)):
         operation = 'query-activities'
         try:
             usage = help_text(adb, *tool)
             query_options = guard.user_options(usage, 'query-activities', sdk, user)
-            operation = 'set-home-activity'
-            set_options = guard.user_options(usage, 'set-home-activity', sdk, user)
-            operation = 'query-activities'
             candidates = adb.shell(*tool, 'query-activities', '--brief', *query_options, *HOME_ARGS)
         except ValueError as error:
             failures.append(' '.join((*tool, operation)) + ': ' + str(error))
             continue
+        pkg_setter = None
+        try:
+            set_options = guard.user_options(usage, 'set-home-activity', sdk, user)
+            pkg_setter = [*tool, 'set-home-activity', *set_options]
+        except ValueError as error:
+            failures.append(' '.join((*tool, 'set-home-activity')) + ': ' + str(error))
+        if not pkg_setter and not role_setter:
+            continue
         homes = {component(line) for line in candidates.splitlines()}
         homes.discard('')
-        return [*tool, 'set-home-activity', *set_options], homes
+        return {'package': pkg_setter, 'role': role_setter}, homes
     raise NoNativeRoute('未确认本机可用的 HOME 查询和设置命令；检测结果：' + '；'.join(failures))
 
 
@@ -168,9 +175,22 @@ def read_step(adb, step, device):
     return component(adb.shell(*resolver(adb, device['sdk'], device['user'])))
 
 
-def write_step(adb, setter, step, value):
+def write_step(adb, setter, step, value, use_role=False):
     if step['kind'] == 'property':
         return adb.shell('setprop', VIDAA, value)
+    if isinstance(setter, dict):
+        if use_role:
+            role_cmd = setter.get('role')
+            if not role_cmd:
+                raise ValueError('当前固件不支持 role HOME 回退')
+            return adb.shell(*role_cmd, value.split('/')[0])
+        pkg_cmd = setter.get('package')
+        if pkg_cmd:
+            return adb.shell(*pkg_cmd, value)
+        role_cmd = setter.get('role')
+        if role_cmd:
+            return adb.shell(*role_cmd, value.split('/')[0])
+        raise ValueError('未找到可用的 HOME 设置命令')
     return adb.shell(*setter, value)
 
 
@@ -214,17 +234,33 @@ def apply_plan(adb, plan, setter, journal):
             output = write_step(adb, setter, step, step['after'])
         except guard.CommandFailure as error:
             # A rejected HOME command can be a safe fallback, a timeout or disconnect cannot.
-            if (plan['route'] != 'native-home' or len(plan['steps']) != 1 or step['kind'] != 'home'
-                    or not re.search(r'(?im)SecurityException\b|^\s*(?:Error:\s*)?Permission Denial\b',
-                                     error.output)):
-                raise
-            check_device(adb, device)
-            actual = read_step(adb, step, device)
-            journal.event('boot_write_result', index=index, output=error.output, actual=actual)
-            if actual == step['before']:
-                raise NoNativeRoute('固件拒绝设置默认 HOME，读回确认原桌面未变化，可使用兼容守护') from error
-            raise ValueError('固件拒绝设置默认 HOME，但读回状态已变化，请按原记录核对') from error
+            if step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
+                try:
+                    output = write_step(adb, setter, step, step['after'], use_role=True)
+                except guard.CommandFailure as role_error:
+                    error = role_error
+                    output = None
+            else:
+                output = None
+            if output is None:
+                if (plan['route'] != 'native-home' or len(plan['steps']) != 1 or step['kind'] != 'home'
+                        or not re.search(r'(?im)SecurityException\b|^\s*(?:Error:\s*)?Permission Denial\b',
+                                         error.output)):
+                    raise
+                check_device(adb, device)
+                actual = read_step(adb, step, device)
+                journal.event('boot_write_result', index=index, output=error.output, actual=actual)
+                if actual == step['before']:
+                    raise NoNativeRoute('固件拒绝设置默认 HOME，读回确认原桌面未变化，可使用兼容守护') from error
+                raise ValueError('固件拒绝设置默认 HOME，但读回状态已变化，请按原记录核对') from error
         actual = read_step(adb, step, device)
+        if actual != step['after'] and step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
+            try:
+                role_output = write_step(adb, setter, step, step['after'], use_role=True)
+                output = (output + '\n' + role_output).strip() if output else role_output
+                actual = read_step(adb, step, device)
+            except guard.CommandFailure:
+                pass
         journal.event('boot_write_result', index=index, output=output, actual=actual)
         if actual != step['after']:
             if (plan['route'] == 'native-home' and len(plan['steps']) == 1
@@ -301,8 +337,21 @@ def restore(adb, user, path, journal, apply=False):
         if current != step['after']:
             raise ValueError('恢复过程中状态改变，停止覆盖')
         journal.event('boot_restore_pending', index=index)
-        output = write_step(adb, setter, step, step['before'])
+        try:
+            output = write_step(adb, setter, step, step['before'])
+        except guard.CommandFailure:
+            if step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
+                output = write_step(adb, setter, step, step['before'], use_role=True)
+            else:
+                raise
         after = read_step(adb, step, plan['device'])
+        if after != step['before'] and step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
+            try:
+                role_output = write_step(adb, setter, step, step['before'], use_role=True)
+                output = (output + '\n' + role_output).strip() if output else role_output
+                after = read_step(adb, step, plan['device'])
+            except guard.CommandFailure:
+                pass
         journal.event('boot_restore_result', index=index, output=output, actual=after)
         if after != step['before']:
             raise ValueError('恢复未读回，保留记录继续核对')

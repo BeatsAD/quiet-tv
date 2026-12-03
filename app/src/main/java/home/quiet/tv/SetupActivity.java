@@ -188,11 +188,13 @@ public final class SetupActivity extends ManagementUi implements SharedPreferenc
         WallpaperStore wallpaperStore=WallpaperStore.get(this);
         WallpaperCatalog wallpaperState=wallpaperStore.snapshot();
         WallpaperCatalog.Entry wallpaperEntry=wallpaperState.find(wallpaperState.current);
+        ImageView image=new ImageView(this);
         if(wallpaperEntry!=null && !WallpaperCatalog.DEFAULT.equals(wallpaperEntry.id))try{
             Bitmap bitmap=WallpaperImages.decode(this,wallpaperStore,wallpaperEntry,480,270);
-            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(bitmap);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImageBitmap(bitmap);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
         }catch(java.io.IOException ignored){}
         View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xed000000,0xe8000000,0xdd000000}));stage.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        setupPageGlass(shade,image);
         root=column();root.setPadding(px(51),px(29),px(51),px(19));stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
         header=row();header.addView(glyph(R.drawable.ic_manage_apps,17));TextView brand=label("Quiet TV",14);brand.setPadding(px(9),0,0,0);header.addView(brand);root.addView(header,new LinearLayout.LayoutParams(-1,px(27)));
         if(focusOutline==null)focusOutline=new SetupFocus(stage,unit,this::focused);
@@ -209,7 +211,7 @@ public final class SetupActivity extends ManagementUi implements SharedPreferenc
     }
     @Override void message(String text){Sheet sheet=setupSheet("提示");sheet.text(text);Button close=sheet.action("确定",sheet.dialog::dismiss);sheet.show(close);}
     private void buttonIcon(Button button,int resource){Drawable icon=UiCompat.drawable(this,resource);icon.setColorFilter(TEXT,android.graphics.PorterDuff.Mode.SRC_IN);icon.setBounds(0,0,px(14),px(14));button.setCompoundDrawables(icon,null,null,null);button.setCompoundDrawablePadding(px(8));}
-    private Button textButton(String text,String tag,Runnable run){Button b=setupButton(text,tag,run,false);b.setBackground(ControlStyle.action(unit,24,Color.TRANSPARENT,0));b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(10));b.setTextColor(UiPalette.SECONDARY);b.setPadding(px(6),0,px(6),0);return b;}
+    private Button textButton(String text,String tag,Runnable run){Button b=setupButton(text,tag,run,false);b.setBackground(ControlStyle.action(unit,24,Color.TRANSPARENT,0));b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(10));b.setTextColor(UiPalette.SECONDARY);ControlStyle.liquidFocusInk(b);b.setPadding(px(6),0,px(6),0);return b;}
     private void enable(View view,boolean enabled){view.setEnabled(enabled);view.setAlpha(1f);}
     private void render(){
         if(root==null)return;Object focus=renderedScreen==screen && renderedRecovery==recovery && getCurrentFocus()!=null?getCurrentFocus().getTag():null;

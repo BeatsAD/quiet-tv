@@ -94,6 +94,11 @@ def command(adb, sdk, user, action, value):
             return [*tool, action, *options, value]
         except ValueError:
             continue
+    if action == "set-home-activity":
+        import home_capabilities
+        role_cmd = home_capabilities.role_home_command(adb, sdk, user)
+        if role_cmd:
+            return [*role_cmd, value.split("/")[0]]
     raise ValueError("固件未提供可核对的命令：" + action)
 
 

@@ -103,6 +103,15 @@ final class HomeGuardPolicy {
         if(selected.isEmpty() || pkg==null || cls==null || cls.isEmpty())return false;
         return selected.contains(pkg+"/"+(cls.startsWith(".")?pkg+cls:cls));
     }
+    static boolean matchesPackage(Collection<String> selected,String pkg){
+        if(selected.isEmpty() || pkg==null || pkg.isEmpty())return false;
+        String prefix=pkg+"/";
+        for(String item:selected)if(item.startsWith(prefix))return true;
+        return false;
+    }
+    static boolean matches(Collection<String> selected,String pkg,String cls,boolean matchPackage){
+        return matchPackage?matchesPackage(selected,pkg):matches(selected,pkg,cls);
+    }
     static boolean migrateAuto(boolean present,boolean enabled,String status){
         if(!present || enabled)return true;
         return status.startsWith("无障碍服务已断开") || status.startsWith("无障碍权限已关闭")
@@ -121,29 +130,37 @@ final class HomeGuardPolicy {
         StringBuilder joined=new StringBuilder();for(String entry:entries){if(joined.length()>0)joined.append(':');joined.append(entry);}return joined.toString();
     }
     boolean observe(String selected,String pkg,String cls,long now){return observe(Collections.singleton(selected),pkg,cls,now);}
-    boolean observe(Collection<String> selected,String pkg,String cls,long now){
+    boolean observe(Collection<String> selected,String pkg,String cls,long now){return observe(selected,pkg,cls,now,false);}
+    boolean observe(Collection<String> selected,String pkg,String cls,long now,boolean matchPackage){
         if(pkg==null || pkg.isEmpty() || cls==null || cls.isEmpty()){invalidateWindow();return false;}
         String next=pkg+"/"+(cls.startsWith(".")?pkg+cls:cls);
         if(next.equals(window))return false;
         window=next;arrived=now;consumed=false;
-        return matches(selected,pkg,cls);
+        return matches(selected,pkg,cls,matchPackage);
     }
     boolean consume(String selected,long now,boolean enabled,boolean interactive,boolean unlocked){return consume(Collections.singleton(selected),now,enabled,interactive,unlocked);}
-    boolean consume(Collection<String> selected,long now,boolean enabled,boolean interactive,boolean unlocked){
+    boolean consume(Collection<String> selected,long now,boolean enabled,boolean interactive,boolean unlocked){return consume(selected,now,enabled,interactive,unlocked,false);}
+    boolean consume(Collection<String> selected,long now,boolean enabled,boolean interactive,boolean unlocked,boolean matchPackage){
         long age=now-arrived;
-        if(!enabled || !interactive || !unlocked || consumed || unknown() || !selected.contains(window)
+        if(!enabled || !interactive || !unlocked || consumed || unknown() || !selectedWindow(selected,matchPackage)
                 || age<0 || age>MAX_AGE_MS)return false;
         consumed=true;return true;
     }
     boolean settle(String selected,boolean allowUnknown){return settle(Collections.singleton(selected),allowUnknown);}
-    boolean settle(Collection<String> selected,boolean allowUnknown){
+    boolean settle(Collection<String> selected,boolean allowUnknown){return settle(selected,allowUnknown,false);}
+    boolean settle(Collection<String> selected,boolean allowUnknown,boolean matchPackage){
         if(incompleteWindow())return false;
         if(window.isEmpty()){
             if(!allowUnknown || unknownUsed)return false;
             unknownUsed=true;return true;
         }
-        if(!selected.contains(window) || consumed)return false;
+        if(!selectedWindow(selected,matchPackage) || consumed)return false;
         consumed=true;return true;
+    }
+    private boolean selectedWindow(Collection<String> selected,boolean matchPackage){
+        if(!matchPackage)return selected.contains(window);
+        int slash=window.indexOf('/');
+        return slash>0 && matchesPackage(selected,window.substring(0,slash));
     }
     // Wall-clock timestamps from UsageEvents are separate from accessibility's uptime.
     boolean consumeUsage(String selected,String pkg,String cls,long at,long now){return consumeUsage(Collections.singleton(selected),pkg,cls,at,now);}

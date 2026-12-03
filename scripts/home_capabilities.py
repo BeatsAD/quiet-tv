@@ -52,6 +52,18 @@ def setup_wifi_blocker(text):
     return ''
 
 
+def role_home_command(adb, sdk, user):
+    """Android 10+ fallback when set-home-activity is missing or overridden by RoleManager."""
+    if sdk < 29:
+        return None
+    try:
+        usage = help_text(adb, 'cmd', 'role')
+        options = guard.user_options(usage, 'add-role-holder', sdk, user)
+        return ['cmd', 'role', 'add-role-holder', *options, 'android.app.role.HOME']
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return None
+
+
 def collect(adb, device, references=(), selected=None):
     """Only system reads: no broadcasts, launches, installs, discovery, reboots or settings writes."""
     unknown = {}
@@ -81,6 +93,8 @@ def collect(adb, device, references=(), selected=None):
         except ValueError:
             pass
         break
+    if setter is None:
+        setter = role_home_command(adb, device['sdk'], device['user'])
     if not homes:
         unknown['homeCandidates'] = '未取得当前用户的 HOME 候选'
     try:

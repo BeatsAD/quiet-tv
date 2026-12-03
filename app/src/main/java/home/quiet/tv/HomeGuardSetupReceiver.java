@@ -76,6 +76,7 @@ public final class HomeGuardSetupReceiver extends BroadcastReceiver {
                 if(!state.validSelection())throw new IllegalStateException("请在电视选择原桌面，或指定本机检测到的 home 组件");
                 if(state.helperActive())throw new IllegalStateException("请先暂停独立中转助手");
             }
+            if(intent.hasExtra("match_package"))state.preferences.edit().putBoolean("matchPackage",intent.getBooleanExtra("match_package",false)).apply();
             if(intent.hasExtra("adb_port") && !HomeGuardAdb.setPort(context,adbPort))throw new IllegalStateException("ADB 恢复端口未保存");
             if(direct){state.preferences.edit().putString("mode","AUTO").apply();new DesktopRoutes(context).direct();}
             else if(nativeObserver)new DesktopRoutes(context).nativeObserver();

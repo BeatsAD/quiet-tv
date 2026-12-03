@@ -1,3 +1,4 @@
+import {LiquidGlassLens} from './LiquidGlassLens';
 import {movieWall} from './MovieWallSettings';
 import { wallpaperWallIds, WallpaperWallPreview } from './WallpaperWall';
 import flipSoundUrl from '../../app/src/main/res/raw/flip_clock.wav?no-inline';
@@ -68,7 +69,11 @@ function Quote({quote}:{quote:NonNullable<ReturnType<typeof quoteFor>>}){
 }
 export function Preview({client,page,suspended=false}:{client:PhoneClient;page:string;suspended?:boolean}){
   const [problem,setProblem]=useState(''),[retry,setRetry]=useState(0);const [,tick]=useState(0);
-  const v=client.values(),glass=Boolean(v.globalGlass??v.dockGlass??true),second=page==='second',gallery=v.layout==='gallery',blur=Number(v[second?'secondBlur':'homeBlur']||0),brightness=Number(v[second?'secondBrightness':'homeBrightness']??100)/100;
+  const v=client.values();
+  const style=v.glassStyle;
+  const glassStyle=style==='translucent'||style==='frosted'||style==='liquid'?style:
+    (v.globalGlass??v.dockGlass??true)?'frosted':'translucent';
+  const second=page==='second',gallery=v.layout==='gallery',blur=Number(v[second?'secondBlur':'homeBlur']||0),brightness=Number(v[second?'secondBrightness':'homeBrightness']??100)/100;
   const analog=gallery&&(v.clockStyle==='analog-light'||v.clockStyle==='analog-dark'),showSeconds=!!v.showSeconds;
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
@@ -92,8 +97,8 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   let clockParts:{hour:number;minute:number;second:number}|undefined;
   let time='',date='',lunarKey='';try{time=now.toLocaleTimeString('zh-CN',{timeZone:zone,hour:'2-digit',minute:'2-digit',...(v.showSeconds?{second:'2-digit' as const}:{}),hour12:false});date=now.toLocaleDateString('zh-CN',{timeZone:zone,month:'long',day:'numeric',weekday:'long'});const parts=new Intl.DateTimeFormat('en',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(now);lunarKey=['year','month','day'].map(type=>parts.find(part=>part.type===type)?.value||'').join('-');clockParts={hour:Number(parts.find(p=>p.type==='hour')?.value),minute:Number(parts.find(p=>p.type==='minute')?.value),second:Number(parts.find(p=>p.type==='second')?.value)};}catch{time='时间暂不可用';}
   const lunar=v.showLunarDate&&v.lunarDateFor===lunarKey?String(v.lunarDate||''):'';
-  const weatherAttribution=v.weatherEnabled&&v.weatherText?String(v.weatherAttribution||''):'';
-  const galleryLabels=(v.showAvatar?36:v.showGreeting?30:0)+(v.showDate?(lunar?50:30):0)+(v.weatherEnabled&&v.weatherText?34:0)+(weatherAttribution?14*weatherAttribution.split('\n').length:0);
+  const showWeather=!!v.weatherEnabled&&!!v.weatherText;
+  const galleryLabels=(v.showAvatar?36:v.showGreeting?30:0)+(v.showDate?(lunar?50:30):0)+(showWeather?34:0);
   const quote=!second&&!movie&&v.showHomeQuote?quoteFor(v,lunarKey):undefined;
   const galleryDial=movie?80:Math.max(80,Math.min(136,Math.floor(applicationTop-36-galleryLabels-(quote?66:0))));
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?(analog?24:75):97,Math.max(8,applicationTop-258))):undefined;
@@ -112,13 +117,29 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
   }
   const buttonIds=[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),...(v.quickControlVisibility==='focus'?[]:['control'])];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
-  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass={glass} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>
+  return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>
     <DynamicBackground client={client} v={v} suspended={suspended} onProblem={setProblem} retry={retry} filter={`brightness(${brightness}) blur(${unit(progressive?0:blur*.48)})`}/>
     {progressive&&blur>0&&<div className="tv-progressive-blur" style={{backdropFilter:`blur(${unit(blur*.54)})`}}/>}
     {movie&&<div className="tv-movie-info" role="group" aria-label="影片信息"><strong className="tv-movie-title">{movie.title}</strong><p className="tv-movie-summary">{movie.summary}</p></div>}
-    {!second&&<><div className="tv-information" style={quoteTop?{top:quoteTop}:undefined}><div className="tv-intro">{(v.showGreeting||v.showAvatar)&&<span className="tv-greeting">{!!v.showAvatar&&!!v.avatar&&<ResourceImage src={client.resource(String(v.avatar))} alt="头像"/>}{!!v.showGreeting&&<span>{String(v.greeting||v.automaticGreeting||'')}</span>}</span>}{v.weatherEnabled&&v.weatherText&&<span className="tv-weather">{String(v.weatherText)}</span>}</div>{weatherAttribution&&<small className="weather-attribution tv-weather-attribution">{weatherAttribution}</small>}<div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&v.showDate&&<span className="tv-time-divider"/>}{v.showDate&&<span className="tv-calendar"><span className="tv-date">{date}</span>{lunar&&<span className="tv-lunar-date">{lunar}</span>}</span>}</div>{quote&&<Quote quote={quote}/>}</div><div className="tv-entries">{buttonIds.map(id=><span key={id} className="tv-entry"><QuickIcon glyph={id==='control'?'header-control':quickCatalog.find(item=>item.id===id)?.glyph||id} icons={quickIcons} fallback={quickGlyph(id)}/></span>)}</div></>}
+    {!second&&<>
+      <div className="tv-information" style={quoteTop?{top:quoteTop}:undefined}>
+        <div className="tv-intro">
+          {(v.showGreeting||v.showAvatar)&&<span className="tv-greeting">{!!v.showAvatar&&!!v.avatar&&<ResourceImage src={client.resource(String(v.avatar))} alt="头像"/>}{!!v.showGreeting&&<span>{String(v.greeting||v.automaticGreeting||'')}</span>}</span>}
+          {showWeather&&<div className="tv-weather-row">
+            <span className="tv-weather">{String(v.weatherText)}</span>
+          </div>}
+        </div>
+        <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&v.showDate&&<span className="tv-time-divider"/>}{v.showDate&&<span className="tv-calendar"><span className="tv-date">{date}</span>{lunar&&<span className="tv-lunar-date">{lunar}</span>}</span>}</div>
+        {quote&&<Quote quote={quote}/>}
+      </div>
+      <div className="tv-entries">{buttonIds.map(id=><span key={id} className="tv-entry" data-entry={id}>
+        {glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness}
+          blur={progressive?0:blur*.48} suspended={suspended} surface="control"/>}
+        <QuickIcon glyph={id==='control'?'header-control':quickCatalog.find(item=>item.id===id)?.glyph||id} icons={quickIcons} fallback={quickGlyph(id)}/>
+      </span>)}</div>
+    </>}
     {!second&&v.homeApps&&v.appNames==='top-left'&&selected.length>0&&<div className="tv-app-title" style={{top:y(titleTop(geometry.top))}}>{selected[0].name}</div>}
-    {second?<div className="tv-app-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>{selected.map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:v.iconShape==='rectangle'?'16/9':'1'}}>{art(app,80,outline&&i===0)}</div>)}</div>:v.homeApps&&selected.length>0&&<div data-glass={glass} className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),backdropFilter:v.dockBackground&&glass?`blur(${unit(20)})`:'none'}}>{selected.map((app,i)=><div className="tv-dock-cell" key={app.id} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(app,geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!selected.length&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}><span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}
+    {second?<div className="tv-app-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>{selected.map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:v.iconShape==='rectangle'?'16/9':'1'}}>{art(app,80,outline&&i===0)}</div>)}</div>:v.homeApps&&selected.length>0&&<div className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height)}}>{v.dockBackground&&glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive ? .54 : .48)} suspended={suspended}/>}{selected.map((app,i)=><div className="tv-dock-cell" key={app.id} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(app,geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!selected.length&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}>{glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive?.54:.48)} suspended={suspended} surface="empty"/>}<span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}
   </div>{problem&&<p className="preview-status" role="status">{problem}<button className="text-action" onClick={()=>setRetry(value=>value+1)}>重试预览</button></p>}</>;
 }
 

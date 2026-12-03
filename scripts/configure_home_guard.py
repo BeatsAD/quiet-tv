@@ -658,6 +658,8 @@ def configure(args, adb):
         broadcast += ["--ez", "native_observer", "true"]
     if resume:
         broadcast += ["--ez", "resume", "true"]
+    if getattr(args, "match_package", False):
+        broadcast += ["--ez", "match_package", "true"]
     if selected:
         broadcast += ["--es", "home", selected]
     if keep_adb is not None:
@@ -772,6 +774,7 @@ def main():
     parser.add_argument("--package", choices=["home.quiet.tv", "com.coocaa.quiettv", "com.ts.launcher"], default="home.quiet.tv")
     parser.add_argument("--direct-home", action="store_true", help="配置已核对的 MiBOX3 直接 HOME 按键补偿，不要求原桌面")
     parser.add_argument("--native-observer", action="store_true", help="已确认厂商绕过默认 HOME 时，保留 Quiet TV HOME 并观察原桌面")
+    parser.add_argument("--match-package", action="store_true", help="可选：按原桌面包名识别多页面/alias 桌面（默认关闭，仅精确匹配不命中时显式开启）")
     parser.add_argument("--resume", action="store_true", help="明确恢复已暂停的守护")
     parser.add_argument("--restore-record", type=Path, help="守护暂停后，仅恢复此记录中本次新增的可选 AppOps")
     parser.add_argument("--home", help="本机实际检测到的原主页组件；多候选时指定")
@@ -794,6 +797,8 @@ def main():
         parser.error("暂停不能同时选择原主页或直接 HOME 补偿")
     if args.pause and args.keep_adb is not None:
         parser.error("暂停不能同时修改 ADB 保持选项")
+    if args.pause and args.match_package:
+        parser.error("暂停不能同时修改包名匹配选项")
     if args.direct_home and args.home:
         parser.error("直接 HOME 补偿不能同时指定原主页")
     try:

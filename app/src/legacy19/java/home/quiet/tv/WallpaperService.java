@@ -51,7 +51,7 @@ public class WallpaperService extends Service {
         switch(message.what){
             case OPEN:guarded("open",()->open(data));break;
             case SOUND:guarded("sound",()->{sound=data.getBoolean("enabled");if(software!=null)software.setSound(sound);updateFocus();});break;
-            case PAUSE:guarded("pause",()->{paused=data.getBoolean("enabled");updateFocus();if(software!=null)software.setPaused(paused);else if(prepared){if(paused)player.pause();else player.start();}});break;
+            case PAUSE:guarded("pause",()->{paused=data.getBoolean("enabled");updateFocus();if(software!=null)software.setPaused(paused);else if(prepared){if(paused)player.pause();else{player.start();volume();}}});break;
             case RELEASE:
                 releasing=true;
                 guardedAsync("release",done->releasePlayer(()->main.post(()->{
@@ -101,7 +101,7 @@ public class WallpaperService extends Service {
             updateFocus();
             player.setOnPreparedListener(p->{
                 // A prepared decoder is not a rendered frame on API17+.
-                if(p==player)guarded("start",()->{if(p!=player)return;prepared=true;if(!paused)p.start();send(PREPARED,0,null);});
+                if(p==player)guarded("start",()->{if(p!=player)return;prepared=true;updateFocus();if(!paused){p.start();volume();}send(PREPARED,0,null);});
             });
             player.setOnInfoListener((p,what,extra)->{
                 if(p==player&&Build.VERSION.SDK_INT>=17&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)send(FRAME,0,null);

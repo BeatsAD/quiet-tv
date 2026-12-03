@@ -62,8 +62,9 @@ final class ChildModeAuth {
         sheet.dialog.setOnDismissListener(d->{first[0]="";pin.setText("");worker.shutdownNow();sheet.release();if(OPEN.get(ui)==sheet.dialog)OPEN.remove(ui);if(!completed[0]&&cancelled!=null)cancelled.run();});OPEN.put(ui,sheet.dialog);sheet.show(keys[4]);confirm.setContentDescription(setup?"设置家长密码":"确认家长密码");return sheet.dialog;
     }
     static void backup(ManagementUi ui,ChildModeStore store,Runnable done){
-        ManagementUi.Sheet sheet=ui.new Sheet("保存家长恢复码");sheet.text(store.recovery());sheet.text("请由家长单独保存。忘记密码时需输入此码，恢复页面不会显示。");
-        sheet.settingsLayout("关闭",sheet.dialog::dismiss);Button saved=sheet.action("已保存",sheet.dialog::dismiss);OPEN.put(ui,sheet.dialog);sheet.dialog.setOnDismissListener(d->{boolean current=OPEN.get(ui)==sheet.dialog;if(current)OPEN.remove(ui);if(current&&ui.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))done.run();});sheet.show(saved);
+        ManagementUi.Sheet sheet=ui.new Sheet("保存家长恢复码");sheet.confirmationLayout(sheet.dialog::dismiss);
+        sheet.text(store.recovery());sheet.text("请单独保存。忘记密码时需要此码，恢复页不会显示。");
+        Button saved=sheet.action("已保存",sheet.dialog::dismiss);OPEN.put(ui,sheet.dialog);sheet.dialog.setOnDismissListener(d->{boolean current=OPEN.get(ui)==sheet.dialog;if(current)OPEN.remove(ui);if(current&&ui.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))done.run();});sheet.show(saved);
     }
     private static void recover(ManagementUi ui,Runnable authorized,Runnable cancelled){
         ChildModeStore store=new ChildModeStore(ui);ChildModeUi style=new ChildModeUi(ui);ChildModeUi.Sheet sheet=style.new Sheet("使用恢复码","输入本机的 6 位数字恢复码","lock-keyhole",633.6f);

@@ -8,7 +8,7 @@
 
 ### AI 实际调用的开机桌面脚本
 
-可执行入口为 [configure_boot_home.py](../../scripts/configure_boot_home.py)。它已接入 `install_quiet_tv.py --goal takeover`：首次安装先trial并登记基础试用通过，任务工具再沿用该APK进入配置；无标准 HOME 路线时继续现有兼容守护。若仅尝试标准 HOME、读回确认仍为原桌面且设备身份不变，也继续评估兼容守护；读回未知、出现其他 HOME 或涉及厂商属性的部分修改时停止，按记录核对恢复。`trial`、`update` 和只读验收不会调用写入路径。独立 Agent 必须从同一次 `latest.json.tools` 下载并校验索引列出的全部工具与规则，不能只复制本文或只下载一个脚本。
+可执行入口为 [configure_boot_home.py](../../scripts/configure_boot_home.py)。它已接入 `install_quiet_tv.py --goal takeover`：首次安装先trial并登记基础试用通过，任务工具再沿用该APK进入配置；标准 HOME 优先使用本机 `set-home-activity`，Android 10+ 固件缺少该命令或写后未生效时可自动回退 `cmd role add-role-holder`（设置与恢复均以 `resolve-activity` 读回为准），无标准 HOME 路线时继续现有兼容守护。若仅尝试标准 HOME、读回确认仍为原桌面且设备身份不变，也继续评估兼容守护；读回未知、出现其他 HOME 或涉及厂商属性的部分修改时停止，按记录核对恢复。`trial`、`update` 和只读验收不会调用写入路径。独立 Agent 必须从同一次 `latest.json.tools` 下载并校验索引列出的全部工具与规则，不能只复制本文或只下载一个脚本。
 
 已有 Quiet TV、只需配置开机桌面时，AI 先执行预览，再在已有开机接管授权内以新记录目录加 `--apply` 执行，不要求用户另写命令：
 
@@ -129,7 +129,7 @@ python3 agent_session.py finish --session "$NEW_SESSION_DIR"
 
 本修复提供[电脑配置脚本及步骤](../SETUP.md#桌面守护实验)：电脑 ADB 已授权即可完成首次配置，无需等待 Quiet TV 内置 ADB 认证成功。预览后，在已有守护配置授权范围内使用 `--apply`；主动暂停的配置还须明确 `--resume`，不在只读诊断、首装基础检查或仅更新时执行。先核对指定电视、前台用户、原主页及实际 APK 的 `HomeGuardSetupReceiver`；旧包缺少所需能力时先说明版本差异，未获更新授权不自行安装。脚本保留原桌面与其他服务，权限写入、服务绑定、事件可用及实体接管分别确认。Android 5／6补偿需用量统计授权；Android 4.4不开放。端口连通、ADB 开关开启、内置握手超时均不能单独证明电脑 ADB 授权状态或固件封锁。
 
-系统默认 HOME 已指向 Quiet TV，但实际按键、开机或唤醒仍进入原桌面时，可在 `device_maintenance.py repair` 或标准 `install_quiet_tv.py --goal takeover` 使用 `--native-observer`。底层 `configure_home_guard.py` 同样支持此选项，并可用 `--home` 指定实际原桌面候选。该模式保留系统 HOME，只观察原桌面窗口，不启用 MiBOX3 专用按键补偿；与代理、`--direct-home`、`--adb-only` 不混用。维护会沿用已配置的此模式，也会依据当前路线中有用户证据的场景失败补充观察；默认 HOME 解析成功或服务绑定成功不会触发此分流。仅更新、试用和只读检查不增加守护，正常原生 HOME 保持原路线。
+系统默认 HOME 已指向 Quiet TV，但实际按键、开机或唤醒仍进入原桌面时，可在 `device_maintenance.py repair` 或标准 `install_quiet_tv.py --goal takeover` 使用 `--native-observer`。底层 `configure_home_guard.py` 同样支持此选项，并可用 `--home` 指定实际原桌面候选；仅当已确认精确组件匹配无法命中多页面或 alias 原厂桌面、且电视已安装支持该参数的新版 APK 时，可额外显式传入 `--match-package` 按原桌面包名识别（默认关闭）。该模式保留系统 HOME，只观察原桌面窗口，不启用 MiBOX3 专用按键补偿；与代理、`--direct-home`、`--adb-only` 不混用。维护会沿用已配置的此模式，也会依据当前路线中有用户证据的场景失败补充观察；默认 HOME 解析成功或服务绑定成功不会触发此分流。仅更新、试用和只读检查不增加守护，正常原生 HOME 保持原路线。
 
 守护恢复只依赖写安全设置权限，不要求亮度等功能使用的 `WRITE_SETTINGS`；前台检测、后台启动、通知或同步恢复分别检查。Android 13 及以上在明确配置守护时探测 `ACCESS_RESTRICTED_SETTINGS`；TCL 系列按名字探测 `APP_AUTO_START`、`AUTO_START`、`APP_ASSOC_START`、`ASSOC_START`。不支持与拒绝授权分别记录，不猜数字编号，原本已允许的可选权限不重复写入。
 

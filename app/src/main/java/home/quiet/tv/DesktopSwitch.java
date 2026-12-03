@@ -178,7 +178,7 @@ final class DesktopSwitch {
                 .put("user",android.os.Process.myUid()/100000).put("fingerprint",Build.FINGERPRINT).put("guardKey",PhoneSettingsState.revision(preferences(IDENTITY_KEYS))).put("guardIdentity",preferences(IDENTITY_KEYS)).put("guard",preferences(GUARD_KEYS))
                 .put("home",home.actual).put("homeKnown",home.known).put("retainedHome",retained).put("stockHome",throughProxy||retained?home.actual:stock).put("packageSetting",packageSetting).put("componentSetting",componentSetting)
                 .put("packageEnabled",packageEnabled).put("componentEnabled",componentEnabled).put("stockEnabled",packageEnabled&&componentEnabled).put("dependsOnStock",depends).put("proxy",throughProxy).put("requiresStockDisabled",baseline!=null&&!"quiet".equals(baseline.optString("phase"))?baseline.getJSONObject("baseline").optBoolean("requiresStockDisabled"):requiresDisabled).put("externalHelper",guard.helperActive())
-                .put("routeLabel",baseline!=null&&!"quiet".equals(baseline.optString("phase"))?baseline.getJSONObject("baseline").optString("routeLabel"):throughProxy?"HOME 代理中转":depends?"原桌面中转":"直接 HOME").put("canHome",!commands.home.isEmpty()&&!commands.resolve.isEmpty()).put("canEnable",commands.enable)
+                .put("routeLabel",baseline!=null&&!"quiet".equals(baseline.optString("phase"))?baseline.getJSONObject("baseline").optString("routeLabel"):throughProxy?"HOME 代理中转":depends?"原桌面中转":"直接 HOME").put("canHome",commands.canSetHome()&&!commands.resolve.isEmpty()).put("canEnable",commands.enable)
                 .put("canRestorePackage",!commands.enabledCommand(restorePackage).isEmpty()).put("canRestoreComponent",!commands.enabledCommand(restoreComponent).isEmpty())
                 .put("canDisable",commands.disable).put("disableAllowed",SetupPresets.load(context).home().equals(stock)
                     && SetupPresets.load(context).homeAllows("disableVerified")&&SetupPresets.load(context).homeIdentityMatches(Build.VERSION.SDK_INT>=28?version.getLongVersionCode():version.versionCode,android.os.Process.myUid()/100000)
@@ -197,7 +197,28 @@ final class DesktopSwitch {
         public void home(String target,boolean deferred)throws Exception {
             AdbController client=shell();JSONObject r=load(),b=r.getJSONObject("baseline");if(!(target.equals(b.getString("home"))||target.equals(b.getString("stockHome"))))throw new IOException("HOME 目标不属于本次切换记录。");
             if(!new HomeController(context).component(target,true))throw new IOException("目标 HOME 组件不可用。");String before=resolve(client);if(!before.equals(b.getString("home"))&&!before.equals(b.getString("stockHome")))throw new IOException("系统 HOME 已被其他操作改变。");
-            if(client.capabilities.home.isEmpty())throw new IOException("系统没有 HOME 切换命令。");command(client,client.capabilities.home+" --user "+client.user+" "+quote(target));client.validateUser();String after=resolve(client);if(!after.equals(target)&&!(deferred&&b.optBoolean("requiresStockDisabled")&&!b.optBoolean("dependsOnStock")&&target.equals(new ComponentName(context,HomeActivity.class).flattenToString())&&after.equals(b.getString("stockHome"))))throw new IOException("HOME 切换结果未确认。");
+            if(!client.capabilities.canSetHome())throw new IOException("系统没有 HOME 切换命令。");
+            String after="",pkg=ComponentName.unflattenFromString(target).getPackageName();
+            IOException firstError=null;
+            if(!client.capabilities.home.isEmpty()){
+                try{command(client,client.capabilities.home+" --user "+client.user+" "+quote(target));client.validateUser();after=resolve(client);}
+                catch(IOException failure){firstError=failure;}
+            }
+            if(!homeConfirmed(target,after,deferred,b)&&!client.capabilities.roleHome.isEmpty()){
+                try{command(client,client.capabilities.roleHome+" --user "+client.user+" android.app.role.HOME "+quote(pkg));client.validateUser();after=resolve(client);}
+                catch(IOException failure){if(firstError==null)firstError=failure;}
+            }
+            if(!homeConfirmed(target,after,deferred,b)&&!client.capabilities.homeSingleUser.isEmpty()&&client.user==0&&android.os.Process.myUid()/100000==0){
+                try{command(client,client.capabilities.homeSingleUser+" "+quote(target));client.validateUser();after=resolve(client);}
+                catch(IOException failure){if(firstError==null)firstError=failure;}
+            }
+            if(!homeConfirmed(target,after,deferred,b)){
+                if(firstError!=null)throw firstError;
+                throw new IOException("HOME 切换结果未确认。");
+            }
+        }
+        private boolean homeConfirmed(String target,String after,boolean deferred,JSONObject b)throws JSONException {
+            return !after.isEmpty()&&(after.equals(target)||(deferred&&b.optBoolean("requiresStockDisabled")&&!b.optBoolean("dependsOnStock")&&target.equals(new ComponentName(context,HomeActivity.class).flattenToString())&&after.equals(b.getString("stockHome"))));
         }
         public void pause()throws Exception {ui(()->{if(!guard.pause("用户暂停桌面接管"))throw new IOException("暂停接管未保存。");if(guard.preferences.getBoolean("proxyPausePending",false))throw new IOException("还没确认桌面中转是否暂停，请查看状态后再切换。");return null;});}
         public void resume(JSONObject baseline)throws Exception {

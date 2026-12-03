@@ -365,6 +365,10 @@ final class AppFolderOverlay extends FrameLayout {
 
     private void drawGlass(Canvas canvas){
         target.set(panel.getLeft(),panel.getTop(),panel.getRight(),panel.getBottom());
+        if(panelProgress==1&&backdrop.refractsEdges()){
+            backdrop.drawAnimated(canvas,target,null,255);
+            return;
+        }
         float top=lerp(origin.top,target.top,panelProgress),bottom=lerp(origin.bottom,target.bottom,panelProgress);
         float head=1-(1-panelProgress)*(1-panelProgress),tail=panelProgress*panelProgress;
         float left=lerp(origin.left,target.left,head),right=lerp(origin.right,target.right,head);
@@ -457,7 +461,7 @@ final class AppFolderOverlay extends FrameLayout {
         FolderTile(HomeActivity.App app){
             super(AppFolderOverlay.this.getContext());this.app=app;
             caption.setTextSize(px(13));caption.setTextAlign(Paint.Align.CENTER);
-            setFocusableInTouchMode(true);setContentDescription(app.label);
+            setFocusableInTouchMode(true);setContentDescription(app.label);SettingsTouchClick.attach(this);
             setOnFocusChangeListener((v,f)->invalidate());
             setOnClickListener(v->{if(fraction==1)close(()->actions.launch(app));});
             setOnLongClickListener(v->{if(fraction==1&&!closing)actions.menu(app);return true;});

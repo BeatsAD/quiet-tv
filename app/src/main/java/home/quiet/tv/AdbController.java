@@ -186,10 +186,11 @@ final class AdbController implements Closeable {
                 user=currentUser();
                 if(user!=android.os.Process.myUid()/100000)throw new IOException("前台用户已切换，请重新打开应用管理");
                 stage="管理能力核对";publish(Stage.CAPABILITIES,"正在核对管理能力",attempt);
-                String pmHelp="",cmdHelp="";
+                String pmHelp="",cmdHelp="",roleHelp="";
                 try{pmHelp=shell("pm help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
                 try{cmdHelp=shell("cmd package help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
-                capabilities=new ShellCapabilities(pmHelp,cmdHelp);
+                if(Build.VERSION.SDK_INT>=29)try{roleHelp=shell("cmd role help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
+                capabilities=new ShellCapabilities(pmHelp,cmdHelp,roleHelp);
                 host=candidate;connectedPort=port;
                 if(closed || generation.get()!=attempt)throw new IOException("连接已取消");
                 if(!c.isConnectionEstablished())throw new IOException("ADB 连接已断开，请重新连接");

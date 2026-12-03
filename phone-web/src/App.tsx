@@ -92,6 +92,7 @@ export function App(){
   }
   const client=useMemo(()=>new PhoneClient(),[]),[,redraw]=useReducer(n=>n+1,0);
   const [pairingCode,setPairingCode]=useState(''),[pairingBusy,setPairingBusy]=useState(false),[pairingError,setPairingError]=useState('');
+  const autoPairCode=useRef((()=>{const m=window.location.hash.match(/^#pair=([0-9]{8})$/);if(m){window.history.replaceState(null,'',window.location.pathname+window.location.search);return m[1];}return '';})());
   const [quickDraft,setQuickDraft]=useState<QuickDraft|null>(null),[quickSaving,setQuickSaving]=useState(false),[quickError,setQuickError]=useState('');
   const [timeDraft,setTimeDraft]=useState<ChildTimeDraft|null>(null);
   const [updateLink,setUpdateLink]=useState(()=>connectionRoute().get('tool')==='update');
@@ -520,7 +521,6 @@ export function App(){
           navigate onClick={()=>open({kind:'wallpaper',title:'桌面背景'})}/>
         {topShelf&&<Setting client={client} name="topShelf" onSelect={choose}
           titleAccessory={topShelf.supportedApps?.length ? <TopShelfSupport apps={topShelf.supportedApps}/> : undefined}/>}
-        {metadata?.fields.globalGlass&&controls(['globalGlass'])}
         <Row title="首页背景" icon="WallpaperIcon" value={`${label('homeBlurMode')}  ${settingText('homeBlur',v.homeBlur)}`}
           navigate onClick={()=>fields('首页背景',home)}/>
       </Group>;
@@ -553,6 +553,7 @@ export function App(){
             navigate onClick={()=>open({kind:'dock',title:'Dock 应用'})}/>
           {controls(dockFields.filter(key=>key!=='dockMagnification'||v.dockMagnify))}
         </>}
+        {metadata?.fields.glassStyle?controls(['glassStyle']):metadata?.fields.globalGlass?controls(['globalGlass']):metadata?.fields.dockGlass&&controls(['dockGlass'])}
       </Group>;
     case 'second':return <Group>
         {controls(['secondNames'])}
@@ -831,6 +832,12 @@ export function App(){
     catch(error){setPairingError(error instanceof Error?error.message:'配对未完成，请重试');}
     finally{setPairingBusy(false);}
   }
+  useEffect(()=>{
+    if(client.status!=='pairing'||!autoPairCode.current)return;
+    const code=autoPairCode.current;autoPairCode.current='';
+    setPairingBusy(true);setPairingError('');
+    void client.pair(code).catch(error=>{setPairingError(error instanceof Error?error.message:'配对未完成，请重试');}).finally(()=>setPairingBusy(false));
+  },[client,client.status]);
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
   function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate

@@ -128,6 +128,8 @@ final class QuickControlIcon extends Drawable {
                 .put("outline", icon.stroke).put("strokeWidth", STROKE_WIDTH).put("solidSun", icon.solidSun)
                 .put("offPath", icon.soundOffPathData);
     }
+    private android.view.View headerControl;
+    void headerControl(android.view.View view){headerControl=view;}
     void color(int value){fixedColor=value;color=value;invalidateSelf();}
     void setFocused(boolean value) {
         if (focusedPath == null || focused == value) return;
@@ -152,13 +154,17 @@ final class QuickControlIcon extends Drawable {
                 bounds.top + (bounds.height() - viewport * scale) / 2);
         canvas.scale(scale, scale);
         int ink = tint == null ? color : tint.getColorForState(getState(), tint.getDefaultColor());
+        Path currentPath = soundOff ? soundOffPath : focused ? focusedPath : path;
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        if(headerControl!=null&&headerControl.getBackground() instanceof DockBackdropDrawable){
+            DockBackdropDrawable surface=(DockBackdropDrawable)headerControl.getBackground();
+            if(surface.lightGlassControl())ink=headerControl.isEnabled()?surface.headerInk():UiPalette.FAINT;
+        }
         paint.setColor(ink);
         paint.setAlpha(Color.alpha(ink) * alpha / 255);
         paint.setStyle(stroke ? Paint.Style.STROKE : Paint.Style.FILL);
         paint.setStrokeWidth(STROKE_WIDTH);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeJoin(Paint.Join.ROUND);
-        Path currentPath = soundOff ? soundOffPath : focused ? focusedPath : path;
         canvas.drawPath(currentPath, paint);
         if (solidSun) {
             paint.setStyle(Paint.Style.FILL);

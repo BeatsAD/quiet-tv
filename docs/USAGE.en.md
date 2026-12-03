@@ -9,6 +9,10 @@ Connect your phone and TV to the same reachable local network. In Quick Controls
 
 After a TV restart, the bookmark works once Quiet TV has started as long as the TV IP and the browser's saved authorization are still the same. If the TV IP changes, pair again and bookmark the new address. If the browser loses its authorization, pair again on the same page. Replace old `.local` bookmarks with the TV's IP address.
 
+## Landscape tablet gestures
+
+In the development version, swipe up to browse apps and tap a card to open it. Hold a card and release it in place to open its menu. To reorder, drag it over another card in the same dock or grid and release. Holding near the top or bottom of the grid scrolls it. Drop over empty space to cancel. You can also choose Move in the menu and tap the destination card.
+
 ## Remote navigation
 
 | Key | Behavior |

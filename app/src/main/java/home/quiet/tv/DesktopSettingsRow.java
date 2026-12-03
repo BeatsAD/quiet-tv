@@ -9,7 +9,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 
 /** One remote focus target per setting; child artwork is presentation only. */
-final class DesktopSettingsRow extends LinearLayout {
+final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listener {
     static final float TITLE_SIZE=13.92f;
     private final TextView title,value,description;
     private final ImageView start,end;
@@ -50,7 +50,13 @@ final class DesktopSettingsRow extends LinearLayout {
         setContentDescription(text);
     }
     @Override public boolean performClick(){boolean accepted=super.performClick();if(accepted)KeyFeedback.confirm(getContext());return accepted;}
-    @Override public void setPressed(boolean pressed){boolean changed=pressed!=isPressed();super.setPressed(pressed);if(changed&&ui!=null&&ui.unifiedSettings())SettingsFocusMotion.update(this,isFocused()&&hasWindowFocus());}
+    @Override public void setPressed(boolean pressed){
+        boolean changed=pressed!=isPressed();
+        super.setPressed(pressed);
+        if(!changed||ui==null||!ui.unifiedSettings())return;
+        SettingsFocusMotion.update(this,isFocused()&&hasWindowFocus());
+        if(toggle!=null&&isEnabled()&&UiMotion.enabled(this))toggle.pressed(pressed);
+    }
     void icon(int resource){start.setImageDrawable(UiCompat.drawable(ui,resource));start.clearColorFilter();}
     void icon(Drawable drawable){start.setImageDrawable(drawable);start.clearColorFilter();}
     void brandIcon(int resource){fullColorIcon=true;icon(resource);start.setVisibility(VISIBLE);LayoutParams size=(LayoutParams)start.getLayoutParams();size.width=size.height=ui.px(24);size.rightMargin=ui.px(12);start.setLayoutParams(size);}
@@ -141,7 +147,7 @@ final class DesktopSettingsRow extends LinearLayout {
     void childStyle(){childStyle=true;textSizes(12.48f,10.56f);LayoutParams icon=(LayoutParams)start.getLayoutParams();icon.width=icon.height=ui.px(19.2f);icon.rightMargin=ui.px(12);start.setLayoutParams(icon);if(checkable)checked(checked);}
     void compact(){start.setVisibility(GONE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(14));value.setMaxWidth(ui.px(90));setPadding(ui.px(10),0,ui.px(10),0);}
     void displayStyle(){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,12.48f*ui.unit);title.setIncludeFontPadding(true);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,10.56f*ui.unit);value.setIncludeFontPadding(true);value.setMaxWidth(ui.px(126));}
-    void tileStyle(){hideIcon();displayStyle();title.setSingleLine(false);title.setEllipsize(null);setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,12,UiPalette.CONTROL,false,UiPalette.EDGE));}
+    void tileStyle(){hideIcon();displayStyle();title.setSingleLine(false);title.setEllipsize(null);setBackgroundDrawable(ui.settingsControl(12,UiPalette.CONTROL,UiPalette.EDGE,false));}
     void description(String text){description.setText(text);description.setVisibility(text.isEmpty()?GONE:VISIBLE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(ui.unifiedSettings()?(text.isEmpty()?13:14):(text.isEmpty()?16:17)));updateDescription();}
     private void updateDescription(){
         setContentDescription(title.getText()+(statusName==null?"":"  "+statusName.getText())
@@ -162,10 +168,29 @@ final class DesktopSettingsRow extends LinearLayout {
         }
         LayoutParams size=(LayoutParams)end.getLayoutParams();int side=ui.px(ui.unifiedSettings()?12:18);if(size.width!=side||size.height!=side){size.width=size.height=side;end.setLayoutParams(size);}end.setVisibility(VISIBLE);
     }
+    private void sizeToggle(){
+        LayoutParams p=(LayoutParams)end.getLayoutParams();
+        int width=ui.px(childStyle?36.48f:ui.unifiedSettings()?33:44);
+        int height=ui.px(childStyle?20.16f:ui.unifiedSettings()?18:24);
+        int margin=0;
+        if(ui.unifiedSettings()&&GlassStyle.get(ui).mode()==GlassStyle.Mode.LIQUID){
+            // Reserve room inside the ImageView for the raised lens. Keep the track aligned
+            // with the other controls and leave the row height and focus target unchanged.
+            float scale=height/28f;
+            width=Math.round(LiquidSwitchLens.WIDTH*scale);
+            height=Math.round(LiquidSwitchLens.HEIGHT*scale);
+            margin=Math.round(LiquidSwitchLens.MARGIN*scale);
+        }
+        int left=ui.px(ui.unifiedSettings()?9:12)-margin;
+        if(p.width==width&&p.height==height&&p.leftMargin==left&&p.rightMargin==-margin)return;
+        p.width=width;p.height=height;p.leftMargin=left;p.rightMargin=-margin;
+        end.setLayoutParams(p);
+    }
     void checked(boolean enabled){
-        boolean changed=checkable&&checked!=enabled;checkable=true;checked=enabled;end.setVisibility(VISIBLE);LayoutParams p=(LayoutParams)end.getLayoutParams();int width=ui.px(childStyle?36.48f:ui.unifiedSettings()?33:44),height=ui.px(childStyle?20.16f:ui.unifiedSettings()?18:24);if(p.width!=width||p.height!=height){p.width=width;p.height=height;end.setLayoutParams(p);}
+        boolean changed=checkable&&checked!=enabled;checkable=true;checked=enabled;end.setVisibility(VISIBLE);
+        sizeToggle();
         boolean focused=ui.unifiedSettings()&&isFocused()&&hasWindowFocus();
-        if(toggle==null||toggle.settings!=ui.unifiedSettings()||toggle.child!=childStyle){if(toggle!=null)toggle.finish();toggle=new Toggle(enabled,focused,ui.unifiedSettings(),childStyle,isEnabled());end.setImageDrawable(toggle);}else toggle.update(enabled,focused,isEnabled(),changed&&UiMotion.enabled(this));
+        if(toggle==null||toggle.settings!=ui.unifiedSettings()||toggle.child!=childStyle){if(toggle!=null)toggle.finish();toggle=new Toggle(GlassStyle.get(ui),enabled,focused,ui.unifiedSettings(),childStyle,isEnabled());end.setImageDrawable(toggle);}else toggle.update(enabled,focused,isEnabled(),changed&&UiMotion.enabled(this));
         if(ui.unifiedSettings()&&getLayoutParams()!=null){int rowHeight=ui.px(childStyle?44.16f:42);if(getLayoutParams().height!=rowHeight){getLayoutParams().height=rowHeight;requestLayout();}}
     }
     boolean checkedControl(){return checkable;}
@@ -174,7 +199,7 @@ final class DesktopSettingsRow extends LinearLayout {
         super.drawableStateChanged();
         if(ui==null||!ui.unifiedSettings()||title==null)return;
         boolean focused=isEnabled()&&isFocused()&&hasWindowFocus();
-        title.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(valueColor(focused));description.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);
+        title.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(valueColor(focused));description.setTextColor(valueColor(focused));
         refreshStatusTint(hasWindowFocus());
         tintUpdate(focused);
         if(statusName!=null)statusName.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);
@@ -182,28 +207,79 @@ final class DesktopSettingsRow extends LinearLayout {
         if(checkable){end.clearColorFilter();if(toggle!=null)toggle.update(checked,focused,isEnabled(),false);}else if(!isEnabled())end.setColorFilter(UiPalette.FAINT);else if(focused)end.setColorFilter(UiPalette.INK_FAINT);else end.clearColorFilter();
     }
     private void finishMotion(){if(toggle!=null)toggle.finish();if(chevron!=null){chevron.cancel();chevron=null;}if(end!=null)end.setRotation(0);}
-    @Override protected void onDetachedFromWindow(){finishMotion();super.onDetachedFromWindow();}
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();
+        if(ui instanceof AppManagementActivity||checkable){GlassStyle.get(ui).observe(this);if(checkable)sizeToggle();refreshDrawableState();}
+    }
+    @Override protected void onDetachedFromWindow(){
+        if(ui instanceof AppManagementActivity||checkable)GlassStyle.get(ui).forget(this);
+        finishMotion();
+        super.onDetachedFromWindow();
+    }
+    @Override public void glassChanged(boolean samplingChanged){if(checkable){finishMotion();sizeToggle();}refreshDrawableState();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);refreshStatusTint(focused);tintUpdate(focused&&isFocused());if(!focused)finishMotion();}
-    void displayDescription(String text){description(text);displayStyle();if(!text.isEmpty()){QuickControlPreviewView.type(description,13.44f,20.832f,ui.unit,isFocused()&&hasWindowFocus()?UiPalette.INK_SECONDARY:UiPalette.SECONDARY);((LayoutParams)description.getLayoutParams()).topMargin=ui.px(6);if(getLayoutParams()!=null)getLayoutParams().height=ui.px(57.12f);}}
+    void displayDescription(String text){description(text);displayStyle();if(!text.isEmpty()){QuickControlPreviewView.type(description,13.44f,20.832f,ui.unit,valueColor(isFocused()&&hasWindowFocus()));((LayoutParams)description.getLayoutParams()).topMargin=ui.px(6);if(getLayoutParams()!=null)getLayoutParams().height=ui.px(57.12f);}}
     void textSizes(float titleSize,float valueSize){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,titleSize*ui.unit);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,valueSize*ui.unit);}
     void available(boolean enabled){setEnabled(enabled);setAlpha(ui.unifiedSettings()?1f:enabled?1f:.55f);}
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setClassName(checkable?Switch.class.getName():Button.class.getName());info.setCheckable(checkable);if(checkable)info.setChecked(checked);}
     private static final class Toggle extends Drawable {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF track=new RectF();final boolean settings,child;
+        final GlassStyle glassStyle;
+        LiquidSwitchLens lens;
+        LiquidSwitchMotion motion;
         boolean on,focused,enabled;float progress;ValueAnimator animation;
-        Toggle(boolean on,boolean focused,boolean settings,boolean child,boolean enabled){this.on=on;this.focused=focused;this.settings=settings;this.child=child;this.enabled=enabled;progress=on?1:0;}
-        void update(boolean on,boolean focused,boolean enabled,boolean animate){
-            this.focused=focused;this.enabled=enabled;
-            if(this.on!=on){this.on=on;if(animation!=null)animation.cancel();if(animate&&enabled&&!SettingsFocusMotion.reduced()){animation=ValueAnimator.ofFloat(progress,on?1:0);animation.setDuration(160);animation.setInterpolator(UiMotion.curve());animation.addUpdateListener(a->{progress=(float)a.getAnimatedValue();invalidateSelf();});animation.start();}else finish();}
-            if(!enabled)finish();invalidateSelf();
+        Toggle(GlassStyle glassStyle,boolean on,boolean focused,boolean settings,boolean child,boolean enabled){this.glassStyle=glassStyle;this.on=on;this.focused=focused;this.settings=settings;this.child=child;this.enabled=enabled;progress=on?1:0;}
+        private boolean liquid(){return settings&&glassStyle.mode()==GlassStyle.Mode.LIQUID;}
+        private LiquidSwitchMotion motion(){
+            if(motion==null)motion=new LiquidSwitchMotion(on,this::invalidateSelf);
+            return motion;
         }
-        void finish(){if(animation!=null){animation.cancel();animation=null;}progress=on?1:0;invalidateSelf();}
+        void pressed(boolean down){if(liquid())motion().pressed(down);}
+        void update(boolean next,boolean focused,boolean enabled,boolean animate){
+            this.focused=focused;this.enabled=enabled;
+            boolean changed=on!=next;
+            if(!enabled||changed&&(!animate||SettingsFocusMotion.reduced())){
+                on=next;
+                finish();
+                return;
+            }
+            if(changed){
+                if(animation!=null){animation.cancel();animation=null;}
+                if(liquid()){
+                    motion().move(next);
+                    progress=next?1:0;
+                }else{
+                    if(motion!=null){motion.finish(next);motion=null;}
+                    animation=ValueAnimator.ofFloat(progress,next?1:0);
+                    animation.setDuration(160);animation.setInterpolator(UiMotion.curve());
+                    animation.addUpdateListener(a->{progress=(float)a.getAnimatedValue();invalidateSelf();});
+                    animation.start();
+                }
+                on=next;
+            }
+            invalidateSelf();
+        }
+        void finish(){
+            if(animation!=null){animation.cancel();animation=null;}
+            if(motion!=null){motion.finish(on);motion=null;}
+            progress=on?1:0;
+            invalidateSelf();
+        }
         private int blend(int off,int on){float t=progress;return Color.argb(Math.round(Color.alpha(off)+(Color.alpha(on)-Color.alpha(off))*t),Math.round(Color.red(off)+(Color.red(on)-Color.red(off))*t),Math.round(Color.green(off)+(Color.green(on)-Color.green(off))*t),Math.round(Color.blue(off)+(Color.blue(on)-Color.blue(off))*t));}
         @Override public void draw(Canvas c){
-            Rect r=getBounds();int save=c.save();c.translate(r.left,r.top);
+            Rect r=getBounds();
+            if(liquid()){
+                if(lens==null)lens=new LiquidSwitchLens();
+                lens.draw(c,r,motion==null?progress:motion.position(),motion==null?0:motion.size(),focused,enabled);
+                return;
+            }
+            int save=c.save();c.translate(r.left,r.top);
             if(settings){
-                float width=child?48.64f:44,height=child?26.88f:24,x=child?13.1467f+progress*19.84f:12+progress*20,y=child?13.1467f:12,radius=child?8.64f:9;
-                c.scale(r.width()/width,r.height()/height);paint.setColor(blend(focused?0x26000000:0x26ffffff,UiPalette.SWITCH_ON));track.set(0,0,width,height);c.drawRoundRect(track,height/2,height/2,paint);
+                float width=child?48.64f:44,height=child?26.88f:24,start=child?13.1467f:12,distance=child?19.84f:20;
+                float x=start+progress*distance,y=start,radius=child?8.64f:9;
+                int off=focused?0x26000000:0x26ffffff;
+                c.scale(r.width()/width,r.height()/height);track.set(0,0,width,height);
+                paint.setColor(blend(off,UiPalette.SWITCH_ON));c.drawRoundRect(track,height/2,height/2,paint);
                 paint.setColor(enabled?Color.WHITE:UiPalette.FAINT);paint.setShadowLayer(2,0,1,0x33000000);c.drawCircle(x,y,radius,paint);paint.clearShadowLayer();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.5f);paint.setColor(0x14000000);c.drawCircle(x,y,radius-.25f,paint);paint.setStyle(Paint.Style.FILL);
             }else if(child){
                 c.scale(r.width()/48.64f,r.height()/26.88f);paint.setColor(blend(0x10ffffff,UiPalette.SECONDARY));track.set(0,0,48.64f,26.88f);c.drawRoundRect(track,20,20,paint);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1);paint.setColor(blend(0x26ffffff,UiPalette.SECONDARY));track.set(.5f,.5f,48.14f,26.38f);c.drawRoundRect(track,20,20,paint);paint.setStyle(Paint.Style.FILL);paint.setColor(blend(UiPalette.FAINT,0xff000000));c.drawCircle(13.1467f+progress*19.84f,13.1467f,8.64f,paint);

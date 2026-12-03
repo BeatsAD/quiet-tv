@@ -19,6 +19,7 @@ final class PhoneSettingsGeneral {
         WeatherData data=new WeatherStore(context).cached(true);long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
         JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
+        value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
@@ -93,7 +94,7 @@ final class PhoneSettingsGeneral {
             if(domain.equals("guard")&&(field.equals("pause")||field.equals("restore")))return legacyDesktop(field.equals("restore"),active);
             if(domain.equals("guard"))return actions.onMain(()->{
                 String message;
-                if(field.equals("system")){Intent intent=MaintenanceHelpActivity.homeSettingsIntent(context);if(intent==null)throw new PhoneSettingsServer.Rejected("此电视没有默认桌面选择入口，请沿电视说明通过电脑配置");intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);if(!ExternalActivityLauncher.open(context,"phone.home_settings",intent))throw new PhoneSettingsServer.Rejected("默认桌面选择入口不可用");message="已打开电视系统选择，请完成后检查实际 HOME 行为";}
+                if(field.equals("system")){if(MaintenanceHelpActivity.homeSettingsIntent(context)==null)throw new PhoneSettingsServer.Rejected("此电视没有默认桌面选择入口，请沿电视说明通过电脑配置");if(!MaintenanceHelpActivity.openHomeSettings(context,"phone.home_settings"))throw new PhoneSettingsServer.Rejected("默认桌面选择入口不可用");message="已打开电视系统选择，请完成后检查实际 HOME 行为";}
                 else if(("repair".equals(field)||"repairAccessibility".equals(field))&&Boolean.TRUE.equals(value))
                     message=DesktopSwitch.get(context).repairGuard(context,"repairAccessibility".equals(field));
                 else if(("accessibility".equals(field)||"notification".equals(field))&&Boolean.TRUE.equals(value)){

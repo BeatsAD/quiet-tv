@@ -41,7 +41,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     @Override boolean unifiedSettings(){return true;}
     @Override boolean loadWallpaper(){return false;}
     @Override void drawSheetBackdrop(Canvas canvas){if(backdrop==null||!GlassStyle.get(this).rendering())canvas.drawColor(0xe6000000);else canvas.drawBitmap(backdrop,null,new RectF(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),new Paint(3));}
-    @Override public void glassChanged(){super.glassChanged();if(menuBox!=null)menuBox.invalidate();if(stage!=null)stage.invalidate();}
+    @Override public void glassChanged(boolean samplingChanged){super.glassChanged(samplingChanged);if(menuBox!=null)menuBox.invalidate();if(stage!=null)stage.invalidate();}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);
         pkg=getIntent().getStringExtra("package");if(pkg==null)pkg="";fromDock=getIntent().getBooleanExtra("dock",false);backdrop=entryBackdrop();
@@ -106,13 +106,11 @@ public final class HomeAppActionsActivity extends ManagementUi {
             menuBox=new AppMenu();menuBox.setClickable(true);
             boolean folderMenu=AppFolderStore.isFolder(pkg);
             MenuBackdrop menuDecoration=new MenuBackdrop(folderMenu);
-            if(folderMenu)menuBox.setBackgroundDrawable(menuDecoration);
-            else{
-                DockBackdropDrawable.Background source=backdrop==null?null:(canvas,paint)->drawSheetBackdrop(canvas);
-                SettingsSheetBackdrop surface=new SettingsSheetBackdrop(menuBox,unit,source,this::filterSheetBackdrop);
-                menuBox.setBackgroundDrawable(new LayerDrawable(new Drawable[]{surface,menuDecoration}));
-                surface.followWindowFocus();
-            }
+            DockBackdropDrawable.Background source=backdrop==null?null:(canvas,paint)->drawSheetBackdrop(canvas);
+            SettingsSheetBackdrop surface=new SettingsSheetBackdrop(menuBox,unit,source,this::filterSheetBackdrop);
+            if(folderMenu)surface.liquidOnly();
+            menuBox.setBackgroundDrawable(new LayerDrawable(new Drawable[]{surface,menuDecoration}));
+            surface.followWindowFocus();
             menuScroll=new ScrollView(this){
                 @Override protected void onScrollChanged(int l,int t,int oldl,int oldt){
                     super.onScrollChanged(l,t,oldl,oldt);
@@ -126,12 +124,13 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
         if(menuBox!=null)menuBox.setVisibility(View.GONE);sheet.box.setVisibility(View.VISIBLE);
         TextView navigation=(TextView)sheet.box.findViewWithTag("sheet-close");
-        navigation.setVisibility(page.equals("unpin")||page.equals("uninstall")?View.GONE:View.VISIBLE);
+        sheet.prompt(false);
         navigation.setText(page.equals("picker")&&pickerFromMenu?"返回":"关闭");
         box=sheet.body;box.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(false);sheet.heading.setText(title);sheet.heading.setSingleLine(true);sheet.heading.setEllipsize(android.text.TextUtils.TruncateAt.END);sheet.scroll.scrollTo(0,0);
     }
     private void show(float width,View focus,boolean anchored){
         if(mode.equals("menu")){showMenu(focus);return;}
+        sheet.prompt(mode.equals("unpin")||mode.equals("uninstall"));
         sheet.box.getLayoutParams().width=px(width);sheet.show(null);View requested=retainedFocus.isEmpty()?null:sheet.box.findViewWithTag(retainedFocus);if(requested==null||!requested.isEnabled())requested=focus;retainedFocus="";View target=requested;
         sheet.box.post(()->{if(closing)return;if(target!=null){target.requestFocusFromTouch();Rect area=new Rect();target.getDrawingRect(area);target.requestRectangleOnScreen(area,false);}if(retainedScroll>0){sheet.scroll.scrollTo(0,px(retainedScroll));retainedScroll=0;}});
     }
@@ -360,7 +359,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         }
         @Override public void draw(Canvas canvas){
             if(clip.isEmpty())return;
-            if(folderMenu){
+            if(folderMenu&&!GlassStyle.liquidActive()){
                 if(backdrop==null||!GlassStyle.get(HomeAppActionsActivity.this).rendering())fallback.draw(canvas);
                 else drawFolderGlass(canvas);
             }
@@ -400,7 +399,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
             int inset=Math.max(px(MENU_MIN_PADDING),menuBox.getPaddingTop());
             focusArea.set(inset,focusRow.top,menuBox.getWidth()-inset,focusRow.bottom);
             float radius=SurfaceCorners.CARD*unit;
-            focusPaint.setColor(0xffeff0f4);
+            focusPaint.setColor(GlassStyle.liquidActive()?Color.WHITE:0xffeff0f4);
             int save=canvas.save();
             canvas.clipRect(0,menuScroll.getTop(),menuBox.getWidth(),menuScroll.getBottom());
             canvas.clipPath(clip);
@@ -426,7 +425,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         TextView description=muted("应用和数据保留，可在「全部应用」中找到。",12);QuickControlPreviewView.type(description,17.28f,27.2f,unit,UiPalette.SECONDARY);copy.addView(description,new LinearLayout.LayoutParams(-1,-2));LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.leftMargin=px(12.96f);identity.addView(copy,cp);
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,-2);ip.topMargin=px(12.96f);box.addView(identity,ip);
         sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);cancel.setTag("app-unpin-cancel");
-        Button confirm=sheet.action("移除首页位置",this::unpin);confirm.setTag("app-unpin-confirm");confirm.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));show(560,cancel,false);
+        Button confirm=sheet.action("移除",this::unpin);confirm.setTag("app-unpin-confirm");confirm.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));show(560,cancel,false);
     }
     private void unpin(){
         synchronized(DesktopSettingsStore.MUTATIONS){
@@ -482,8 +481,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void confirmUninstall(){
         AppRepository.App app=metadata(pkg);if(app==null||!app.installed||!protection().isEmpty()){failure("应用状态已变化，不能卸载");return;}
-        content("uninstall","卸载应用？");sheet.text(name(pkg));TextView warning=muted(app.system?"此系统应用需在管理应用中继续处理，请先核对当前可用操作。":"卸载当前用户下的此应用，并删除该用户的应用数据。再次使用需要重新安装，数据不能恢复。",12);QuickControlPreviewView.type(warning,14.464f,23.8656f,unit,UiPalette.SECONDARY);box.addView(warning);sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);
-        Button confirm=sheet.action(app.system?"在应用管理中继续":"确认卸载应用",()->{
+        content("uninstall","卸载应用？");sheet.text(name(pkg));TextView warning=muted(app.system?"请在「管理应用」中查看此系统应用的卸载选项。":"将卸载此应用并删除当前用户的应用数据，无法恢复。",12);QuickControlPreviewView.type(warning,14.464f,23.8656f,unit,UiPalette.SECONDARY);box.addView(warning);sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);
+        Button confirm=sheet.action(app.system?"管理应用":"卸载",()->{
             AppRepository.App latest=metadata(pkg);
             if(latest==null||!latest.installed||latest.system!=app.system||!protection().isEmpty()||new ChildModeStore(this).hidden(pkg)){failure("应用状态已变化，请重新确认");return;}
             if(app.system){startActivity(new Intent(this,AppManagementActivity.class).putExtra("selected-package",pkg));finish();return;}

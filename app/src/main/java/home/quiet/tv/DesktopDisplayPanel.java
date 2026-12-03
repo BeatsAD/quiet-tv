@@ -6,6 +6,7 @@ import android.graphics.drawable.*;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
+import androidx.core.view.MarginLayoutParamsCompat;
 import java.util.*;
 
 /** Desktop controls share prototype geometry while HomeHeaderView keeps the original layout. */
@@ -106,7 +107,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private DesktopSettingsRow setting(String name,String icon,String tag){return activity.setting(name,icon,tag);}
     private TextView desktopLabel(String text){return activity.section(text);}
     private LinearLayout group(LinearLayout controls,Section category){
-        LinearLayout group=activity.group();
+        LinearLayout group=activity.listGroup();
         group.setVisibility(category==section?View.VISIBLE:View.GONE);
         groups.put(category,group);
         controls.addView(group,new LinearLayout.LayoutParams(-1,-2));
@@ -123,7 +124,12 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         LinearLayout left=column();
         left.setClipChildren(false);
         LinearLayout.LayoutParams leftPosition=new LinearLayout.LayoutParams(px(286),-1);
-        leftPosition.setMargins(px(-9),px(-9),px(-9),px(-9));
+        int overflow=px(9);
+        leftPosition.setMargins(-overflow,-overflow,-overflow,-overflow);
+        // Preserve the column width and the preview position when moving the settings to the tab label.
+        int start=px(ManagementUi.SETTINGS_TAB_LABEL_INSET)-inset;
+        MarginLayoutParamsCompat.setMarginStart(leftPosition,start);
+        MarginLayoutParamsCompat.setMarginEnd(leftPosition,-2*overflow-start);
         desktop.addView(left,leftPosition);
         LinearLayout.LayoutParams tabsPosition=new LinearLayout.LayoutParams(-1,headerHeight);
         tabsPosition.setMargins(inset,top,inset,0);
@@ -145,7 +151,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         homeBackground.addView(wallpaper,new LinearLayout.LayoutParams(-1,-2));
         wallControls=new DesktopWallpaperControls(activity,wallpaper,mediaImport,weatherEditor,this::showWallpaperPreview,this::wireDesktop);
         choice(homeBackground,DesktopSettingsStore.TOP_SHELF,tr("顶部内容预览","Top Shelf"));
-        choice(homeBackground,"global-glass",tr("全局玻璃效果","Global glass effect"));
         DisplayAppearanceChoice blurMode=new DisplayAppearanceChoice(activity,"home-blur-mode",tr("首页模糊方式","Home blur mode"),new String[]{"uniform","progressive"},new String[]{tr("均匀模糊","Uniform blur"),tr("渐进模糊","Progressive blur")},new DisplayAppearanceChoice.Access(){public String read(){return WallpaperGpuSupport.available(activity)?desktopStore.homeBlurMode():"uniform";}public void save(String value)throws java.io.IOException{desktopStore.homeBlurMode(value);}},false,new DisplayAppearanceChoice.Preview(){public void value(String key,Object value){if(preview!=null)preview.previewAppearance(key,value);}public void clear(String key){if(preview!=null)preview.clearAppearancePreview(key);}},this::wireDesktop).twoColumns();
         appearanceChoices.add(blurMode);
         homeBackground.addView(blurMode);
@@ -192,6 +197,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         choice(dock,"dock-magnify",tr("聚焦放大","Focus magnification"));
         dockMagnification=appearanceControl(dock,"dock-magnification",tr("放大幅度","Magnification"),100,160,5);
         choice(dock,"dock-background",tr("Dock 背景","Dock background"));
+        appearanceChoice(dock,GlassStyle.KEY,tr("全局玻璃效果","Global glass effect"),GlassStyle.IDS,
+            chinese?new String[]{"半透明","磨砂玻璃","液态玻璃"}:new String[]{"Translucent","Frosted glass","Liquid glass"}).singleRow();
 
         LinearLayout secondBackground=group(controls,Section.SECOND);
         choice(secondBackground,"all-apps-names",tr("第二屏应用名称","Second-screen app names"));
@@ -218,18 +225,30 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         };right.setOrientation(LinearLayout.VERTICAL);right.setPadding(px(3.84f),top+leftPosition.topMargin,px(3.84f),0);right.setGravity(Gravity.TOP);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-1,1);rp.leftMargin=px(8);desktop.addView(right,rp);
         previewTitle=desktopLabel(tr("桌面预览","Desktop preview"));
         previewTitle.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams titlePosition=new LinearLayout.LayoutParams(-1,headerHeight);
+        LinearLayout.LayoutParams titlePosition=new LinearLayout.LayoutParams(-2,headerHeight);
         titlePosition.bottomMargin=headerGap;
         right.addView(previewTitle,titlePosition);
         previewHost=new SurfaceCorners.Frame(activity){private final SettingsFocusDrawable border=new SettingsFocusDrawable(unit,11.52f,Color.TRANSPARENT,false,0x35ffffff);@Override protected void dispatchDraw(Canvas canvas){super.dispatchDraw(canvas);border.setBounds(0,0,getWidth(),getHeight());border.draw(canvas);}};previewHost.setBackgroundDrawable(surface(0xff000000,0xff000000,0,11.52f));UiCompat.clipOutline(previewHost);right.addView(previewHost,new LinearLayout.LayoutParams(-1,-2));
         showPreviewPlaceholder(activity.getIntent().getBooleanExtra("desktop-background-entry",false)?activity.entryBackdrop():HomeActivity.previewSnapshot());
-        previewFeedback=new PreviewFeedbackView(activity);LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=px(12);right.addView(previewFeedback,fp);
+        previewFeedback=new PreviewFeedbackView(activity);
+        LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-1,-2);fp.topMargin=px(12);right.addView(previewFeedback,fp);
+        updatePreviewInsets();
         saverError=muted("",12);saverError.setTextColor(UiPalette.TEXT);saverError.setVisibility(View.GONE);right.addView(saverError);
         desktopScroll.getViewTreeObserver().addOnGlobalLayoutListener(desktopGeometry);wireDesktop();activity.afterContentReady(()->{previewReady=true;wallControls.firstDrawReady();if(mediaResumed)showCurrentPreview();});activity.contentReady("desktop_settings",pageRoot);
+    }
+    private void updatePreviewInsets(){
+        boolean frosted=activity.frostedSettings();
+        ViewGroup.LayoutParams title=previewTitle.getLayoutParams();
+        int width=frosted?ViewGroup.LayoutParams.MATCH_PARENT:ViewGroup.LayoutParams.WRAP_CONTENT;
+        if(title.width!=width){title.width=width;previewTitle.setLayoutParams(title);}
+        int side=frosted?0:px(8),vertical=frosted?0:px(3);
+        previewTitle.setPadding(side,0,side,0);
+        previewFeedback.setPadding(side,vertical,side,vertical);
     }
     private View makeSectionTabs(){
         FrameLayout bar=new FrameLayout(activity);
         bar.setBackgroundDrawable(surface(0x1affffff,0x10ffffff,UiPalette.EDGE,999));
+        activity.settingsGlass(bar,999,LiquidGlassLens.Surface.SETTINGS);
         int inset=px(2),hintWidth=px(SECTION_TAB_HINT_WIDTH);
         bar.setPadding(inset,inset,inset,inset);
         tabScroll=new HorizontalScrollView(activity){
@@ -412,15 +431,43 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         boolean fade="fade".equals(property);int increment=step/scale;
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setClipChildren(false);line.setClipToPadding(false);line.setPadding(px(9.6f),0,px(9.6f),0);parent.addView(line,new LinearLayout.LayoutParams(-1,px(42)));
         LinearLayout captionBox=column();captionBox.setGravity(Gravity.CENTER_VERTICAL);TextView name=label(caption,13);name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.48f*unit);name.setSingleLine(true);captionBox.addView(name,new LinearLayout.LayoutParams(-1,-2));line.addView(captionBox,new LinearLayout.LayoutParams(0,-1,1));
-        SeekBar slider=new SeekBar(activity){@Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);WallpaperAdjustment adjustment=adjustments.get(this);if(adjustment!=null){SettingsFocusMotion.row(adjustment.line,focused&&hasFocus());adjustment.style();}}};slider.setId(androidx.core.view.ViewCompat.generateViewId());slider.setTag(appearance?"appearance-"+property:(second?"second":"home")+"-wallpaper-"+property);slider.setMax((maximum-minimum)/scale);slider.setKeyProgressIncrement(increment);slider.setFocusable(true);slider.setFocusableInTouchMode(true);
-        slider.setContentDescription((second?tr("第二屏应用","Second-screen apps"):tr("首页应用","Home apps"))+"  "+caption);slider.setPadding(px(14),0,px(14),0);slider.setBackgroundDrawable(ControlStyle.action(unit,9,Color.TRANSPARENT,0));
+        // Extra space lets the lens swell past either endpoint. Native SeekBar input and
+        // the non-glass thumb keep their original centres and travel.
+        int inset=px(9),padding=QuickControlSliderGlass.paddingForThumb(inset),extra=padding-inset;
+        SeekBar slider=new SeekBar(activity){
+            final QuickControlSliderGlass glass=new QuickControlSliderGlass(inset/14f);
+            @Override public boolean dispatchKeyEvent(KeyEvent event){
+                glass.key(this,event);
+                return super.dispatchKeyEvent(event);
+            }
+            @Override public boolean onTouchEvent(MotionEvent event){
+                glass.touch(this,event);
+                return super.onTouchEvent(event);
+            }
+            @Override protected void onDetachedFromWindow(){glass.reset();super.onDetachedFromWindow();}
+            @Override protected void onFocusChanged(boolean focused,int direction,Rect previous){
+                super.onFocusChanged(focused,direction,previous);
+                if(!focused&&glass!=null)glass.reset();
+            }
+            @Override protected synchronized void onDraw(Canvas canvas){
+                if(!GlassStyle.liquidActive()){super.onDraw(canvas);return;}
+                int save=canvas.save();
+                if(android.os.Build.VERSION.SDK_INT>=17&&getLayoutDirection()==View.LAYOUT_DIRECTION_RTL){canvas.translate(getWidth(),0);canvas.scale(-1,1);}
+                glass.draw(canvas,getWidth(),getHeight(),getMax()==0?0:getProgress()/(float)getMax(),
+                        hasFocus()&&hasWindowFocus()?Color.BLACK:Color.WHITE,isEnabled());
+                canvas.restoreToCount(save);
+            }
+            @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(!focused)glass.reset();WallpaperAdjustment adjustment=adjustments.get(this);if(adjustment!=null){SettingsFocusMotion.row(adjustment.line,focused&&hasFocus());adjustment.style();}}};slider.setId(androidx.core.view.ViewCompat.generateViewId());slider.setTag(appearance?"appearance-"+property:(second?"second":"home")+"-wallpaper-"+property);slider.setMax((maximum-minimum)/scale);slider.setKeyProgressIncrement(increment);slider.setFocusable(true);slider.setFocusableInTouchMode(true);
+        slider.setContentDescription((second?tr("第二屏应用","Second-screen apps"):tr("首页应用","Home apps"))+"  "+caption);slider.setBackgroundDrawable(ControlStyle.action(unit,9,Color.TRANSPARENT,0));
         GradientDrawable track=new GradientDrawable();track.setColor(0x33ffffff);track.setCornerRadius(px(2));track.setSize(px(1),px(4));
         GradientDrawable progress=new GradientDrawable();progress.setColor(UiPalette.SLIDER_PROGRESS);progress.setCornerRadius(px(2));progress.setSize(px(1),px(4));
         LayerDrawable rail=new LayerDrawable(new Drawable[]{track,new ClipDrawable(progress,Gravity.START,ClipDrawable.HORIZONTAL)}){
             @Override protected void onBoundsChange(Rect bounds){int top=bounds.centerY()-px(2);super.onBoundsChange(new Rect(bounds.left,top,bounds.right,top+px(4)));}
         };rail.setId(0,android.R.id.background);rail.setId(1,android.R.id.progress);slider.setProgressDrawable(rail);
-        GradientDrawable thumb=new GradientDrawable();thumb.setColor(Color.WHITE);thumb.setCornerRadius(px(9));thumb.setSize(px(18),px(18));slider.setThumb(thumb);slider.setThumbOffset(px(9));slider.setPadding(px(9),0,px(9),0);if(android.os.Build.VERSION.SDK_INT>=21)slider.setSplitTrack(false);
-        line.addView(slider,new LinearLayout.LayoutParams(px(86.4f),-1));TextView value=muted(fade?"0.0s":minimum+"%",13);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*unit);value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(px(30.72f),-1);vp.leftMargin=px(6.24f);line.addView(value,vp);
+        GradientDrawable thumb=new GradientDrawable();thumb.setColor(Color.WHITE);thumb.setCornerRadius(px(9));thumb.setSize(px(18),px(18));slider.setThumb(thumb);slider.setThumbOffset(inset);slider.setPadding(padding,0,padding,0);if(android.os.Build.VERSION.SDK_INT>=21)slider.setSplitTrack(false);
+        LinearLayout.LayoutParams sliderSize=new LinearLayout.LayoutParams(px(86.4f)+2*extra,-1);
+        sliderSize.leftMargin=sliderSize.rightMargin=-extra;
+        line.addView(slider,sliderSize);TextView value=muted(fade?"0.0s":minimum+"%",13);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.08f*unit);value.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);LinearLayout.LayoutParams vp=new LinearLayout.LayoutParams(px(30.72f),-1);vp.leftMargin=px(6.24f);line.addView(value,vp);
         line.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,Color.TRANSPARENT,true));slider.setBackgroundColor(Color.TRANSPARENT);
         WallpaperAdjustment adjustment=new WallpaperAdjustment(slider,line,name,value,track,progress,thumb,second,property,caption,minimum,maximum,scale,step,appearance);
         adjustments.put(slider,adjustment);
@@ -468,8 +515,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     }
     private void cancelAdjustment(){if(activeAdjustment!=null)activeAdjustment.cancel();}
     private DisplayAppearanceChoice appearanceChoice(LinearLayout parent,String key,String title,String[] values,String[] names){DisplayAppearanceChoice choice=new DisplayAppearanceChoice(activity,desktopStore,key,title,values,names,new DisplayAppearanceChoice.Preview(){public void value(String property,Object value){if(preview!=null)preview.previewAppearance(property,value);}public void clear(String property){if(preview!=null)preview.clearAppearancePreview(property);}},this::wireDesktop);if("dock-limit".equals(key))choice.twoColumns();appearanceChoices.add(choice);parent.addView(choice,new LinearLayout.LayoutParams(-1,-2));return choice;}
-    private boolean checked(String key){switch(key){case DesktopSettingsStore.TOP_SHELF:return desktopStore.topShelf();case "time":return desktopStore.showTime();case "date":return desktopStore.showDate();case "seconds":return desktopStore.showSeconds();case "lunar-date":return desktopStore.showLunarDate();case "weather":return weatherStore.enabled();case "home-apps":return desktopStore.showHomeApps();case "dock-background":return desktopStore.showDockBackground();case "all-apps-names":return desktopStore.showAllAppsNames();case "dock-magnify":return desktopStore.dockMagnify();case "global-glass":return desktopStore.globalGlass();default:return false;}}
-    private DesktopSettingsRow choice(LinearLayout parent,String key,String title){DesktopSettingsRow b=setting(title,"","display-"+key);b.displayStyle();b.checked(false);b.setOnClickListener(v->{showPreview(v);saveError="";boolean value=!b.checked();try{switch(key){case DesktopSettingsStore.TOP_SHELF:desktopStore.savePhoneValue(key,value);break;case "time":desktopStore.showTime(value);break;case "date":desktopStore.showDate(value);break;case "seconds":desktopStore.showSeconds(value);break;case "lunar-date":desktopStore.showLunarDate(value);break;case "home-apps":desktopStore.showHomeApps(value);break;case "dock-background":desktopStore.showDockBackground(value);break;case "all-apps-names":desktopStore.showAllAppsNames(value);break;case "weather":weatherStore.enabled(value);activity.weatherSettingsChanged();break;case "dock-magnify":case "global-glass":desktopStore.saveAppearance(key,value);break;}}catch(java.io.IOException error){previewSaveFailed(error.getMessage());}refreshControls();});choices.put(key,b);activity.addSetting(parent,b);return b;}
+    private boolean checked(String key){switch(key){case DesktopSettingsStore.TOP_SHELF:return desktopStore.topShelf();case "time":return desktopStore.showTime();case "date":return desktopStore.showDate();case "seconds":return desktopStore.showSeconds();case "lunar-date":return desktopStore.showLunarDate();case "weather":return weatherStore.enabled();case "home-apps":return desktopStore.showHomeApps();case "dock-background":return desktopStore.showDockBackground();case "all-apps-names":return desktopStore.showAllAppsNames();case "dock-magnify":return desktopStore.dockMagnify();default:return false;}}
+    private DesktopSettingsRow choice(LinearLayout parent,String key,String title){DesktopSettingsRow b=setting(title,"","display-"+key);b.displayStyle();b.checked(false);b.setOnClickListener(v->{showPreview(v);saveError="";boolean value=!b.checked();try{switch(key){case DesktopSettingsStore.TOP_SHELF:desktopStore.savePhoneValue(key,value);break;case "time":desktopStore.showTime(value);break;case "date":desktopStore.showDate(value);break;case "seconds":desktopStore.showSeconds(value);break;case "lunar-date":desktopStore.showLunarDate(value);break;case "home-apps":desktopStore.showHomeApps(value);break;case "dock-background":desktopStore.showDockBackground(value);break;case "all-apps-names":desktopStore.showAllAppsNames(value);break;case "weather":weatherStore.enabled(value);activity.weatherSettingsChanged();break;case "dock-magnify":desktopStore.saveAppearance(key,value);break;}}catch(java.io.IOException error){previewSaveFailed(error.getMessage());}refreshControls();});choices.put(key,b);activity.addSetting(parent,b);return b;}
     private void collectControls(View view,List<View[]> rows){
         if(view.getVisibility()!=View.VISIBLE)return;
         if(view instanceof DisplayAppearanceChoice){
@@ -583,7 +630,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         if(tag.contains("wallpaper-fade"))return tr("调整桌面淡入时间。","Adjust the desktop fade-in duration.");
         if(tag.contains("home-blur-mode"))return tr("选择背景的模糊方式。","Choose how the background is blurred.");
         if(tag.equals("display-"+DesktopSettingsStore.TOP_SHELF))return tr("选中支持的首页应用时，内容封面覆盖首屏壁纸。","Show content as the wallpaper when a supported home app is focused.");
-        if(tag.equals("display-global-glass"))return tr("统一控制界面玻璃效果，关闭可减少模糊计算。","Control glass effects across the interface. Turn off to reduce blur processing.");
+        if(tag.startsWith("appearance-"+GlassStyle.KEY))return tr("应用于菜单栏、顶部按钮和弹窗。","Applies to the Dock, top buttons, and dialogs.");
         if(tag.equals("key-sounds"))return tr("控制遥控器操作时的按键音。","Play sounds for remote-control actions.");
         if(tag.startsWith("appearance-key-sound-theme"))return tr("选择按键音色，开启按键音后可试听。","Choose a sound style. Enable key sounds to hear it.");
         if(tag.startsWith("appearance-wall-")||tag.startsWith("wall-"))return tr("选择桌面背景的来源与更新方式。","Choose the desktop background and update mode.");
@@ -593,6 +640,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         return tr("调整左侧设置，查看右侧预览效果。","Adjust the settings and view the preview.");
     }
     private void refreshControls(){
+        updatePreviewInsets();
         for(WallpaperAdjustment adjustment:adjustments.values())if(!adjustment.draft.editing())adjustment.render(adjustment.committed());
         keySounds.checked(desktopStore.keySounds());
         for(Map.Entry<String,DesktopSettingsRow> entry:choices.entrySet())entry.getValue().checked(checked(entry.getKey()));

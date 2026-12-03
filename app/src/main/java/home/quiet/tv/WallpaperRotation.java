@@ -6,6 +6,12 @@ final class WallpaperRotation {
     private static final int[] MINUTE_PRESETS={60,300,600,900,1800,3600};
 
     static boolean valid(int seconds){return seconds>=MIN_SECONDS&&seconds<=MAX_SECONDS;}
+    static int dissolveMillis(int seconds){
+        if(seconds<5)return 700;
+        if(seconds<10)return 1000;
+        return seconds<30?1500:1800;
+    }
+    static float dissolveProgress(float t){return t*t*(3f-2f*t);}
     static int fromMinutes(int minutes){return minutes>=1&&minutes<=MAX_SECONDS/60?minutes*60:DEFAULT_SECONDS;}
     static int legacyMinutes(int seconds){return (seconds+59)/60;}
     static int[] presets(boolean minutes){return (minutes?MINUTE_PRESETS:SECOND_PRESETS).clone();}

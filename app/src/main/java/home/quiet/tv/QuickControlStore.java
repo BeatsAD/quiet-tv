@@ -18,7 +18,7 @@ final class QuickControlStore {
         items.removeAll(RETIRED_PANEL_ITEMS);
         PANEL_ITEMS=Collections.unmodifiableList(items);
     }
-    static final List<String> DEFAULT=Collections.unmodifiableList(Arrays.asList(SETTINGS,"network","bluetooth","keySounds","source","wallpaper","screensaver","mute","transfer","brightness","volume"));
+    static final List<String> DEFAULT=Collections.unmodifiableList(Arrays.asList(SETTINGS,"network","bluetooth","keySounds","source","wallpaper","screensaver","apps","transfer","brightness","volume"));
     static final int MAX_BUTTONS=8, RANGE_LIMIT=2;
     static final List<String> RANGES=Collections.unmodifiableList(Arrays.asList("brightness","volume","homeBlur","dockScale","dockMagnification"));
     // Legacy files and backups did not store the required entry's position.

@@ -64,6 +64,10 @@ final class PhoneSettingsServer extends NanoHTTPD {
     }
     void listen()throws IOException {start(15000,true);}
     String address(){return origin()+"/";}
+    synchronized String qrAddress(){
+        if(closed)return "";
+        return pairing.paired()?address():address()+"#pair="+pairingCode();
+    }
     String host(){return host;}
     boolean isClosed(){return closed;}
     synchronized String openAdbSession(){

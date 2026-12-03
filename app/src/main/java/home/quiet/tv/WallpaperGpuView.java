@@ -82,10 +82,11 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
     void interaction(int duration){engine.interaction(duration);}
     /** A one-shot acknowledgement after the queued settings have produced a frame. */
     void afterFrame(Runnable callback){engine.afterFrame(callback);}
-    void image(Bitmap bitmap){
+    void dissolve(float progress){engine.dissolve(progress);}
+    void image(Bitmap bitmap,boolean dissolve){
         if(destroyed)return;Bitmap owned=null;
         try{if(bitmap!=null)owned=bitmap.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){listener.failed("Background texture unavailable");return;}
-        Bitmap old=retained;retained=owned;engine.image(owned);if(old!=null)engine.recycle(old);
+        Bitmap old=retained;retained=owned;engine.image(owned,dissolve);if(old!=null)engine.recycle(old);
     }
     private void update(){View view=displayView();if(!destroyed&&engine!=null)engine.settings(active&&view.hasWindowFocus()&&view.getWindowVisibility()==VISIBLE&&view.isShown(),scene,strength,illumination,atmosphere);}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);if(engine!=null)update();}
@@ -93,7 +94,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
     @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);if(engine!=null)update();}
     @Override public void onSurfaceTextureAvailable(SurfaceTexture output,int width,int height){
         if(video!=null)video.lifecycle("texture_available","gl_output",output,width,height);
-        presented=false;engine.attach(output,width,height);if(retained!=null)engine.image(retained);update();
+        presented=false;engine.attach(output,width,height);if(retained!=null)engine.image(retained,false);update();
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture output,int width,int height){engine.resize(width,height);}
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture output){SurfaceTexture input=engine.input;if(video!=null&&input!=null)video.destroyed(input);engine.detach(output);return false;}
@@ -156,7 +157,23 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         Engine(Context context){this.context=context;thread.start();worker=new Handler(thread.getLooper());worker.post(()->clock=Choreographer.getInstance());}
         void recycle(Bitmap bitmap){worker.post(()->{if(image!=bitmap&&!bitmap.isRecycled())bitmap.recycle();});}
         void afterFrame(Runnable callback){worker.post(()->{frameReady=callback;if(callback!=null)request();});}
-        void image(Bitmap bitmap){worker.post(()->{if(closed)return;image=bitmap;upload();request();});}
+        private float imageProgress=1f;
+        void image(Bitmap bitmap,boolean dissolve){worker.post(()->{
+            if(closed)return;
+            try{
+                if(blur!=null){
+                    if(dissolve)blur.retainFrame(blurAmount);else blur.releaseFrame();
+                }
+                imageProgress=dissolve?0f:1f;
+                image=bitmap;upload();request();
+            }catch(RuntimeException|OutOfMemoryError error){fail(error);}
+        });}
+        void dissolve(float progress){worker.post(()->{
+            if(closed||imageProgress==1f)return;
+            imageProgress=progress;
+            if(progress==1f&&blur!=null)blur.releaseFrame();
+            request();
+        });}
         private void upload(){if(gl==null)return;if(imageTexture!=0){gl.removeTexture(imageTexture);imageTexture=0;}if(image!=null&&!image.isRecycled())imageTexture=gl.bitmap(image);if(blur!=null)blur.sourceChanged();}
         void settings(boolean active,String key,int amount,WeatherIllumination light,WeatherAtmosphere air){worker.post(()->{if(closed)return;boolean changed=!weather.equals(key);visible=active;if(changed||!visible){cancelCapture();if(!visible)nativePresented=false;}if(changed){lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();if(weather.isEmpty()&&!key.isEmpty()){if(sky!=null)sky.restart();}}weather=key;lighting=light;observations=air;blurAmount=amount;if(!visible){cancelDraw();lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();return;}if(sky!=null&&!weather.isEmpty())try{sky.atmosphere(observations);sky.illumination(lighting);if(changed)sky.scene(weather);}catch(Exception error){fail(error);}request();});}
         void transform(Matrix transform){Matrix copy=transform==null?new Matrix():new Matrix(transform);worker.post(()->{videoTransform.set(copy);request();});}
@@ -228,6 +245,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
                 else if(animated){if(sky==null){sky=new WeatherWallpaperRenderer(gl,timings);sky.cloudState(cloudState);weatherQuality=rememberWeatherQuality(weatherQuality);for(int q=0;q<weatherQuality;q++)sky.reduceLoad();sky.atmosphere(observations);sky.illumination(lighting);sky.scene(weather);if(weatherQuality>0)DiagnosticLog.info("wallpaper.weather.reduced","reuse quality="+weatherQuality);}if(lastTick!=0)time+=Math.min(.1,(started-lastTick)/1e9);lastTick=started;int w=Math.max(320,Math.min(weatherQuality>=3?480:weatherQuality==2?640:weatherQuality==1?960:1280,Math.round(width/16f)*16)),h=Math.max(1,Math.round(w*9f/16));int foregroundWidth=Math.min(width,1280),foregroundHeight=Math.max(1,Math.round(foregroundWidth*h/(float)w));if(weatherTarget==null||weatherTarget.w!=foregroundWidth||weatherTarget.h!=foregroundHeight){if(weatherTarget!=null)weatherTarget.destroy();weatherTarget=gl.new Target(foregroundWidth,foregroundHeight,1,false);}sky.render(time,w,h,foregroundWidth,foregroundHeight,weatherTarget.fbo);weatherCloudUpdated=sky.updatedCloud();texture=weatherTarget.textures[0];}
                 else if(image!=null){float ratio=(image.getWidth()/(float)image.getHeight())/(width/(float)height);if(ratio>1){crop[0]=(1-1/ratio)/2;crop[2]=1/ratio;}else{crop[1]=(1-ratio)/2;crop[3]=ratio;}}
                 if(texture==0)return;timings.stage("output");if(blur==null)blur=new ProgressiveWallpaperRenderer(gl);if(animated||video!=null)blur.sourceChanged();blur.render(texture,width,height,crop,blurAmount,1,0);
+                if(!animated&&video==null&&imageProgress<1f)blur.dissolve(imageProgress);
                 if(pendingCapture!=null&&!captureIssued){
                     try{timings.stage("readback");if(readback==null)readback=new WallpaperFrameReadback(gl);readback.capture(width,height,captureWidth,captureHeight);captureIssued=true;worker.post(pollCapture);}
                     catch(RuntimeException|OutOfMemoryError error){DiagnosticLog.error("wallpaper.backdrop.capture_failed",error);cancelCapture();}

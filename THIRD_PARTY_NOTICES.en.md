@@ -6,6 +6,7 @@ Quiet TV is independently maintained and based on [cleanyourtv](https://github.c
 
 | Project or resource | License and full text |
 | --- | --- |
+| [Prismal](https://github.com/styropyr0/Prismal) (Dock lens curve) | MIT, [license](app/src/main/assets/licenses/prismal-MIT.txt) |
 | cleanyourtv | MIT, [upstream license](app/src/main/assets/licenses/tv-vibehack-LICENSE.txt) |
 | [Aerial](https://github.com/pengchujin/aerial-tv) (reference for parts of the implementation) | MIT, Copyright (c) 2026 pengchujin, [full text](app/src/main/assets/licenses/aerial-MIT.txt) |
 | AndroidX (including Media3), ExoPlayer (Android 4.1–4.4 software-decoder adapter), ZXing | Apache-2.0, [full text](app/src/main/assets/licenses/libadb-Apache-2.0.txt) |

@@ -16,6 +16,8 @@ if (independent != (launcherId == 'home.quiet.tv.scopeqa')) throw new GradleExce
 if (!(launcherId in ['home.quiet.tv', 'com.coocaa.quiettv', 'com.ts.launcher', 'home.quiet.tv.scopeqa'])) throw new GradleException('Unsupported quietApplicationId')
 if (launcherId == 'com.ts.launcher' && (legacy || homeMode != 'standard')) throw new GradleException('Xiaomi main application requires Android 5+ and standard HOME mode')
 if (launcherId == 'com.ts.launcher' && providers.gradleProperty('quietHomeProxy').getOrElse('false') == 'true') throw new GradleException('Xiaomi main application owns HOME; do not build a HOME proxy with it')
+// Vendor and relay packages keep their TV feature requirement.
+def tabletHome = homeMode == 'standard' && (launcherId == 'home.quiet.tv' || independent)
 def minimumSdk = providers.gradleProperty('quietMinSdk').getOrElse(legacy ? (compatibility == 'legacy14' ? '14' : '19') : '21').toInteger()
 if ((legacy && minimumSdk != (compatibility == 'legacy14' ? 14 : 19)) || (!legacy && minimumSdk < 21)) throw new GradleException('Minimum SDK does not match compatibility profile')
 // Private weather configuration still takes precedence over the public default.
@@ -43,7 +45,7 @@ android {
         applicationId launcherId
         minSdk minimumSdk
         if (legacy) multiDexEnabled true
-        manifestPlaceholders = [leanbackRequired: !legacy, homeGuardAvailable: !legacy, legacyAdbGuardAvailable: legacy,
+        manifestPlaceholders = [leanbackRequired: !legacy && !tabletHome, homeGuardAvailable: !legacy, legacyAdbGuardAvailable: legacy,
             quietAppLabel: independent ? 'Quiet TV 2.0 测试' : 'Quiet TV', quietNativeHomeDirectBootAware: launcherId == 'home.quiet.tv']
         buildConfigField 'boolean', 'INDEPENDENT_BUILD', independent.toString()
         buildConfigField 'boolean', 'LEGACY_19', legacy.toString()

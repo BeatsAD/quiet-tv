@@ -7,7 +7,7 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewTreeObserver;
 
-/** One bounded settings snapshot supplies the sheet's frosted surface, without another player. */
+/** One bounded background snapshot supplies the sheet's glass surface. */
 final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listener {
     interface SourceState {
         boolean available();
@@ -26,11 +26,17 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private final Matrix imageMatrix=new Matrix();
     private final Matrix shadeMatrix=new Matrix();
     private Shader shade;
+    private LiquidGlassMaterial liquid;
+    private LiquidGlassLens edgeLens;
+    private boolean refractingSample;
     private float cornerRadius=SurfaceCorners.PANEL;
     private boolean prepared,light,capsule,translucentFallback;
+    private QuickControlGlass glass;
+    private boolean quickPanel,liquidOnly,alertDialog;
     private Runnable firstFrameReady,pendingReady;
     private volatile int generation;
     private final ManagementUi host;
+    private final boolean settingsSheet;
     private final GlassStyle glassStyle;
     private final DockBackdropDrawable.Background background;
     private SourceState sourceState;
@@ -55,7 +61,11 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         this(null,panel,unit,background,filter);
     }
     private SettingsSheetBackdrop(ManagementUi host,View panel,float unit,DockBackdropDrawable.Background background,java.util.concurrent.Executor filter){
-        this.host=host;this.glassStyle=GlassStyle.get(panel.getContext());glassStyle.observe(this);this.panel=panel;this.unit=unit;this.background=background;this.filter=filter;screenWidth=panel.getResources().getDisplayMetrics().widthPixels;screenHeight=panel.getResources().getDisplayMetrics().heightPixels;
+        android.content.Context context=panel.getContext();
+        while(context instanceof android.content.ContextWrapper && !(context instanceof android.app.Activity))
+            context=((android.content.ContextWrapper)context).getBaseContext();
+        settingsSheet=host instanceof AppManagementActivity || context instanceof AppManagementActivity;
+        this.host=host;this.glassStyle=GlassStyle.get(panel.getContext());refractingSample=glassStyle.refracting();glassStyle.observe(this);this.panel=panel;this.unit=unit;this.background=background;this.filter=filter;screenWidth=panel.getResources().getDisplayMetrics().widthPixels;screenHeight=panel.getResources().getDisplayMetrics().heightPixels;
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             @Override public void onViewAttachedToWindow(View view){if(followFocus)watchFocus();}
             @Override public void onViewDetachedFromWindow(View view){if(watchingFocus&&view.getViewTreeObserver().isAlive())view.getViewTreeObserver().removeOnPreDrawListener(focus);watchingFocus=false;windowFocused=false;release();}
@@ -63,28 +73,41 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     }
     // Plain dialogs and AlertDialogs keep their layouts/listeners; observe their window through the panel.
     void followWindowFocus(){followFocus=true;if(panel.getWindowToken()!=null)watchFocus();}
-    private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(background!=null&&image==null&&glassStyle.rendering())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
-    void release(){++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
-    @Override public void glassChanged(){
+    private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(background!=null&&image==null&&sampling())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
+    void release(){if(glass!=null)glass.source(null,false);++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;edgeLens=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
+    @Override public void glassChanged(boolean samplingChanged){
+        if(alertDialog)ControlStyle.alertMessageColor(panel,glassStyle.mode()==GlassStyle.Mode.LIQUID);
+        boolean nextRefracting=glassStyle.refracting();
+        if(glass==null&&glassStyle.mode()!=GlassStyle.Mode.LIQUID&&!samplingChanged&&nextRefracting==refractingSample){invalidateSelf();return;}
+        refractingSample=nextRefracting;
         Runnable pending=firstFrameReady;
         release();
         shade=null;
         if(!translucentFallback)panel.setAlpha(1f);
         if(panel.getWindowToken()!=null){
             if(pending!=null)prepareFirstFrame(pending);
-            else if(glassStyle.rendering()&&panel.isShown()&&panel.hasWindowFocus()
+            else if(sampling()&&panel.isShown()&&panel.hasWindowFocus()
                     &&(!translucentFallback||panel.getAlpha()>0f))prepare(true,null);
         }
         invalidateSelf();
     }
+    SettingsSheetBackdrop liquidOnly(){liquidOnly=true;return this;}
+    SettingsSheetBackdrop alertDialog(){
+        alertDialog=true;
+        ControlStyle.alertMessageColor(panel,glassStyle.mode()==GlassStyle.Mode.LIQUID);
+        return this;
+    }
+    private boolean sampling(){return glassStyle.rendering()&&(!liquidOnly||glassStyle.mode()==GlassStyle.Mode.LIQUID);}
     void refresh(){prepare(true,null);}
     void hostWindowFocusLost(){
         if(!refreshOnHostBlur)return;
         refreshOnHostBlur=false;
-        if(glassStyle.rendering()&&panel.getWindowToken()!=null&&panel.isShown()&&panel.hasWindowFocus())prepare(true,null);
+        if(sampling()&&panel.getWindowToken()!=null&&panel.isShown()&&panel.hasWindowFocus())prepare(true,null);
     }
     void light(){light=true;shade=null;invalidateSelf();}
+    boolean refractsEdges(){return image!=null&&refractingSample;}
     SettingsSheetBackdrop cornerRadius(float radius){cornerRadius=radius;invalidateSelf();return this;}
+    void quickPanel(QuickControlCards cards){quickPanel=true;glass=cards.attachGlass(null);}
     SettingsSheetBackdrop capsule(){capsule=true;return this;}
     SettingsSheetBackdrop translucentFallback(){translucentFallback=true;return this;}
     SettingsSheetBackdrop sourceState(SourceState state){sourceState=state;return this;}
@@ -93,12 +116,13 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         firstFrameReady=complete;
         prepare(false,()->{firstFrameReady=null;complete.run();});
     }
-    boolean ready(){return prepared||!glassStyle.rendering();}
+    boolean ready(){return prepared||!sampling();}
     private Bitmap snapshot(){
-        int width=320,height=Math.max(1,Math.round(width*screenHeight/screenWidth));
+        int width=glassStyle.mode()==GlassStyle.Mode.LIQUID?480:320,height=Math.max(1,Math.round(width*screenHeight/screenWidth));
         Bitmap snapshot=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
         try{
             Canvas canvas=new Canvas(snapshot);
+            if(glassStyle.mode()==GlassStyle.Mode.LIQUID)canvas.drawColor(Color.BLACK);
             canvas.scale(width/screenWidth,height/screenHeight);
             SettingsFocusDrawable.sampleBackdrop(()->background.draw(canvas,paint));
             return snapshot;
@@ -112,8 +136,9 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     void prepareForFocusedWindow(Runnable ready){prepare(true,ready);}
     private void prepare(boolean refresh,Runnable complete){
         if(complete!=null)pendingReady=complete;
-        if(background==null||!glassStyle.rendering()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
+        if(background==null||!sampling()){Runnable notify=pendingReady;release();prepared=true;if(!translucentFallback)panel.setAlpha(1f);if(notify!=null)notify.run();return;}
         if(sourceState!=null&&!sourceState.available()){
+            if(glass!=null)glass.source(null,false);
             ++generation;refreshOnHostBlur=false;shaderImage=null;imageShader=null;paint.setShader(null);
             if(image!=null){image.recycle();image=null;}
             prepared=true;if(!translucentFallback)panel.setAlpha(1f);
@@ -126,9 +151,14 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         Bitmap captured;
         try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
-        if(sourceState!=null&&sourceState.preblurred()){
+        boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
+        if(refractingSample||liquidPanel||sourceState!=null&&sourceState.preblurred()){
             ++generation;
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
+            if(liquidPanel){
+                if(glass==null)glass=QuickControlGlass.settings(null);
+                glass.source(captured,refractingSample);
+            }
             if(previous!=null)previous.recycle();
             prepared=true;
             invalidateSelf();
@@ -183,9 +213,11 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         canvas.restoreToCount(layer);
     }
     private void drawSurface(Canvas canvas,Path outline){
-        if(area.isEmpty())return;
+        if(area.isEmpty() || liquidOnly&&glassStyle.mode()!=GlassStyle.Mode.LIQUID)return;
         if(!glassStyle.rendering()&&image!=null)release();
         float radius=capsule?area.height()/2:(light?18:cornerRadius)*unit;
+        if(glassStyle.mode()==GlassStyle.Mode.LIQUID){drawLiquid(canvas,outline,radius);return;}
+        if(glassStyle.mode()==GlassStyle.Mode.TRANSLUCENT){drawTranslucent(canvas,outline,radius);return;}
         paint.setShader(null);
         if(image!=null||!translucentFallback){
             paint.setColor(light?0xffcdd4e2:Color.BLACK);
@@ -194,12 +226,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             paint.clearShadowLayer();
         }
         if(image!=null){
-            if(shaderImage!=image){shaderImage=image;imageShader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
-            panel.getLocationOnScreen(position);
-            imageMatrix.setScale(screenWidth/image.getWidth(),screenHeight/image.getHeight());
-            imageMatrix.postTranslate(-position[0],-position[1]);
-            imageShader.setLocalMatrix(imageMatrix);
-            paint.setShader(imageShader);
+            backdropShader();
             drawShape(canvas,outline,radius);
             paint.setShader(null);
             paint.setColor(light?0xf2d4dae8:DARK_TINT);
@@ -217,13 +244,59 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         if(capsule){paint.setShader(null);paint.setColor(image==null?0xff454641:0x88545550);drawShape(canvas,outline,radius);return;}
         drawShape(canvas,outline,radius);
         paint.setShader(null);
+        drawEdge(canvas,outline,radius);
+    }
+    private void backdropShader(){
+        if(shaderImage!=image){shaderImage=image;imageShader=new BitmapShader(image,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);}
+        panel.getLocationOnScreen(position);
+        imageMatrix.setScale(screenWidth/image.getWidth(),screenHeight/image.getHeight());
+        imageMatrix.postTranslate(-position[0],-position[1]);
+        imageShader.setLocalMatrix(imageMatrix);
+        paint.setShader(imageShader);
+    }
+    private void drawTranslucent(Canvas canvas,Path outline,float radius){
+        paint.setShader(null);
+        paint.setColor(light?0xe6cdd4e2:capsule?LiquidGlassMaterial.TRANSLUCENT_CONTROL:LiquidGlassMaterial.TRANSLUCENT_PANEL);
+        drawShape(canvas,outline,radius);
+        if(!capsule)drawEdge(canvas,outline,radius);
+    }
+    private void drawLiquid(Canvas canvas,Path outline,float radius){
+        if(glass!=null && glass.align(panel)){
+            if(edgeLens==null)edgeLens=new LiquidGlassLens(settingsSheet?LiquidGlassLens.Surface.SETTINGS:
+                    capsule?LiquidGlassLens.Surface.CLEAR_CONTROL:LiquidGlassLens.Surface.CLEAR_PANEL);
+            if(quickPanel){
+                glass.draw(canvas,area,radius,unit,edgeLens);
+                glass.updateHeadings();
+            }else{
+                // Contrast follows the material across the whole sheet, independent of focus.
+                glass.drawReadable(canvas,area,outline,radius,unit,edgeLens,light);
+            }
+        }else{
+            if(quickPanel)glass.restoreHeadings();
+            paint.setShader(null);
+            paint.setColor(light?0xe6d4dae8:quickPanel?LiquidGlassMaterial.QUICK_PANEL_TINT:0xcb353940);
+            drawShape(canvas,outline,radius);
+        }
+        if(settingsSheet){
+            paint.setShader(null);
+            if(!alertDialog){
+                paint.setColor(UiPalette.CONTROL);
+                drawShape(canvas,outline,radius);
+            }
+            drawEdge(canvas,outline,radius,UiPalette.EDGE);
+            return;
+        }
+        if(liquid==null)liquid=new LiquidGlassMaterial();
+        liquid.drawReflection(canvas,area,outline,radius,unit);
+    }
+    private void drawEdge(Canvas canvas,Path outline,float radius){
+        drawEdge(canvas,outline,radius,light?0xe6ffffff:DARK_EDGE);
+    }
+    private void drawEdge(Canvas canvas,Path outline,float radius,int color){
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(.75f*unit);
-        paint.setColor(light?0xe6ffffff:DARK_EDGE);
-        if(outline==null){
-            area.inset(.375f*unit,.375f*unit);
-            radius-=.375f*unit;
-        }
+        paint.setColor(color);
+        if(outline==null){area.inset(.375f*unit,.375f*unit);radius-=.375f*unit;}
         drawShape(canvas,outline,radius);
         paint.setStyle(Paint.Style.FILL);
     }
