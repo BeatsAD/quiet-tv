@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
@@ -18,7 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Draws one moving focus surface between the card backgrounds and their content. */
-final class QuickControlCards extends LinearLayout {
+final class QuickControlCards extends LinearLayout implements GlassStyle.Listener {
     private static final int OFF_FILL = 0x24ffffff;
     private static final LinearInterpolator LINEAR_TIME = new LinearInterpolator();
     private final Map<View, Card> cards = new LinkedHashMap<>();
@@ -28,24 +29,75 @@ final class QuickControlCards extends LinearLayout {
     private final RectF plate = new RectF();
     private final RectF destination = new RectF();
     private final float corner;
+    private final float unit;
+    private final GlassStyle glassStyle;
     private View preview;
+    private QuickControlGlass glass;
+    private final Map<android.widget.TextView,QuickGlassContrast.Ink> headings = new LinkedHashMap<>();
+
+    void heading(android.widget.TextView text, View... icons){
+        View[] items=new View[icons.length+1];
+        items[0]=text;
+        System.arraycopy(icons,0,items,1,icons.length);
+        headings.put(text,new QuickGlassContrast.Ink(items));
+    }
+    private void headingColor(android.widget.TextView text,QuickGlassContrast.Ink ink,int color){
+        if(text.getCurrentTextColor()==color)return;
+        text.setTextColor(color);
+        for(int i=1;i<ink.items.length;i++){
+            android.widget.ImageView icon=(android.widget.ImageView)ink.items[i];
+            ((QuickControlIcon)icon.getDrawable()).color(color);
+        }
+    }
+
+    void updateHeadings(){
+        for(Map.Entry<android.widget.TextView,QuickGlassContrast.Ink> entry:headings.entrySet()){
+            android.widget.TextView text=entry.getKey();
+            if(text.getVisibility()!=View.VISIBLE)continue;
+            int color=glass.chooseInk(entry.getValue());
+            headingColor(text,entry.getValue(),color);
+        }
+    }
+    void restoreHeadings(){
+        for(Map.Entry<android.widget.TextView,QuickGlassContrast.Ink> entry:headings.entrySet())
+            headingColor(entry.getKey(),entry.getValue(),UiPalette.TEXT);
+    }
+    private final android.view.ViewTreeObserver.OnScrollChangedListener glassScroll = this::scrollGlass;
+
+    private void scrollGlass() {
+        if (glass != null && glassStyle.mode() == GlassStyle.Mode.LIQUID) invalidate();
+    }
+
+    void glassFrameChanged(boolean released) {
+        if (released) for (Card card : cards.values()) card.edge = null;
+        invalidate();
+    }
+
+    QuickControlGlass attachGlass(View settingsStage) {
+        glass = new QuickControlGlass(this, settingsStage);
+        return glass;
+    }
     private ValueAnimator animator;
     private TabSlideCurve left, top, right, bottom;
 
     interface Ink { void update(int color, boolean focused, boolean on); }
 
-    static int trackTint(int ink) { return ink == UiPalette.INK ? 0x33000000 : 0x55ffffff; }
+    static int trackTint(int ink) { return ink == UiPalette.INK || ink == Color.BLACK ? 0x33000000 : 0x55ffffff; }
 
     private static final class Card {
         final View view;
         final Ink ink;
+        final QuickGlassContrast.Ink materialInk;
         final RectF bounds = new RectF();
         boolean on;
         boolean focused;
         boolean appearanceDirty = true;
         int color = UiPalette.TEXT;
+        LiquidGlassMaterial film;
+        LiquidGlassLens edge;
 
-        Card(View view, Ink ink) {
+        Card(View view, Ink ink, View[] items) {
+            materialInk=new QuickGlassContrast.Ink(items);
             this.view = view;
             this.ink = ink;
         }
@@ -53,15 +105,16 @@ final class QuickControlCards extends LinearLayout {
 
     QuickControlCards(Context context, float unit) {
         super(context);
+        this.unit = unit;
+        glassStyle = GlassStyle.get(context);
         corner = SurfaceCorners.CARD * unit;
-        inkMask.setColor(0xff191919);
         inkMask.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
         setOrientation(VERTICAL);
         setClipChildren(false);
     }
 
-    void register(View focusView, View cardView, Ink ink) {
-        cards.put(focusView, new Card(cardView, ink));
+    void register(View focusView, View cardView, Ink ink, View... items) {
+        cards.put(focusView, new Card(cardView, ink, items));
         // The container supplies the focus highlight, including for the range's inner view.
         if (android.os.Build.VERSION.SDK_INT >= 26) Api26.disableSystemHighlight(focusView);
     }
@@ -116,7 +169,22 @@ final class QuickControlCards extends LinearLayout {
         invalidate();
     }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        glassStyle.observe(this);
+        getViewTreeObserver().addOnScrollChangedListener(glassScroll);
+    }
+
+    @Override public void glassChanged(boolean samplingChanged) {
+        for(Card card:cards.values())card.appearanceDirty=true;
+        if(glassStyle.mode()!=GlassStyle.Mode.LIQUID)restoreHeadings();
+        invalidate();
+    }
+
     @Override protected void onDetachedFromWindow() {
+        glassStyle.forget(this);
+        getViewTreeObserver().removeOnScrollChangedListener(glassScroll);
+        if (glass != null) glass.source(null, false);
         clearPlate();
         super.onDetachedFromWindow();
     }
@@ -199,24 +267,39 @@ final class QuickControlCards extends LinearLayout {
     }
 
     @Override protected void dispatchDraw(Canvas canvas) {
+        boolean film = glassStyle.mode() == GlassStyle.Mode.LIQUID;
         // The plate uses content coordinates and scrolls and clips with the cards.
+        boolean sampled = film && glass != null && glass.align(this);
         for (Card card : cards.values()) {
             readBounds(card);
-            paint.setColor(card.on ? UiPalette.TEXT : OFF_FILL);
-            SurfaceCorners.draw(canvas, card.bounds, corner, corner, paint);
+            if (sampled) {
+                if (card.edge == null) card.edge = new LiquidGlassLens(LiquidGlassLens.Surface.CLEAR_PANEL);
+                boolean darkInk = glass.chooseInk(card.materialInk) == Color.BLACK;
+                glass.drawReadable(canvas, card.bounds, null, corner, unit, card.edge, darkInk);
+            }
+            // In liquid glass the sound glyph conveys on/off. The moving plate alone shows focus.
+            if(!sampled){
+                paint.setColor(film ? 0x55121b25 : card.on ? UiPalette.TEXT : OFF_FILL);
+                SurfaceCorners.draw(canvas, card.bounds, corner, corner, paint);
+            }
+            if(film){
+                if(card.film==null)card.film=new LiquidGlassMaterial();
+                card.film.drawReflection(canvas,card.bounds,corner,unit);
+            }
         }
 
         Card selected = selectedCard();
         if (selected == null || selected.bounds.isEmpty()) clearPlate();
         if (!plate.isEmpty()) {
-            paint.setColor(UiPalette.TEXT);
+            paint.setColor(Color.WHITE);
             SurfaceCorners.draw(canvas, plate, corner, corner, paint);
         }
 
         boolean sliding = !plate.equals(destination);
         for (Card card : cards.values()) {
             boolean focused = card == selected;
-            int color = card.on || !sliding && focused ? UiPalette.INK : UiPalette.TEXT;
+            int color = sampled ? card.materialInk.color : !film && card.on ? UiPalette.INK : UiPalette.TEXT;
+            if (focused && !sliding) color = film ? Color.BLACK : UiPalette.INK;
             if (card.appearanceDirty || card.color != color || card.focused != focused) {
                 card.appearanceDirty = false;
                 card.color = color;
@@ -229,6 +312,7 @@ final class QuickControlCards extends LinearLayout {
             int layer = canvas.saveLayer(scratch.left, scratch.top, scratch.right, scratch.bottom,
                     null, Canvas.ALL_SAVE_FLAG);
             super.dispatchDraw(canvas);
+            inkMask.setColor(film ? Color.BLACK : 0xff191919);
             SurfaceCorners.draw(canvas, plate, corner, corner, inkMask);
             canvas.restoreToCount(layer);
         } else {

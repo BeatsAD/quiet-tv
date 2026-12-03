@@ -1,6 +1,9 @@
 package home.quiet.tv;
 
 import android.graphics.*;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.*;
 import android.view.View;
 import android.widget.*;
@@ -13,6 +16,9 @@ final class WallpaperBlur {
     private final FrameLayout host;
     private final Snapshot source;
     private final ImageView overlay,secondOverlay;
+    private ImageView dissolveSource;
+    private float dissolveFraction;
+    private int filteredGeneration=-1;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Runnable capture=this::capture;
@@ -70,6 +76,29 @@ final class WallpaperBlur {
     // ImageView.setAlpha(int) changes drawable opacity on a 0-255 scale; use View's float overload.
     private void clear(){overlay.setVisibility(View.GONE);overlay.setImageDrawable(null);overlay.setAlpha(1f);secondOverlay.setVisibility(View.GONE);secondOverlay.setImageDrawable(null);}
     void sourceChanged(){++generation;record("invalidate","reason=source_changed");clear();invalidate();}
+    // Blur each endpoint once. The two page overlays keep their own scroll opacity.
+    void beginDissolve(ImageView next){
+        dissolveSource=next;dissolveFraction=0f;++generation;invalidate();
+    }
+    void dissolve(float fraction){
+        dissolveFraction=fraction;
+        blendOverlay(overlay);blendOverlay(secondOverlay);
+        if(fraction==1f){dissolveSource=null;++generation;}
+    }
+    private void blendOverlay(ImageView view){
+        if(!(view.getDrawable() instanceof LayerDrawable))return;
+        Drawable next=((LayerDrawable)view.getDrawable()).getDrawable(1);
+        next.setAlpha(Math.round(255*dissolveFraction));
+        if(dissolveFraction==1f)view.setImageDrawable(next);
+    }
+    private void setFiltered(ImageView view,Bitmap image){
+        Drawable old=view.getDrawable();
+        if(dissolveSource==null||old==null||image==null){view.setImageBitmap(image);return;}
+        if(old instanceof LayerDrawable)old=((LayerDrawable)old).getDrawable(0);
+        Drawable next=new BitmapDrawable(host.getResources(),image);
+        view.setImageDrawable(new LayerDrawable(new Drawable[]{old,next}));
+        blendOverlay(view);
+    }
     void weatherSourceChanged(boolean live){
         liveWeather=live;weatherRetries=2;sourceChanged();
     }
@@ -95,7 +124,7 @@ final class WallpaperBlur {
     void active(boolean value){boolean changed=active!=value;active=value;if(changed)record("state","reason=activity_changed");if(!value){++generation;cancelCapture();}else invalidate();}
     private boolean canCapture(){return !destroyed&&active&&!suspended&&bitmapOutput()&&(nativeVideo?(firstAmount>0&&progress<1||secondAmount>0&&progress>0):firstAmount>0||secondAmount>0);}
     void invalidate(){
-        if(!canCapture())return;
+        if(!canCapture()||dissolveSource!=null&&filteredGeneration==generation)return;
         dirty=true;if(scheduled||busy)return;scheduled=true;
         int interval=nativeVideo?(amount>0?100:1000):66;
         long delay=Math.max(0,capturedAt+interval-SystemClock.uptimeMillis());
@@ -107,7 +136,10 @@ final class WallpaperBlur {
         final int first=firstAmount,second=secondAmount;final boolean nativeFrame=nativeVideo;
         busy=true;dirty=false;capturedAt=SystemClock.uptimeMillis();
         final long captureId=++captures,started=capturedAt;record("capture","capture="+captureId+" requestedGeneration="+version+" width="+width+" height="+height);
-        try{source.capture(width,height,image->filter(image,version,width,height,first,second,nativeFrame,captureId,started));}
+        try{
+            if(dissolveSource!=null)filter(still(width,height,dissolveSource),version,width,height,first,second,nativeFrame,captureId,started);
+            else source.capture(width,height,image->filter(image,version,width,height,first,second,nativeFrame,captureId,started));
+        }
         catch(RuntimeException|OutOfMemoryError e){DiagnosticLog.error("wallpaper.blur.capture_failed",e);completed();}
     }
     private void completed(){busy=false;if(dirty||nativeVideo&&Build.VERSION.SDK_INT>=24)invalidate();}
@@ -131,7 +163,8 @@ final class WallpaperBlur {
             final long filtered=SystemClock.uptimeMillis();Bitmap ready=a,other=b;main.post(()->{
                 if(ready!=null||other!=null){
                     if(valid(version,nativeFrame)){
-                        overlay.setImageBitmap(ready);secondOverlay.setImageBitmap(other==ready?null:other);
+                        setFiltered(overlay,ready);setFiltered(secondOverlay,other==ready?null:other);
+                        filteredGeneration=version;
                         renderBitmap();
                         submitted++;lastSuccess=SystemClock.uptimeMillis();record("submit","capture="+captureId+" requestedGeneration="+version+" captureMs="+(queued-started)+" queueWaitMs="+(filterStarted-queued)+" filterMs="+(filtered-filterStarted)+" commitWaitMs="+(lastSuccess-filtered));
                     }else{discarded++;record("discard","capture="+captureId+" stage=before_submit reason="+invalidReason(version,nativeFrame));if(ready!=null)ready.recycle();if(other!=null&&other!=ready)other.recycle();}
@@ -141,6 +174,14 @@ final class WallpaperBlur {
         });
     }
     void destroy(){destroyed=true;active(false);worker.shutdownNow();clear();if(Build.VERSION.SDK_INT>=31)Api31.apply(host,0);}
+    /** Capture the incoming center crop at full opacity even at the first animation frame. */
+    static Bitmap still(int width,int height,ImageView view){
+        Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(image);canvas.drawColor(Color.BLACK);
+        canvas.scale(width/(float)Math.max(1,view.getWidth()),height/(float)Math.max(1,view.getHeight()));
+        view.draw(canvas);
+        return image;
+    }
     /** Each layer occupies the viewport; View.draw alone does not apply its alpha. */
     static Bitmap snapshot(int width,int height,Bitmap video,View... layers){
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.drawColor(Color.BLACK);

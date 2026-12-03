@@ -183,7 +183,7 @@ final class SettingsHubPanel extends ManagementPanel {
         sizeLine.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,activity.px(17.92f*.75f));
         sizeLine.setTextColor(UiPalette.TEXT);
         sheet.body.addView(sizeLine);
-        TextView noteLine=activity.label(activity.tr("仅清理壁纸缩略图、图标库缓存与过期临时文件，不会删除已上传壁纸、应用图标和桌面设置。","Clears only wallpaper thumbnails, icon library cache, and stale temporary files. Uploaded wallpapers, app icons, and desktop settings are kept."),12);
+        TextView noteLine=activity.label(activity.tr("仅清理缩略图、图标缓存和过期临时文件。壁纸、应用图标和桌面设置会保留。","Clears only wallpaper thumbnails, icon library cache, and stale temporary files. Uploaded wallpapers, app icons, and desktop settings are kept."),12);
         noteLine.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,activity.px(15.36f*.75f));
         noteLine.setTextColor(UiPalette.SECONDARY);
         sheet.body.addView(noteLine);

@@ -35,11 +35,15 @@ final class WallpaperVideo {
         if(reported>0&&!Float.isInfinite(reported))return reported;
         return sampled>0&&!Float.isInfinite(sampled)?sampled:0;
     }
+    static boolean unsupportedOnApi(int sdk,String mime){
+        return sdk<21&&"video/hevc".equalsIgnoreCase(mime);
+    }
     static VideoDiagnostics.Failure rejected(String stage,String reason){
         String message;
         switch(reason){
             case "file_size_invalid":message="视频文件为空，请重新选择 / Video file is empty; choose another file";break;
             case "no_video_track":message="文件中未找到视频轨道，请选择包含画面的视频 / No video track found; choose a file containing video";break;
+            case "hevc_unsupported_api":message="当前安卓版本不支持 HEVC (H.265) 视频，请转换为 H.264 (MP4) 后重试 / HEVC (H.265) video is not supported on this Android version; convert to H.264 (MP4) and retry";break;
             case "encrypted_sample":case "encrypted_track":case "drm_metadata":message="暂不支持加密视频，请使用未加密的视频 / Encrypted video is not supported; use unencrypted video";break;
             default:message="无法解析视频容器或编码信息，请尝试其他视频；详情见诊断日志 / Unable to parse video container or codec data; try another video; see diagnostics";
         }
@@ -60,6 +64,7 @@ final class WallpaperVideo {
             }
             if(format==null)throw rejected(stage,"no_video_track");
             stage="metadata";Info info=new Info();info.mime=format.getString(MediaFormat.KEY_MIME);
+            if(unsupportedOnApi(Build.VERSION.SDK_INT,info.mime))throw rejected("tracks","hevc_unsupported_api");
             info.width=format.containsKey(MediaFormat.KEY_WIDTH)?Math.max(0,format.getInteger(MediaFormat.KEY_WIDTH)):0;
             info.height=format.containsKey(MediaFormat.KEY_HEIGHT)?Math.max(0,format.getInteger(MediaFormat.KEY_HEIGHT)):0;
             if(format.containsKey("sar-width")&&format.containsKey("sar-height")){int sw=format.getInteger("sar-width"),sh=format.getInteger("sar-height");if(sw>0&&sh>0)info.pixelRatio=sw/(float)sh;}

@@ -8,7 +8,7 @@ import android.os.Build;
 import android.view.animation.PathInterpolator;
 
 /** Settings-only lifted surface. HOME keeps its existing artwork and feedback. */
-final class SettingsFocusDrawable extends Drawable {
+final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listener {
     private static final SettingsFocusShadow SHADOW = new SettingsFocusShadow();
     private static int backdropSampleDepth;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -16,6 +16,8 @@ final class SettingsFocusDrawable extends Drawable {
     private final float unit,radius;
     private final int fill,border;
     private final boolean row,primary;
+    private GlassStyle glassControl;
+    private LiquidGlassMaterial film;
     private boolean focused,frosted,focusOutline;
     private float lift;
     private ValueAnimator animator;
@@ -33,6 +35,8 @@ final class SettingsFocusDrawable extends Drawable {
     }
     SettingsFocusDrawable outlineOnFocus(){focusOutline=true;invalidateSelf();return this;}
     SettingsFocusDrawable frosted(){frosted=true;invalidateSelf();return this;}
+    SettingsFocusDrawable liquidControl(GlassStyle style){glassControl=style;style.observe(this);return this;}
+    @Override public void glassChanged(boolean samplingChanged){invalidateSelf();}
     static Shader focusFill(float top,float bottom){return new LinearGradient(0,top,0,bottom,UiPalette.TEXT,UiPalette.TEXT,Shader.TileMode.CLAMP);}
     static Shader frostedFill(float top,float bottom){return new LinearGradient(0,top,0,bottom,0xadffffff,0x99ffffff,Shader.TileMode.CLAMP);}
     static int selectedFill(){return UiPalette.SELECTED;}
@@ -59,19 +63,32 @@ final class SettingsFocusDrawable extends Drawable {
         area.set(getBounds());
         float corner=SurfaceCorners.radius(area,radius,unit);
         boolean focused=this.focused&&!backdropSampling();
+        boolean liquid=GlassStyle.liquidActive();
+        boolean bubble=liquid&&glassControl!=null&&!row&&alpha>0;
         if(row){if(focused&&!SettingsFocusMotion.reduced())area.inset(3*unit-(3*unit+Math.min(area.width()*.01f,3*unit))*lift,3*unit-(3*unit+area.height()*.01f)*lift);else area.inset(3*unit,3*unit);}
         paint.setAlpha(alpha);
         if(focused){
-            paint.setShader(frosted?frostedFill(area.top,area.bottom):null);
-            if(!frosted){
-                if(!SettingsFocusMotion.reduced())SHADOW.draw(canvas,getBounds(),area,corner,unit,Math.round(68*lift*alpha/255));
-                paint.setColor(UiPalette.TEXT);
+            paint.setShader(frosted&&!liquid?frostedFill(area.top,area.bottom):null);
+            if(!frosted||liquid){
+                if(!liquid&&!SettingsFocusMotion.reduced())SHADOW.draw(canvas,getBounds(),area,corner,unit,Math.round(68*lift*alpha/255));
+                paint.setColor(Color.WHITE);
                 paint.setAlpha(alpha);
             }
         }
         else if(primary){paint.setShader(null);paint.setColor(UiPalette.SELECTED);paint.setAlpha(Color.alpha(UiPalette.SELECTED)*alpha/255);}
-        else{paint.setShader(null);paint.setColor(state(android.R.attr.state_selected)?selectedFill():fill);paint.setAlpha(Color.alpha(paint.getColor())*alpha/255);}
+        else{
+            paint.setShader(null);
+            boolean selected=state(android.R.attr.state_selected);
+            paint.setColor(selected?selectedFill():fill);
+            paint.setAlpha(Color.alpha(paint.getColor())*alpha/255);
+        }
         if(row&&!focused&&fill!=0)canvas.drawRect(getBounds(),paint);else SurfaceCorners.draw(canvas,area,corner,corner,paint);paint.setShader(null);
+        if(liquid&&focused)return;
+        if(bubble){
+            if(film==null)film=new LiquidGlassMaterial();
+            film.drawReflection(canvas,area,corner,unit);
+            return;
+        }
         if(border!=0&&!focused||focused&&(frosted||focusOutline)){int edge=focused?0xb8ffffff:border;float stroke=.75f*unit;area.inset(stroke/2,stroke/2);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(edge);paint.setAlpha(Color.alpha(edge)*alpha/255);SurfaceCorners.draw(canvas,area,Math.max(0,corner-stroke/2),Math.max(0,corner-stroke/2),paint);paint.setStyle(Paint.Style.FILL);}
     }
     @Override public void jumpToCurrentState(){if(animator!=null)animator.cancel();lift=focused?1:0;invalidateSelf();}

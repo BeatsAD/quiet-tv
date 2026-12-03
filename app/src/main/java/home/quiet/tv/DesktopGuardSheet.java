@@ -30,7 +30,7 @@ final class DesktopGuardSheet {
     private void heading(String value){TextView view=text(value,17.28f,25.92f,UiPalette.TEXT);QuickControlPreviewView.weight(view,500);block(view,0,10.24f);}
     private void identify(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});}
     private Button button(String title,String tag,Runnable action,boolean primary){Button view=ui.button(title,action);identify(view,tag);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(p(17.28f),p(9.6f),p(17.28f),p(9.6f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?UiPalette.SELECTED:UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());view.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));return view;}
-    private LinearLayout actions(){LinearLayout row=ui.row();row.setGravity(Gravity.END);row.setClipChildren(false);row.setClipToPadding(false);block(row,30,0);row.getLayoutParams().height=p(46.08f);return row;}
+
     private Button action(LinearLayout row,String title,String tag,Runnable action,boolean primary){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-1);if(row.getChildCount()>0)lp.leftMargin=p(10);Button b=button(title,tag,action,primary);row.addView(b,lp);return b;}
     private DesktopSettingsRow row(LinearLayout group,String title,String value,String tag,Runnable operation,boolean available){
         if(group.getChildCount()>0){
@@ -106,13 +106,14 @@ final class DesktopGuardSheet {
         if(!open())return;
         String target=focus;sheet.heading.setText("桌面管理");sheet.body.removeAllViews();releaseGuide();sheet.settingsActions(false);
         close.setText(screen.equals("home")?"关闭":"返回");close.setContentDescription(close.getText());
-        close.setVisibility(screen.equals("confirm")?View.GONE:View.VISIBLE);
+        sheet.actions.removeAllViews();
         if(screen.equals("computer"))computer();
         else if(screen.equals("setup"))setup();
         else if(screen.equals("confirm"))confirmation();
         else home();
         if(!error.isEmpty())copy(error,false);
         if(!result.isEmpty())copy(result,true);
+        sheet.prompt(screen.equals("confirm"));
         focus=target;restoreFocus();
     }
     private void home(){
@@ -219,8 +220,11 @@ final class DesktopGuardSheet {
         screen="confirm";focus="guard-cancel";error=result="";render();
     }
     private void confirmation(){
-        if(confirmation==null){screen="home";home();return;}heading(confirmation.optString("title")+"？");copy(confirmation.optString("explanation"),false);
-        LinearLayout line=actions();action(line,"取消","guard-cancel",this::back,false).setEnabled(!working);
+        if(confirmation==null){screen="home";home();return;}
+        String title=confirmation.optString("title")+"？";
+        sheet.heading.setText(title);
+        copy(confirmation.optString("explanation"),false);
+        sheet.settingsActions(true);LinearLayout line=sheet.actions;action(line,"取消","guard-cancel",this::back,false).setEnabled(!working);
         Button execute=action(line,working?"正在处理":"确认","guard-confirm",this::execute,true);execute.setEnabled(!working);
     }
     private void execute(){
@@ -228,7 +232,7 @@ final class DesktopGuardSheet {
         engine.worker.execute(()->{String failure="";JSONObject next=null;try{next=engine.manage(id,revision,()->!destroyed);}catch(Exception e){failure=DesktopSwitch.message(e);}
             JSONObject response=next;String problem=failure;ui.runOnUiThread(()->{working=false;if(!open())return;if(response!=null)state=response;error=problem;result=response==null?"":response.optString("message");screen="home";focus=problem.isEmpty()?"":confirmationFocus;confirmation=null;render();refresh();if(!problem.isEmpty())ui.error("桌面操作未完成，请查看当前状态");else ui.success("桌面设置已更新，请按遥控器 HOME 键试一下");});});
     }
-    private void system(){Intent intent=MaintenanceHelpActivity.homeSettingsIntent(ui);if(intent==null||!ExternalActivityLauncher.open(ui,"maintenance.home_settings",intent)){go("computer","sheet-close");return;}result="请在系统设置里选择默认桌面，再按遥控器 HOME 键试一下。";refresh();render();}
+    private void system(){if(!MaintenanceHelpActivity.openHomeSettings(ui,"maintenance.home_settings")){go("computer","sheet-close");return;}result="请在系统设置里选择默认桌面，再按遥控器 HOME 键试一下。";refresh();render();}
     private void computer(){
         LinearLayout transfer=ui.row();transfer.setGravity(Gravity.CENTER_VERTICAL);transfer.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));transfer.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,9.6f));block(transfer,14.08f,0);
         ImageView qr=new QrCodeView(ui,ui.unit);qr.setContentDescription("电脑配置与恢复说明二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setPadding(p(5.12f),p(5.12f),p(5.12f),p(5.12f));

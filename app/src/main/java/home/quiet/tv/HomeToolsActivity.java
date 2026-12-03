@@ -39,7 +39,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
     @Override boolean loadWallpaper(){return false;}
     @Override boolean managementChrome(){return false;}
     @Override boolean chinese(){return getIntent().getBooleanExtra("chinese",true);}
-    @Override public void glassChanged(){super.glassChanged();ensureBackdrop();if(stage!=null)stage.invalidate();}
+    @Override public void glassChanged(boolean samplingChanged){super.glassChanged(samplingChanged);if(samplingChanged)ensureBackdrop();if(stage!=null)stage.invalidate();}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);setVolumeControlStream(android.media.AudioManager.STREAM_MUSIC);stage.setBackgroundColor(Color.TRANSPARENT);
         backdropKey=getIntent().getLongExtra("backdrop-key",-1);
@@ -138,7 +138,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         backdrop=image;backdropPreblurred=preblurred;backdropWallpaperKey=wallpaperKey;
         backdropKey=HomePreviewCache.get(this).keepSettingsBackdrop(image,preblurred);
         refreshSheetBackdrops();
-        if(quickHeader!=null)quickHeader.invalidate();
+        if(quickHeader!=null)quickHeader.invalidateButtonBackdrops();
     }
     private void ensureBackdrop(){
         final int generation=++toolBackdropGeneration;
@@ -182,7 +182,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
                 if(closing||isFinishing()||UiCompat.destroyed(this)||generation!=toolBackdropGeneration
                         ||!GlassStyle.get(this).rendering()||!expected.equals(currentWallpaperBackdropKey()))return;
                 if(ready!=null)applyBackdrop(ready,readyPreblurred,expected);
-                else if(!expected.equals(backdropWallpaperKey)){backdrop=null;backdropPreblurred=false;backdropKey=-1;backdropWallpaperKey=expected;refreshSheetBackdrops();if(quickHeader!=null)quickHeader.invalidate();}
+                else if(!expected.equals(backdropWallpaperKey)){backdrop=null;backdropPreblurred=false;backdropKey=-1;backdropWallpaperKey=expected;refreshSheetBackdrops();if(quickHeader!=null)quickHeader.invalidateButtonBackdrops();}
             });
         });
     }

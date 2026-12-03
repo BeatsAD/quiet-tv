@@ -5,6 +5,7 @@ import android.graphics.drawable.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
+import androidx.core.view.ViewCompat;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -35,17 +36,30 @@ final class QuickControlEditorPanel extends ManagementPanel {
     @Override public void onCreate(Bundle state){
         store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.PANEL_ITEMS.contains(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
         pageRoot=row();pageRoot.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);
-        LinearLayout left=column();left.setClipChildren(false);left.setClipToPadding(false);pageRoot.addView(left,new LinearLayout.LayoutParams(p(614.4f),-1));LinearLayout leftHeader=row();leftHeader.setPadding(p(4.48f),0,p(4.48f),0);TextView heading=text("已添加",17.28f,25.92f,UiPalette.SECONDARY);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));leftHeader.addView(heading,new LinearLayout.LayoutParams(-2,-2));capacity=text("",14.72f,23,UiPalette.SECONDARY);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=p(16);leftHeader.addView(capacity,cp);leftHeader.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));restore=button("恢复默认",()->submit(QuickControlStore.DEFAULT,"managed-"+QuickControlStore.DEFAULT.get(0),"已恢复默认快捷功能"));styleButton(restore);register(restore,"quick-restore");leftHeader.addView(restore,new LinearLayout.LayoutParams(-2,p(37.36f)));restore.setOnFocusChangeListener((v,f)->{if(tooltip!=null)tooltip.hide();});LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,p(37.36f));hp.bottomMargin=p(8.16f);left.addView(leftHeader,hp);
-        errorBox=column();errorBox.setVisibility(View.GONE);left.addView(errorBox,new LinearLayout.LayoutParams(-1,-2));
+        int listInset=p(4.48f), focusClearance=p(12);
+        int columnStart=px(ManagementUi.SETTINGS_TAB_LABEL_INSET)-listInset;
+        LinearLayout left=column();left.setClipChildren(false);left.setClipToPadding(false);
+        pageRoot.addView(left,new LinearLayout.LayoutParams(p(614.4f),-1));
+        // Align the list to the first toolbar label while the preview keeps its centered position.
+        left.addOnLayoutChangeListener((view,start,top,end,bottom,oldStart,oldTop,oldEnd,oldBottom)->{
+            boolean rtl=ViewCompat.getLayoutDirection(view)==ViewCompat.LAYOUT_DIRECTION_RTL;
+            view.setTranslationX(rtl?pageRoot.getWidth()-columnStart-end:columnStart-start);
+        });
+        LinearLayout leftHeader=row();leftHeader.setPadding(listInset,0,listInset,0);
+        TextView heading=text("已添加",17.28f,25.92f,UiPalette.SECONDARY);heading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));leftHeader.addView(heading,new LinearLayout.LayoutParams(-2,-2));capacity=text("",14.72f,23,UiPalette.SECONDARY);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-2);cp.leftMargin=p(16);leftHeader.addView(capacity,cp);leftHeader.addView(new View(activity),new LinearLayout.LayoutParams(0,1,1));restore=button("恢复默认",()->submit(QuickControlStore.DEFAULT,"managed-"+QuickControlStore.DEFAULT.get(0),"已恢复默认快捷功能"));styleButton(restore);register(restore,"quick-restore");leftHeader.addView(restore,new LinearLayout.LayoutParams(-2,p(37.36f)));restore.setOnFocusChangeListener((v,f)->{if(tooltip!=null)tooltip.hide();});LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,p(37.36f));hp.bottomMargin=p(8.16f);left.addView(leftHeader,hp);
+        errorBox=column();errorBox.setVisibility(View.GONE);
+        LinearLayout.LayoutParams errorPosition=new LinearLayout.LayoutParams(-1,-2);
+        errorPosition.setMargins(listInset,0,listInset,0);
+        left.addView(errorBox,errorPosition);
         FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);frame.setClipToPadding(true);left.addView(frame,new LinearLayout.LayoutParams(-1,0,1));
         scroll=new ScrollView(activity){@Override protected void dispatchDraw(Canvas c){int save=c.save();c.clipRect(getScrollX(),getScrollY(),getScrollX()+getWidth(),getScrollY()+getHeight());super.dispatchDraw(c);c.restoreToCount(save);}};
         scroll.setFillViewport(false);scroll.setVerticalScrollBarEnabled(false);scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);scroll.setClipChildren(false);scroll.setClipToPadding(false);
-        scroll.setPadding(p(16.48f),p(3.84f),p(16.48f),p(7.68f));
+        scroll.setPadding(listInset+focusClearance,p(3.84f),listInset+focusClearance,p(7.68f));
         content=column();content.setClipChildren(false);content.setClipToPadding(false);
         scroll.addView(content,new ScrollView.LayoutParams(-1,-2));
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(-1,-1);
         // Keep the scroll viewport below the header while retaining horizontal focus clearance.
-        sp.setMargins(p(-12),0,p(-12),0);
+        sp.setMargins(-focusClearance,0,-focusClearance,0);
         frame.addView(scroll,sp);
         LinearLayout right=column();right.setClipChildren(false);right.setClipToPadding(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(p(440),-1);rp.leftMargin=p(48);pageRoot.addView(right,rp);LinearLayout header=row();header.setClipChildren(false);header.setClipToPadding(false);TextView caption=text("面板预览",17.28f,25.92f,UiPalette.SECONDARY);caption.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));header.addView(caption,new LinearLayout.LayoutParams(0,-1,1));LinearLayout.LayoutParams rh=new LinearLayout.LayoutParams(-1,p(37.36f));rh.bottomMargin=p(12);right.addView(header,rh);
         preview=new QuickControlPreviewView(activity);right.addView(preview,new LinearLayout.LayoutParams(-1,-2));tooltip=new QuickActionTooltip(activity,frame);scroll.getViewTreeObserver().addOnScrollChangedListener(tooltip::reposition);
@@ -300,7 +314,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private void cancelMove(){String id=moving;moving="";order.clear();order.addAll(committed.ids);render();focus("managed-"+id,false);feedback("已取消本次排序");}
     private void register(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());targets.put(tag,view);}
     private void touch(View view){SettingsTouchClick.attach(view);}
-    private void styleButton(Button b){b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.56f*unit);b.setPadding(p(15.08f),0,p(15.08f),0);b.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.CONTROL,false,0x4dffffff));}
+    private void styleButton(Button b){b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,10.56f*unit);b.setPadding(p(15.08f),0,p(15.08f),0);b.setBackgroundDrawable(activity.settingsControl(999,UiPalette.CONTROL,0x4dffffff,false));}
     private ImageView icon(String glyph,float size){ImageView image=new ImageView(activity);image.setImageDrawable(new QuickControlIcon(glyph));image.setLayoutParams(new LinearLayout.LayoutParams(p(size),p(size)));return image;}
     private static String leftGlyph(String id){return QuickControlPreviewView.glyph(id);}
     private void focus(String tag,boolean restoreScroll){focus(tag,restoreScroll,false);}
@@ -496,7 +510,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
             tile.setSoundEffectsEnabled(false);
             tile.setContentDescription(title(id));
             tile.setPadding(px(6),0,px(6),0);
-            tile.setBackgroundDrawable(new SettingsFocusDrawable(unit,15,UiPalette.CONTROL,false,UiPalette.EDGE));
+            tile.setBackgroundDrawable(activity.settingsControl(15,UiPalette.CONTROL,UiPalette.EDGE,false));
             ImageView glyph=icon(leftGlyph(id),34);
             glyph.setDuplicateParentStateEnabled(true);
             tile.addView(glyph);

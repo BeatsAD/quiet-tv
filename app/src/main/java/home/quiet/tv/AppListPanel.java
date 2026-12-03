@@ -12,6 +12,7 @@ import android.text.format.Formatter;
 import android.text.style.TextAppearanceSpan;
 import android.view.*;
 import android.widget.*;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -120,8 +121,9 @@ final class AppListPanel extends ManagementPanel {
         shape=new DesktopSettingsStore(activity).iconShape();renameSheet=new AppRenameSheet(activity);
         LinearLayout body=managementContent(),filters=managementInfo;pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);body.setClipChildren(false);body.setClipToPadding(false);
         filters.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
-        SettingsTabBar filterTabs=activity.settingsTabs();filters.addView(filterTabs,new LinearLayout.LayoutParams(-2,-1));
-        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,FILTERS[i],()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTag("app-filter-"+i);option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(px(9),0,px(9),px(3));option.underlineSelection();option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
+        SettingsTabBar filterTabs=activity.addSettingsFilters(filters);
+        int filterLabelInset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
+        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,FILTERS[i],()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTag("app-filter-"+i);option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(filterLabelInset,0,filterLabelInset,px(3));option.underlineSelection();option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
             option.setOnKeyListener((v,key,event)->{
                 if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
                 if(event.getAction()==KeyEvent.ACTION_UP)return true;
@@ -145,6 +147,7 @@ final class AppListPanel extends ManagementPanel {
         body.addView(grid,new LinearLayout.LayoutParams(-1,-1));
         list=new RecyclerView(activity);
         list.setTag("managed-app-grid");
+        ViewCompat.setPaddingRelative(list,px(ManagementUi.SETTINGS_TAB_LABEL_INSET),0,0,0);
         list.setItemAnimator(null);
         list.setVerticalScrollBarEnabled(false);
         list.setLayoutManager(new GridLayoutManager(this,IconGridTile.COLUMNS));

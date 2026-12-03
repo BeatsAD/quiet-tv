@@ -101,7 +101,7 @@ final class AppArtwork {
     static Bitmap render(Drawable art,boolean banner){return render(art,banner,WIDTH);}
     private static Bitmap render(Drawable art,boolean banner,int outputWidth){
         float ratio=outputWidth/(float)WIDTH;int outputHeight=Math.round(HEIGHT*ratio);
-        int limitWidth=banner?outputWidth:Math.round(108*ratio),limitHeight=banner?outputHeight:Math.round(108*ratio);
+        int limitWidth=banner?outputWidth:Math.round(116*ratio),limitHeight=banner?outputHeight:Math.round(116*ratio);
         int nativeWidth=art==null?1:Math.max(1,art.getIntrinsicWidth()),nativeHeight=art==null?1:Math.max(1,art.getIntrinsicHeight());
         int width=nativeWidth,height=nativeHeight;
         float scale=Math.min(limitWidth/(float)width,limitHeight/(float)height);
@@ -111,9 +111,39 @@ final class AppArtwork {
         // Scale their original coordinate space instead, without allocating a full-size bitmap.
         if(art!=null){Rect bounds=new Rect(art.getBounds());try{Canvas drawing=new Canvas(source);drawing.scale(width/(float)nativeWidth,height/(float)nativeHeight);art.setBounds(0,0,nativeWidth,nativeHeight);art.draw(drawing);}finally{art.setBounds(bounds);}}
         Bitmap result=Bitmap.createBitmap(outputWidth,outputHeight,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(result);
-        canvas.drawColor(background(source,banner));
+        int bg=background(source,banner);
+        if(banner){
+            canvas.drawColor(bg);
+        }else{
+            int[] tones=gradientColors(bg);
+            Paint fill=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            fill.setShader(new LinearGradient(0,0,outputWidth*.35f,outputHeight,tones[0],tones[1],Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,outputWidth,outputHeight,fill);
+            fill.setShader(new RadialGradient(outputWidth*.5f,outputHeight*.36f,outputWidth*.58f,0x26ffffff,0x00ffffff,Shader.TileMode.CLAMP));
+            canvas.drawRect(0,0,outputWidth,outputHeight,fill);
+
+            Paint shadowPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            shadowPaint.setMaskFilter(new BlurMaskFilter(Math.max(1f,5f*ratio),BlurMaskFilter.Blur.NORMAL));
+            int[] offset=new int[2];
+            Bitmap shadow=source.extractAlpha(shadowPaint,offset);
+            shadowPaint.setMaskFilter(null);
+            shadowPaint.setColor(0x3a000000);
+            canvas.drawBitmap(shadow,(outputWidth-width)/2f+offset[0],(outputHeight-height)/2f+offset[1]+2.5f*ratio,shadowPaint);
+            shadow.recycle();
+        }
         canvas.drawBitmap(source,(outputWidth-width)/2f,(outputHeight-height)/2f,new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
         source.recycle();return result;
+    }
+
+    static int[] gradientColors(int baseColor){
+        float[] top=new float[3],bottom=new float[3];
+        Color.colorToHSV(baseColor,top);
+        System.arraycopy(top,0,bottom,0,3);
+        top[1]=Math.max(0f,top[1]-.06f);
+        top[2]=Math.min(.76f,top[2]+.10f);
+        bottom[1]=Math.min(.75f,bottom[1]+.04f);
+        bottom[2]=Math.max(.16f,bottom[2]-.13f);
+        return new int[]{Color.HSVToColor(top),Color.HSVToColor(bottom)};
     }
 
     static int background(Bitmap source,boolean banner){

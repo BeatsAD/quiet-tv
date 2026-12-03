@@ -62,7 +62,7 @@ public final class ApkInstallActivity extends ManagementUi {
 
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);root.setVisibility(View.GONE);backdrop=getIntent().getParcelableExtra("backdrop");if(backdrop!=null){stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);}
-        sheet=new Sheet("安装应用");Button back=sheet.settingsLayout("关闭",this::finish);sheet.settingsActions(true);
+        sheet=new Sheet("安装应用");Button back=sheet.confirmationLayout(this::finish);
         sheet.dialog.setOnDismissListener(d->finish());
         details=label("正在读取安装包…",14);QuickControlPreviewView.type(details,19.2f,28.8f,unit,UiPalette.TEXT);details.setMaxLines(5);details.setEllipsize(android.text.TextUtils.TruncateAt.END);sheet.body.addView(details,new LinearLayout.LayoutParams(-1,-2));
         status=label("",13);QuickControlPreviewView.type(status,17.28f,28.288f,unit,UiPalette.SECONDARY);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=px(12.96f);sheet.body.addView(status,sp);
@@ -112,7 +112,7 @@ public final class ApkInstallActivity extends ManagementUi {
     private void permissionRequired(){waiting=false;status.setText("尚未获得安装授权");action("去系统设置授权",this::showPermissionDialog);}
     private void showPermissionDialog(){
         if(closed||isFinishing())return;sheet.heading.setText("允许安装应用");
-        status.setText(Build.VERSION.SDK_INT>=26?"安装应用需要授权，请在系统设置中允许 Quiet TV 安装应用。":"安装应用需要授权，请在系统安全设置中允许未知来源。");
+        status.setText(Build.VERSION.SDK_INT>=26?"请在系统设置中允许 Quiet TV 安装应用。":"请在系统安全设置中允许未知来源。");
         action("去系统设置授权",this::openPermissionSettings);install.requestFocusFromTouch();
     }
     private void openPermissionSettings(){

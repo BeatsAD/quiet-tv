@@ -4,10 +4,13 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
+import androidx.core.view.MarginLayoutParamsCompat;
+import androidx.core.view.ViewCompat;
 
 /** One window, header and ADB session; tabs retain their content instead of launching Activities. */
 public class AppManagementActivity extends ManagementUi {
     static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
+    static final float FILTER_TAB_LABEL_INSET=9;
 
     private final ManagementPanel[] panels=new ManagementPanel[SettingsPages.COUNT];
     private final Bundle[] savedPanels=new Bundle[SettingsPages.COUNT];
@@ -103,9 +106,18 @@ public class AppManagementActivity extends ManagementUi {
     LinearLayout group(){return listGroup();}
     DesktopSettingsRow setting(String label,String icon,String tag){DesktopSettingsRow row=new DesktopSettingsRow(this,label,icon,false);row.hideIcon();row.setTag(tag);return row;}
     void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:SETTING_ACTION_ROW_HEIGHT)));}
+    SettingsTabBar addSettingsFilters(LinearLayout parent){
+        SettingsTabBar tabs=settingsTabs();
+        LinearLayout.LayoutParams position=new LinearLayout.LayoutParams(-2,-1);
+        MarginLayoutParamsCompat.setMarginStart(position,px(SETTINGS_TAB_LABEL_INSET)-px(FILTER_TAB_LABEL_INSET));
+        parent.addView(tabs,position);
+        return tabs;
+    }
     void addSettingsScroll(LinearLayout parent,ScrollView scroll){
-        scroll.setClipToPadding(false);scroll.setClipChildren(false);scroll.setPadding(px(12.36f),px(11.88f),px(12.36f),px(14.76f));
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(px(-9),px(-9),px(-9),px(-9));parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);
+        int overflow=px(9);
+        scroll.setClipToPadding(false);scroll.setClipChildren(false);
+        ViewCompat.setPaddingRelative(scroll,px(SETTINGS_TAB_LABEL_INSET)+overflow,px(11.88f),px(12.36f),px(14.76f));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(-overflow,-overflow,-overflow,-overflow);parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);
     }
     void attachPanel(View view){view.setVisibility(View.GONE);panelHost.addView(view,new FrameLayout.LayoutParams(-1,-1));}
     @Override void selectManagementPage(int next){cancelPendingTab();if(next==SettingsPages.FILES||next==SettingsPages.STARTUP||next==SettingsPages.ABOUT||next==SettingsPages.DIAGNOSTICS){int request=++pageRequest;Runnable open=()->{if(request!=pageRequest||isFinishing()||UiCompat.destroyed(this))return;int destination=next==SettingsPages.FILES?SettingsPages.TOOLS:next==SettingsPages.STARTUP?SettingsPages.GENERAL:SettingsPages.HELP;if(page!=destination)showPage(destination);if(next==SettingsPages.FILES)openFileTool();else if(next==SettingsPages.STARTUP)sourceTool();else helpTool(next==SettingsPages.ABOUT?"about":"logs");};if(current!=null)current.leaveManagement(open);else open.run();return;}navigate(next,false);}

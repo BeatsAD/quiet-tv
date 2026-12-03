@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 /** A weather response and its timestamps, kept with the location that produced it. */
 final class WeatherData {
     static final long REFRESH_MS=30*60*1000L, STALE_MS=60*60*1000L, EXPIRE_MS=6*60*60*1000L;
+    private static final String QWEATHER_ATTRIBUTION_URL="https://developer.qweather.com/attribution.html";
     final String city, province, adcode, description, icon, locationSource,provider;
     final double temperature,latitude,longitude;
     final String placeCode;
@@ -48,6 +49,11 @@ final class WeatherData {
     boolean stale(long now){return age(now)>=STALE_MS;}
     String temperatureText(){return Math.round(temperature)+"°C";}
     String providerName(){return WeatherClient.providerName(provider);}
+    String desktopAttributionUrl(){
+        if(!"qweather".equals(provider))return "";
+        if(attributions==null||attributions.length()==0)return WeatherClient.website(provider);
+        return attributions.length()==1&&QWEATHER_ATTRIBUTION_URL.equals(attributions.optString(0))?QWEATHER_ATTRIBUTION_URL:"";
+    }
     String attribution(boolean chinese) {
         if (!"qweather".equals(provider)) return "";
         StringBuilder credit = new StringBuilder(chinese ? "和风天气" : "QWeather");

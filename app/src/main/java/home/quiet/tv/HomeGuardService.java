@@ -23,7 +23,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     private HomeGuardState state;
     private HomeInputDevices inputDevices;
     private BootSourcePolicy bootSource;
-    private boolean registered,allowStock,sawActivityEvent,bootRechecksScheduled,keyFiltering,homeActionPending,patchwallRecoveryPending;
+    private boolean registered,allowStock,sawActivityEvent,bootRechecksScheduled,keyFiltering,homeActionPending,patchwallRecoveryPending,settlingPending;
     private void allowStock(boolean allow){allowStock=allow;if(state!=null)state.originalVisit(allow);}
     private long wakeAt;
     private String lastActivity="";
@@ -360,7 +360,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         HomeGuardRecovery.launchHomeAction(this,"HOME 动作",broadcastObservation);
     };
     private final Runnable handover=()->{
-        boolean patchwallRecovery=patchwallRecoveryPending;patchwallRecoveryPending=false;
+        settlingPending=false;boolean patchwallRecovery=patchwallRecoveryPending;patchwallRecoveryPending=false;
         if(Build.VERSION.SDK_INT<21 || !usable() || !HomeGuardState.canShow(this) || allowStock){DiagnosticLog.info("home_guard.settle","source="+settleReason+" decision=conditions_unavailable allowOriginal="+allowStock);return;}
         if(patchwallRecovery){
             String front=lastActivity;long at=lastActivityAt;
@@ -377,14 +377,15 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         UsageEvents.Event latest=latestUsage();
         if(latest!=null && latest.getTimeStamp()<wakeAt)latest=null;
         boolean fresh=latest!=null && latest.getTimeStamp()>=lastActivityAt && latest.getPackageName()!=null && latest.getClassName()!=null;
+        boolean matchPkg=state.matchPackage();
         if(fresh && foreground(latest)){
             String pkg=latest.getPackageName(),cls=latest.getClassName();
             if(bootForeground(new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),latest.getTimeStamp()))return;
-            policy.observe(state.eventHomes(),latest.getPackageName(),latest.getClassName(),SystemClock.uptimeMillis());
+            policy.observe(state.eventHomes(),latest.getPackageName(),latest.getClassName(),SystemClock.uptimeMillis(),matchPkg);
         }
-        boolean other=fresh && (!foreground(latest) || !HomeGuardPolicy.matches(state.eventHomes(),latest.getPackageName(),latest.getClassName()));
+        boolean other=fresh && (!foreground(latest) || !HomeGuardPolicy.matches(state.eventHomes(),latest.getPackageName(),latest.getClassName(),matchPkg));
         boolean unknown=HomeGuardPolicy.xiaomi(Build.MANUFACTURER,Build.BRAND) && latest==null && policy.unknown();
-        boolean accepted=!other && !unknown && policy.settle(state.eventHomes(),wakeAt==0 && HomeGuardRecovery.unknownAllowed(this));
+        boolean accepted=!other && !unknown && policy.settle(state.eventHomes(),wakeAt==0 && HomeGuardRecovery.unknownAllowed(this),matchPkg);
         DiagnosticLog.info("home_guard.settle","source="+settleReason+" decision="+(accepted?"handover":"policy_skip")+" windowUnknown="+policy.unknown());
         if(accepted)HomeGuardRecovery.launch(this,settleReason);
     };
@@ -465,7 +466,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     static void bootCompleted(){HomeGuardService service=instance;if(service!=null){service.schedule("开机完成");service.refreshUsageWatch();service.scheduleBootRechecks();service.scheduleSilentCheck();}}
     static void allowOriginal(){HomeGuardRecovery.cancelHandover();LegacyWindowHomeGuardService.allowOriginal();HomeGuardUsageService.allowOriginal();HomeGuardService service=instance;if(service!=null){HomeGuardWake.cancel(service);service.allowStock(true);service.cancel();}}
     static void homeVisible(){HomeGuardUsageService.visible();HomeGuardService service=instance;if(service!=null){service.allowStock(false);service.lastActivity=new ComponentName(service,HomeActivity.class).flattenToString();service.lastActivityAt=System.currentTimeMillis();service.policy.confirmed();service.cancel();}}
-    private void cancelObservation(){handler.removeCallbacks(handover);handler.removeCallbacks(bootHoldCheck);patchwallRecoveryPending=false;}
+    private void cancelObservation(){settlingPending=false;handler.removeCallbacks(handover);handler.removeCallbacks(bootHoldCheck);patchwallRecoveryPending=false;}
     private void cancel(){
         cancelObservation();handler.removeCallbacks(homeKeyHandover);
         if(homeActionPending)DiagnosticLog.info("home_guard.home_action_end","observation="+broadcastObservation+" result=cancelled_by_state_or_home");
@@ -474,7 +475,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     private void schedule(String reason){
         cancelObservation();if(state==null || !state.enabled())return;
         long delay=Math.max(HomeGuardPolicy.SETTLE_MS,policy.inputDelay(SystemClock.uptimeMillis()));
-        settleReason=reason;transitionUntil=SystemClock.uptimeMillis()+delay;handler.postDelayed(handover,delay);
+        settlingPending=true;settleReason=reason;transitionUntil=SystemClock.uptimeMillis()+delay;handler.postDelayed(handover,delay);
         scheduleBootSource();
     }
     private void scheduleRecovery(String reason){schedule(reason);patchwallRecoveryPending=state!=null && state.enabled() && state.patchwallRecovery();}
@@ -522,22 +523,24 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         if(BootSourcePolicy.PLAYER.equals(lastActivity))scheduleBootSource();
         // A delayed usage event must not override a newer settings/player accessibility event.
         policy.ignoreUsageThrough(observedAt);
+        boolean matchPkg=state.matchPackage();
         BootAppLifecycle.foreground(this,(pkg.equals(getPackageName()) && cls.equals(HomeActivity.class.getName()))
-            || (state.validSelection() && HomeGuardPolicy.matches(state.eventHomes(),pkg,cls)));
+            || (state.validSelection() && HomeGuardPolicy.matches(state.eventHomes(),pkg,cls,matchPkg)));
         String previous=lastPackage;lastPackage=pkg;
         if(bootSourceDevice() && BootSourcePolicy.PLAYER.equals(lastActivity) && !pkg.equals(previous)
                 && (bootSource==null || !bootSource.active(SystemClock.elapsedRealtime())))inputSelected(this);
-        boolean target=policy.observe(state.eventHomes(),pkg,cls,now);
-        ComponentName original=ComponentName.unflattenFromString(state.selected());
         if(allowStock && !state.observedPackage(pkg) && !pkg.equals(getPackageName()))allowStock(false);
-        if(!HomeGuardPolicy.matches(state.eventHomes(),pkg,cls)){
+        if(!HomeGuardPolicy.matches(state.eventHomes(),pkg,cls,matchPkg)){
+            if(settlingPending && HomeGuardPolicy.matchesPackage(state.eventHomes(),pkg))return;
+            policy.observe(state.eventHomes(),pkg,cls,now,matchPkg);
             cancelObservation();if(!pkg.equals(getPackageName()))state.preferences.edit().putBoolean("homeInFront",false).apply();return;
         }
+        boolean target=policy.observe(state.eventHomes(),pkg,cls,now,matchPkg);
         if(!usable() || allowStock || !target){HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),allowStock?"allow_original":!target?"duplicate_window":"configuration_unavailable",age);return;}
         if(policy.inputTransition(now)){HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"input_transition",age);schedule("信号源切换");return;}
         // Skyworth's source service may briefly show Home before the actual input player.
         if("com.tianci.tv".equals(previous) || "com.tianci.tv".equals(pkg) || bootSourceDevice() && "com.skyworth.tv".equals(previous) || now<transitionUntil){HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"settling",age);schedule("主页稳定期");return;}
-        if(policy.consume(state.eventHomes(),now,true,true,true)){HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"handover",age);HomeGuardRecovery.launch(this,"原主页事件");}
+        if(policy.consume(state.eventHomes(),now,true,true,true,matchPkg)){HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"handover",age);HomeGuardRecovery.launch(this,"原主页事件");}
         else HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"stale_or_consumed",age);
     }
     @Override public void onInterrupt(){DiagnosticLog.info("home_guard.service","interrupted");HomeGuardRecovery.cancelRetry();cancel();cancelRecoveryChecks();}

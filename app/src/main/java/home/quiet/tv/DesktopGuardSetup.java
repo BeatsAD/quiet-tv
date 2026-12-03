@@ -56,7 +56,15 @@ final class DesktopGuardSetup {
     }
 
     Intent settings(String permission) {
-        if ("accessibility".equals(permission)) return available(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        if ("accessibility".equals(permission)) {
+            Intent direct = available(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            if (direct != null) return direct;
+            for (Intent fallback : new SystemSettingsRouter(context).candidates(Settings.ACTION_SETTINGS)) {
+                Intent resolved = available(fallback);
+                if (resolved != null) return resolved;
+            }
+            return null;
+        }
         if (!"notification".equals(permission)) return null;
         if (Build.VERSION.SDK_INT >= 30) {
             Intent detail = available(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)

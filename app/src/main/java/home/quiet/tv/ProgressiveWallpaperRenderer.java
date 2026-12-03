@@ -13,8 +13,26 @@ final class ProgressiveWallpaperRenderer {
     private int pyramid,width,height,source;
     private boolean dirty=true;
     private float[] previousCrop;
+    private WallpaperGl.Target outgoing;
     ProgressiveWallpaperRenderer(WallpaperGl gl)throws IOException{this.gl=gl;copy=gl.new Program("vertex.glsl","copy.glsl");base=gl.new Program("vertex.glsl","base-copy.glsl");downsample=gl.new Program("vertex.glsl","downsample.glsl");composite=gl.new Program("vertex.glsl","composite.glsl");}
     void sourceChanged(){dirty=true;}
+    // Cache the filtered outgoing frame before its texture is replaced. Both
+    // pyramids would otherwise need rebuilding or uploading on every frame.
+    void retainFrame(int strength){
+        releaseFrame();
+        if(source==0||previousCrop==null||dirty)return;
+        outgoing=gl.new Target(width,height,1,false);
+        render(source,width,height,previousCrop,strength,1,outgoing.fbo);
+    }
+    void releaseFrame(){if(outgoing!=null){outgoing.destroy();outgoing=null;}}
+    void dissolve(float progress){
+        if(outgoing==null)return;
+        // The new frame is already opaque in the output framebuffer.
+        glEnable(GL_BLEND);glBlendColor(0,0,0,progress);
+        glBlendFunc(GL_ONE_MINUS_CONSTANT_ALPHA,GL_CONSTANT_ALPHA);
+        copy.use();gl.bind(0,GL_TEXTURE_2D,outgoing.textures[0]);copy.i("source",0);copy.f("crop",0,0,1,1);
+        gl.draw();glDisable(GL_BLEND);gl.check();
+    }
     private void resize(int w,int h){
         if(w==width&&h==height)return;
         for(WallpaperGl.Target target:levels)target.destroy();levels.clear();if(pyramid!=0)gl.removeTexture(pyramid);

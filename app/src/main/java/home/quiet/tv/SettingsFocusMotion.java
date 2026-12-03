@@ -11,7 +11,15 @@ final class SettingsFocusMotion {
     static void attach(View root){root.getViewTreeObserver().addOnGlobalFocusChangeListener((before,after)->{update(before,false);update(after,true);});}
     static void update(View view,boolean focused){
         if(view==null)return;
-        if(view.getBackground() instanceof DockBackdropDrawable){if(((DockBackdropDrawable)view.getBackground()).capsule()){boolean raised=focused&&!reduced();if(Build.VERSION.SDK_INT>=21)Api21.headerShadow(view,raised);scale(view,(raised?1.12f:1)*(view.isPressed()&&!reduced()?.985f:1),view.isPressed());}return;}
+        if(view.getBackground() instanceof DockBackdropDrawable){
+            DockBackdropDrawable surface=(DockBackdropDrawable)view.getBackground();
+            if(surface.capsule()){
+                boolean raised=focused&&!reduced();
+                if(Build.VERSION.SDK_INT>=21)Api21.headerShadow(view,raised&&!surface.lightGlassControl());
+                scale(view,(raised?1.12f:1)*(view.isPressed()&&!reduced()?.985f:1),view.isPressed());
+            }
+            return;
+        }
         if(!(view.getBackground() instanceof SettingsFocusDrawable)){if(view.getBackground() instanceof android.graphics.drawable.LayerDrawable)scale(view,view.isPressed()&&!reduced()?.985f:1,view.isPressed());return;}
         SettingsFocusDrawable background=(SettingsFocusDrawable)view.getBackground();
         if(background.row()&&view instanceof ViewGroup){row((ViewGroup)view,focused);return;}

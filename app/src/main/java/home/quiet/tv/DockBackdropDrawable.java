@@ -14,6 +14,25 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
     private float radius;
     private boolean glass=true;
     private final GlassStyle glassStyle;
+    private GlassStyle.Mode glassPreview;
+    private LiquidGlassMaterial liquid;
+    private WallpaperController glassWallpaper;
+    private LiquidGlassLens edgeLens;
+    private HomeHeaderGlass header;
+
+    void headerGlass(HomeHeaderGlass material){header=material;}
+
+    int headerInk(){return showsFocus()?Color.BLACK:Color.WHITE;}
+
+    static DockBackdropDrawable dock(WallpaperController wallpaper, View host, View root, float unit) {
+        return wallpaperSurface(wallpaper,host,root,unit,false);
+    }
+
+    static DockBackdropDrawable wallpaperSurface(WallpaperController wallpaper, View host, View root, float unit, boolean capsule) {
+        DockBackdropDrawable result=new DockBackdropDrawable(wallpaper::drawDockBackground,host,root,unit,capsule,true);
+        result.glassWallpaper=wallpaper;
+        return result;
+    }
     private boolean capsule;
     private boolean personalized;
     private final boolean card;
@@ -58,10 +77,19 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
             capsuleMatrix.setTranslate(bounds.left,bounds.top);capsuleShader.setLocalMatrix(capsuleMatrix);
         }
     }
-    private boolean usesGlass(){return glass&&glassStyle.rendering();}
+    private GlassStyle.Mode mode(){return glassPreview==null?glassStyle.mode():glassPreview;}
+    void previewGlass(GlassStyle.Mode draft){
+        if(glassPreview==draft)return;
+        glassPreview=draft;
+        glassChanged(false);
+    }
+    private boolean usesGlass(){return glass&&mode()==GlassStyle.Mode.FROSTED&&GlassStyle.rendering(mode());}
     private boolean usesTint(){return capsule||(!personalized&&!card);}
     private void clearSample(){paint.setShader(null);capsuleShader=null;capsuleCanvas=null;if(capsuleSample!=null){capsuleSample.recycle();capsuleSample=null;}}
-    @Override public void glassChanged(){clearSample();tint=focusTint=null;invalidateSelf();}
+    @Override public void glassChanged(boolean samplingChanged){
+        clearSample();edgeLens=null;tint=focusTint=null;invalidateSelf();
+        if(capsule&&focused&&host.getBackground()==this)SettingsFocusMotion.update(host,true);
+    }
     boolean capsule(){return capsule;}
     private void updateOutline(){
         outlineWidth=card?unit:capsule?(focused?.75f*unit:Math.max(.5f,.5f*unit)):Math.max(1,.5f*unit);
@@ -74,7 +102,9 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         boolean next=enabled&&window&&active,selection=enabled&&chosen;if(next==focused&&selection==selected)return false;focused=next;selected=selection;updateOutline();invalidateSelf();return true;
     }
     @Override public void draw(Canvas canvas){
-        if(!usesGlass()){clearSample();drawFlat(canvas);return;}
+        GlassStyle.Mode mode=mode();
+        if(glass&&mode==GlassStyle.Mode.LIQUID){drawLiquid(canvas);return;}
+        if(!usesGlass()){clearSample();drawFlat(canvas,mode==GlassStyle.Mode.TRANSLUCENT);return;}
         if(usesTint()&&(tint==null||capsule&&capsuleSample==null))onBoundsChange(getBounds());
         if(capsule){drawCapsule(canvas);return;}
         paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0x18000000);
@@ -93,9 +123,42 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(outlineWidth);paint.setColor(card?0x38ffffff:personalized?0x4dffffff:0x66ffffff);
         canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
     }
-    private void drawFlat(Canvas canvas){
+    private void drawLiquid(Canvas canvas){
+        if(rect.isEmpty())return;
+        if(liquid==null)liquid=new LiquidGlassMaterial();
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        if(capsule){
+            if(showsFocus()){
+                paint.setColor(Color.WHITE);
+                canvas.drawPath(clip,paint);
+                return;
+            }
+            if(header==null)headerGlass(new HomeHeaderGlass(host,root,glassWallpaper==null?background:glassWallpaper::drawGlassBackground,unit));
+            if(edgeLens==null)edgeLens=new LiquidGlassLens(LiquidGlassLens.Surface.CLEAR_CONTROL);
+            if(!GlassStyle.rendering(GlassStyle.Mode.LIQUID) || !header.draw(canvas,host,rect,radius,unit,edgeLens)){
+                paint.setColor(0x99424549);
+                canvas.drawPath(clip,paint);
+            }
+            liquid.drawReflection(canvas,rect,radius,unit);
+            return;
+        }
+        if(edgeLens==null)edgeLens=new LiquidGlassLens(LiquidGlassLens.Surface.CLEAR_PANEL);
+        if(glassWallpaper==null || !glassWallpaper.drawDesktopGlass(canvas,host,rect,radius,edgeLens,card)){
+            liquid.drawBody(canvas,rect,radius,LiquidGlassMaterial.QUICK_PANEL_TINT);
+        }
+        liquid.drawReflection(canvas,rect,radius,unit);
+    }
+    boolean lightGlassControl(){return capsule&&glass&&mode()==GlassStyle.Mode.LIQUID;}
+    boolean showsFocus(){return focused&&!SettingsFocusDrawable.backdropSampling();}
+    static DockBackdropDrawable emptyCard(WallpaperController wallpaper,View host,View root,float unit){
+        DockBackdropDrawable surface=new DockBackdropDrawable(wallpaper::drawDockBackground,host,root,unit,true);
+        surface.glassWallpaper=wallpaper;
+        return surface;
+    }
+    private void drawFlat(Canvas canvas,boolean translucent){
         boolean focused=this.focused&&!SettingsFocusDrawable.backdropSampling();
-        paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setColor(capsule&&focused?UiPalette.TEXT:capsule&&selected?UiPalette.SELECTED:0xff202124);canvas.drawPath(clip,paint);
+        paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);paint.setColor(capsule&&focused?UiPalette.TEXT:capsule&&selected?UiPalette.SELECTED:translucent?LiquidGlassMaterial.TRANSLUCENT_CONTROL:0xff202124);canvas.drawPath(clip,paint);
         paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(outlineWidth);paint.setColor(capsule&&focused?0xb8ffffff:0x4dffffff);canvas.drawPath(outline,paint);paint.setStyle(Paint.Style.FILL);
     }
     private void drawCapsule(Canvas canvas){

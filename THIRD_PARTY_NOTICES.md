@@ -6,6 +6,7 @@ Quiet TV 基于 [cleanyourtv](https://github.com/Gathin23/cleanyourtv)（原名 
 
 | 项目或资源 | 许可与原文 |
 | --- | --- |
+| [Prismal](https://github.com/styropyr0/Prismal)（Dock 边缘折射曲线） | MIT，[许可原文](app/src/main/assets/licenses/prismal-MIT.txt) |
 | cleanyourtv | MIT，[上游许可](app/src/main/assets/licenses/tv-vibehack-LICENSE.txt) |
 | [Aerial](https://github.com/pengchujin/aerial-tv)（部分实现参考） | MIT，Copyright (c) 2026 pengchujin，[许可原文](app/src/main/assets/licenses/aerial-MIT.txt) |
 | AndroidX（含 Media3）、ExoPlayer（安卓4.1–4.4软解适配）、ZXing | Apache-2.0，[许可原文](app/src/main/assets/licenses/libadb-Apache-2.0.txt) |

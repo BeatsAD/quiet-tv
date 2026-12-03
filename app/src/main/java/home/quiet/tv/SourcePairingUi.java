@@ -128,7 +128,8 @@ final class SourcePairingUi {
         SourceSearch.Candidate candidate=pairing.candidate(test.getString("candidate"));if(candidate==null)return;
         String request=test.getString("request");
         ManagementPanel.Sheet sheet=sheet(candidate.panel!=null?"信号源菜单正常打开了吗？":"端口、画面和声音正常吗？");
-        if(candidate.panel!=null)sheet.text("确认后将保存为首页信号源入口，仍需在原厂菜单内选择端口。");
+        sheet.delegate.confirmationLayout(()->{sheet.dialog.dismiss();watching=false;});
+        if(candidate.panel!=null)sheet.text("保存为首页入口，端口仍在原厂菜单中选择。");
         else sheet.text(candidate.target!=null?"请核对实际接线端口。保存后作为常用信号源，开机自动进入需要单独开启。":"此输入可从首页信号源打开。本次只记录测试结果，不保存为常用 HDMI 或开机目标。");
         Button uncertain=sheet.action("暂不确定",()->{sheet.dialog.dismiss();watching=false;});
         sheet.option(candidate.panel!=null?"正常，保存入口":candidate.target!=null?"正确且正常，保存":"正常，记录结果",()->{
@@ -161,7 +162,8 @@ final class SourcePairingUi {
     }
     private void restore(boolean defaults){
         ManagementPanel.Sheet sheet=sheet(defaults?"恢复配对默认设置？":"恢复上次配对前配置？");
-        sheet.text("将调整本功能的入口、端口与配对名称，关闭 HDMI 开机自动进入。原有厂商维护规则和其他桌面设置保留。");
+        sheet.delegate.confirmationLayout(sheet.dialog::dismiss);
+        sheet.text("将恢复入口、端口和配对名称。\n开机不再自动进入 HDMI，厂商规则和其他设置不变。");
         Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         sheet.action("恢复",()->{try{pairing.restore("tv",pairing.snapshot().getString("revision"),defaults);sheet.dialog.dismiss();watching=true;rendered="";main.post(poll);}
             catch(Exception failure){host.message(failure.getMessage());}});sheet.show(cancel);

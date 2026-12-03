@@ -52,7 +52,7 @@ final class MemoPanel {
             notes=result;readable=true;changed.run();if(editing&&(!existing||find(editId)!=null))renderEditor("memo-text");else{editing=false;renderList(listFocus);}
         });});
     }
-    private void reset(boolean actions){String label=editing?tr("返回","Back"):tr("关闭","Close");close.setText(label);close.setContentDescription(label);close.setVisibility(confirm?View.GONE:View.VISIBLE);controls.clear();edit=null;save=null;sheet.body.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(actions);error.setVisibility(View.GONE);sheet.box.setEnabled(true);sheet.dialog.setCancelable(true);enable(close,true);}
+    private void reset(boolean actions){String label=editing?tr("返回","Back"):tr("关闭","Close");close.setText(label);close.setContentDescription(label);sheet.prompt(false);controls.clear();edit=null;save=null;sheet.body.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(actions);error.setVisibility(View.GONE);sheet.box.setEnabled(true);sheet.dialog.setCancelable(true);enable(close,true);}
     private Button button(String text,String tag,Runnable action,boolean primary){
         Button button=ui.button(text,action);identify(button,tag);button.setTextSize(TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);button.setPadding(px(13.71f),0,px(13.71f),0);button.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,999,primary?UiPalette.SELECTED:UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE));button.setTextColor(new android.content.res.ColorStateList(new int[][]{{-android.R.attr.state_enabled},{android.R.attr.state_focused,android.R.attr.state_window_focused},{}},new int[]{UiPalette.FAINT,UiPalette.INK,UiPalette.TEXT}));return button;
     }
@@ -91,9 +91,9 @@ final class MemoPanel {
             sheet.heading.setText(tr("删除记事？","Delete note?"));
             sheet.text(draft);
             Button cancel=action(tr("取消","Cancel"),"memo-cancel-delete",this::cancelDelete,false);
-            save=action(tr("确认删除","Confirm delete"),"memo-save",this::save,true);
+            save=action(tr("删除","Delete"),"memo-save",this::save,true);
             cancel.setNextFocusRightId(save.getId());save.setNextFocusLeftId(cancel.getId());
-            focus("memo-cancel-delete","memo-cancel-delete",false);
+            sheet.prompt(true);focus("memo-cancel-delete","memo-cancel-delete",false);
             return;
         }
         sheet.heading.setText(existing?tr("编辑记事","Edit note"):tr("添加记事","Add note"));
@@ -131,7 +131,7 @@ final class MemoPanel {
     private void focus(String tag,String fallback,boolean restoreScroll){sheet.box.post(()->{if(sheet==null)return;if(restoreScroll)sheet.scroll.scrollTo(0,listScroll);else sheet.scroll.scrollTo(0,0);View target=sheet.box.findViewWithTag(tag);if(target==null||!target.isEnabled())target=sheet.box.findViewWithTag(fallback);if(target!=null)target.requestFocusFromTouch();});}
     private void cancelEdit(){hideKeyboard();editing=false;load();}
     private void cancelDelete(){confirm=false;renderEditor("memo-delete");}
-    private void back(){if(busy)return;if(confirm){cancelDelete();return;}if(editing&&readable){captureDraft();if(!draft.equals(original)){ManagementUi.Sheet confirm=ui.new Sheet(tr("放弃未保存的修改？","Discard unsaved changes?"));confirm.text(tr("本次输入尚未保存。","Your edits have not been saved."));Button keep=confirm.action(tr("取消","Cancel"),confirm.dialog::dismiss);confirm.action(tr("放弃修改","Discard"),()->{confirm.dialog.dismiss();cancelEdit();});confirm.show(keep);}else cancelEdit();}else if(sheet!=null)sheet.dialog.dismiss();}
+    private void back(){if(busy)return;if(confirm){cancelDelete();return;}if(editing&&readable){captureDraft();if(!draft.equals(original)){ManagementUi.Sheet confirm=ui.new Sheet(tr("放弃未保存的修改？","Discard unsaved changes?"));confirm.confirmationLayout(confirm.dialog::dismiss);Button keep=confirm.action(tr("取消","Cancel"),confirm.dialog::dismiss);confirm.action(tr("放弃修改","Discard"),()->{confirm.dialog.dismiss();cancelEdit();});confirm.show(keep);}else cancelEdit();}else if(sheet!=null)sheet.dialog.dismiss();}
     private void hideKeyboard(){if(edit!=null)((InputMethodManager)ui.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(edit.getWindowToken(),0);}
     void saveState(Bundle state){if(sheet==null)return;captureDraft();state.putBoolean("memos-open",true);state.putBoolean("memos-editing",editing);state.putBoolean("memos-existing",existing);state.putBoolean("memos-confirm",confirm);state.putString("memos-id",editId);state.putString("memos-draft",draft);state.putString("memos-original",original);state.putString("memos-focus",listFocus);state.putInt("memos-scroll",editing?listScroll:sheet.scroll.getScrollY());}
     void restoreState(Bundle state){if(state==null||!state.getBoolean("memos-open"))return;editing=state.getBoolean("memos-editing");existing=state.getBoolean("memos-existing");confirm=state.getBoolean("memos-confirm");editId=state.getString("memos-id");draft=state.getString("memos-draft","");original=state.getString("memos-original","");listFocus=state.getString("memos-focus","memo-add");listScroll=state.getInt("memos-scroll");show();}

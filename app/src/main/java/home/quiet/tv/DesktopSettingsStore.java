@@ -18,6 +18,23 @@ final class DesktopSettingsStore {
         dock=context.getSharedPreferences("dock",0);
         // Capture the old combined setting once, before either independent switch changes.
         if(!preferences.contains("show-date"))preferences.edit().putBoolean("show-date",preferences.getBoolean("show-time",true)).apply();
+        initializeKeySoundsDefault();
+    }
+    private void initializeKeySoundsDefault(){
+        if(preferences.contains("key-sounds"))return;
+        boolean hasOther=false;
+        for(String key:preferences.getAll().keySet())if(!"show-date".equals(key)){hasOther=true;break;}
+        long first=0,last=0;
+        try{
+            android.content.pm.PackageInfo info=app.getPackageManager().getPackageInfo(app.getPackageName(),0);
+            first=info.firstInstallTime;last=info.lastUpdateTime;
+        }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+        boolean enabled=defaultKeySoundsForInstall(false,hasOther,first,last);
+        preferences.edit().putBoolean("key-sounds",enabled).apply();
+        if(enabled)KeySounds.prepare(app);
+    }
+    static boolean defaultKeySoundsForInstall(boolean hasSavedPreference,boolean hasOtherPreferences,long firstInstallTime,long lastUpdateTime){
+        return !hasSavedPreference&&!hasOtherPreferences&&firstInstallTime>0&&firstInstallTime==lastUpdateTime;
     }
     String layout(){return "gallery".equals(preferences.getString("home-layout","classic"))?"gallery":"classic";}
     boolean galleryLayout(){return "gallery".equals(layout());}
@@ -95,8 +112,14 @@ final class DesktopSettingsStore {
         catch(org.json.JSONException error){return 5;} // DockStore reports malformed saved content when loading it.
     }
     boolean dockMagnify(){return preferences.getBoolean("dock-magnify",true);}
-    boolean globalGlass(){return GlassStyle.read(preferences);}
-    void saveAppearance(String key,Object value)throws IOException {if("dock-glass".equals(key))key=GlassStyle.KEY;synchronized(MUTATIONS){
+    GlassStyle.Mode glassStyle(){return GlassStyle.read(preferences);}
+    void saveLegacyGlass(boolean enabled)throws IOException {
+        synchronized(MUTATIONS){
+            if(enabled!=(glassStyle()!=GlassStyle.Mode.TRANSLUCENT))
+                saveValue(GlassStyle.KEY,enabled?GlassStyle.Mode.FROSTED.id:GlassStyle.Mode.TRANSLUCENT.id);
+        }
+    }
+    void saveAppearance(String key,Object value)throws IOException {synchronized(MUTATIONS){
         boolean valid=false;
         if("quick-control-visibility".equals(key))valid=java.util.Arrays.asList(CONTROL_VISIBILITY).contains(value);
         else if("icon-size".equals(key))valid=java.util.Arrays.asList("small","medium","large").contains(value);
@@ -104,7 +127,8 @@ final class DesktopSettingsStore {
         else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
         else if(APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
         else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
-        else if("dock-magnify".equals(key)||GlassStyle.KEY.equals(key))valid=value instanceof Boolean;
+        else if("dock-magnify".equals(key))valid=value instanceof Boolean;
+        else if(GlassStyle.KEY.equals(key))valid=GlassStyle.Mode.find(value)!=null;
         else if(value instanceof Integer){int n=(Integer)value;switch(key){case "dock-scale":valid=n>=70&&n<=130&&n%5==0;break;case "dock-magnification":valid=n>=100&&n<=160&&n%5==0;break;case "dock-limit":valid=n==5||n==7||n==10||n==12;break;}}
         if(!valid)throw new IOException("外观参数无效");
         saveValue(key,value);

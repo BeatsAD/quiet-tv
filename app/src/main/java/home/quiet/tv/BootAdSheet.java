@@ -142,10 +142,8 @@ final class BootAdSheet {
             } else {
                 if (settings.fromUpstream()) sheet.text(ui.tr("此方案来自开源项目的同款固件实测。", "This option is based on upstream testing on the matching firmware."));
                 else if (!settings.impact().isEmpty()) sheet.text(settings.impact());
-                sheet.text(ui.tr("关闭效果因电视机型和系统版本而异。下次开机时，请确认广告是否消失。",
-                        "Results vary by TV model and system version. Check for ads the next time the TV starts."));
-                sheet.text(ui.tr("如果仍有广告，可通过电脑 AI 排查原因。",
-                        "If ads still appear, use AI on a computer to investigate."));
+                sheet.text(ui.tr("效果因机型和系统而异，请在下次开机时确认。",
+                        "Results vary by model and system. Check the next time the TV starts."));
             }
             focus = sheet.action(ui.tr("取消", "Cancel"), this::back);
             sheet.action(restore ? ui.tr("确认恢复", "Restore") : ui.tr("确认关闭", "Turn off"), this::execute);
@@ -186,6 +184,7 @@ final class BootAdSheet {
             });
             if (focus == close) focus = help;
         }
+        sheet.prompt(restore != null && !guide);
         sheet.show(focus);
     }
 

@@ -92,7 +92,7 @@ final class DesktopBackupSheet {
     private void restoreFocus(){if(!open()||external)return;String target=focus;ManagementUi.Sheet own=sheet;sheet.body.post(()->{if(!open()||external||sheet!=own)return;View view=sheet.box.findViewWithTag(target);if(view==null||!view.isEnabled()||!view.isShown())view=sheet.box.findViewWithTag("sheet-close");if(view!=null&&view.isEnabled()){view.requestFocusFromTouch();Rect rect=new Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});}
     private void go(String next,String target){OperationFeedback.get(ui).hide();phase=next;focus=target;error=message="";render();}
     private void render(){
-        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.settingsActions(false);close.setText(phase.equals("list")?"关闭":"返回");close.setContentDescription(close.getText());close.setVisibility(phase.equals("delete")||phase.equals("record")||phase.equals("review")?View.GONE:View.VISIBLE);close.setEnabled(!busy&&!(showsEntries()&&manager.captureStatus().saving()));sheet.box.setEnabled(!busy);
+        if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.settingsActions(false);close.setText(phase.equals("list")?"关闭":"返回");close.setContentDescription(close.getText());sheet.actions.removeAllViews();close.setEnabled(!busy&&!(showsEntries()&&manager.captureStatus().saving()));sheet.box.setEnabled(!busy);
         switch(phase){
             case "delete":sheet.heading.setText("删除这份备份？");break;
             case "record":sheet.heading.setText("恢复这份备份？");break;
@@ -108,7 +108,9 @@ final class DesktopBackupSheet {
         else if(phase.equals("record")||phase.equals("review"))detail();
         else if(phase.equals("formats"))formats();else if(phase.equals("import"))imports();else if(phase.equals("files"))files();else if(phase.equals("file-options"))fileOptionsBody();else if(phase.equals("session"))connection();else if(phase.equals("expired")){note("连接已结束。已保存的备份和当前桌面保持不变。");LinearLayout actions=actions();action(actions,"重新开启连接","backup-restart",()->{if(importSession)startImport();else startServer();},true);action(actions,"返回","backup-return",this::back,false);}else if(phase.equals("receiving")){heading(transferName);progress=text(FileTransferSource.size(received)+" / "+FileTransferSource.size(total),16,25.6f,UiPalette.SECONDARY);sheet.body.addView(progress);note("正在接收并校验备份，当前桌面不会改变。");Button cancel=button("取消接收","backup-cancel-receive",()->{++generation;draftId="";stopSession();busy=false;go("import","backup-phone-import");},false);cancel.setEnabled(true);cancel.setOnClickListener(v->{++generation;draftId="";stopSession();busy=false;go("import","backup-phone-import");});sheet.body.addView(cancel,new LinearLayout.LayoutParams(-2,p(46.08f)));}
         if(busy&&!phase.equals("receiving"))copy("正在处理…",16,25.6f,16,0,UiPalette.SECONDARY);
-        if(!error.isEmpty())copy(error,16,25.6f,12,0,UiPalette.TEXT);focus=target;restoreFocus();
+        if(!error.isEmpty())copy(error,16,25.6f,12,0,UiPalette.TEXT);
+        sheet.prompt(phase.equals("delete")||phase.equals("record")||phase.equals("review"));
+        focus=target;restoreFocus();
     }
     private void list(){
         DesktopRestoreState restore=manager.restoreState();
@@ -221,7 +223,9 @@ final class DesktopBackupSheet {
             LinearLayout description=ui.column();
             row.addView(description,new LinearLayout.LayoutParams(0,-2,1));
             String name=entry.record.displayName(),source=kind(entry.record.kind),id=entry.record.id;
-            description.addView(text(name,19,26,UiPalette.TEXT));
+            TextView filename=text(name,19,26,UiPalette.TEXT);
+            filename.setSingleLine(true);filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            description.addView(filename);
             description.addView(text(source,15,22,UiPalette.SECONDARY));
             Button[] operations={
                 recordButton(row,"恢复","backup-restore-"+id,name,()->recover(entry),available),
@@ -247,9 +251,10 @@ final class DesktopBackupSheet {
         item.setContentDescription(label+"  "+name);
         item.setEnabled(enabled);
         item.setFocusable(enabled);
-        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(ui.px(45),ui.px(28));
-        spacing.leftMargin=ui.px(5);
-        item.setPadding(0,0,0,0);
+        LinearLayout.LayoutParams spacing=new LinearLayout.LayoutParams(ui.px(60),ui.px(32));
+        spacing.leftMargin=ui.px(8);
+        item.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.5f*ui.unit);
+        item.setPadding(ui.px(10),0,ui.px(10),0);
         row.addView(item,spacing);
         return item;
     }
@@ -309,17 +314,14 @@ final class DesktopBackupSheet {
         boolean importing=phase.equals("review");
         DesktopBackupStore.Entry selected=chosen;
         note(selected.record.displayName()+"  "+kind(selected.record.kind));
-        if(importing)note("此文件将保存到「备份记录」。");
-        else{
-            note("将用这份备份替换当前桌面配置。");
-            note("恢复后需要重新扫码连接手机设置。");
-        }
-        LinearLayout controls=actions();
+        note(importing?"保存到备份记录，当前桌面不变。":"将替换当前桌面配置。恢复后，手机需重新扫码连接。");
+        sheet.settingsActions(true);
+        LinearLayout controls=sheet.actions;
         action(controls,"取消","backup-cancel",this::back,false);
         if(importing)action(controls,"保存备份","backup-confirm",()->mutate(store->store.add(selected),saved->{
             stopSession();chosen=null;draftId=recordId="";phase="list";focus="backup-import";message="备份已导入";
         }),true);
-        else action(controls,"确认恢复","backup-confirm",()->{
+        else action(controls,"恢复","backup-confirm",()->{
             String id=selected.record.id;
             mutateWith((DesktopBackups.Result<String> result)->{
                 if(!manager.beginRestore("")){result.complete(null,"还有恢复操作未完成，请稍后查看恢复结果");return;}
@@ -336,9 +338,9 @@ final class DesktopBackupSheet {
         if(chosen==null){note("正在读取备份…");return;}
         note(chosen.record.displayName()+"  "+kind(chosen.record.kind));
         note("删除后无法恢复这份备份。");
-        LinearLayout controls=actions();action(controls,"取消","backup-delete-cancel",this::back,false);
+        sheet.settingsActions(true);LinearLayout controls=sheet.actions;action(controls,"取消","backup-delete-cancel",this::back,false);
         String id=recordId;
-        action(controls,"确认删除","backup-delete-confirm",()->mutate(store->{store.remove(id);return id;},removed->{
+        action(controls,"删除","backup-delete-confirm",()->mutate(store->{store.remove(id);return id;},removed->{
             chosen=null;recordId="";phase="list";focus=neighborAfterDelete(id);message="备份已删除";
         }),true);
     }

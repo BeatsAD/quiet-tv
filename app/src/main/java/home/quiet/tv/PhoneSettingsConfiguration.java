@@ -37,7 +37,10 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                     WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WallpaperGpuSupport.available(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
                     return new JSONObject().put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",store.imageKey(catalog.current));
                 }
-                case "dock":return new JSONObject().put("dockScale",desktop.appearance("dock-scale")).put("dockMagnification",desktop.appearance("dock-magnification")).put("dockLimit",desktop.appearance("dock-limit")).put("dockMagnify",desktop.dockMagnify()).put("globalGlass",desktop.globalGlass()).put("dockGlass",desktop.globalGlass()).put("dockBackground",desktop.showDockBackground()).put("dockApps",new JSONArray(new DockStore(context).load())).put("gridOrder",new JSONArray(new HomeOrderStore(context).load()));
+                case "dock":
+                    GlassStyle.Mode glass=desktop.glassStyle();
+                    boolean legacyGlass=glass!=GlassStyle.Mode.TRANSLUCENT;
+                    return new JSONObject().put("dockScale",desktop.appearance("dock-scale")).put("dockMagnification",desktop.appearance("dock-magnification")).put("dockLimit",desktop.appearance("dock-limit")).put("dockMagnify",desktop.dockMagnify()).put("glassStyle",glass.id).put("globalGlass",legacyGlass).put("dockGlass",legacyGlass).put("dockBackground",desktop.showDockBackground()).put("dockApps",new JSONArray(new DockStore(context).load())).put("gridOrder",new JSONArray(new HomeOrderStore(context).load()));
                 case "buttons":return new JSONObject().put("homeButtons",new JSONArray(new HomeButtonStore(context).read().ids)).put("quickControlVisibility",desktop.quickControlVisibility());
                 case "appFolders":return new AppFolderStore(context).read().json().put("pinned",new JSONArray(new DockStore(context).load()));
                 case "files":return files.state();case "memos":return files.notes();case "backup":return backups.state();case "update":return updates.state();case "diagnostics":return help.diagnosticState();
@@ -149,6 +152,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         range(fields,"dockScale","dock","Dock 栏大小",70,130,5,"%",1);range(fields,"dockMagnification","dock","放大幅度",100,160,5,"%",1);
         choice(fields,"dockLimit","dock","显示应用上限",new Object[]{5,7,10,12},new String[]{"5","7","10","12"});
         for(String[] toggle:new String[][]{{"dockMagnify","聚焦放大"},{"globalGlass","全局玻璃效果"},{"dockBackground","Dock 背景"}})fields.put(toggle[0],field("dock",toggle[1],"toggle"));
+        choice(fields,"glassStyle","dock","全局玻璃效果",GlassStyle.IDS,new String[]{"半透明","磨砂玻璃","液态玻璃"});
         fields.put("dockGlass",field("dock","全局玻璃效果","toggle")); // Compatibility for phone pages loaded before the global field was added.
         choice(fields,"quickControlVisibility","buttons","快捷控制按钮",DesktopSettingsStore.CONTROL_VISIBILITY,new String[]{"始终显示","聚焦时显示"});
         fields.put("homeButtons",field("buttons","首页按钮","order")).put("quickControls",field("quick","快捷控制","order")).put("dockApps",field("dock","Dock 应用","order")).put("gridOrder",field("dock","第二屏应用顺序","order"));
@@ -448,7 +452,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 desktop.saveAppearance("dock-scale",Math.min(requested,Math.max(70,maximum)));return;
             }
             case "dockMagnification":desktop.saveAppearance("dock-magnification",integer(value,100,160));return;case "dockLimit":desktop.saveAppearance("dock-limit",integer(value,5,12));return;
-            case "dockMagnify":desktop.saveAppearance("dock-magnify",value);return;case "globalGlass":case "dockGlass":desktop.saveAppearance(GlassStyle.KEY,value);return;case "dockBackground":desktop.savePhoneValue("show-dock-background",value);return;
+            case "dockMagnify":desktop.saveAppearance("dock-magnify",value);return;case "glassStyle":desktop.saveAppearance(GlassStyle.KEY,value);return;case "globalGlass":case "dockGlass":desktop.saveLegacyGlass((Boolean)value);return;case "dockBackground":desktop.savePhoneValue("show-dock-background",value);return;
             case "dockApps":{
                 DockStore store=new DockStore(context);List<String> existing=store.load();List<HomeAppCatalog.Entry> available=new HomeAppCatalog(context).desktop(existing);List<String> allowed=new ArrayList<>(existing);for(HomeAppCatalog.Entry app:available)if(!allowed.contains(app.id))allowed.add(app.id);
                 List<String> next=ids(value,allowed,DockStore.CAPACITY);if(next.size()>store.capacity()&&!new HashSet<>(existing).containsAll(next))throw new IllegalArgumentException();if(!active.valid())throw new PhoneSettingsServer.Ended();if(!store.saveOrder(next))throw new IOException("Dock 顺序保存未确认");return;

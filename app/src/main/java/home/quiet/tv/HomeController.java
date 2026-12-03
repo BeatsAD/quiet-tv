@@ -83,12 +83,22 @@ final class HomeController {
         if(component.startsWith("com.google.android.tungsten.setupwraith/"))return "Google TV 设置向导正在接管 HOME；当前固件需单独适配，不会自动禁用";
         return "";
     }
-    Intent requestIntent(){
+    List<Intent> requestIntents(){
+        ArrayList<Intent> intents=new ArrayList<>();
         try{
-            if(Build.VERSION.SDK_INT>=29){Intent role=Api29.request(context);if(role!=null && role.resolveActivity(pm)!=null)return role;}
-            Intent settings=new Intent(Settings.ACTION_HOME_SETTINGS);
-            if(settings.resolveActivity(pm)!=null)return settings;
-        }catch(RuntimeException ignored){}return null;
+            if(Build.VERSION.SDK_INT>=29){Intent role=Api29.request(context);if(role!=null && role.resolveActivity(pm)!=null)intents.add(role);}
+            Intent homeSettings=new Intent(Settings.ACTION_HOME_SETTINGS);
+            if(homeSettings.resolveActivity(pm)!=null)intents.add(homeSettings);
+            if(Build.VERSION.SDK_INT>=24){
+                Intent defaultApps=new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS);
+                if(defaultApps.resolveActivity(pm)!=null)intents.add(defaultApps);
+            }
+        }catch(RuntimeException ignored){}
+        return intents;
+    }
+    Intent requestIntent(){
+        List<Intent> intents=requestIntents();
+        return intents.isEmpty()?null:intents.get(0);
     }
     @android.annotation.TargetApi(29)
     private static final class Api29 {

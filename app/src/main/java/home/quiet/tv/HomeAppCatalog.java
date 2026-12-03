@@ -25,6 +25,20 @@ final class HomeAppCatalog {
     ArrayList<Entry> load(List<String> pinned){
         return load(pinned,false);
     }
+    ArrayList<DockStore.Candidate> initialDockCandidates(List<String> preferred){
+        PackageManager pm=context.getPackageManager();
+        HashSet<String> leanback=new HashSet<>();
+        for(ResolveInfo info:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER),0)){
+            if(info.activityInfo!=null)leanback.add(info.activityInfo.packageName);
+        }
+        ArrayList<DockStore.Candidate> result=new ArrayList<>();
+        for(Entry entry:load(preferred,false)){
+            if(entry.info==null||entry.info.activityInfo==null)continue;
+            boolean system=(entry.info.activityInfo.applicationInfo.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;
+            result.add(new DockStore.Candidate(entry.id,leanback.contains(entry.id),system));
+        }
+        return result;
+    }
     ArrayList<Entry> load(List<String> pinned,boolean hiddenApps){
         JSONObject config;
         try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){

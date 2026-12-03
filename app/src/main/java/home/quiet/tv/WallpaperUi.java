@@ -24,14 +24,15 @@ final class WallpaperUi {
     GradientDrawable surface(int color,float radius,int stroke,float width){
         GradientDrawable bg=new SurfaceDrawable(unit);bg.setColor(color);bg.setCornerRadius(px(radius));bg.setStroke(px(width),stroke);return bg;
     }
+    WallpaperController wallpaper;
     Drawable focusSurface(int color,float radius){
-        return ControlStyle.action(unit,radius,color,0x38ffffff);
+        return ControlStyle.action(unit,radius,color,0x38ffffff).wallpaper(wallpaper);
     }
     TextView button(String value,boolean primary,Runnable action){
         TextView view=new KeyFeedback.Text(context);view.setText(value);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(12));view.setIncludeFontPadding(false);view.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusable(true);view.setGravity(Gravity.CENTER);
         view.setTextColor(INK);view.setMinHeight(px(primary?43:38));view.setPadding(px(primary?17:13),px(9),px(primary?17:13),px(9));
         view.setBackgroundDrawable(focusSurface(0xff000000,100));
-        view.setOnClickListener(v->action.run());return view;
+        ControlStyle.liquidFocusInk(view);view.setOnClickListener(v->action.run());return view;
     }
     static void toolbarFocus(TextView... controls){
         java.util.ArrayList<TextView> available=new java.util.ArrayList<>();
@@ -53,7 +54,7 @@ final class WallpaperUi {
     void toolbarSize(TextView view){
         // Match the category capsule after each part has been rounded to pixels.
         view.setLayoutParams(new LinearLayout.LayoutParams(-2,px(TOOLBAR_HEIGHT)+2*px(CATEGORY_PADDING)));
-        view.setBackgroundDrawable(ControlStyle.action(unit,100,0xff000000,0x38ffffff,0));
+        view.setBackgroundDrawable(ControlStyle.action(unit,100,0xff000000,0x38ffffff,0).wallpaper(wallpaper));
         view.setSingleLine(true);view.setMinHeight(0);view.setPadding(px(TOOLBAR_PADDING),0,px(TOOLBAR_PADDING),0);view.setCompoundDrawablePadding(px(4));
     }
     TextView compactButton(String value,Runnable action){
@@ -68,8 +69,14 @@ final class WallpaperUi {
     Drawable icon(String name,int size,int color){
         Drawable art=androidx.core.graphics.drawable.DrawableCompat.wrap(new QuickControlIcon(name)).mutate();androidx.core.graphics.drawable.DrawableCompat.setTintList(art,new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},new int[]{UiPalette.FAINT,color}));art.setBounds(0,0,px(size),px(size));return art;
     }
-    void icon(TextView view,String name){view.setCompoundDrawables(icon(name,12,view.getCurrentTextColor()),null,null,null);view.setCompoundDrawablePadding(px(7));}
-    void icon(TextView view,int resource){view.setCompoundDrawables(icon(resource,16,view.getCurrentTextColor()),null,null,null);view.setCompoundDrawablePadding(px(7));}
+    void icon(TextView view,String name){buttonIcon(view,icon(name,12,view.getCurrentTextColor()));}
+    void icon(TextView view,int resource){buttonIcon(view,icon(resource,16,view.getCurrentTextColor()));}
+    void buttonIcon(TextView view,Drawable icon){
+        Drawable art=androidx.core.graphics.drawable.DrawableCompat.wrap(icon).mutate();
+        art.clearColorFilter();
+        androidx.core.graphics.drawable.DrawableCompat.setTintList(art,view.getTextColors());
+        view.setCompoundDrawables(art,null,null,null);view.setCompoundDrawablePadding(px(7));
+    }
     Drawable calendar(int size){
         Drawable art=new Drawable(){final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF page=new RectF(3,5,21,22);
             @Override public void draw(Canvas canvas){int save=canvas.save();Rect b=getBounds();canvas.translate(b.left,b.top);canvas.scale(b.width()/24f,b.height()/24f);paint.setColor(INK);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);canvas.drawRoundRect(page,2,2,paint);canvas.drawLine(3,10,21,10,paint);canvas.drawLine(7,2,7,7,paint);canvas.drawLine(17,2,17,7,paint);paint.setStyle(Paint.Style.FILL);canvas.drawRect(7,14,10,17,paint);canvas.drawRect(14,14,17,17,paint);canvas.restoreToCount(save);}

@@ -109,6 +109,7 @@ final class ScreensaverController {
         WallpaperCatalog catalog=media.snapshot();mediaKey=mediaKey(settings,catalog);Runnable prepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
             DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");state=State.ACTIVE;host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();refreshQuote(true);
+            wallpapers.setScreensaverDrift(staticImageScreensaver(catalog));
         };
         List<String> ids=settings.movieWall()?movieWall.ids():settings.wall()?WallpaperWall.ids(catalog):Collections.emptyList();
         hideWall();
@@ -150,23 +151,28 @@ final class ScreensaverController {
         wall.clear();
         wall.setVisibility(View.GONE);
     }
+    private boolean staticImageScreensaver(WallpaperCatalog catalog){
+        return !wallBackground&&settings!=null&&!settings.clockOnly()&&!settings.movieWall()
+            &&!settings.customBlank(catalog)&&!settings.video(catalog)
+            &&!(ScreensaverSettings.FOLLOW.equals(settings.mode)&&catalog.weather);
+    }
     void settingsChanged(){
         ScreensaverSettings next=read();if(next==null)return;boolean changed=settings!=next;settings=next;updateFlipSound();
         if(state==State.OFF){if(changed)interaction();return;}if(state==State.EXITING)return;
         WallpaperCatalog catalog=media.snapshot();
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
-            if(!wallBackground)wallpapers.temporarySound(settings.sound&&(settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog)));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
+            if(!wallBackground)wallpapers.temporarySound(settings.sound&&(settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog)));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
     }
     private void exit(){
         if(state==State.OFF||state==State.EXITING)return;
-        DiagnosticLog.info("screensaver.transition","state=exiting");wall.active(false);information.active(false);if(flipSound!=null)flipSound.stop();state=State.EXITING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(false);
+        DiagnosticLog.info("screensaver.transition","state=exiting");wall.active(false);information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);state=State.EXITING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(false);
         wallpapers.restoreDesktop(()->{
             if(version!=generation||state!=State.EXITING)return;
             hideWall();information.setVisibility(View.GONE);host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
         });
     }
     void pause(){
-        hideWall();information.active(false);if(flipSound!=null)flipSound.stop();eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
+        hideWall();information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
         if(state!=State.OFF){state=State.OFF;information.setVisibility(View.GONE);host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
         // Retain held wake gestures across focus/lifecycle transitions until their releases arrive.
     }

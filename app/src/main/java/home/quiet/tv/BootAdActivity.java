@@ -116,12 +116,12 @@ public final class BootAdActivity extends ManagementUi {
     private static String runState(String state){return "complete".equals(state)?"服务停用已完成，效果待验证":"cancelled".equals(state)?"已中止后续操作":"未全部完成，请核对实际状态";}
     private void confirmDisable(){
         if(busy)return;ArrayList<AppRepository.App> frozen=new ArrayList<>();for(AppRepository.App app:apps)if(selected.contains(app.pkg))frozen.add(app);if(frozen.isEmpty())return;
-        Sheet sheet=new Sheet("停用所选开机广告服务？");sheet.text("仅停用所选 "+frozen.size()+" 项，保留安装和数据；不改变默认桌面。执行后仍需实际开机验证效果。");Button cancel=sheet.action("取消",sheet.dialog::dismiss);
+        Sheet sheet=new Sheet("停用所选开机广告服务？");sheet.confirmationLayout(sheet.dialog::dismiss);sheet.text("将停用 "+frozen.size()+" 项，保留应用、数据和默认桌面。请在下次开机时确认效果。");Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         sheet.action("确认停用",()->{sheet.dialog.dismiss();withConnection(()->run(false,frozen,Collections.emptyList()));});sheet.show(cancel);
     }
     private void confirmRestore(){
         if(busy)return;ArrayList<BootAdOperations.RestoreItem> frozen=new ArrayList<>();for(BootAdOperations.RestoreItem item:restores)if(restoreSelected.contains(item.runId+":"+item.pkg()))frozen.add(item);if(frozen.isEmpty())return;
-        Sheet sheet=new Sheet("恢复所选修改？");sheet.text("恢复所选 "+frozen.size()+" 项在本次停用前的启用状态。若之前结果不明，将重新查询；状态不匹配时不执行。");Button cancel=sheet.action("取消",sheet.dialog::dismiss);
+        Sheet sheet=new Sheet("恢复所选修改？");sheet.confirmationLayout(sheet.dialog::dismiss);sheet.text("将恢复 "+frozen.size()+" 项停用前的状态。核对不符的项目不会更改。");Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         sheet.action("确认恢复",()->{sheet.dialog.dismiss();withConnection(()->run(true,Collections.emptyList(),frozen));});sheet.show(cancel);
     }
     private void withConnection(Runnable action){if(adb.connected())action.run();else connection.show(()->{if(active && !busy)action.run();});}
@@ -134,7 +134,7 @@ public final class BootAdActivity extends ManagementUi {
     }
     @Override public void handleBack(){
         if(!busy){super.handleBack();return;}
-        Sheet sheet=new Sheet("停止后续操作？");sheet.text("已发出的命令可能已执行。停止后将保留记录，下次进入重新查询，不自动继续。");Button stay=sheet.action("继续等待",sheet.dialog::dismiss);sheet.action("停止并退出",()->{if(ticket!=null)ticket.cancel();sheet.dialog.dismiss();finish();});sheet.show(stay);
+        Sheet sheet=new Sheet("停止后续操作？");sheet.confirmationLayout(sheet.dialog::dismiss);sheet.text("已发出的命令可能已执行。停止后将保留记录，下次进入重新查询，不自动继续。");Button stay=sheet.action("继续等待",sheet.dialog::dismiss);sheet.action("停止并退出",()->{if(ticket!=null)ticket.cancel();sheet.dialog.dismiss();finish();});sheet.show(stay);
     }
     private String observationSummary(JSONObject run){
         JSONObject values=run.optJSONObject("observations");String[] keys={"reboot","coldBoot","wake"},names={"整机重启","冷开机","待机唤醒"};StringBuilder text=new StringBuilder("用户反馈（不代表程序已验收）：");

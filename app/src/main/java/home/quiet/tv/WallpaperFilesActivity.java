@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.*;
 import android.provider.OpenableColumns;
@@ -24,6 +25,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
     private ListView list;
     private File boundary,folder;
     private Button choose;
+    private GlassStyle.Listener glassListener;
     private int listing;
     @android.annotation.SuppressLint("RestrictedApi")
     @Override public boolean dispatchKeyEvent(KeyEvent key){return KeyFeedback.dispatch(getWindow().getDecorView(),key,()->super.dispatchKeyEvent(key));}
@@ -43,7 +45,25 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         empty.setVisibility(View.GONE);
         content.addView(empty,new FrameLayout.LayoutParams(-1,-1));
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
-        choose=new KeyFeedback.Button(this);choose.setText("系统选择文件");choose.setOnClickListener(v->systemPicker());root.addView(choose);files();
+        choose=new KeyFeedback.Button(this);choose.setText("系统选择文件");choose.setOnClickListener(v->systemPicker());root.addView(choose);
+        Button[] actions={back,choose};
+        android.graphics.drawable.Drawable[] originalBg={back.getBackground(),choose.getBackground()};
+        android.content.res.ColorStateList[] originalInk={back.getTextColors(),choose.getTextColors()};
+        GlassStyle style=GlassStyle.get(this);
+        float unit=getResources().getDisplayMetrics().widthPixels/960f;
+        SettingsSheetBackdrop panel=new SettingsSheetBackdrop(content,unit,HomeActivity::drawDesktopWallpaper,worker).liquidOnly();
+        content.setBackgroundDrawable(panel);panel.followWindowFocus();
+        glassListener=changed->{
+            boolean liquid=style.mode()==GlassStyle.Mode.LIQUID;
+            root.setBackgroundColor(liquid?LiquidGlassMaterial.LIQUID_PAGE_FALLBACK:Color.BLACK);
+            for(int i=0;i<actions.length;i++){
+                actions[i].setBackgroundDrawable(liquid?new SettingsFocusDrawable(unit,18,UiPalette.CONTROL,false,UiPalette.EDGE).liquidControl(style):originalBg[i]);
+                actions[i].setTextColor(liquid?SettingsFocusDrawable.textColors(Color.WHITE,Color.BLACK):originalInk[i]);
+            }
+        };
+        style.observe(glassListener);
+        if(style.mode()==GlassStyle.Mode.LIQUID)glassListener.glassChanged(false);
+        files();
     }
     private void systemPicker(){
         String[] actions=Build.VERSION.SDK_INT>=19?new String[]{Intent.ACTION_OPEN_DOCUMENT,Intent.ACTION_GET_CONTENT}:new String[]{Intent.ACTION_GET_CONTENT};
@@ -128,5 +148,5 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         });
     }
     @Override public void finish(){closed=true;super.finish();}
-    @Override protected void onDestroy(){closed=true;++listing;worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(glassListener!=null)GlassStyle.get(this).forget(glassListener);closed=true;++listing;worker.shutdownNow();super.onDestroy();}
 }

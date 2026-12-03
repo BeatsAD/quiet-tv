@@ -23,6 +23,8 @@ final class WeatherIcon extends Drawable {
         if(kind==0){canvas.drawCircle(12,12,4,paint);for(int n=0;n<8;n++){double angle=n*Math.PI/4;canvas.drawLine(12+(float)Math.cos(angle)*7,12+(float)Math.sin(angle)*7,12+(float)Math.cos(angle)*9,12+(float)Math.sin(angle)*9,paint);}}
         else if(kind==1){Path moon=new Path();moon.moveTo(16,3);moon.cubicTo(4,2,1,18,12,21);moon.cubicTo(16,22,20,19,21,15);moon.cubicTo(13,18,9,8,16,3);canvas.drawPath(moon,paint);}
         else if(kind>=2&&kind<=5){
+            // Center the cloud alone within the same box used by precipitation icons.
+            if(kind==2)canvas.translate(0,3.5f);
             Path cloud=new Path();cloud.moveTo(5,15);cloud.cubicTo(-1,14,1,7,6,8);cloud.cubicTo(6,1,16,1,18,8);cloud.cubicTo(24,7,25,15,19,15);cloud.close();canvas.drawPath(cloud,paint);
             if(kind==3)for(int n=0;n<3;n++)canvas.drawLine(7+n*5,18,5+n*5,22,paint);
             if(kind==4)for(int n=0;n<3;n++){float x=6+n*6;canvas.drawLine(x,18,x,22,paint);canvas.drawLine(x-1.6f,19,x+1.6f,21,paint);canvas.drawLine(x-1.6f,21,x+1.6f,19,paint);}

@@ -98,7 +98,7 @@ final class FeiniuMovieWallPanel {
         boolean savedMedia = provider.equals(wall.mediaProvider());
         ManagementUi.Sheet sheet = ui.new Sheet(sharedFolder ? tr("NAS 共享文件夹（SMB）", "NAS shared folder (SMB)")
                 : plex ? tr("连接 Plex", "Connect to Plex") : tr("连接媒体服务器", "Connect to media server"), underlay);
-        sheet.confirmationLayout(sheet.dialog::dismiss);
+        sheet.settingsLayout(null,sheet.dialog::dismiss);
         sheet.contentSize(380, 365);
         sheet.dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                 | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);

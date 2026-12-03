@@ -52,7 +52,7 @@ final class AppFolderSheets {
     private void goBack(){if(back==null)sheet.dialog.dismiss();else back.run();}
 
     private void page(String title,Runnable previous){
-        back=previous;
+        back=previous;sheet.prompt(false);
         sheet.heading.setText(title);
         navigation.setText(previous==null?"关闭":"返回");
         sheet.body.removeAllViews();
@@ -126,12 +126,12 @@ final class AppFolderSheets {
         sheet.actions.addView(new View(ui),new LinearLayout.LayoutParams(0,1,1));
         sheet.action("重命名",()->editName("重命名",folder.name,"rename",id,refresh,ignored->refresh.run()));
         Button delete=sheet.action("删除文件夹",()->{
-            page("删除「"+folder.name+"」",refresh);
-            sheet.text("里面的应用将回到应用页，应用和数据会保留");
+            page("删除「"+folder.name+"」？",refresh);
+            sheet.text("应用将回到应用页，数据会保留。");
             sheet.settingsActions(true);
             Button cancel=sheet.action("取消",refresh);
             sheet.action("删除",()->write("delete",id,"",parent));
-            show(cancel);
+            sheet.prompt(true);show(cancel);
         });
         delete.setTextColor(SettingsFocusDrawable.textColors(UiPalette.STATUS_ERROR));
         show(first==null?add:first);

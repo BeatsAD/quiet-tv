@@ -3,19 +3,27 @@ package home.quiet.tv;
 import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Shader;
 
 /** Caches the focused card's blurred silhouette for drawing on any Canvas. */
 final class AppCardShadow {
     private static final float MASK_SCALE = .5f;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF shadowBounds = new RectF();
+    private final RectF sheenBounds = new RectF();
+    private final RectF rimBounds = new RectF();
     private final Mask cardMask = new Mask();
     private final Mask coverMask = new Mask();
+    private LinearGradient sheenGradient, rimGradient;
 
     AppCardShadow() {
-        paint.setColor(0xb5000000);
+        paint.setColor(0x9e000000);
+        rimPaint.setStyle(Paint.Style.STROKE);
     }
 
     void draw(Canvas canvas, RectF card, float radius, Bitmap cover, RectF coverBounds, float unit) {
@@ -26,10 +34,40 @@ final class AppCardShadow {
             mask.update(silhouette, radius, cover, unit);
         }
         float left = silhouette.left + mask.offset[0] / MASK_SCALE;
-        float top = silhouette.top + mask.offset[1] / MASK_SCALE + 5 * unit;
-        shadowBounds.set(left, top, left + mask.bitmap.getWidth() / MASK_SCALE,
-                top + mask.bitmap.getHeight() / MASK_SCALE);
+        float baseTop = silhouette.top + mask.offset[1] / MASK_SCALE;
+        float width = mask.bitmap.getWidth() / MASK_SCALE;
+        float height = mask.bitmap.getHeight() / MASK_SCALE;
+
+        paint.setAlpha(0x48);
+        shadowBounds.set(left, baseTop + 1.8f * unit, left + width, baseTop + 1.8f * unit + height);
         canvas.drawBitmap(mask.bitmap, null, shadowBounds, paint);
+
+        paint.setAlpha(0x9e);
+        shadowBounds.set(left, baseTop + 6.5f * unit, left + width, baseTop + 6.5f * unit + height);
+        canvas.drawBitmap(mask.bitmap, null, shadowBounds, paint);
+    }
+
+    void drawFocusSheen(Canvas canvas, RectF card, float radius, float unit) {
+        if (card.isEmpty()) return;
+        if (!sheenBounds.equals(card) || sheenGradient == null || rimGradient == null) {
+            sheenBounds.set(card);
+            sheenGradient = new LinearGradient(
+                    card.left, card.top, card.left, card.top + card.height() * 0.42f,
+                    0x30ffffff, 0x00ffffff, Shader.TileMode.CLAMP);
+            rimGradient = new LinearGradient(
+                    card.left, card.top, card.left, card.bottom,
+                    0x60ffffff, 0x14ffffff, Shader.TileMode.CLAMP);
+        }
+        sheenPaint.setShader(sheenGradient);
+        SurfaceCorners.draw(canvas, card, radius, radius, sheenPaint);
+
+        float stroke = Math.max(1f, 0.9f * unit);
+        rimPaint.setStrokeWidth(stroke);
+        rimPaint.setShader(rimGradient);
+        rimBounds.set(card);
+        rimBounds.inset(stroke / 2f, stroke / 2f);
+        float rimRadius = Math.max(0f, radius - stroke / 2f);
+        SurfaceCorners.draw(canvas, rimBounds, rimRadius, rimRadius, rimPaint);
     }
 
     private static final class Mask {

@@ -41,6 +41,7 @@ final class PhoneSettingsSession {
     String state(){if(starting)return "starting";String error=failure;if(!error.isEmpty())return "error";PhoneSettingsServer current=server;if(current==null)return "closed";String state=current.state();return paired()&&!"connected".equals(state)?"waiting":state;}
     String failure(){return failure;}
     String address(){PhoneSettingsServer current=server;return current==null?"":current.address();}
+    String qrAddress(){PhoneSettingsServer current=server;return current==null?"":current.qrAddress();}
     String pairingCode(){PhoneSettingsServer current=server;return current==null?"":current.pairingCode();}
     void offerFile(String id)throws IOException{if(server==null||!Arrays.asList("waiting","connected").contains(state()))throw new IOException("请先开启手机连接");new FileTransferStore(new File(context.getFilesDir(),"received-files")).entry(id);offeredFile=id;for(BrowserBackend backend:browserBackends)backend.syncOffer();}
     PhoneSettingsTasks.Job filePermission(String id){

@@ -48,6 +48,7 @@ final class HomeGuardState {
     boolean supported(){return HomeGuardPolicy.supported(Build.MANUFACTURER,Build.BRAND,Build.VERSION.SDK_INT,BuildConfig.LEGACY_19);}
     boolean automatic(){return supported() && preferences.getBoolean("configured",false) && "AUTO".equals(preferences.getString("mode","AUTO"));}
     boolean enabled(){return automatic() && preferences.getBoolean("observeHome",true);}
+    boolean matchPackage(){return preferences.getBoolean("matchPackage",false);}
     String selected(){return preferences.getString("home","");}
     boolean protects(String pkg){return protects(pkg,SetupPresets.load(context));}
     boolean protects(String pkg,SetupPresets rules){

@@ -31,7 +31,8 @@ final class SurfaceCorners {
     static void path(Path path,RectF b,float radius){
         path.reset();if(b.isEmpty())return;
         float half=Math.min(b.width(),b.height())/2;
-        if(radius>=half){path.addRoundRect(b,half,half,Path.Direction.CW);return;}
+        // Insetting a circle can round its radius and half-width one float apart.
+        if(radius>=half-Math.ulp(half)){path.addRoundRect(b,half,half,Path.Direction.CW);return;}
         if(radius<=0){path.addRect(b,Path.Direction.CW);return;}
         // Normalized from macOS SwiftUI's public .continuous path. Three cubics
         // spread the turn across each corner; short sides also shorten the edge handles.

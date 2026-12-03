@@ -56,8 +56,9 @@ final class ChildModePanel extends ManagementPanel {
         store=new ChildModeStore(this);catalog=HomePreviewCache.get(this);mobileConnection=new ChildMobileConnectionSheet(activity,this::authorize);
         if(state!=null){selected=state.getString("selected","");focusTag=state.getString("focus","");filter=state.getInt("filter");listState=state.getParcelable("list-state");}filter=Math.max(0,Math.min(2,filter));
         LinearLayout body=managementContent();pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);managementInfo.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
-        SettingsTabBar filterTabs=activity.settingsTabs();managementInfo.addView(filterTabs,new LinearLayout.LayoutParams(-2,-1));
-        String[] names={"全部应用","已开启","未开启"};for(int i=0;i<names.length;i++){final int index=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,names[i],()->selectFilter(index));option.setTag("child-filter-"+i);option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(px(9),0,px(9),px(3));option.underlineSelection();option.setOnFocusChangeListener((v,on)->{if(on){focusTag="child-filter-"+index;if(filter!=index)selectFilter(index);}});filters.add(option);LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,px(33));if(i>0)fp.leftMargin=px(12);filterTabs.addView(option,fp);}
+        SettingsTabBar filterTabs=activity.addSettingsFilters(managementInfo);
+        int filterLabelInset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
+        String[] names={"全部应用","已开启","未开启"};for(int i=0;i<names.length;i++){final int index=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,names[i],()->selectFilter(index));option.setTag("child-filter-"+i);option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(filterLabelInset,0,filterLabelInset,px(3));option.underlineSelection();option.setOnFocusChangeListener((v,on)->{if(on){focusTag="child-filter-"+index;if(filter!=index)selectFilter(index);}});filters.add(option);LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,px(33));if(i>0)fp.leftMargin=px(12);filterTabs.addView(option,fp);}
         managementInfo.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         timerButton=headerButton("计时服务","child-timer-status",this::permission);
         LinearLayout.LayoutParams timerPosition=new LinearLayout.LayoutParams(-2,-1);timerPosition.rightMargin=px(8);
@@ -68,7 +69,7 @@ final class ChildModePanel extends ManagementPanel {
         FrameLayout left=new FrameLayout(activity);left.setClipChildren(false);left.setClipToPadding(false);columns.addView(left,new LinearLayout.LayoutParams(0,-1,40));
         list=activity.settingsCardList(this,left);list.setLayoutManager(new LinearLayoutManager(this));cards=new Cards();list.setAdapter(cards);
         LinearLayout right=column();right.setClipChildren(false);right.setClipToPadding(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-1,57);rp.setMargins(px(28),px(2.88f),0,0);columns.addView(right,rp);
-        rulesScroll=activity.settingsScroll();rulesScroll.setFillViewport(true);rulesScroll.setVerticalScrollBarEnabled(false);rulesScroll.setClipToPadding(false);rulesScroll.setClipChildren(false);rulesScroll.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,15));details=column();details.setClipChildren(false);details.setClipToPadding(false);details.setPadding(px(16),px(8),px(16),px(8));rulesScroll.addView(details);right.addView(rulesScroll,new LinearLayout.LayoutParams(-1,0,1));rulesScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->sizeRows());
+        rulesScroll=activity.settingsScroll();rulesScroll.setFillViewport(true);rulesScroll.setVerticalScrollBarEnabled(false);rulesScroll.setClipToPadding(false);rulesScroll.setClipChildren(false);rulesScroll.setBackgroundDrawable(activity.settingsCard(15));details=column();details.setClipChildren(false);details.setClipToPadding(false);details.setPadding(px(16),px(8),px(16),px(8));rulesScroll.addView(details);right.addView(rulesScroll,new LinearLayout.LayoutParams(-1,0,1));rulesScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->sizeRows());
         LinearLayout.LayoutParams qr=new LinearLayout.LayoutParams(-1,-2);qr.topMargin=px(10);right.addView(mobileConnection.view(),qr);
         quizSettings=new ChildQuizSettingsSheet(activity,()->{if(showing){refresh();focusRule("child-questions".equals(focusTag)?6:2);}},this::authorize);quizSettings.restore(state);refresh();
     }
@@ -199,11 +200,11 @@ final class ChildModePanel extends ManagementPanel {
     private void permission(){
         boolean fromStatus=getCurrentFocus()==timerButton,fromRules=parents==null;
         ChildTimerState state=ChildUsageService.status(this);
-        Sheet sheet=new Sheet("儿童模式计时");sheet.delegate.settingsLayout("关闭",sheet.dialog::dismiss);
-        sheet.text(state.message);if(state==ChildTimerState.FAULT)sheet.text(store.fault());
-        sheet.text("请在系统无障碍中启用“儿童模式计时”，返回后会重新核对。");
-        Button close=sheet.action("关闭",sheet.dialog::dismiss);
-        sheet.action("系统无障碍设置",()->{
+        Sheet sheet=new Sheet(state.message);
+        Button close=sheet.delegate.confirmationLayout(sheet.dialog::dismiss);
+        if(state==ChildTimerState.FAULT&&!store.fault().isEmpty())sheet.text(store.fault());
+        sheet.text(state==ChildTimerState.READY?"可在系统无障碍设置中管理「儿童模式计时」。":"请在系统无障碍设置中"+(state==ChildTimerState.FAULT?"重新":"")+"启用「儿童模式计时」。");
+        sheet.action("无障碍设置",()->{
             sheet.dialog.dismiss();DiagnosticLog.info("child.timer.settings","state="+state.name());
             if(!new SystemSettingsRouter(this).open(Settings.ACTION_ACCESSIBILITY_SETTINGS))feedback("未找到可用设置入口，请从电视系统设置进入无障碍");
         });
