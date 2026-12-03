@@ -7,7 +7,7 @@ import android.view.View;
 final class HomeHeaderGlass {
     private final View row, root;
     private final DockBackdropDrawable.Background background;
-    private final QuickControlGlass glass = new QuickControlGlass(null, null);
+    private final QuickControlGlass glass = QuickControlGlass.header();
     private final int[] origin = new int[2], location = new int[2];
     private final Paint sampler = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final int padding;
@@ -56,8 +56,7 @@ final class HomeHeaderGlass {
         int dx = Math.round((left + (origin[0]-location[0])/sx)/hx);
         int dy = Math.round((top + (origin[1]-location[1])/sy)/hy);
         if (!glass.alignCrop(host, dx, dy, Math.round(w/hx), Math.round(h/hy))) return false;
-        // Keep header glyphs white. Only bright areas of the glass need contrast support.
-        glass.drawReadable(canvas, bounds, null, radius, unit, edge, false);
+        glass.draw(canvas, bounds, radius, unit, edge);
         return true;
     }
 }

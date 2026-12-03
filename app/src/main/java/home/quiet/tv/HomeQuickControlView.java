@@ -83,8 +83,8 @@ final class HomeQuickControlView extends LinearLayout {
         addView(heading,new LayoutParams(-1,p(34)));
         scroll=new ScrollView(context){@Override protected void onMeasure(int w,int h){int available=Math.max(p(32),scrollLimit);super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.min(available,MeasureSpec.getSize(h)==0?available:MeasureSpec.getSize(h)),MeasureSpec.AT_MOST));}@Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(getScrollX(),getScrollY(),getScrollX()+getWidth(),getScrollY()+getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}};
         scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(false);scroll.setClipChildren(false);scroll.setClipToPadding(false);scroll.setPadding(p(8),p(6),p(8),p(6));scroll.setOverScrollMode(OVER_SCROLL_NEVER);
-        modules=new QuickControlCards(context,unit);backdrop.quickPanel(modules);modules.heading(title);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
-        adjustHint=text("确定保存  返回取消",14,21);modules.heading(adjustHint);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
+        modules=new QuickControlCards(context,unit);backdrop.quickPanel(modules);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
+        adjustHint=text("确定保存  返回取消",14,21);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
         phoneBody=column();phoneBody.setMinimumHeight(p(152));LayoutParams pp=new LayoutParams(-1,-2);pp.topMargin=p(4);addView(phoneBody,pp);
         if(inline)modules.addView(text(chinese?"正在读取快捷控制…":"Loading controls…",16,24));
         getViewTreeObserver().addOnPreDrawListener(revealOnPreDraw);
@@ -149,7 +149,7 @@ final class HomeQuickControlView extends LinearLayout {
                     drawable.setFocused(focused);
                     drawable.setSoundOn(active);
                     name.setTextColor(color);
-                },icon,name);
+                });
                 card.setOnClickListener(v->{if(QuickControlStore.SCREENSAVER_SOUND.equals(id))toggleScreensaverSound();else execute.accept(id);});SettingsTouchClick.attach(card);
             }
         }
@@ -163,7 +163,7 @@ final class HomeQuickControlView extends LinearLayout {
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(QuickControlStore.title(id,chinese),16,22);line.addView(title,new LayoutParams(0,-2,1));TextView level=text("",16,22);line.addView(level);card.addView(line,new LayoutParams(-1,p(20)));
         LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);ImageView low=icon(QuickControlPreviewView.rangeGlyph(id,false)),high=icon(QuickControlPreviewView.rangeGlyph(id,true));controls.addView(low,new LayoutParams(p(24),p(24)));
         RangeSlider track=new RangeSlider(id,card,level);identify(track,id);track.setContentDescription(QuickControlStore.title(id,chinese)+"  左右调整  确定保存  上下保存并切换  返回取消");LayoutParams trackSize=new LayoutParams(0,p(32),1);trackSize.leftMargin=trackSize.rightMargin=p(10);controls.addView(track,trackSize);controls.addView(high,new LayoutParams(p(24),p(24)));LayoutParams rowSize=new LayoutParams(-1,p(32));rowSize.topMargin=p(12);card.addView(controls,rowSize);rangeViews.put(id,track);
-        modules.register(track,card,(color,focused,active)->{title.setTextColor(color);level.setTextColor(color);((QuickControlIcon)low.getDrawable()).color(color);((QuickControlIcon)high.getDrawable()).color(color);track.ink=color;track.invalidate();},title,level,low,track,high);
+        modules.register(track,card,(color,focused,active)->{title.setTextColor(color);level.setTextColor(color);((QuickControlIcon)low.getDrawable()).color(color);((QuickControlIcon)high.getDrawable()).color(color);track.ink=color;track.invalidate();});
     }
     void memoCount(int count){memoCount=count;refresh();}
     void refresh(){

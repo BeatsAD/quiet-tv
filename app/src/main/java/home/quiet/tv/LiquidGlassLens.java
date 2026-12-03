@@ -21,11 +21,17 @@ final class LiquidGlassLens {
         PANEL(8, 1.65f, 7, 260, 184, 188),
         SETTINGS(5, 1.55f, 7, 260, 160, 190),
         CONTROL(6, 1.55f, 3, 64, 184, 150),
+        QUICK_CARD(12, 1.8f, 4, 340, 0, 255),
         CLEAR_PANEL(12, 1.8f, 4, 340, 0, 255),
         CLEAR_CONTROL(8, 1.8f, 2, 80, 0, 255);
 
         final float bevel, refraction, step;
         final int maxSteps, highlight, sampleAlpha;
+
+        // Narrow the visible transition without reducing how far the lens bends the scene.
+        float transmissionWidth(float band) {
+            return this == QUICK_CARD ? band * .5f : band;
+        }
 
         Surface(float bevel, float refraction, float step, int maxSteps, int highlight, int sampleAlpha) {
             this.bevel = bevel;
@@ -127,7 +133,9 @@ final class LiquidGlassLens {
             indices = new short[steps * (rings - 1) * 6];
         }
         float band = Math.min(surface.bevel * unit, Math.min(corner * .76f, h * .2f));
-        boolean clear = surface == Surface.CLEAR_CONTROL || surface == Surface.CLEAR_PANEL;
+        float transmissionWidth = surface.transmissionWidth(band);
+        boolean panel = surface == Surface.CLEAR_PANEL || surface == Surface.QUICK_CARD;
+        boolean clear = surface == Surface.CLEAR_CONTROL || panel;
         int index = 0;
         for (int i = 0; i < steps; i++) {
             perimeter.getPosTan(i * length / steps, point, tangent);
@@ -137,12 +145,12 @@ final class LiquidGlassLens {
             float glow = .10f + .80f * Math.max(0, facing) + .36f * Math.max(0, -facing);
             for (int j = 0; j < rings; j++) {
                 int v = i * rings + j, offset = v * 2;
-                float depth = DEPTH[j], inward = band * depth;
+                float depth = DEPTH[j], inward = transmissionWidth * depth;
                 // Prismal's circleMapRealistic: strongest refraction at grazing incidence.
                 float edge = 1 - depth;
                 float curve = clear ? edge * edge : 1 - (float)Math.sqrt(1 - edge * edge);
                 // Broad panel and card edges keep a visible bend through the middle of the bevel.
-                if (surface == Surface.CLEAR_PANEL) curve = edge;
+                if (panel) curve = edge;
                 float bend = surface.refraction * band * curve;
                 vertices[offset] = point[0] + nx * inward;
                 vertices[offset + 1] = point[1] + ny * inward;

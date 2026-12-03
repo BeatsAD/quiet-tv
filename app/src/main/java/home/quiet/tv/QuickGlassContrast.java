@@ -1,174 +1,138 @@
 package home.quiet.tv;
 
 import android.graphics.*;
-import android.text.Layout;
-import android.graphics.drawable.Drawable;
-import android.view.View;
-import android.widget.TextView;
 
-/** Computes continuous surface contrast for black or white foregrounds. */
+/** Local diffusion and highlight compression, with a separate mask for dark ink. */
 final class QuickGlassContrast {
-    private static final float[] LINEAR = new float[256];
-    private static final short[] CORRECTION = new short[32768];
-    static {
-        for (int i = 0; i < 256; i++) {
-            double c = i / 255.0;
-            LINEAR[i] = (float)(c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4));
+    // Only the few sheets with dark ink need the lightening table.
+    private static final class DarkInk {
+        private static final float[] LINEAR = new float[256];
+        private static final byte[] CORRECTION = new byte[32768];
+        static {
+            for (int i = 0; i < 256; i++) {
+                double c = i / 255.0;
+                LINEAR[i] = (float)(c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4));
+            }
+            for (int i = 0; i < CORRECTION.length; i++) {
+                int r = (i >> 10) * 8, g = ((i >> 5) & 31) * 8, b = (i & 31) * 8;
+                CORRECTION[i] = (byte)required(r, g, b);
+            }
         }
-        for (int i = 0; i < CORRECTION.length; i++) {
-            int r = (i >> 10) * 8, g = ((i >> 5) & 31) * 8, b = (i & 31) * 8;
-            int light = required(r, g, b, true);
-            int dark = required(r + 7, g + 7, b + 7, false);
-            CORRECTION[i] = (short)((light << 8) | dark);
+
+        private static int required(int r, int g, int b) {
+            int lo = 0, hi = 255, neutral = 255;
+            while (lo < hi) {
+                int a = (lo + hi) / 2, keep = 255 - a;
+                float lum = .2126f * LINEAR[(r*keep+neutral*a)/255]
+                        + .7152f * LINEAR[(g*keep+neutral*a)/255]
+                        + .0722f * LINEAR[(b*keep+neutral*a)/255];
+                if (lum >= .18f) hi = a; else lo = a+1;
+            }
+            return lo;
         }
     }
 
-    private static int required(int r, int g, int b, boolean lighten) {
-        int lo = 0, hi = 255, neutral = lighten ? 255 : 0;
-        while (lo < hi) {
-            int a = (lo + hi) / 2, keep = 255 - a;
-            float lum = .2126f * LINEAR[(r*keep+neutral*a)/255]
-                    + .7152f * LINEAR[(g*keep+neutral*a)/255]
-                    + .0722f * LINEAR[(b*keep+neutral*a)/255];
-            if (lighten ? lum >= .18f : lum <= .177f) hi = a; else lo = a+1;
-        }
-        return lo;
-    }
-
-    static final class Ink {
-        final View[] items;
-        int color;
-        Ink(View... items) { this.items = items; }
-    }
-
-    private final RectF sample = new RectF();
-    private final int w,h;
-    private final short[] corrections;
-    private final BitmapShader lift, shade;
-    private final Bitmap liftBitmap, shadeBitmap;
-    private final int[] pixels, dark;
+    private final BitmapShader mask;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private final int[] location = new int[2];
-    private float scale, dx, dy;
 
-    QuickGlassContrast(Bitmap material, boolean diffuse) {
-        w = material.getWidth(); h = material.getHeight();
-        pixels=new int[w*h]; dark=new int[w*h]; corrections=new short[w*h];
-        liftBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-        shadeBitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
-        lift=new BitmapShader(liftBitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
-        shade=new BitmapShader(shadeBitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
-        if(android.os.Build.VERSION.SDK_INT>=33){
-            QuickGlassOptics.filter(lift);
-            QuickGlassOptics.filter(shade);
+    // Work on the shared, downsampled frame once. A bright sky and dark ground
+    // can need different diffusion even inside the same panel.
+    static void soften(Bitmap material, boolean page, boolean header) {
+        int w = material.getWidth(), h = material.getHeight();
+        int[] base = new int[w*h];
+        material.getPixels(base,0,w,0,0,w,h);
+        if (page) DockBackdropDrawable.blurPixels(base,w,h,Math.max(1,Math.round(w*.025f)));
+        int[] diffuse = base.clone();
+        DockBackdropDrawable.blurPixels(diffuse,w,h,page ? Math.max(1,Math.round(w*.057f)) : header ? 2 : 4);
+        for (int i=0;i<base.length;i++) {
+            int a=base[i], b=diffuse[i];
+            float local=luma(Color.red(b),Color.green(b),Color.blue(b));
+            float t=Math.max(0,Math.min(1,(local-55f)/90f));
+            t=t*t*(3-2*t);
+            float r=Color.red(a)+(Color.red(b)-Color.red(a))*t;
+            float g=Color.green(a)+(Color.green(b)-Color.green(a))*t;
+            float blue=Color.blue(a)+(Color.blue(b)-Color.blue(a))*t;
+            base[i]=tone(Color.alpha(a),r,g,blue,header ? 81f : page ? 105f : 135f,t);
         }
-        update(material, diffuse);
+        material.setPixels(base,0,w,0,0,w,h);
     }
 
-    boolean fits(Bitmap material){return material.getWidth()==w && material.getHeight()==h;}
+    // Keep the full spatial detail for refraction, but don't let a white sky
+    // reappear as a thick white border around a toned card.
+    static Bitmap bevel(Bitmap source, Bitmap reuse, boolean header) {
+        int w=source.getWidth(), h=source.getHeight();
+        if (reuse==null || reuse.getWidth()!=w || reuse.getHeight()!=h)
+            reuse=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        int[] row=new int[w*Math.min(32,h)];
+        for (int y=0;y<h;y+=32) {
+            int rows=Math.min(32,h-y);
+            source.getPixels(row,0,w,0,y,w,rows);
+            for (int x=0;x<w*rows;x++) {
+                int c=row[x];
+                row[x]=tone(Color.alpha(c),Color.red(c),Color.green(c),Color.blue(c),header ? 120f : 175f,0);
+            }
+            reuse.setPixels(row,0,w,0,y,w,rows);
+        }
+        return reuse;
+    }
 
-    void update(Bitmap material, boolean diffuse){
+    // Shift channels together to retain colour differences. Limit chroma only
+    // when a channel would clip and change hue.
+    private static int tone(int alpha,float r,float g,float b,float knee,float tint) {
+        float y=luma(r,g,b);
+        float excess=Math.max(0,y-80f);
+        float target=y-excess*excess/(excess+knee);
+        float chroma=1f+.10f*tint;
+        float low=y-Math.min(r,Math.min(g,b)), high=Math.max(r,Math.max(g,b))-y;
+        if (low>0) chroma=Math.min(chroma,target/low);
+        if (high>0) chroma=Math.min(chroma,(255-target)/high);
+        return Color.argb(alpha,channel(target+(r-y)*chroma),
+                channel(target+(g-y)*chroma),channel(target+(b-y)*chroma));
+    }
+
+    private static float luma(float r,float g,float b) {
+        return .2126f*r+.7152f*g+.0722f*b;
+    }
+
+    private static int channel(float value) {
+        return Math.max(0,Math.min(255,Math.round(value)));
+    }
+
+    QuickGlassContrast(Bitmap material) {
+        int w = material.getWidth(), h = material.getHeight();
+        int[] pixels = new int[w*h];
+        int[] horizontal = new int[w*h];
+        Bitmap maskBitmap = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        mask = new BitmapShader(maskBitmap,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+        if (android.os.Build.VERSION.SDK_INT >= 33) QuickGlassOptics.filter(mask);
         material.getPixels(pixels,0,w,0,0,w,h);
-        if (diffuse) {
-            // Smooth wallpaper has no sharp transitions to expand. Quantizing its colors
-            // or clipping all highlights to one brightness creates visible contour bands.
-            for (int i = 0; i < pixels.length; i++) corrections[i] = diffuseCorrection(pixels[i]);
-        } else {
-            sharpCorrections();
-        }
-        for(int i=0;i<corrections.length;i++){
-            int a=corrections[i]&0xffff;
-            pixels[i]=((a>>8)<<24)|0xffffff;
-            dark[i]=(a&255)<<24;
-        }
-        liftBitmap.setPixels(pixels,0,w,0,0,w,h);
-        shadeBitmap.setPixels(dark,0,w,0,0,w,h);
-    }
-
-    private static short diffuseCorrection(int color) {
-        int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
-        int light = required(r, g, b, true);
-        float brightness = (float)Math.sqrt(.2126f * LINEAR[r] + .7152f * LINEAR[g] + .0722f * LINEAR[b]);
-        // Keep shadows intact. The curve joins the original ramp at 0.2 with matching
-        // slope and maps pure white to a gain of 0.42 so white text stays legible.
-        float excess = brightness - .2f;
-        if (excess <= 0) return (short)(light << 8);
-        float mapped = .2f + excess / (1 + 3.3f * excess);
-        int dark = Math.round(255 * (1 - mapped / brightness));
-        return (short)((light << 8) | dark);
-    }
-
-    private void sharpCorrections(){
-        for (int i=0; i<pixels.length; i++) {
-            int c=pixels[i];
+        for (int i=0;i<pixels.length;i++) {
+            int c = pixels[i];
             int key=((c>>9)&0x7c00) | ((c>>6)&0x03e0) | ((c>>3)&31);
-            int a=CORRECTION[key]&0xffff;
-            corrections[i]=(short)a;
+            pixels[i] = DarkInk.CORRECTION[key] & 255;
         }
-        // The low-resolution masks and wallpaper are filtered separately by Android.
-        // Cover adjacent texels so the correction still meets contrast across sharp transitions.
+        // Android filters the mask and background separately. Cover adjacent texels
+        // so dark labels remain readable across sharp transitions.
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int i=y*w+x;
-            dark[i]=maxChannels(corrections[y*w+Math.max(0,x-1)],corrections[i],corrections[y*w+Math.min(w-1,x+1)]);
+            horizontal[i]=Math.max(pixels[y*w+Math.max(0,x-1)],Math.max(pixels[i],pixels[y*w+Math.min(w-1,x+1)]));
         }
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int i=y*w+x;
-            corrections[i]=(short)maxChannels(dark[Math.max(0,y-1)*w+x],dark[i],dark[Math.min(h-1,y+1)*w+x]);
+            int alpha=Math.max(horizontal[Math.max(0,y-1)*w+x],Math.max(horizontal[i],horizontal[Math.min(h-1,y+1)*w+x]));
+            pixels[i]=(alpha<<24) | 0xffffff;
         }
-    }
-    private static int maxChannels(int a,int b,int c){
-        return Math.max(a&0xff00,Math.max(b&0xff00,c&0xff00)) | Math.max(a&255,Math.max(b&255,c&255));
-    }
-    void align(Matrix m,float scale,float x,float y) {
-        this.scale=scale;dx=x;dy=y;
-        lift.setLocalMatrix(m);shade.setLocalMatrix(m);
+        maskBitmap.setPixels(pixels,0,w,0,0,w,h);
     }
 
-    void support(Canvas canvas, RectF bounds, Path outline, float radius, boolean darkInk) {
-        paint.setShader(darkInk ? lift : shade);
+    void align(Matrix m) {
+        mask.setLocalMatrix(m);
+    }
+
+    void support(Canvas canvas, RectF bounds, Path outline, float radius) {
+        paint.setShader(mask);
         if (outline == null) SurfaceCorners.draw(canvas,bounds,radius,radius,paint);
         else canvas.drawPath(outline,paint);
         paint.setShader(null);
     }
-
-    // Sample the group for one foreground color. Contrast belongs to the continuous
-    // glass surface, so moving a label or a switch never leaves a patch behind it.
-    int chooseInk(Ink ink, int hostX, int hostY) {
-        int light=0,dark=0;
-        RectF r=sample;
-        for(View v : ink.items){
-            if(v.getVisibility()!=View.VISIBLE || v.getWidth()==0 || v.getHeight()==0)continue;
-            v.getLocationOnScreen(location);
-            float x=location[0]-hostX,y=location[1]-hostY;
-            r.set(x,y,x+v.getWidth(),y+v.getHeight());
-            if(v instanceof TextView){
-                TextView t=(TextView)v;Layout l=t.getLayout();
-                Drawable leading=t.length()==0?t.getCompoundDrawables()[0]:null;
-                if(leading!=null){
-                    Rect icon=leading.getBounds();
-                    float left=x+t.getPaddingLeft(), top=y+(t.getHeight()-icon.height())*.5f;
-                    r.set(left,top,left+icon.width(),top+icon.height());
-                }else if(l!=null && l.getLineCount()==1){
-                    float tx=x+t.getCompoundPaddingLeft()-t.getScrollX();
-                    r.left=Math.max(x,tx+l.getLineLeft(0));
-                    r.right=Math.min(x+v.getWidth(),tx+l.getLineRight(0));
-                }
-            }
-            if(r.isEmpty()) continue;
-            int x0=clamp((int)Math.floor((r.left-dx)/scale),w), x1=clamp((int)Math.ceil((r.right-dx)/scale),w);
-            int y0=clamp((int)Math.floor((r.top-dy)/scale),h), y1=clamp((int)Math.ceil((r.bottom-dy)/scale),h);
-            int a=0,b=0;
-            for(int sy=y0;sy<=y1;sy++)for(int sx=x0;sx<=x1;sx++){
-                int adjustment=corrections[sy*w+sx]&0xffff;
-                a=Math.max(a,adjustment>>8); b=Math.max(b,adjustment&255);
-            }
-            light=Math.max(light,a); dark=Math.max(dark,b);
-        }
-        // Keep the existing polarity through small brightness changes on moving wallpaper.
-        if(ink.color==0 || Math.abs(light-dark)>16)
-            ink.color=light<dark ? Color.BLACK : Color.WHITE;
-        return ink.color;
-    }
-
-    private static int clamp(int value,int size){return Math.max(0,Math.min(size-1,value));}
 }

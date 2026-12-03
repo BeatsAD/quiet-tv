@@ -2129,7 +2129,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         private final RectF labelBounds=new RectF();
         private float labelWidth=-1,labelSize=-1,labelTextWidth;
         private String labelSource="",labelText="";
-        private boolean labelFocused,labelGlass,touchHeld;
+        private boolean labelFocused,labelGlass,labelOnGlass,touchHeld;
         private float downRawX,downRawY;
         Tile(){this(false);}
         Tile(boolean showLabel){super(HomeActivity.this);this.showLabel=showLabel;
@@ -2217,15 +2217,16 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             boolean glass=wallpapers.liquidDesktop();
             float padding=focused?px(8)/scale:0;
             float textWidth=Math.max(0,getWidth()-px(4)/scale-2*padding);
-            if(textSize!=labelSize||textWidth!=labelWidth||focused!=labelFocused||glass!=labelGlass||!app.label.equals(labelSource)){
+            boolean onGlass=glass&&!showLabel&&desktopSettings.showDockBackground();
+            if(textSize!=labelSize||textWidth!=labelWidth||focused!=labelFocused||glass!=labelGlass||onGlass!=labelOnGlass||!app.label.equals(labelSource)){
                 labelSize=textSize;
                 labelWidth=textWidth;
-                labelFocused=focused;labelGlass=glass;
+                labelFocused=focused;labelGlass=glass;labelOnGlass=onGlass;
                 labelSource=app.label;
                 labelPaint.setTextSize(textSize);
                 labelPaint.setTypeface(focused?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
                 labelPaint.setColor(focused?(glass?Color.BLACK:UiPalette.INK):UiPalette.TEXT);
-                if(focused)labelPaint.clearShadowLayer();
+                if(focused||onGlass)labelPaint.clearShadowLayer();
                 else labelPaint.setShadowLayer(2.25f*unit,0,unit,UiPalette.INK);
                 labelText=android.text.TextUtils.ellipsize(labelSource,labelPaint,textWidth,android.text.TextUtils.TruncateAt.END).toString();
                 labelTextWidth=labelPaint.measureText(labelText);

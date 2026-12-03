@@ -8,79 +8,97 @@ import android.view.View;
 final class QuickControlGlass {
     private final QuickControlCards cards;
     private final View settingsStage;
-    private final float blurWidthFraction;
+    private final boolean page, header;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Matrix matrix = new Matrix();
     private final int[] origin = new int[2], position = new int[2];
-    private Bitmap sharp, soft;
+    private Bitmap sharp, soft, bevel;
     private BitmapShader softShader, sharpShader;
     private QuickGlassContrast contrast;
     private QuickGlassOptics optics;
     private boolean meshOnly;
     private final Matrix sharpMatrix = new Matrix();
-    // A neutral compression gently lifts shadows and attenuates highlights without a dark veil.
-    private static final ColorMatrixColorFilter BODY_TONE = new ColorMatrixColorFilter(new float[]{
-        .85f,0,0,0,18, 0,.85f,0,0,18, 0,0,.85f,0,18, 0,0,0,1,0
-    });
-    private boolean refracting;
+    // The quick panel is already toned. Keep only 40% of the additional
+    // card shading so smooth wallpaper does not look embossed.
+    private static final ColorMatrixColorFilter CARD_TONE = cardTone(1f);
+    private static final ColorMatrixColorFilter QUICK_CARD_TONE = cardTone(.4f);
+
+    private static ColorMatrixColorFilter cardTone(float strength) {
+        // Subtract the same luminance offset from all channels to preserve hue.
+        float r=-.051f*strength, g=-.172f*strength, b=-.017f*strength, lift=10*strength;
+        return new ColorMatrixColorFilter(new float[]{
+            1+r,g,b,0,lift, r,1+g,b,0,lift, r,g,1+b,0,lift, 0,0,0,1,0
+        });
+    }
+
+    private boolean refracting, prepared;
     private int generation;
     private int width, height, left, top;
 
     QuickControlGlass(QuickControlCards cards, View settingsStage) {
-        this(cards, settingsStage, 0);
+        this(cards, settingsStage, false, false);
     }
 
     static QuickControlGlass settings(View stage) {
-        return new QuickControlGlass(null, stage, 1f / 40);
+        return new QuickControlGlass(null, stage, true, false);
     }
 
-    private QuickControlGlass(QuickControlCards cards, View settingsStage, float blurWidthFraction) {
+    static QuickControlGlass header() {
+        return new QuickControlGlass(null, null, false, true);
+    }
+
+    private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header) {
         this.cards = cards;
         this.settingsStage = settingsStage;
-        this.blurWidthFraction = blurWidthFraction;
+        this.page = page;
+        this.header = header;
     }
 
     void source(Bitmap bitmap, boolean lens) {
-        source(bitmap, lens, blurWidthFraction > 0 ? 160 : 320);
+        source(bitmap, lens, page ? 160 : 320);
     }
 
     void source(Bitmap bitmap, boolean lens, int diffuseWidth) {
+        setSource(bitmap, lens, diffuseWidth, false);
+    }
+
+    // The owning page has already blurred and exposed this frame.
+    void preparedSource(Bitmap bitmap, boolean lens) {
+        setSource(bitmap, lens, 0, true);
+    }
+
+    private void setSource(Bitmap bitmap, boolean lens, int diffuseWidth, boolean ready) {
         int next = bitmap == null || bitmap.isRecycled() ? 0 : bitmap.getGenerationId();
-        if (sharp == bitmap && generation == next && refracting == lens) return;
+        if (sharp == bitmap && generation == next && refracting == lens && prepared == ready) return;
         refracting = lens;
-        if (sharp != bitmap || generation != next) {
-            generation = next;
-            sharp = bitmap;
-            soft = null;
-            softShader = null;
-            sharpShader = null;
-            if (bitmap != null && !bitmap.isRecycled()) {
-                try {
-                    soft = diffuse(bitmap, diffuseWidth);
-                    if (blurWidthFraction > 0) {
-                        SettingsSheetBackdrop.gaussian(soft, soft.getWidth() * blurWidthFraction);
-                    }
-                    if (contrast == null || !contrast.fits(soft)) {
-                        contrast = new QuickGlassContrast(soft, blurWidthFraction > 0);
-                    }
-                    else contrast.update(soft, blurWidthFraction > 0);
-                    sharpShader = new BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    if(android.os.Build.VERSION.SDK_INT>=33){
-                        QuickGlassOptics.filter(sharpShader);
-                        QuickGlassOptics.filter(softShader);
-                    }
-                } catch (OutOfMemoryError error) {
-                    soft = null;
-                    DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
+        prepared = ready;
+        generation = next;
+        sharp = bitmap;
+        soft = null;
+        softShader = null;
+        sharpShader = null;
+        if (bitmap != null && !bitmap.isRecycled()) {
+            try {
+                soft = ready ? bitmap : diffuse(bitmap, diffuseWidth);
+                contrast = null;
+                if (!ready) QuickGlassContrast.soften(soft, page, header);
+                bevel = lens && !page && !ready ? QuickGlassContrast.bevel(bitmap,bevel,header) : null;
+                sharpShader = new BitmapShader(bevel!=null ? bevel : bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                if(android.os.Build.VERSION.SDK_INT>=33){
+                    QuickGlassOptics.filter(sharpShader);
+                    QuickGlassOptics.filter(softShader);
                 }
-            }else contrast=null;
-        }
+            } catch (OutOfMemoryError error) {
+                soft = null;
+                DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
+            }
+        }else {contrast=null;bevel=null;}
         if (cards != null) cards.glassFrameChanged(bitmap == null);
     }
 
     // Four bilinear samples form a small low-pass filter. Prepare it once per source frame.
-    private static Bitmap diffuse(Bitmap source, int targetWidth) {
+    private Bitmap diffuse(Bitmap source, int targetWidth) {
         int w = Math.min(targetWidth, source.getWidth());
         int h = Math.max(1, Math.round(w * (source.getHeight() / (float) source.getWidth())));
         Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -88,7 +106,6 @@ final class QuickControlGlass {
         BitmapShader shader = new BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         Paint sampler = new Paint(Paint.FILTER_BITMAP_FLAG);
         sampler.setShader(shader);
-        sampler.setColorFilter(BODY_TONE);
         Matrix transform = new Matrix();
         float offset = .60f * w / targetWidth;
         for (int tap = 0; tap < 4; tap++) {
@@ -132,7 +149,7 @@ final class QuickControlGlass {
         float x = left + (width-soft.getWidth()*scale)/2;
         float y = top + (height-soft.getHeight()*scale)/2;
         matrix.postTranslate(x,y);
-        contrast.align(matrix,scale,x,y);
+        if (contrast != null) contrast.align(matrix);
         float sharpScale=Math.max(width/(float)sharp.getWidth(),height/(float)sharp.getHeight());
         sharpMatrix.setScale(sharpScale,sharpScale);
         sharpMatrix.postTranslate(left+(width-sharp.getWidth()*sharpScale)/2,top+(height-sharp.getHeight()*sharpScale)/2);
@@ -145,7 +162,7 @@ final class QuickControlGlass {
         return soft;
     }
 
-    // Settings cards transmit the page underneath. Only their narrow bevel needs resampling.
+    // Settings bevels must sample the visible page, never the sharp wallpaper.
     void drawDiffusedEdge(Canvas canvas, RectF bounds, float radius, float unit, LiquidGlassLens edge) {
         if (refracting && canvas.isHardwareAccelerated()) {
             edge.draw(canvas, soft, bounds, radius, unit, left, top, width, height, 255);
@@ -153,32 +170,41 @@ final class QuickControlGlass {
     }
 
     void draw(Canvas canvas, RectF bounds, float radius, float unit, LiquidGlassLens edge) {
+        drawBody(canvas,bounds,radius,unit,edge,false);
+    }
+
+    void drawCard(Canvas canvas, RectF bounds, float radius, float unit, LiquidGlassLens edge) {
+        drawBody(canvas,bounds,radius,unit,edge,true);
+    }
+
+    private void drawBody(Canvas canvas, RectF bounds, float radius, float unit, LiquidGlassLens edge, boolean card) {
+        paint.setColorFilter(card ? (cards == null ? CARD_TONE : QUICK_CARD_TONE) : null);
         paint.setColor(Color.WHITE);
         paint.setAlpha(255);
         paint.setShader(softShader);
         SurfaceCorners.draw(canvas, bounds, radius, radius, paint);
         paint.setShader(null);
+        paint.setColorFilter(null);
         if (edge != null && refracting && canvas.isHardwareAccelerated()) {
-            if (blurWidthFraction > 0) {
+            if (prepared || page) {
                 drawDiffusedEdge(canvas,bounds,radius,unit,edge);
                 return;
             }
             if(android.os.Build.VERSION.SDK_INT>=33 && !meshOnly) {
                 try {
                     if(optics==null) optics=new QuickGlassOptics();
-                    optics.draw(canvas,bounds,radius,unit,sharpShader);
+                    optics.draw(canvas,bounds,radius,unit,sharpShader,edge.surface);
                     return;
                 } catch (IllegalArgumentException | IllegalStateException unsupported) {
                     meshOnly=true;
                     DiagnosticLog.info("home.quick.glass_shader", "using mesh lens");
                 }
             }
-            edge.draw(canvas,sharp,bounds,radius,unit,left,top,width,height,255);
+            edge.draw(canvas,bevel,bounds,radius,unit,left,top,width,height,255);
         }
     }
 
-    // Menus, folder captions and settings rows already carry stateful or semantic ink.
-    // Correct only backdrop pixels that would wash out their foreground.
+    // Explicit light sheets still need a minimum brightness behind their dark ink.
     void drawReadable(Canvas canvas, RectF bounds, Path outline, float radius, float unit,
                       LiquidGlassLens edge, boolean darkInk) {
         if (outline == null) {
@@ -189,13 +215,11 @@ final class QuickControlGlass {
             canvas.drawPath(outline, paint);
             paint.setShader(null);
         }
-        contrast.support(canvas, bounds, outline, radius, darkInk);
-    }
-
-    void updateHeadings(){cards.updateHeadings();}
-    void restoreHeadings(){cards.restoreHeadings();}
-
-    int chooseInk(QuickGlassContrast.Ink ink) {
-        return contrast.chooseInk(ink,position[0],position[1]);
+        if (darkInk && contrast == null) {
+            contrast = new QuickGlassContrast(soft);
+            contrast.align(matrix);
+        }
+        if (darkInk)
+            contrast.support(canvas, bounds, outline, radius);
     }
 }

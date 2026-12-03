@@ -1,25 +1,10 @@
 import {useEffect, useRef} from 'react';
 
-// Darken bright glass just enough for white foregrounds to reach 4.5 contrast.
-function shadeForWhite(r:number,g:number,b:number){
-  const linear=(v:number)=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
-  const enough=(a:number)=>{
-    const c=(v:number)=>linear(v*(1-a)/255);
-    const y=.2126*c(r)+.7152*c(g)+.0722*c(b);
-    return y<=.177;
-  };
-  if(enough(0))return 0;
-  let lo=0,hi=1;
-  for(let n=0;n<8;n++){const mid=(lo+hi)/2;if(enough(mid))hi=mid;else lo=mid;}
-  return hi;
-}
-
 /** Refract the preview's existing wallpaper frame below the foreground. */
 export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brightness:number;blur:number;suspended:boolean;surface?:'dock'|'control'|'empty'}){
   const ref=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const control=surface==='control';
-    const readable=control||surface==='empty';
     const canvas=ref.current, host=canvas?.parentElement, scene=host?.closest('.tv-preview');
     const backdrop=scene?.querySelector('.tv-background');
     if(!canvas||!scene||!host||!backdrop||suspended)return;
@@ -30,8 +15,11 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
     let result:ImageData|undefined;
     const tint=document.createElement('canvas');
     tint.width=tint.height=5;
-    const meter=readable?tint.getContext('2d',{willReadFrequently:true}):null;
-    const resetShade=()=>host.style.removeProperty('--glass-support');
+    const meter=tint.getContext('2d',{willReadFrequently:true});
+    const resetShade=()=>{
+      host.style.removeProperty('--glass-filter');
+      host.style.removeProperty('--glass-edge');
+    };
     const draw=()=>{
       pending=0;
       if(document.hidden)return;
@@ -67,7 +55,7 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
       }
       const iw=frame instanceof HTMLVideoElement?frame.videoWidth:frame?.naturalWidth;
       const ih=frame instanceof HTMLVideoElement?frame.videoHeight:frame?.naturalHeight;
-      if(!frame||!iw||!ih){context.clearRect(0,0,w,h);if(readable)resetShade();return;}
+      if(!frame||!iw||!ih){context.clearRect(0,0,w,h);resetShade();return;}
       const cover=Math.max(screen.width/iw,screen.height/ih);
       const left=(screen.left-rect.left+(screen.width-iw*cover)/2)*scale;
       const top=(screen.top-rect.top+(screen.height-ih*cover)/2)*scale;
@@ -75,16 +63,22 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
       source.drawImage(frame,left,top,iw*cover*scale,ih*cover*scale);
       const pixels=source.getImageData(0,0,w,h),original=new Uint32Array(pixels.data.buffer);
       if(meter){
-        // Match the icon footprint and neutral body tone used on the TV.
+        // Approximate the TV tone curve for each preview surface using its local sample.
         const inset=control?.25:0;
         meter.drawImage(sample,w*inset,h*inset,w*(1-2*inset),h*(1-2*inset),0,0,5,5);
         const colors=meter.getImageData(0,0,5,5).data;
-        let shade=0;
-        for(let i=0;i<colors.length;i+=4){
-          const r=colors[i]*brightness*.85+18,g=colors[i+1]*brightness*.85+18,b=colors[i+2]*brightness*.85+18;
-          shade=Math.max(shade,shadeForWhite(r,g,b));
-        }
-        host.style.setProperty('--glass-support',`rgb(0 0 0 / ${shade})`);
+        let luma=0;
+        for(let i=0;i<colors.length;i+=4)
+          luma+=brightness*(.2126*colors[i]+.7152*colors[i+1]+.0722*colors[i+2]);
+        const y=luma/25,excess=Math.max(0,y-80);
+        const x=Math.max(0,Math.min(1,(y-55)/90)),t=x*x*(3-2*x);
+        const knee=control?81:135;
+        const target=y-excess*excess/(excess+knee);
+        const gain=y<1 ? 1 : (surface==='empty' ? .76*target+10 : target)/y;
+        const edge=1-excess*excess/(excess+(control ? 120 : 175))/Math.max(1,y);
+        host.style.setProperty('--glass-edge',`brightness(${edge}) saturate(${1/edge})`);
+        host.style.setProperty('--glass-filter',
+          `blur(${.4+(control ? .4 : .85)*t}cqw) brightness(${gain}) saturate(${(1+.1*t)/gain})`);
       }
       const warped=new Uint32Array(result.data.buffer);
       for(let i=0;i<map.length;i+=2)warped[map[i]]=original[map[i+1]];
@@ -96,9 +90,9 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
     const events=['load','loadeddata','timeupdate','seeked','error'];
     events.forEach(name=>backdrop.addEventListener(name,schedule,true));
     document.addEventListener('visibilitychange',schedule);schedule();
-    return()=>{if(readable)resetShade();resize.disconnect();changes.disconnect();cancelAnimationFrame(pending);
+    return()=>{resetShade();resize.disconnect();changes.disconnect();cancelAnimationFrame(pending);
       events.forEach(name=>backdrop.removeEventListener(name,schedule,true));
       document.removeEventListener('visibilitychange',schedule);};
   },[suspended,surface,brightness]);
-  return <canvas aria-hidden="true" ref={ref} className="tv-glass-lens" style={{filter:`brightness(${brightness}) blur(${blur/9.6}cqw)`}}/>;
+  return <canvas aria-hidden="true" ref={ref} className="tv-glass-lens" style={{filter:`brightness(${brightness}) var(--glass-edge,brightness(1)) blur(${blur/9.6}cqw)`}}/>;
 }

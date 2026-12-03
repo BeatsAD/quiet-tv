@@ -284,7 +284,7 @@ final class WallpaperController implements GlassStyle.Listener {
         float hx=host.getScaleX(),hy=host.getScaleY(),sx=root.getScaleX()*hx,sy=root.getScaleY()*hy;
         if(sx<=0||sy<=0||!desktopGlass.alignCrop(host,Math.round((glassRoot[0]-glassHost[0])/sx),
                 Math.round((glassRoot[1]-glassHost[1])/sy),Math.round(width/hx),Math.round(height/hy)))return false;
-        if(whiteInk)desktopGlass.drawReadable(canvas,bounds,null,radius,homeUnit,edge,false);
+        if(whiteInk)desktopGlass.drawCard(canvas,bounds,radius,homeUnit,edge);
         else desktopGlass.draw(canvas,bounds,radius,homeUnit,edge);
         return true;
     }

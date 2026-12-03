@@ -32,11 +32,12 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private float cornerRadius=SurfaceCorners.PANEL;
     private boolean prepared,light,capsule,translucentFallback;
     private QuickControlGlass glass;
-    private boolean quickPanel,liquidOnly,alertDialog;
+    private boolean liquidOnly,alertDialog;
     private Runnable firstFrameReady,pendingReady;
     private volatile int generation;
     private final ManagementUi host;
     private final boolean settingsSheet;
+    private final ManagementUi settingsPage;
     private final GlassStyle glassStyle;
     private final DockBackdropDrawable.Background background;
     private SourceState sourceState;
@@ -64,7 +65,9 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         android.content.Context context=panel.getContext();
         while(context instanceof android.content.ContextWrapper && !(context instanceof android.app.Activity))
             context=((android.content.ContextWrapper)context).getBaseContext();
-        settingsSheet=host instanceof AppManagementActivity || context instanceof AppManagementActivity;
+        settingsPage=host instanceof AppManagementActivity ? host :
+                context instanceof AppManagementActivity ? (ManagementUi)context : null;
+        settingsSheet=settingsPage!=null;
         this.host=host;this.glassStyle=GlassStyle.get(panel.getContext());refractingSample=glassStyle.refracting();glassStyle.observe(this);this.panel=panel;this.unit=unit;this.background=background;this.filter=filter;screenWidth=panel.getResources().getDisplayMetrics().widthPixels;screenHeight=panel.getResources().getDisplayMetrics().heightPixels;
         panel.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             @Override public void onViewAttachedToWindow(View view){if(followFocus)watchFocus();}
@@ -107,7 +110,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     void light(){light=true;shade=null;invalidateSelf();}
     boolean refractsEdges(){return image!=null&&refractingSample;}
     SettingsSheetBackdrop cornerRadius(float radius){cornerRadius=radius;invalidateSelf();return this;}
-    void quickPanel(QuickControlCards cards){quickPanel=true;glass=cards.attachGlass(null);}
+    void quickPanel(QuickControlCards cards){glass=cards.attachGlass(null);}
     SettingsSheetBackdrop capsule(){capsule=true;return this;}
     SettingsSheetBackdrop translucentFallback(){translucentFallback=true;return this;}
     SettingsSheetBackdrop sourceState(SourceState state){sourceState=state;return this;}
@@ -148,8 +151,11 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         }
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
+        Bitmap page=glassStyle.mode()==GlassStyle.Mode.LIQUID && settingsPage!=null && !light
+                ? settingsPage.visiblePageBackdrop() : null;
         Bitmap captured;
-        try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
+        // Sheets own and recycle their snapshots. Keep the page texture owned by the page.
+        try{captured=page==null?snapshot():page.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
         boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
         if(refractingSample||liquidPanel||sourceState!=null&&sourceState.preblurred()){
@@ -157,7 +163,8 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
             if(liquidPanel){
                 if(glass==null)glass=QuickControlGlass.settings(null);
-                glass.source(captured,refractingSample);
+                if(page!=null)glass.preparedSource(captured,refractingSample);
+                else glass.source(captured,refractingSample);
             }
             if(previous!=null)previous.recycle();
             prepared=true;
@@ -264,17 +271,10 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         if(glass!=null && glass.align(panel)){
             if(edgeLens==null)edgeLens=new LiquidGlassLens(settingsSheet?LiquidGlassLens.Surface.SETTINGS:
                     capsule?LiquidGlassLens.Surface.CLEAR_CONTROL:LiquidGlassLens.Surface.CLEAR_PANEL);
-            if(quickPanel){
-                glass.draw(canvas,area,radius,unit,edgeLens);
-                glass.updateHeadings();
-            }else{
-                // Contrast follows the material across the whole sheet, independent of focus.
-                glass.drawReadable(canvas,area,outline,radius,unit,edgeLens,light);
-            }
+            glass.drawReadable(canvas,area,outline,radius,unit,edgeLens,light);
         }else{
-            if(quickPanel)glass.restoreHeadings();
             paint.setShader(null);
-            paint.setColor(light?0xe6d4dae8:quickPanel?LiquidGlassMaterial.QUICK_PANEL_TINT:0xcb353940);
+            paint.setColor(light?0xe6d4dae8:0xcb353940);
             drawShape(canvas,outline,radius);
         }
         if(settingsSheet){

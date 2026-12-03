@@ -161,10 +161,19 @@ final class QuickControlEditorPanel extends ManagementPanel {
         int position=0;for(int i=0;i<index;i++)if(QuickControlStore.range(order.get(i))==QuickControlStore.range(id))position++;
         LinearLayout outer=column();ManagedRow row=new ManagedRow(id);outer.setClipChildren(false);outer.setClipToPadding(false);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);if(position>0)op.topMargin=p(4.48f);content.addView(outer,op);
         outer.addView(row,new LinearLayout.LayoutParams(-1,px(AppManagementActivity.SETTING_ACTION_ROW_HEIGHT)));
-        LinearLayout name=row();name.setPadding(p(8.32f),p(3.84f),p(8.32f),p(3.84f));row.title=name;name.setFocusable(true);name.setFocusableInTouchMode(true);name.setClickable(true);name.setSoundEffectsEnabled(false);name.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);name.setContentDescription("管理"+title(id));register(name,"managed-"+id);LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(0,-1,1);nl.rightMargin=p(4);row.addView(name,nl);
-        TextView number=text(QuickControlStore.range(id)?"":String.valueOf(position+1),13.44f,18.5f,UiPalette.SECONDARY);number.setMinWidth(p(14.08f));name.addView(number,new LinearLayout.LayoutParams(-2,-2));ImageView icon=icon(leftGlyph(id),20.48f);LinearLayout.LayoutParams ip=(LinearLayout.LayoutParams)icon.getLayoutParams();ip.leftMargin=p(8.32f);name.addView(icon,ip);TextView label=text(title(id),16.64f,23.296f,UiPalette.TEXT);label.setSingleLine();label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=p(8.32f);name.addView(label,lp);
+        LinearLayout name=row();name.setPadding(p(8.32f),p(3.84f),p(8.32f),p(3.84f));name.setFocusable(true);name.setFocusableInTouchMode(true);name.setClickable(true);name.setSoundEffectsEnabled(false);name.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);name.setContentDescription("管理"+title(id));register(name,"managed-"+id);LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(0,-1,1);nl.rightMargin=p(4);row.addView(name,nl);
+        TextView number=text(QuickControlStore.range(id)?"":String.valueOf(position+1),13.44f,18.5f,UiPalette.SECONDARY);
+        number.setMinWidth(p(14.08f));
+        childColors(number,UiPalette.SECONDARY);
+        name.addView(number,new LinearLayout.LayoutParams(-2,-2));
+        ImageView icon=icon(leftGlyph(id),20.48f);
+        icon.setDuplicateParentStateEnabled(true);
+        LinearLayout.LayoutParams ip=(LinearLayout.LayoutParams)icon.getLayoutParams();ip.leftMargin=p(8.32f);name.addView(icon,ip);
+        TextView label=text(title(id),16.64f,23.296f,UiPalette.TEXT);
+        childColors(label,UiPalette.TEXT);
+        label.setSingleLine();label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=p(8.32f);name.addView(label,lp);
         name.setEnabled(enabled&&picker==null&&(moving.isEmpty()||moving.equals(id)));
-        name.setOnFocusChangeListener((v,focused)->{row.invalidate();if(focused){focusTag="managed-"+id;choose(id);}tooltip.hide();});
+        name.setOnFocusChangeListener((v,focused)->{row.updateFocusStyle();if(focused){focusTag="managed-"+id;choose(id);}tooltip.hide();});
         name.setOnClickListener(v->KeyFeedback.clicked(v,()->{
             if(moving.equals(id))submit(order,"managed-"+id,"顺序已保存");
             else focusFirstAction(id);
@@ -187,7 +196,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
             size.leftMargin=p(4.48f);
             row.addView(button,size);
             button.setOnFocusChangeListener((v,focused)->{
-                row.invalidate();
+                row.updateFocusStyle();
                 if(focused){focusTag=actionTag(id,action);choose(id);tooltip.show(v,actionLabel(action));}
                 else tooltip.hide(v);
             });
@@ -416,7 +425,6 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private final class ManagedRow extends LinearLayout {
         private final SurfaceDrawable glass=new SurfaceDrawable(unit);
         private final String id;
-        private View title;
 
         ManagedRow(String id){
             super(activity);
@@ -426,25 +434,29 @@ final class QuickControlEditorPanel extends ManagementPanel {
             setClipToPadding(false);
             setPadding(p(5),p(3),p(5),p(3));
             glass.setCornerRadius(p(15));
+            setBackgroundDrawable(glass);
+            styleSurface(false);
         }
 
         @Override public void onWindowFocusChanged(boolean focused){
             super.onWindowFocusChanged(focused);
-            invalidate();
+            updateFocusStyle();
         }
 
-        @Override protected void dispatchDraw(Canvas canvas){
+        void updateFocusStyle(){
             View child=getFocusedChild();
             boolean focused=child!=null&&child.hasFocus()&&hasWindowFocus();
-            boolean wholeRow=focused&&child==title;
-            glass.setColor(wholeRow?0x26ffffff:focused?0x1cffffff:UiPalette.CONTROL);
-            int edge=wholeRow?0xedfffdf4:focused?0x72fffdf4:UiPalette.EDGE;
-            int width=Math.max(1,p(wholeRow?1.3f:1));
-            if(id.equals(moving))glass.setStroke(width,edge,p(5),p(4));
-            else glass.setStroke(width,edge);
-            glass.setBounds(0,0,getWidth(),getHeight());
-            glass.draw(canvas);
-            super.dispatchDraw(canvas);
+            if(focused==isActivated())return;
+            // A focused action keeps its row highlighted and shares the row's foreground palette.
+            setActivated(focused);
+            styleSurface(focused);
+        }
+
+        private void styleSurface(boolean focused){
+            glass.setColor(focused?UiPalette.TEXT:UiPalette.CONTROL);
+            int width=Math.max(1,p(1));
+            if(id.equals(moving))glass.setStroke(width,focused?UiPalette.INK_SECONDARY:UiPalette.EDGE,p(5),p(4));
+            else glass.setStroke(width,focused?Color.TRANSPARENT:UiPalette.EDGE);
         }
     }
 
@@ -564,11 +576,74 @@ final class QuickControlEditorPanel extends ManagementPanel {
         }
     }
 
-    private final class ActionSurface extends LayerDrawable {
-        private final Paint paint=new Paint(3);private final Path glyph;private final Button button;
+    private final class ActionSurface extends Drawable {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF pill=new RectF();
+        private final Path glyph;
+        private final Button button;
+        private int alpha=255;
+
         // AndroidX 1.12 retains this public parser for the API14 profile with a library-only annotation.
         @android.annotation.SuppressLint("RestrictedApi")
-        ActionSurface(String action,Button button){super(new Drawable[]{new SettingsFocusDrawable(unit,999,Color.TRANSPARENT)});this.button=button;String data;switch(action){case "add":data="M8 2v12M2 8h12";break;case "replace":data="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3";break;case "remove":data="M2 8h12";break;case "sort":data="M5 14V2m-3 3 3-3 3 3M11 2v12m-3-3 3 3 3-3";break;case "up":data="M8 14V2m-4 4 4-4 4 4";break;case "down":data="M8 2v12m-4-4 4 4 4-4";break;case "commit":data="M2 8l4 4L14 3";break;default:data="m3 3 10 10M13 3 3 13";}glyph=androidx.core.graphics.PathParser.createPathFromPathData(data);}
-        @Override public void draw(Canvas c){if(button.isHovered()&&!button.hasFocus()){paint.setStyle(Paint.Style.FILL);paint.setColor(0x1affffff);c.drawOval(new RectF(getBounds()),paint);}super.draw(c);boolean focused=button.hasFocus()&&button.hasWindowFocus();Rect b=getBounds();float cx=b.exactCenterX(),cy=b.exactCenterY();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.75f*unit);paint.setColor(focused?0x80000000:UiPalette.EDGE);c.drawCircle(cx,cy,p(10.56f)-.375f*unit,paint);int save=c.save();c.translate(cx-p(8),cy-p(8));c.scale(p(16)/16f,p(16)/16f);paint.setColor(!button.isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);paint.setStrokeWidth(1.5f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);c.drawPath(glyph,paint);c.restoreToCount(save);}
+        ActionSurface(String action,Button button){
+            this.button=button;
+            String data;
+            switch(action){
+                case "add":data="M8 2v12M2 8h12";break;
+                case "replace":data="M2 5h11m-3-3 3 3-3 3M14 11H3m3-3-3 3 3 3";break;
+                case "remove":data="M2 8h12";break;
+                case "sort":data="M5 14V2m-3 3 3-3 3 3M11 2v12m-3-3 3 3 3-3";break;
+                case "up":data="M8 14V2m-4 4 4-4 4 4";break;
+                case "down":data="M8 2v12m-4-4 4 4 4-4";break;
+                case "commit":data="M2 8l4 4L14 3";break;
+                default:data="m3 3 10 10M13 3 3 13";
+            }
+            glyph=androidx.core.graphics.PathParser.createPathFromPathData(data);
+        }
+
+        @Override public boolean isStateful(){return true;}
+        @Override public boolean hasFocusStateSpecified(){return true;}
+        @Override protected boolean onStateChange(int[] state){invalidateSelf();return true;}
+
+        @Override public void draw(Canvas canvas){
+            boolean enabled=button.isEnabled();
+            boolean focused=enabled&&button.hasFocus()&&button.hasWindowFocus();
+            boolean lightRow=button.isActivated();
+            Rect bounds=getBounds();
+            float cx=bounds.exactCenterX(),cy=bounds.exactCenterY();
+            if(focused||enabled&&button.isHovered()){
+                pill.set(bounds);
+                float radius=pill.height()/2;
+                paint.setStyle(Paint.Style.FILL);
+                color(focused?UiPalette.INK:lightRow?0x1a000000:0x1affffff);
+                canvas.drawRoundRect(pill,radius,radius,paint);
+            }
+
+            paint.setStyle(Paint.Style.STROKE);
+            if(!focused){
+                paint.setStrokeWidth(.75f*unit);
+                color(lightRow?0x40000000:UiPalette.EDGE);
+                canvas.drawCircle(cx,cy,p(10.56f)-.375f*unit,paint);
+            }
+            int save=canvas.save();
+            canvas.translate(cx-p(8),cy-p(8));
+            canvas.scale(p(16)/16f,p(16)/16f);
+            int ink=lightRow?(enabled?UiPalette.INK:UiPalette.INK_FAINT):(enabled?UiPalette.TEXT:UiPalette.FAINT);
+            color(focused?UiPalette.TEXT:ink);
+            paint.setStrokeWidth(1.5f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawPath(glyph,paint);
+            canvas.restoreToCount(save);
+        }
+
+        private void color(int value){
+            paint.setColor(value);
+            paint.setAlpha(Color.alpha(value)*alpha/255);
+        }
+
+        @Override public void setAlpha(int value){alpha=value;invalidateSelf();}
+        @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+        @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
 }
