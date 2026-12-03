@@ -235,7 +235,11 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         backgrounds.previewGlass(draft);
         if(dockSurface!=null)dockSurface.previewGlass(draft);
         for(TextView pill:header.pills)previewGlass(pill,draft);
-        for(int i=0;i<band.getChildCount();i++)previewGlass(band.getChildAt(i),draft);
+        for(int i=0;i<band.getChildCount();i++){
+            View child=band.getChildAt(i);
+            previewGlass(child,draft);
+            if(child instanceof TextView)nameShadow((TextView)child,band.getBackground()!=null);
+        }
         invalidateDock();
     }
     private static void previewGlass(View view,GlassStyle.Mode draft){
@@ -275,7 +279,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         Object focusStyle=appearancePreview.get(DesktopSettingsStore.APP_FOCUS_STYLE);
         boolean outline=DesktopSettingsStore.FOCUS_OUTLINE.equals(focusStyle==null?settings.appFocusStyle():focusStyle);
         title.setVisibility(!secondScreen&&settings.showHomeApps()&&above&&!header.hasTopShelf()?VISIBLE:GONE);
-        String key=size+shape+limit+titlePosition+number(settings,"dock-scale")+":"+number(settings,"dock-magnification")+":"+settings.dockMagnify()+settings.showDockBackground()+dockDemo+settings.showAllAppsNames()+settings.showHomeApps()+outline;if(key.equals(appearanceSignature))return;appearanceSignature=key;
+        String key=size+shape+limit+titlePosition+number(settings,"dock-scale")+":"+number(settings,"dock-magnification")+":"+settings.dockMagnify()+settings.showDockBackground()+backgrounds.liquidDesktop()+dockDemo+settings.showAllAppsNames()+settings.showHomeApps()+outline;if(key.equals(appearanceSignature))return;appearanceSignature=key;
         band.removeAllViews();boolean empty=ready.art.isEmpty();int count=empty?1:Math.min(ready.art.size(),limit);int active=dockDemo&&!empty?(count-1)/2:-1;
         DockLayout geometry=empty?DockLayout.empty(-1,size,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification")):DockLayout.create(count,active,size,shape,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification"),titlePosition);
         DockLayout reserved=empty?DockLayout.empty(0,size,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification")):DockLayout.create(count,0,size,shape,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification"),titlePosition);
@@ -285,7 +289,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         FrameLayout.LayoutParams bp=(FrameLayout.LayoutParams)band.getLayoutParams();bp.leftMargin=Math.round(geometry.left);bp.topMargin=Math.round(geometry.top);bp.width=Math.round(geometry.width);bp.height=Math.round(geometry.height);band.setLayoutParams(bp);
         dockSurface=DockBackdropDrawable.dock(backgrounds,band,scene,1);dockSurface.radiusPixels(geometry.radius);dockSurface.previewGlass(glassPreview);band.setBackgroundDrawable(!empty&&settings.showDockBackground()?dockSurface:null);
         float dockLabelGap=AppFocusOutline.labelGap(geometry.labelGap,outline);
-        for(int i=0;i<count;i++){View card=empty?emptyCard():artCard(ready.art.get(i),shape,ready.ids.get(i),outline&&i==Math.max(0,active));FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(Math.round(geometry.cardWidth[i]),Math.round(geometry.cardHeight[i]));cp.leftMargin=Math.round(geometry.x[i]-geometry.left);cp.topMargin=Math.round(geometry.y[i]-geometry.top);band.addView(card,cp);if(!empty&&below){TextView name=appName(ready.names.get(i),geometry.labelSize);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(cp.width,Math.round(geometry.labelSize*1.4f));lp.leftMargin=cp.leftMargin;lp.topMargin=Math.round(cp.topMargin+geometry.cardHeight[i]+dockLabelGap);band.addView(name,lp);}}
+        for(int i=0;i<count;i++){View card=empty?emptyCard():artCard(ready.art.get(i),shape,ready.ids.get(i),outline&&i==Math.max(0,active));FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(Math.round(geometry.cardWidth[i]),Math.round(geometry.cardHeight[i]));cp.leftMargin=Math.round(geometry.x[i]-geometry.left);cp.topMargin=Math.round(geometry.y[i]-geometry.top);band.addView(card,cp);if(!empty&&below){TextView name=appName(ready.names.get(i),geometry.labelSize,panel);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(cp.width,Math.round(geometry.labelSize*1.4f));lp.leftMargin=cp.leftMargin;lp.topMargin=Math.round(cp.topMargin+geometry.cardHeight[i]+dockLabelGap);band.addView(name,lp);}}
         grid.removeAllViews();int columns=HomeActivity.gridColumns(size,shape);float cellWidth=864f/columns,cardWidth=cellWidth-16,cardHeight=cardWidth/("rectangle".equals(shape)?16/9f:1);
         float gridLabelGap=AppFocusOutline.labelGap(6,outline);
         for(int i=0;i<ready.gridArt.size();i++){
@@ -293,7 +297,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
             tile.setClipChildren(false);
             ImageView card=artCard(ready.gridArt.get(i),shape,ready.gridIds.get(i),outline&&i==0);
             tile.addView(card,new FrameLayout.LayoutParams(Math.round(cardWidth),Math.round(cardHeight)));
-            TextView name=appName(ready.gridNames.get(i),14);
+            TextView name=appName(ready.gridNames.get(i),14,false);
             name.setVisibility(settings.showAllAppsNames()?VISIBLE:GONE);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,20);
             lp.topMargin=Math.round(cardHeight+gridLabelGap);
@@ -305,11 +309,15 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         }
         if(dockLayoutChanged!=null)dockLayoutChanged.run();
     }
-    private TextView appName(String value,float size){
+    private void nameShadow(TextView label,boolean panel){
+        if(panel&&backgrounds.liquidDesktop())label.setShadowLayer(0,0,0,0);
+        else label.setShadowLayer(2.25f,0,1,UiPalette.INK);
+    }
+    private TextView appName(String value,float size,boolean panel){
         TextView label=new TextView(getContext());
         label.setText(value);
         label.setTextColor(UiPalette.TEXT);
-        label.setShadowLayer(2.25f,0,1,UiPalette.INK);
+        nameShadow(label,panel);
         label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size);
         label.setGravity(Gravity.CENTER);
         label.setSingleLine(true);

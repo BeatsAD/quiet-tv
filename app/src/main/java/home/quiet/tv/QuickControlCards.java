@@ -33,35 +33,6 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     private final GlassStyle glassStyle;
     private View preview;
     private QuickControlGlass glass;
-    private final Map<android.widget.TextView,QuickGlassContrast.Ink> headings = new LinkedHashMap<>();
-
-    void heading(android.widget.TextView text, View... icons){
-        View[] items=new View[icons.length+1];
-        items[0]=text;
-        System.arraycopy(icons,0,items,1,icons.length);
-        headings.put(text,new QuickGlassContrast.Ink(items));
-    }
-    private void headingColor(android.widget.TextView text,QuickGlassContrast.Ink ink,int color){
-        if(text.getCurrentTextColor()==color)return;
-        text.setTextColor(color);
-        for(int i=1;i<ink.items.length;i++){
-            android.widget.ImageView icon=(android.widget.ImageView)ink.items[i];
-            ((QuickControlIcon)icon.getDrawable()).color(color);
-        }
-    }
-
-    void updateHeadings(){
-        for(Map.Entry<android.widget.TextView,QuickGlassContrast.Ink> entry:headings.entrySet()){
-            android.widget.TextView text=entry.getKey();
-            if(text.getVisibility()!=View.VISIBLE)continue;
-            int color=glass.chooseInk(entry.getValue());
-            headingColor(text,entry.getValue(),color);
-        }
-    }
-    void restoreHeadings(){
-        for(Map.Entry<android.widget.TextView,QuickGlassContrast.Ink> entry:headings.entrySet())
-            headingColor(entry.getKey(),entry.getValue(),UiPalette.TEXT);
-    }
     private final android.view.ViewTreeObserver.OnScrollChangedListener glassScroll = this::scrollGlass;
 
     private void scrollGlass() {
@@ -87,7 +58,6 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     private static final class Card {
         final View view;
         final Ink ink;
-        final QuickGlassContrast.Ink materialInk;
         final RectF bounds = new RectF();
         boolean on;
         boolean focused;
@@ -96,8 +66,7 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         LiquidGlassMaterial film;
         LiquidGlassLens edge;
 
-        Card(View view, Ink ink, View[] items) {
-            materialInk=new QuickGlassContrast.Ink(items);
+        Card(View view, Ink ink) {
             this.view = view;
             this.ink = ink;
         }
@@ -113,8 +82,8 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         setClipChildren(false);
     }
 
-    void register(View focusView, View cardView, Ink ink, View... items) {
-        cards.put(focusView, new Card(cardView, ink, items));
+    void register(View focusView, View cardView, Ink ink) {
+        cards.put(focusView, new Card(cardView, ink));
         // The container supplies the focus highlight, including for the range's inner view.
         if (android.os.Build.VERSION.SDK_INT >= 26) Api26.disableSystemHighlight(focusView);
     }
@@ -177,7 +146,6 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
 
     @Override public void glassChanged(boolean samplingChanged) {
         for(Card card:cards.values())card.appearanceDirty=true;
-        if(glassStyle.mode()!=GlassStyle.Mode.LIQUID)restoreHeadings();
         invalidate();
     }
 
@@ -273,9 +241,8 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         for (Card card : cards.values()) {
             readBounds(card);
             if (sampled) {
-                if (card.edge == null) card.edge = new LiquidGlassLens(LiquidGlassLens.Surface.CLEAR_PANEL);
-                boolean darkInk = glass.chooseInk(card.materialInk) == Color.BLACK;
-                glass.drawReadable(canvas, card.bounds, null, corner, unit, card.edge, darkInk);
+                if (card.edge == null) card.edge = new LiquidGlassLens(LiquidGlassLens.Surface.QUICK_CARD);
+                glass.drawCard(canvas, card.bounds, corner, unit, card.edge);
             }
             // In liquid glass the sound glyph conveys on/off. The moving plate alone shows focus.
             if(!sampled){
@@ -292,13 +259,15 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         if (selected == null || selected.bounds.isEmpty()) clearPlate();
         if (!plate.isEmpty()) {
             paint.setColor(Color.WHITE);
+            if (film) paint.setShadowLayer(3*unit,0,unit,0x55313b49);
             SurfaceCorners.draw(canvas, plate, corner, corner, paint);
+            if (film) paint.clearShadowLayer();
         }
 
         boolean sliding = !plate.equals(destination);
         for (Card card : cards.values()) {
             boolean focused = card == selected;
-            int color = sampled ? card.materialInk.color : !film && card.on ? UiPalette.INK : UiPalette.TEXT;
+            int color = !film && card.on ? UiPalette.INK : UiPalette.TEXT;
             if (focused && !sliding) color = film ? Color.BLACK : UiPalette.INK;
             if (card.appearanceDirty || card.color != color || card.focused != focused) {
                 card.appearanceDirty = false;

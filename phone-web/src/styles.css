@@ -69,15 +69,15 @@
   backdrop-filter:blur(.85cqw);
   box-shadow:inset 0 .13cqw #ffffffd6,inset 0 -.11cqw #ffffff78,inset 0 0 0 .075cqw #ffffff42;
 }
-.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card) { background:#80808024; backdrop-filter:blur(.4cqw); border:0; box-shadow:none; }
-.tv-preview[data-glass-style=liquid] .tv-empty-card { background:linear-gradient(var(--glass-support,transparent),var(--glass-support,transparent)),#80808024; }
+.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card) { background:transparent; backdrop-filter:var(--glass-filter,blur(.4cqw)); border:0; box-shadow:none; }
 .tv-preview[data-glass-style=liquid] .tv-empty-card>span { position:relative; }
-.tv-preview[data-glass-style=liquid] .tv-entry { position:relative; background:linear-gradient(var(--glass-support,transparent),var(--glass-support,transparent)),#80808024; backdrop-filter:blur(.4cqw); box-shadow:none; }
+.tv-preview[data-glass-style=liquid] .tv-entry { position:relative; background:transparent; backdrop-filter:var(--glass-filter,blur(.4cqw)); box-shadow:none; }
 .tv-preview[data-glass-style=liquid] .tv-entry>.tv-glass-lens { opacity:1; mask-image:radial-gradient(circle closest-side,transparent 60%,#0008 80%,#000 calc(100% - min(.14cqw,1px)),transparent 100%); }
 .tv-preview[data-glass-style=liquid] .tv-entry>.glyph { position:relative; z-index:1; }
 .tv-glass-lens,.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card,.tv-entry)::after { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:inherit; }
 .tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card,.tv-entry)::after { content:""; padding:.065cqw; box-sizing:border-box; background:linear-gradient(135deg,#ffffffc9,#ffffff9c 12%,transparent 31% 69%,#ffffff8c 88%,#ffffffc9); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
 .tv-preview[data-glass-style=liquid] .tv-dock-cell { z-index:1; }
+.tv-preview[data-glass-style=liquid] .with-dock-background .tv-app-name { text-shadow:none; }
 .tv-dock-cell { position:absolute; }.tv-app { position:relative; width:100%; height:100%; color:#fff; }
 .tv-preview[data-focus-style=outline] { --app-focus-gap:.416667cqw; --app-focus-stroke:.3125cqw; --app-name-gap:1.041667cqw; }
 .tv-app-focus-outline::after {

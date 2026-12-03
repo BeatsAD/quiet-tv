@@ -36,7 +36,7 @@
     "src/IconBatch.tsx": "2f0c52a100dbac130b859c24730e0ba0bdb628a0e0c71cda5660506d08e63583",
     "src/IconLibrary.tsx": "5c93c9e53e13c23a1f4a5e4963b249585a0adc9a968ad1458636d2e492a607e1",
     "src/IconLibraryPicker.tsx": "673da23b81eeedaf20681821c7a26ff5f532e8dbc2aeaee86e951ec3bbbced2a",
-    "src/LiquidGlassLens.tsx": "484b65a871d711b37ae86661c50576c549e52dc9a0f4aa81b0b2ec4190403881",
+    "src/LiquidGlassLens.tsx": "646a7e6ef1fd29454abdaae98438520563b88813d3b092b84ccffd10a89aad58",
     "src/ManagedAppDetail.tsx": "3946cb8bd11716d89bb3fdf3b1ad01ee2dd019de46fb1c0335648287d8c70416",
     "src/ManagedAppList.tsx": "298e4b5831515173d0b9749a353947210d72db1c9bc3eb843d1e9530101fc5ee",
     "src/MediaRename.tsx": "164358953f5fb641c4cb02d15b8ccd6af272440a040a56ac89e944c16f898cff",
@@ -70,7 +70,7 @@
     "src/preview.tsx": "d222f6e37e41ef78472645dcbd097cf1b6b9a6e79f06b705322b16a4f4674738",
     "src/quickRules.ts": "3710e275e4ae48fa9905c6f811e069c935db259d42dec7ff8854f696ec1f2450",
     "src/settingsNavigation.ts": "eb2d9f8048663e480060fdce3ab5e355a1edb7d96bc60b84d3428001a772642d",
-    "src/styles.css": "4e2e6a98f73df12484504f0ded48d6f6dbaf1ec591a95ec8fc5830a6f0bb9bb5",
+    "src/styles.css": "032af5311ff1f6a3094438d5ce5ee86dee75dcb6e75692cdc688dd7865d6d4f3",
     "src/widgets.tsx": "6605e2b365c53159c49fc8a220c321f3271ab14a74e5f9a878fc698831d0722f",
     "public/assets/qq-group.webp": "0d3ba62781f9755600f8beb6c47fdf199f9632eb4b3a0c35f3f581dbdd9e9a09",
     "public/assets/quiettv-assistant-launcher.png": "da1bc1d5c0d935492b005044d5fdabb8470b4327020e69355d4c0118d00af108",
@@ -82,7 +82,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "c61f33a5a68a3111ffae2c405685f1982acc31c88f69587f83a3120bd3c57a5c",
+    "app.js": "c18e04c495d175c3179d97439316598db7ef9d3c96b893358f703c37820c7c42",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/qq-group.webp": "0d3ba62781f9755600f8beb6c47fdf199f9632eb4b3a0c35f3f581dbdd9e9a09",
     "assets/quiettv-assistant-launcher.png": "da1bc1d5c0d935492b005044d5fdabb8470b4327020e69355d4c0118d00af108",
@@ -92,7 +92,7 @@
     "assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "index.html": "e5776db24d9c32b22e24d79fb0d055defff73904dccda6b78067066275b8d3c6",
     "release-notes.txt": "ab74f5200d20cb829aada098452132a95814fe7232f23060aa622e3e7170afaf",
-    "styles.css": "e6d918353fc9e94e50c17d413930826f5b136785a588ddd571c63dc315452ae2",
+    "styles.css": "84ffe90dacb98b37446700dee96ba757dff1be575b8c6266a14000d576b0331f",
     "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
 }

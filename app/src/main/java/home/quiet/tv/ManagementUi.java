@@ -307,6 +307,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
     }
     private QuickControlGlass pageGlass;
+    Bitmap visiblePageBackdrop(){return pageGlass==null?null:pageGlass.diffusedBackdrop();}
     private final class SettingsGlassBackground extends Drawable {
         private final View view;
         private final Drawable fallback;
@@ -337,19 +338,18 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                         ?((BitmapDrawable)wallpaper).getBitmap():null;
                 if(pageGlass==null)pageGlass=QuickControlGlass.settings(stage);
                 pageGlass.source(bitmap,glassStyle.refracting());
-                if(pageGlass.align(view))pageGlass.drawReadable(canvas,area,null,corner,unit,null,false);
+                if(pageGlass.align(view))pageGlass.draw(canvas,area,corner,unit,null);
                 return;
             }
-            if(pageGlass!=null && glassStyle.refracting() && pageGlass.align(view)){
+            if(pageGlass!=null && pageGlass.align(view)){
                 if(lens==null)lens=new LiquidGlassLens(profile);
-                pageGlass.drawDiffusedEdge(canvas,area,corner,unit,lens);
+                if(quickGlass==null)pageGlass.drawCard(canvas,area,corner,unit,lens);
+                else pageGlass.drawDiffusedEdge(canvas,area,corner,unit,lens);
             }
             card.setBounds(getBounds());
             card.draw(canvas);
             if(quickGlass!=null){
-                quickGlass.source(pageGlass==null?null:pageGlass.diffusedBackdrop(),glassStyle.refracting());
-                if(quickGlass.align(view))quickGlass.updateHeadings();
-                else quickGlass.restoreHeadings();
+                quickGlass.preparedSource(visiblePageBackdrop(),glassStyle.refracting());
             }
         }
         @Override public void setAlpha(int alpha){if(fallback!=null)fallback.setAlpha(alpha);if(card!=null)card.setAlpha(alpha);invalidateSelf();}
