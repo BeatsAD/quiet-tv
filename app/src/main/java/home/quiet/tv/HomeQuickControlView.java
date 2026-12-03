@@ -154,7 +154,7 @@ final class HomeQuickControlView extends LinearLayout {
             }
         }
         ranges=QuickControlStore.ranges(ids,forcedRange);for(String id:ranges)addRange(id);
-        for(Map.Entry<String,int[]> entry:restoredRanges.entrySet()){RangeSlider track=rangeViews.get(entry.getKey());if(track!=null){track.draft.begin(entry.getValue()[0]);track.preview(entry.getValue()[1]);track.setActivated(true);}}restoredRanges.clear();
+        for(Map.Entry<String,int[]> entry:restoredRanges.entrySet()){RangeSlider track=rangeViews.get(entry.getKey());if(track!=null){track.draft.begin(entry.getValue()[0]);track.preview(entry.getValue()[1],true);track.setActivated(true);}}restoredRanges.clear();
         refresh();if(!pendingRange.isEmpty()){String next=pendingRange;pendingRange="";beginRange(next);remembered=next;}focus=remembered;focus(remembered);int requested=restoreScroll>0?restoreScroll:y;restoreScroll=0;scroll.post(()->scroll.scrollTo(0,requested));
         rendered=true;contentReady=true;
     }
@@ -220,7 +220,19 @@ final class HomeQuickControlView extends LinearLayout {
             if(candidate==original){HomeActivity.previewQuickAdjustment(id,null);HomeQuickControlView.this.refresh();return true;}
             savingValues.put(id,candidate);qrWorker.execute(()->{String failure="";try{String key=QuickControlStore.rangeProperty(id);if("brightness".equals(id)||"homeBlur".equals(id))desktop.saveWallpaperEffect(false,key,candidate);else desktop.saveAppearance(key,candidate);}catch(IOException error){failure=error.getMessage();}String result=failure;settingsMain.post(()->{Integer latest=savingValues.get(id);if(latest!=null&&latest==candidate){savingValues.remove(id);HomeActivity.previewQuickAdjustment(id,null);}if(destroyed)return;if(result.isEmpty())phone.configurationChanged();else feedback(result);HomeQuickControlView.this.refresh();});});return true;
         }
-        void preview(int value){if(sound){int next=Math.max(0,Math.min(maximum(),value));if(!writeVolume(next))return;draft.preview(next);}else{draft.preview(value);HomeActivity.previewQuickAdjustment(id,draft.value());settingsMain.removeCallbacks(autoCommit);settingsMain.postDelayed(autoCommit,350);}HomeQuickControlView.this.refresh();}
+        void preview(int value,boolean scheduleCommit){
+            if(sound){
+                int next=Math.max(0,Math.min(maximum(),value));
+                if(!writeVolume(next))return;
+                draft.preview(next);
+            }else{
+                draft.preview(value);
+                HomeActivity.previewQuickAdjustment(id,draft.value());
+                settingsMain.removeCallbacks(autoCommit);
+                if(scheduleCommit)settingsMain.postDelayed(autoCommit,350);
+            }
+            HomeQuickControlView.this.refresh();
+        }
         void refresh(){if(!available()&&draft.editing())cancel();setEnabled(available());draft.maximum(maximum());int value=savingValues.containsKey(id)?savingValues.get(id):draft.editing()?draft.value():current();value=Math.max(minimum(),Math.min(maximum(),value));level.setText(!isEnabled()?(sound?"系统控制":"未开启聚焦放大"):sound?Math.round(100f*value/Math.max(1,maximum()))+"%":value+"%");setContentDescription(QuickControlStore.title(id,chinese)+"  "+level.getText()+"  左右调整即刻生效");invalidate();}
         private final GlassStyle rangeGlass=GlassStyle.get(context);
         private final RectF rail=new RectF();
@@ -270,7 +282,7 @@ final class HomeQuickControlView extends LinearLayout {
                 int next=draft.value();
                 draft.preview(before);
                 if(next!=before){
-                    preview(next);
+                    preview(next,true);
                     if(draft.value()!=before)KeyFeedback.moved(context);
                 }
                 return true;
@@ -305,7 +317,7 @@ final class HomeQuickControlView extends LinearLayout {
                         ?liquidSlider.progressAt(event.getX(),getWidth())
                         :(event.getX()-p(7))/Math.max(1,getWidth()-p(14));
                 int step=sound?1:5;
-                preview(minimum()+Math.round((maximum()-minimum())*progress/step)*step);
+                preview(minimum()+Math.round((maximum()-minimum())*progress/step)*step,false);
                 if(action==MotionEvent.ACTION_UP){commit();performClick();}
             }
             return true;

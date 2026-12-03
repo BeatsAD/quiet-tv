@@ -1582,7 +1582,11 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(SettingsFocusMotion.reduced())return;
         View target=row<0?topButtons:row==0?dockBand:currentAppTile();
         if(target==null||!target.isShown())return;
-        float baseX=0,baseY=row>0?-px(2):0;
+        float baseX=0;
+        final float baseY;
+        if(row==0)baseY=homePageHeight-px(HOME_HEADER_HEIGHT);
+        else if(row>0)baseY=-px(2);
+        else baseY=0;
         float dx=key==KeyEvent.KEYCODE_DPAD_LEFT?-px(5):key==KeyEvent.KEYCODE_DPAD_RIGHT?px(5):0;
         float dy=key==KeyEvent.KEYCODE_DPAD_UP?-px(4):key==KeyEvent.KEYCODE_DPAD_DOWN?px(4):0;
         if(dx==0&&dy==0)return;
@@ -2085,8 +2089,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 int extra=homePageHeight-px(HOME_HEADER_HEIGHT);
                 ViewGroup.LayoutParams page=header.getLayoutParams();
                 if(page.height!=homePageHeight){page.height=homePageHeight;header.setLayoutParams(page);}
-                View bandView=(View)header.getTag();
-                bandView.setTranslationY(extra);
+                DockBand band=(DockBand)header.getTag();
+                band.animate().cancel();
+                band.setTranslationX(0);
+                band.setTranslationY(extra);
                 homeHint.setTranslationY(extra);
                 heroTitle.setTranslationY(extra);
                 if(homeHeader.getParent()!=header){
@@ -2094,7 +2100,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     place(header,homeHeader,960,-1,0,0);
                 }
                 header.setAlpha(1);
-                DockBand band=(DockBand)holder.itemView.getTag();dockBand=band;
+                dockBand=band;
                 if(dockPress!=null)dockPress.cancel();
                 for(Tile old:dockTiles){old.animate().cancel();if(old.app!=null&&visibleTiles.get(old.app.pkg)==old)visibleTiles.remove(old.app.pkg);if(selected==old)selected=null;}
                 band.removeAllViews();dockTiles.clear();dockFocus=-2;band.restoreLayout=true;
