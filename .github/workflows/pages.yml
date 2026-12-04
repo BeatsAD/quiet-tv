@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - prototypes/install-guide/**
+      - app/src/main/res/drawable-nodpi/quiettv_launcher.png
+      - docs/assets/desktop-settings.png
+      - docs/assets/phone-web.png
+      - docs/assets/media-wall.png
       - docs/AGENT.md
       - docs/agent/**
       - docs/AGENT_INSTALL.zh-CN.md

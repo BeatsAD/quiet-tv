@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 import hashlib
+from html import escape
 import json
 import os
 from pathlib import Path
@@ -70,7 +71,7 @@ def release_index(releases, profiles=None):
         if not assets:
             continue
         records.append({'versionName': match[1], 'tag': release['tag_name'],
-                        'prerelease': release['prerelease'], 'publishedAt': release['published_at'],
+                        'title': release.get('name') or '', 'prerelease': release['prerelease'], 'publishedAt': release['published_at'],
                         'url': release['html_url'], 'assets': assets})
     records.sort(key=lambda item: (tuple(map(int, item['versionName'].split('.'))), item['publishedAt']), reverse=True)
     return {'schemaVersion': 1, 'checkedAt': datetime.now(timezone.utc).isoformat(),
@@ -92,9 +93,14 @@ def build_site(output, releases):
     index = release_index(releases, profiles)
     source = ROOT / 'prototypes/install-guide'
     output.mkdir(parents=True, exist_ok=True)
-    for name in ('styles.css', 'app.js', 'assets/icon.svg', 'assets/home.jpg'):
+    for name in ('styles.css', 'app.js', 'assets/icon.svg', 'assets/home.jpg', 'assets/desktop.png',
+                 'assets/management.png', 'assets/desktop-lock.png', 'assets/children.png', 'assets/tools.png'):
         (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, output / name)
+    logo = 'assets/quiettv_launcher.png'
+    shutil.copyfile(ROOT / 'app/src/main/res/drawable-nodpi/quiettv_launcher.png', output / logo)
+    for name in ('desktop-settings.png', 'phone-web.png', 'media-wall.png'):
+        shutil.copyfile(ROOT / 'docs/assets' / name, output / 'assets' / name)
     index['tools'] = {}
     (output / 'tools').mkdir(exist_ok=True)
     for name in TOOLS:
@@ -102,8 +108,11 @@ def build_site(output, releases):
         (output / 'tools' / name).write_bytes(data)
         index['tools'][name] = {'url': SITE + 'tools/' + name, 'sha256': hashlib.sha256(data).hexdigest()}
     html = (source / 'index.html').read_text()
-    digest = hashlib.sha256((source / 'app.js').read_bytes()).hexdigest()[:12]
-    html = re.sub(r'app\.js(?:\?v=[a-z0-9]+)?', 'app.js?v=' + digest, html)
+    prompt = (ROOT / 'docs/AGENT.md').read_text().split('```text\n', 1)[1].split('\n```', 1)[0]
+    html = html.replace('<!-- install-request -->', escape(prompt))
+    for name in ('app.js', 'styles.css', logo):
+        digest = hashlib.sha256((output / name).read_bytes()).hexdigest()[:12]
+        html = html.replace('"' + name + '"', f'"{name}?v={digest}"')
     (output / 'index.html').write_text(html)
     shutil.copyfile(ROOT / 'updates/updates.json', output / 'updates.json')
     if modern_feed.is_file():

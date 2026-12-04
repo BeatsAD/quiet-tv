@@ -3,67 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Quiet TV 安装指引：连接 Android 电视，生成安装请求，保留原桌面。">
-  <meta name="color-scheme" content="light">
-  <title>安装指引 — Quiet TV</title>
-  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <meta name="description" content="Quiet TV 是开源 Android 电视桌面。用遥控器打开常用应用，用手机扫码整理桌面。下载 APK，了解安装、默认桌面设置和恢复方法。">
+  <title>Quiet TV — 开源 Android 电视桌面</title>
+  <link rel="icon" href="assets/quiettv_launcher.png" type="image/png" sizes="512x512">
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js?v=9728d060992c" defer></script>
+  <script src="app.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#install">跳到安装指引</a>
-  <div class="page-shell">
-    <header class="site-header">
-      <a class="brand" href="#"><img src="assets/icon.svg" width="32" height="32" alt=""><span>Quiet TV</span><span class="brand-divider" aria-hidden="true"></span><span class="page-name">安装指引</span></a>
-      <nav aria-label="主导航"><button class="nav-link" id="show-faq">常见问题</button><a href="https://github.com/BeatsAD/quiet-tv" target="_blank" rel="noreferrer">GitHub <span aria-hidden="true">↗</span></a></nav>
-    </header>
-    <main>
-      <section class="intro" aria-labelledby="page-title">
-        <div class="intro-copy"><p class="product-category">你的电视，全新开始。</p><h1 id="page-title">没有广告，没有推荐流。<br><span>打开电视，只看见你想看的。</span></h1></div>
-        <figure class="tv-preview"><div class="tv-frame"><img src="assets/home.jpg" width="1920" height="1080" alt="Quiet TV 1.1.2 实机首页"><span class="tv-wordmark" aria-hidden="true">SONY</span></div><div class="tv-stand" aria-hidden="true"></div><figcaption>1.1.2 实机首页</figcaption></figure><div class="product-notes"><span>无需 root</span><span>保留原桌面</span><span>本地使用</span></div>
-      </section>
-      <div class="workspace" id="install">
-        <div class="setup"><div class="setup-title"><h2>开始安装。</h2><p>电脑与电视，连接同一网络。</p></div>
-          <section class="step" aria-labelledby="step1">
-            <div class="step-heading"><span class="step-label">第一步</span><h2 id="step1">开启 ADB 调试</h2></div>
-            <div class="brand-tabs" role="tablist" aria-label="电视品牌">
-              <button role="tab" id="brand-sony" aria-selected="true" aria-controls="brand-panel" data-brand="sony">索尼</button>
-              <button role="tab" id="brand-xiaomi" aria-selected="false" aria-controls="brand-panel" data-brand="xiaomi" tabindex="-1">小米/红米</button>
-              <button role="tab" id="brand-tcl" aria-selected="false" aria-controls="brand-panel" data-brand="tcl" tabindex="-1">TCL/雷鸟</button>
-              <button role="tab" id="brand-coocaa" aria-selected="false" aria-controls="brand-panel" data-brand="coocaa" tabindex="-1">创维/酷开</button>
-              <button role="tab" id="brand-other" aria-selected="false" aria-controls="brand-panel" data-brand="other" tabindex="-1">其他</button>
-            </div>
-            <div class="brand-guide" id="brand-panel" role="tabpanel" aria-labelledby="brand-sony" tabindex="0">
-              <p class="guide-route" id="brand-route">设置 → 设备偏好设置 → 关于 → 内部版本号</p>
-              <p id="brand-detail">连续按确定约 7 次，在开发者选项中打开 USB / ADB 调试。</p>
-              <p class="guide-note" id="brand-note">通用入口参考，菜单以实际型号和固件为准。</p>
-            </div>
-          </section>
-        </div>
-        <section class="install-step step" aria-labelledby="step2">
-          <div class="step-heading"><span class="step-label">第二步</span><h2 id="step2">安装 Quiet TV</h2></div>
-          <div class="result">
-          <div class="method-tabs" role="tablist" aria-label="安装方式">
-            <button id="method-agent" role="tab" aria-selected="true" aria-controls="agent-panel" data-method="agent">AI 助手</button>
-            <button id="method-manual" role="tab" aria-selected="false" aria-controls="manual-panel" data-method="manual" tabindex="-1">手动安装</button>
-          </div>
-          <div id="agent-panel" class="method-panel" role="tabpanel" aria-labelledby="method-agent">
-            <p class="agent-description">安装、升级、修复都用这一条。恢复时补充“恢复原桌面”。</p>
-            <pre id="install-prompt" class="install-request" aria-label="AI 指令" tabindex="0"></pre>
-            <button class="primary copy" data-copy="install"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="7" y="6" width="10" height="12" rx="2"/><path d="M12 6V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg><span>复制 AI 指令</span><span class="button-arrow" aria-hidden="true">↗</span></button>
-          </div>
-          <div id="manual-panel" class="method-panel" role="tabpanel" aria-labelledby="method-manual" hidden>
-            <div class="result-heading"><div><h2>按系统选择安装包</h2><p>下载 APK 并核对 SHA-256</p></div></div>
-            <div class="manual-content"><div class="download-row"><strong>安卓 4.4</strong><span>兼容档位</span></div><div class="download-row"><strong>安卓 5 及以上</strong><span>标准档位</span></div><p>覆盖安装前，核对包名、签名与构建号。安装后先试用；已完成桌面配置的可直接使用，应用管理和恢复按需打开。</p><a class="guide-link" href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/INSTALL.zh-CN.md" target="_blank" rel="noreferrer">逐步安装指南 <span aria-hidden="true">↗</span></a></div>
-            <a class="primary" id="release-link" href="https://github.com/BeatsAD/quiet-tv/releases" target="_blank" rel="noreferrer">查看安装包 <span class="button-arrow" aria-hidden="true">↗</span></a>
-          </div>
-          </div>
-        </section>
+  <a class="skip" href="#download">跳到下载</a>
+  <header><div class="wrap bar">
+    <a class="brand" href="#"><img src="assets/quiettv_launcher.png" width="34" height="34" alt="">Quiet TV</a>
+    <nav aria-label="主导航"><a href="#features">功能</a><a href="#download">下载</a><a href="#install">安装</a><a href="#faq">常见问题</a><a href="https://github.com/BeatsAD/quiet-tv">GitHub ↗</a></nav>
+  </div></header>
+  <main>
+    <section class="hero">
+      <p class="eyebrow">开源 Android 电视桌面</p>
+      <h1>你的电视，全新开始。</h1>
+      <p class="lead">桌面没有广告，也没有推荐流。<span>用遥控器打开应用，用手机扫码整理首页。</span></p>
+      <div class="actions"><a class="primary" href="#download">下载 Quiet TV <span aria-hidden="true">↓</span></a><a class="secondary" href="#install">安装指南</a></div>
+      <a id="version" href="https://github.com/BeatsAD/quiet-tv/releases">查看公开版本 ↗</a>
+      <figure class="tv"><img src="assets/desktop.png" width="1920" height="1080" fetchpriority="high" alt="Quiet TV 首页，山谷壁纸上方显示时间和快捷控制，下方是玻璃背景的常用应用栏"></figure>
+    </section>
+    <section class="wrap section" id="features">
+      <h2>把喜欢的内容放在首页</h2>
+      <div class="features">
+        <article><img src="assets/desktop-settings.png" loading="lazy" alt="电视上的桌面显示设置与预览"><h3>自定义桌面</h3><p>选择布局、图标和液态玻璃效果。时间、天气、问候语都可以单独开关。</p></article>
+        <article><img src="assets/phone-web.png" loading="lazy" alt="手机浏览器与电视上的壁纸设置"><h3>手机扫码设置</h3><p>在同一局域网内扫码配对，用浏览器拖动排序、上传壁纸、输入中文，随时预览。</p></article>
+        <article><img src="assets/media-wall.png" loading="lazy" alt="影视墙屏保的电影海报预览"><h3>壁纸与屏保</h3><p>让照片轮流上墙，或用视频做壁纸。闲置时显示翻页时钟、照片墙或家庭片库海报。</p></article>
+        <article><img src="assets/desktop-lock.png" loading="lazy" alt="桌面管理中查看 Quiet TV 锁定状态、电视原桌面和桌面守护"><h3>桌面管理</h3><p>查看当前桌面，按机型设置主页键去向，也可以切回电视原桌面。</p></article>
+        <article><img src="assets/children.png" loading="lazy" alt="按应用设置儿童模式、使用时长和答题规则"><h3>儿童模式</h3><p>选择孩子能打开的应用，安排每天的使用时间，到时提醒休息。</p></article>
+        <article><img src="assets/tools.png" loading="lazy" alt="常用工具中的文件传输、应用文件夹、备忘录和组网入口"><h3>日常工具</h3><p>在手机和电视之间传文件，切换 HDMI 信号源，或让电视开机直达指定应用。</p></article>
       </div>
-    </main>
-    <footer><span class="privacy"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>安装请求仅在浏览器本地生成</span><div><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/COMPATIBILITY.md" target="_blank" rel="noreferrer">兼容范围 ↗</a><a href="https://beatsad.github.io/quiet-tv/agent.md" target="_blank" rel="noreferrer">Agent 说明 ↗</a></div></footer>
-  </div>
-  <dialog id="faq-dialog" aria-labelledby="faq-title"><div class="dialog-heading"><h2 id="faq-title">常见问题</h2><button class="close" id="close-faq" aria-label="关闭常见问题">×</button></div><details open><summary>哪些电视可以安装？</summary><p>提供安卓 4.4 兼容档位和安卓 5 及以上标准档位。具体功能以固件为准；Tizen、webOS 等非 Android 系统不适用。</p></details><details><summary>安装后会自动进入 Quiet TV 吗？</summary><p>不一定。设置默认桌面、实体 HOME、重启和待机唤醒需要分别验证。固件受限时，仍可保留原桌面并手动打开 Quiet TV。</p></details><details><summary>原来的应用和会员还在吗？</summary><p>本页请求保留原桌面和其他应用数据，会员继续在原应用中使用。更换桌面不保证去除固件开机广告。</p></details><details><summary>网页可以直接安装到电视吗？</summary><p>网页只生成操作请求。Agent 需要能在电脑上执行命令，电视上的调试授权由你确认。</p></details></dialog>
-  <div class="toast" id="toast" role="status" hidden></div>
+      <a class="more" href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/USAGE.zh-CN.md">查看使用指南 ↗</a>
+    </section>
+    <div class="band"><section class="wrap section split" id="download">
+      <div><h2>下载 Quiet TV</h2><p id="release-name">按电视的 Android 版本选包。</p><a id="release-link" href="https://github.com/BeatsAD/quiet-tv/releases">发行说明与全部附件 ↗</a></div>
+      <div><div id="packages" aria-live="polite"><p>可在 GitHub 发布页查看安装包与 SHA-256 校验值。</p></div>
+        <p class="note">在电视「设置 → 关于」查看系统版本。Android 5 及以上选标准版，Android 4.0–4.4 选兼容版。升级前核对包名、签名和构建号，确认兼容后覆盖安装，保留原有数据。</p>
+      </div>
+    </section></div>
+    <section class="wrap section split" id="install">
+      <div><h2>安装指南</h2><p>先安装试用，再决定是否设为默认桌面。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/INSTALL.zh-CN.md">完整安装说明 ↗</a></div>
+      <div>
+        <div class="tabs" role="tablist" aria-label="安装方式">
+          <button id="method-phone" role="tab" aria-selected="true" aria-controls="phone-panel" data-method="phone">手机安装</button>
+          <button id="method-agent" role="tab" aria-selected="false" aria-controls="agent-panel" data-method="agent" tabindex="-1">电脑 AI</button>
+          <button id="method-manual" role="tab" aria-selected="false" aria-controls="manual-panel" data-method="manual" tabindex="-1">手动安装</button>
+        </div>
+        <div id="phone-panel" role="tabpanel" aria-labelledby="method-phone">
+          <ol><li>用安卓手机下载适合电视的 <a href="#download">Quiet TV 安装包</a>，将手机和电视连到同一局域网。</li><li>在电视上开启网络 ADB 或无线调试，记下电视显示的地址和端口。可在下方查询品牌入口。</li><li>打开甲壳虫 ADB 助手，连接电视。按提示配对，只在电视上授权自己的手机。</li><li>在助手的应用安装功能中选择下载的 APK。安装完成后，在电视应用列表打开 Quiet TV。</li></ol>
+          <p class="note">甲壳虫 ADB 助手是第三方工具。若电视不支持网络调试，可尝试手动安装。</p>
+        </div>
+        <div id="agent-panel" role="tabpanel" aria-labelledby="method-agent" hidden>
+          <p>电脑与电视连到同一局域网，按下方指引开启调试。将指令发给能运行命令的电脑 AI。支持 Skill 的助手也可安装 <a href="https://github.com/BeatsAD/quiet-tv/blob/main/skills/quiet-tv-switch/SKILL.md">Quiet TV AI Skill ↗</a>。</p>
+          <p class="note">默认指令允许在符合条件时停用原桌面。若要保留原桌面启用状态，请在末尾注明。也可追加「只检查」「只更新」「关闭开机广告」或「恢复原桌面」。</p>
+          <pre id="install-prompt" tabindex="0" aria-label="电脑 AI 指令"><!-- install-request --></pre>
+          <button class="primary" data-copy="install">复制 AI 指令</button><span id="toast" role="status"></span>
+        </div>
+        <div id="manual-panel" role="tabpanel" aria-labelledby="method-manual" hidden>
+          <ol><li>下载适合电视的 <a href="#download">APK</a>，核对 SHA-256，将文件复制到 U 盘。</li><li>将 U 盘接入电视，用文件管理器打开 APK。仅在需要时允许该来源安装应用。</li><li>按电视提示完成安装并打开 Quiet TV。部分固件限制 U 盘安装，请按厂商说明操作。</li></ol>
+        </div>
+        <details id="adb"><summary>在哪里开启电视 ADB 调试？</summary>
+          <div class="brands" role="tablist" aria-label="电视品牌">
+            <button role="tab" id="brand-sony" aria-selected="true" aria-controls="brand-panel" data-brand="sony">索尼</button>
+            <button role="tab" id="brand-xiaomi" aria-selected="false" aria-controls="brand-panel" data-brand="xiaomi" tabindex="-1">小米/红米</button>
+            <button role="tab" id="brand-tcl" aria-selected="false" aria-controls="brand-panel" data-brand="tcl" tabindex="-1">TCL/雷鸟</button>
+            <button role="tab" id="brand-coocaa" aria-selected="false" aria-controls="brand-panel" data-brand="coocaa" tabindex="-1">创维/酷开</button>
+            <button role="tab" id="brand-other" aria-selected="false" aria-controls="brand-panel" data-brand="other" tabindex="-1">其他</button>
+          </div>
+          <div class="brand-guide" id="brand-panel" role="tabpanel" aria-labelledby="brand-sony" tabindex="0">
+            <p class="guide-route" id="brand-route">设置 → 设备偏好设置 → 关于 → 内部版本号</p>
+            <p id="brand-detail">连续按确定约 7 次，在开发者选项中打开 USB / ADB 调试。</p>
+            <p class="guide-note" id="brand-note">通用入口参考，菜单以实际型号和固件为准。</p>
+          </div>
+          <p class="note">菜单随固件变化。USB 调试开启后，部分电视还需单独开启网络调试。只在可信网络连接，完成后如无功能依赖，可关闭调试。</p>
+        </details>
+      </div>
+    </section>
+    <section class="wrap section split" id="desktop">
+      <div><h2>设置默认桌面</h2><p>安装完成后，按主页键仍可能回到原桌面。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/SETUP.md">桌面设置与恢复说明 ↗</a>
+        <figure class="example"><a href="assets/management.png" aria-label="放大桌面管理示例"><img src="assets/management.png" loading="lazy" alt="桌面管理中当前桌面为 Quiet TV，原桌面为 Launcher3，桌面守护正在运行"></a><figcaption>桌面管理示例，具体选项随版本和机型变化。</figcaption></figure>
+      </div>
+      <div>
+        <h3>先试用，再切换</h3>
+        <p>在电视上打开 Quiet TV，进入「设置 → 通用设置 → 桌面管理」。记下原桌面，确认常用应用、网络和系统设置都能打开。</p>
+        <h3>选择 Quiet TV</h3>
+        <p>从 2.2.1 起，可从首次引导进入桌面管理，或手动打开「Quiet TV 桌面」，按设备提供的选项设置默认桌面或开启锁定。也可在系统的默认主屏幕应用中选择 Quiet TV。出现桌面选择器时选「始终」。若只看到「通过电脑设置与恢复」，请按页面提示使用电脑配置。</p>
+        <h3>检查主页键和开机表现</h3>
+        <p>从其他应用按遥控器主页键，再分别测试重启和待机唤醒。即使守护显示「运行中」，也要确认实际回到哪个桌面。请保留恢复入口，避免自行停用系统桌面。</p>
+      </div>
+    </section>
+    <section class="wrap section split" id="faq">
+      <div><h2>常见问题</h2><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/COMPATIBILITY.md">查看机型兼容记录 ↗</a></div>
+      <div>
+        <details><summary>我的电视或平板可以用吗？</summary><p>Android 5 及以上可用标准版，Android 4.0–4.4 可用兼容版。支持安卓电视、盒子和横屏安卓平板。Tizen、webOS 等非 Android 系统不适用。能安装不代表固件允许更换桌面。旧系统兼容版的配对、守护和信号源功能有差异。</p></details>
+        <details><summary>用手机装好了，为什么主页键还回到原桌面？</summary><p>手机助手完成的是应用安装。请先按<a href="#desktop">默认桌面设置</a>检查系统选择。如果系统已选 Quiet TV，实体按键仍回原桌面，可能是厂商单独处理了按键。记录机型、固件和实际表现，再按电脑指引排查。</p></details>
+        <details><summary>默认桌面、桌面锁定和桌面守护有什么区别？</summary><p>默认桌面决定系统通常把主页请求交给谁。支持锁定的版本可在默认选择失效时尝试恢复。桌面守护在适配机型上帮助返回 Quiet TV，可能有延迟。可用入口取决于安装版本、授权和固件。</p></details>
+        <details><summary>重启后又要选择桌面怎么办？</summary><p>先检查默认桌面是否被系统重置，再检查桌面管理中的状态。若依赖本机 ADB，确认重启后仍能连接。若固件不允许稳定切换，可以保留原桌面，从应用列表打开 Quiet TV。</p></details>
+        <details><summary>如何恢复电视原桌面？</summary><p>优先使用桌面管理里的恢复入口，或在系统默认应用中选回原桌面。若曾经通过电脑配置或停用过原桌面，请按保存的恢复记录操作，也可请电脑 AI「只恢复原桌面」。确认主页键和重启都正常后，再决定是否卸载。</p></details>
+        <details><summary>扫码设置还需要手机助手吗？</summary><p>日常设置无需安装手机助手。手机和电视连到同一局域网，在 Quiet TV 设置中打开扫码入口，用手机浏览器访问并按电视提示配对。无法打开时检查访客网络隔离和电视地址是否变化。</p></details>
+        <details><summary>原来的应用、会员和开机广告会怎样？</summary><p>更换桌面通常保留其他应用和数据，会员仍在原应用中使用。Quiet TV 首页没有内置广告，电视固件的开机广告和第三方应用广告由各自控制。</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><strong>Quiet TV</strong><a href="https://github.com/BeatsAD/quiet-tv">开源项目</a><a href="https://github.com/BeatsAD/quiet-tv/issues">问题反馈</a><a href="agent.md">电脑 AI 说明</a><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/assets/README.md">截图来源</a></footer>
 </body>
 </html>

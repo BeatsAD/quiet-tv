@@ -95,6 +95,11 @@ __pycache__/
 /prototypes/install-guide/assets/*
 !/prototypes/install-guide/assets/icon.svg
 !/prototypes/install-guide/assets/home.jpg
+!/prototypes/install-guide/assets/desktop.png
+!/prototypes/install-guide/assets/management.png
+!/prototypes/install-guide/assets/desktop-lock.png
+!/prototypes/install-guide/assets/children.png
+!/prototypes/install-guide/assets/tools.png
 !/prototypes/about/
 /prototypes/about/*
 !/prototypes/about/index.html
