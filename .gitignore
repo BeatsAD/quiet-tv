@@ -236,6 +236,9 @@ __pycache__/
 !/app/src/main/assets/phone-settings/
 !/app/src/main/assets/phone-settings/*
 
+# Built-in profiles for OEM settings and network entry detection.
+!/app/src/main/assets/system-entry-profiles.json
+
 # Native V13 weather and progressive blur production shaders and textures.
 !/app/src/main/assets/weather-gpu/
 !/app/src/main/assets/weather-gpu/*
