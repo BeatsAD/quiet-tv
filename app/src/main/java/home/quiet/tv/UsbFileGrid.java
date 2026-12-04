@@ -3,6 +3,7 @@ package home.quiet.tv;
 import android.annotation.SuppressLint;
 import android.graphics.*;
 import android.media.MediaMetadataRetriever;
+import android.net.Uri;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.LruCache;
@@ -35,6 +36,7 @@ final class UsbFileGrid extends RecyclerView {
         @Override protected int sizeOf(String key,Bitmap value){return value.getRowBytes()*value.getHeight();}
     };
     private String selected;
+    private View footerAction;
     private int focusOnLayout=NO_POSITION;
     private boolean busy;
 
@@ -53,8 +55,10 @@ final class UsbFileGrid extends RecyclerView {
         setAdapter(new Tiles());
     }
 
-    static String tag(FileTransferSource.Item item){return "usb-item-"+item.uri;}
+    static String tag(FileTransferSource.Item item){return tag(item.uri);}
+    static String tag(Uri uri){return "usb-item-"+uri;}
     static boolean focusTag(String tag){return FIRST.equals(tag)||tag.startsWith("usb-item-");}
+    void setFooterAction(View action){footerAction=action;}
     void select(String key,boolean busy){
         this.selected=key;
         this.busy=busy;
@@ -99,6 +103,7 @@ final class UsbFileGrid extends RecyclerView {
             boolean down=key==KeyEvent.KEYCODE_DPAD_DOWN;
             int row=position/COLUMNS+(down?1:-1);
             if(row*COLUMNS<items.size())focusPosition(Math.min(row*COLUMNS+position%COLUMNS,items.size()-1),down?tile:null);
+            else if(down&&footerAction!=null&&footerAction.isShown()&&footerAction.isEnabled())footerAction.requestFocusFromTouch();
         }
         return true;
     }

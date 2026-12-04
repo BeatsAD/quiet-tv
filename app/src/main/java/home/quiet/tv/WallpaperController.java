@@ -36,11 +36,11 @@ final class WallpaperController implements GlassStyle.Listener {
     private final DesktopSettingsStore desktopSettings;
     private final ScreensaverStore screensavers;
     private String temporaryMedia;
-    private boolean temporarySound;
+    private int temporaryVolume;
     private boolean temporaryWeather,temporaryDayNight;
     private final WallpaperBackdropCache backdropCache;
     private final WallpaperUploadPanel uploads;
-    private TextView soundToggle,localFile,applySaver,saverTime,saverWeather;
+    private TextView soundToggle,volumeButton,localFile,applySaver,saverTime,saverWeather;
     private final Map<Integer,TextView> saverWaits=new LinkedHashMap<>();
     private final DailyWallpaperController daily;
     private final float unit,homeUnit;
@@ -459,9 +459,17 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     private String selectedId(){return previewOnly&&previewId!=null?previewId:store.currentId();}
     private boolean weatherSelected(){return picker==null&&(temporaryMedia!=null?temporaryWeather:previewOnly?previewWeather:store.weatherEnabled())&&home.quiet.components.ComponentRepository.get(activity).isReady("weather");}
-    private boolean audible(){WallpaperCatalog state=store.snapshot();return active&&(temporaryMedia!=null?temporarySound&&!temporaryWeather:!(previewOnly?previewMuted:state.weather||state.rotating||!state.sound));}
+    void updateVideoVolume(){
+        if(destroyed)return;
+        if(!active){video.setVolume(0);return;}
+        if(temporaryMedia!=null){video.setVolume(temporaryWeather?0:temporaryVolume);return;}
+        WallpaperCatalog catalog=store.snapshot();
+        if(picker!=null&&volumeButton!=null)refreshVolumeButton(catalog);
+        boolean audible=previewOnly?!previewMuted:catalog.audible();
+        video.setVolume(audible?catalog.volume:0);
+    }
     void previewWallpaper(String id,boolean weather,boolean dayNight,boolean muted){
-        if(!previewOnly)throw new IllegalStateException("Not a settings preview");String imageKey=store.imageKey(id);boolean changed=store.manualVersion()!=manualVersion||!java.util.Objects.equals(previewId,id)||!java.util.Objects.equals(previewImageKey,imageKey)||previewWeather!=weather||previewDayNight!=dayNight;refreshManualSelection();previewId=id;previewImageKey=imageKey;previewWeather=weather;previewDayNight=dayNight;previewMuted=muted;video.setSound(audible());if(changed){previewSyncError="";if(messages!=null)messages.show("");if(active){restoreSelected();updateDesktopEffects();daily.environmentChanged();}}
+        if(!previewOnly)throw new IllegalStateException("Not a settings preview");String imageKey=store.imageKey(id);boolean changed=store.manualVersion()!=manualVersion||!java.util.Objects.equals(previewId,id)||!java.util.Objects.equals(previewImageKey,imageKey)||previewWeather!=weather||previewDayNight!=dayNight;refreshManualSelection();previewId=id;previewImageKey=imageKey;previewWeather=weather;previewDayNight=dayNight;previewMuted=muted;updateVideoVolume();if(changed){previewSyncError="";if(messages!=null)messages.show("");if(active){restoreSelected();updateDesktopEffects();daily.environmentChanged();}}
     }
     void awaitPreview(long operation,PreviewResult listener){
         cancelPreview();if(!previewGpuFailure.isEmpty()&&!weatherSelected()&&!(progressive()&&firstBlur>0))previewSyncError="";previewOperation=operation;previewResult=listener;checkPreview();
@@ -1199,7 +1207,7 @@ final class WallpaperController implements GlassStyle.Listener {
         main.postDelayed(rotate,state.rotationSeconds*1000L);
     }
     private void refreshManualSelection(){long revision=store.manualVersion();if(revision!=manualVersion){manualVersion=revision;failedVideos.clear();failedVideo="";}}
-    void settingsChanged(){if(destroyed)return;refreshManualSelection();updateGpuBackground();video.setSound(audible());if(active){restoreSelected();if(picker!=null)details();daily.resume();schedule();}else display(selectedId(),false);}
+    void settingsChanged(){if(destroyed)return;refreshManualSelection();updateGpuBackground();updateVideoVolume();if(active){restoreSelected();if(picker!=null)details();daily.resume();schedule();}else display(selectedId(),false);}
     void resume(){
         refreshManualSelection();
         // Transient playback failures are not permanent defects of the selected video.
@@ -1207,7 +1215,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(!active&&!failedVideo.isEmpty()&&!persistentVideoFailure(videoFailure)){
             DiagnosticLog.info("wallpaper.video.recover","wallpaper="+VideoDiagnostics.wallpaper(failedVideo)+" reason="+videoFailure.name().toLowerCase(Locale.ROOT)+"_on_resume");failedVideo="";failedVideos.clear();
         }
-        if(!active&&!desktopRevealed&&!previewOnly)fadePending=true;active=true;wallpaperBlur.suspended(false);wallpaperBlur.interaction();wallpaperBlur.active(true);updateDesktopEffects();boolean retainStatic=canRetainStaticOnResume();restoreDesktopPending=false;video.setSound(audible());leaving=false;video.setPaused(false);
+        if(!active&&!desktopRevealed&&!previewOnly)fadePending=true;active=true;wallpaperBlur.suspended(false);wallpaperBlur.interaction();wallpaperBlur.active(true);updateDesktopEffects();boolean retainStatic=canRetainStaticOnResume();restoreDesktopPending=false;updateVideoVolume();leaving=false;video.setPaused(false);
         if(retainStatic){
             ensureCurrentBlur(shown);
             if(DiagnosticProbe.allow("wallpaper.resume_retained",2000))DiagnosticProbe.observed("wallpaper.resume_retained","kind=fixed_static evidence=retained_drawable_not_panel");
@@ -1226,22 +1234,22 @@ final class WallpaperController implements GlassStyle.Listener {
     void environmentChanged(){daily.environmentChanged();}
     boolean pickerShowing(){return picker!=null;}
     void showTemporaryBlank(Runnable prepared){
-        temporaryWeather=false;temporaryDayNight=true;temporaryMedia=TEMPORARY_OPAQUE;temporarySound=false;
-        updateDesktopEffects();main.removeCallbacks(rotate);daily.pause();video.setSound(false);
+        temporaryWeather=false;temporaryDayNight=true;temporaryMedia=TEMPORARY_OPAQUE;temporaryVolume=0;
+        updateDesktopEffects();main.removeCallbacks(rotate);daily.pause();video.setVolume(0);
         if(video.visible())stopVideo(prepared);
         else if(prepared!=null)prepared.run();
     }
     void showTemporary(String id,Runnable prepared){showTemporary(id,false,true,prepared);}
-    void showTemporary(String id,boolean weather,boolean dayNight,Runnable prepared){showTemporary(id,weather,dayNight,false,prepared);}
+    void showTemporary(String id,boolean weather,boolean dayNight,Runnable prepared){showTemporary(id,weather,dayNight,0,prepared);}
 
-    void showTemporary(String id,boolean weather,boolean dayNight,boolean sound,Runnable prepared){
-        temporaryWeather=weather;temporaryDayNight=dayNight;temporaryMedia=id;temporarySound=sound;updateDesktopEffects();main.removeCallbacks(rotate);if(WallpaperCatalog.DAILY.equals(store.currentId()))daily.resume();else daily.pause();video.setSound(false);
-        present(id,()->{video.setSound(audible());if(prepared!=null)prepared.run();});
+    void showTemporary(String id,boolean weather,boolean dayNight,int volume,Runnable prepared){
+        temporaryWeather=weather;temporaryDayNight=dayNight;temporaryMedia=id;temporaryVolume=volume;updateDesktopEffects();main.removeCallbacks(rotate);if(WallpaperCatalog.DAILY.equals(store.currentId()))daily.resume();else daily.pause();video.setVolume(0);
+        present(id,()->{updateVideoVolume();if(prepared!=null)prepared.run();});
     }
     void restoreDesktop(Runnable prepared){
         setScreensaverDrift(false);cancelTemporary();restoreDesktopPending=false;fadePending=false;
         if(weatherSelected()&&weatherStill!=null)showWeatherCover();
-        present(store.snapshot().current,()->{video.setSound(audible());if(prepared!=null)prepared.run();daily.resume();schedule();});
+        present(store.snapshot().current,()->{updateVideoVolume();if(prepared!=null)prepared.run();daily.resume();schedule();});
     }
     void setScreensaverDrift(boolean enable){
         if(!enable||previewOnly||SettingsFocusMotion.reduced()||video.visible()||gpuShowing){
@@ -1263,8 +1271,8 @@ final class WallpaperController implements GlassStyle.Listener {
         });
         screensaverDrift.start();
     }
-    void temporarySound(boolean sound){temporarySound=sound;video.setSound(audible());}
-    void cancelTemporary(){setScreensaverDrift(false);restoreDesktopPending|=temporaryMedia!=null;temporaryMedia=null;temporaryWeather=false;temporarySound=false;updateDesktopEffects();video.setSound(false);}
+    void temporaryVolume(int volume){temporaryVolume=volume;updateVideoVolume();}
+    void cancelTemporary(){setScreensaverDrift(false);restoreDesktopPending|=temporaryMedia!=null;temporaryMedia=null;temporaryWeather=false;temporaryVolume=0;updateDesktopEffects();video.setVolume(0);}
     private void present(String id,Runnable prepared){
         WallpaperCatalog.Entry entry=store.snapshot().find(id);
         if(entry!=null&&entry.video())startVideo(id,false,prepared);else display(id,false,prepared);
@@ -1347,7 +1355,7 @@ final class WallpaperController implements GlassStyle.Listener {
     }
     private void setRotation(int seconds){
         WallpaperCatalog state=store.snapshot();
-        if(seconds==0){rotationCommit=0;rotationVideoVersion=-1L;commitPending=false;if(state.rotating&&state.dynamic()==dynamicTab)runSaved(()->{store.rotation(dynamicTab,0,preview);details();});return;}
+        if(seconds==0){rotationCommit=0;rotationVideoVersion=-1L;commitPending=false;if(state.rotating&&state.dynamic()==dynamicTab)runSaved(()->{store.rotation(dynamicTab,0,preview);updateVideoVolume();details();});return;}
         List<WallpaperCatalog.Entry> pool=dynamicTab?state.videos():state.pictures();if(pool.size()<2)return;
         WallpaperCatalog.Entry entry=state.find(preview);String first=entry!=null&&entry.custom()&&entry.video()==dynamicTab?preview:pool.get(0).id;
         if(dynamicTab)startVideo(first,true,seconds);
@@ -1427,10 +1435,11 @@ final class WallpaperController implements GlassStyle.Listener {
         header.addView(categories);gap(header,8);
         auto=button("",false,this::showRotationMenu);header.addView(auto);
         dynamicToggle=button("",false,this::toggleVideo);header.addView(dynamicToggle);
-        soundToggle=button("",false,()->runSaved(()->{store.sound(!store.snapshot().sound);video.setSound(audible());details();}));header.addView(soundToggle);
+        soundToggle=button("",false,()->runSaved(()->{store.sound(!store.snapshot().sound);updateVideoVolume();details();}));header.addView(soundToggle);
+        volumeButton=button("",false,this::showVolume);header.addView(volumeButton);
         localFile=button(tr("本地 / U盘","Files / USB"),false,()->{picker.dismiss();activity.startActivityForResult(new android.content.Intent(activity,WallpaperFilesActivity.class),WallpaperFilesActivity.REQUEST);});header.addView(localFile);
         gap(header,8);upload=button(tr("上传壁纸","Upload"),false,()->{daily.cancel();stopVideo();uploads.show(this::drawSheetBackground,id->{if(picker==null)return;if(id!=null&&store.snapshot().find(id)!=null){preview=id;dynamicTab=store.snapshot().find(id).video();}refreshCards(preview,true);});});ui.icon(upload,"upload");header.addView(upload);
-        heading.setSingleLine();heading.setEllipsize(android.text.TextUtils.TruncateAt.END);for(TextView control:new TextView[]{auto,dynamicToggle,soundToggle,localFile,upload})ui.toolbarSize(control);
+        heading.setSingleLine();heading.setEllipsize(android.text.TextUtils.TruncateAt.END);for(TextView control:new TextView[]{auto,dynamicToggle,soundToggle,volumeButton,localFile,upload})ui.toolbarSize(control);
         layout.addView(header);
         layout.addView(new View(activity),new LinearLayout.LayoutParams(1,0,1));
         actions=row();LinearLayout titles=new LinearLayout(activity);titles.setOrientation(LinearLayout.VERTICAL);title=label("",27);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);titles.addView(title,new LinearLayout.LayoutParams(-1,-2));
@@ -1462,6 +1471,7 @@ final class WallpaperController implements GlassStyle.Listener {
             if(covered!=null)covered.run();
             Runnable start=()->withCover(()->{
                 if(version!=videoRequest||!active||destroyed)return;
+                updateVideoVolume();
                 video.play(entry,new VideoWallpaperPlayer.Listener(){
                     @Override public void cover(Runnable change){if(version==videoRequest&&active&&!destroyed){appearance.finish();withCover(change);recordVideoState("wake_cover");}}
                     @Override public void stopped(){if(version==videoRequest){cancelVideoFade();current.setAlpha(1f);updateDesktopEffects();recordVideoState("video_stopped");}}
@@ -1533,6 +1543,7 @@ final class WallpaperController implements GlassStyle.Listener {
                 daily.cancel();
                 if(seconds>0)store.rotation(true,seconds,id);else store.select(id);
             }
+            updateVideoVolume();
             if(id.equals(shown)&&current.getDrawable() instanceof BitmapDrawable)cacheBackdrop(id,((BitmapDrawable)current.getDrawable()).getBitmap(),currentBlur);
             if(picker!=null)refreshCards(id,cards.get(id)!=null&&cards.get(id).hasFocus());
             schedule();
@@ -1614,18 +1625,36 @@ final class WallpaperController implements GlassStyle.Listener {
         }
         return true;
     }
+    private void showVolume(){
+        if(picker==null||confirmation!=null&&confirmation.isShowing())return;
+        AlertDialog dialog=VideoVolumeDialog.show(activity,unit,chinese,tr("壁纸音量","Wallpaper volume"),store.snapshot().volume,
+                this::drawSheetBackground,decoder,level->{
+                    store.volume(level);
+                    updateVideoVolume();
+                    details();
+                    PhoneSettingsSession.get(activity).configurationChanged();
+                });
+        confirmation=dialog;
+        dialog.setOnDismissListener(d->{if(confirmation==dialog)confirmation=null;});
+    }
+    private void refreshVolumeButton(WallpaperCatalog state){
+        volumeButton.setVisibility(dynamicTab&&state.audible()?View.VISIBLE:View.GONE);
+        volumeButton.setText(tr("音量 ","Volume ")+state.volume+"%");
+        volumeButton.setContentDescription(tr("壁纸音量 ","Wallpaper volume ")+state.volume+"%");
+    }
     private void details(){
         if(picker==null)return;WallpaperCatalog state=store.snapshot();WallpaperCatalog.Entry entry=state.find(preview);
         updateSaverToolbar();
         staticTab.setSelected(!dynamicTab);videoTab.setSelected(dynamicTab);
         soundToggle.setVisibility(dynamicTab?View.VISIBLE:View.GONE);soundToggle.setText(tr("声音","Sound"));soundToggle.setCompoundDrawables(toggleDrawable(state.sound),null,null,null);soundToggle.setCompoundDrawablePadding(px(7));soundToggle.setContentDescription(state.sound?tr("壁纸声音，开","Wallpaper sound, on"):tr("壁纸声音，关","Wallpaper sound, off"));
+        refreshVolumeButton(state);
         dynamicToggle.setVisibility(dynamicTab?View.VISIBLE:View.GONE);dynamicToggle.setText(tr("启用动态","Enable video"));dynamicToggle.setCompoundDrawables(toggleDrawable(state.dynamic()),null,null,null);dynamicToggle.setCompoundDrawablePadding(px(7));dynamicToggle.setContentDescription(state.dynamic()?tr("启用动态，开","Enable video, on"):tr("启用动态，关","Enable video, off"));
         for(TextView toggle:new TextView[]{dynamicToggle,soundToggle}){Drawable icon=toggle.getCompoundDrawables()[0];icon.setBounds(0,0,px(22),px(13));toggle.setCompoundDrawables(icon,null,null,null);toggle.setCompoundDrawablePadding(px(4));}
         int count=dynamicTab?state.videos().size():state.pictures().size();
         boolean rotating=state.rotating&&state.dynamic()==dynamicTab;String unavailable=tr(dynamicTab?"至少需要两个视频才能轮播":"至少需要两张图片才能轮播",dynamicTab?"Add at least two videos for rotation":"Add at least two photos for rotation");
         refreshRotationMenu(dynamicTab?state.videoRotationSeconds:state.imageRotationSeconds,rotating);
         auto.setText(tr("轮播：","Rotate: ")+rotationLabel(rotating?state.rotationSeconds:0));auto.setCompoundDrawables(null,null,ui.icon("chevron-down",12,WallpaperUi.INK),null);auto.setCompoundDrawablePadding(px(4));auto.setEnabled(count>=2);auto.setAlpha(count>=2?1:.4f);auto.setContentDescription(count<2?unavailable:auto.getText());
-        WallpaperUi.toolbarFocus(staticTab,videoTab,auto,dynamicToggle,soundToggle,localFile,upload);
+        WallpaperUi.toolbarFocus(staticTab,videoTab,auto,dynamicToggle,soundToggle,volumeButton,localFile,upload);
         int detailsGravity=entry==null?Gravity.CENTER:Gravity.TOP|Gravity.START;
         title.setGravity(detailsGravity);
         subtitle.setGravity(detailsGravity);
@@ -1653,7 +1682,7 @@ final class WallpaperController implements GlassStyle.Listener {
         int lower=card.getId();
         for(View item:cards.values())item.setNextFocusDownId(applySaver.getId());
         for(TextView control:saverControls())control.setNextFocusUpId(lower);
-        for(TextView control:new TextView[]{auto,upload,staticTab,videoTab,dynamicToggle,soundToggle,localFile})control.setNextFocusDownId(lower);
+        for(TextView control:new TextView[]{auto,upload,staticTab,videoTab,dynamicToggle,soundToggle,volumeButton,localFile})control.setNextFocusDownId(lower);
     }
     private void confirmDelete(String id,int initiatingKey,long downTime){
         if(picker==null||confirmation!=null&&confirmation.isShowing())return;

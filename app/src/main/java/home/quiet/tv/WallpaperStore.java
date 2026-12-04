@@ -344,6 +344,14 @@ final class WallpaperStore {
     }
     File videoIncoming(){return new File(directory,"upload-"+UUID.randomUUID()+".tmp");}
     synchronized void sound(boolean enabled)throws IOException{WallpaperCatalog next=catalog.copy();next.sound=enabled;persist(next);DesktopBackups.changed();}
+    synchronized void volume(int value)throws IOException{
+        if(value<0||value>100)throw new IllegalArgumentException("Invalid wallpaper volume");
+        if(value==catalog.volume)return;
+        WallpaperCatalog next=catalog.copy();
+        next.volume=value;
+        persist(next);
+        DesktopBackups.changed();
+    }
     synchronized boolean toggleScreensaverSound()throws IOException{
         synchronized(screensavers){
             ScreensaverSettings saver=screensavers.snapshot(catalog);

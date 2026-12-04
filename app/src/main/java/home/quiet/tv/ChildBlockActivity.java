@@ -95,7 +95,7 @@ public final class ChildBlockActivity extends ManagementUi {
         ChildModePolicy.Rule r=store.effectiveRule(pkg);if(r.hidden)return;
         ResolveInfo target=new HomeAppCatalog(this).launchable().get(pkg);if(target==null){message("应用暂不可用");return;}
         if(!r.locked){if(ChildBlockActivity.gate(this,pkg))return;}else ChildUsageService.cancel();
-        try{launched=true;startActivity(new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(pkg,target.activityInfo.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));finish();}
+        try{launched=true;startActivity(new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(pkg,target.activityInfo.name)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));RecentApps.opened(this,pkg);finish();}
         catch(android.content.ActivityNotFoundException|SecurityException e){launched=false;message("应用暂不可用");}
     }
     @Override public void handleBack(){ChildUsageService.cancel();startActivity(new Intent(this,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP));finish();}

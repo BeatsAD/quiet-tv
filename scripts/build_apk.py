@@ -44,9 +44,6 @@ def source_digest():
     paths += [ROOT / 'phone-web' / name for name in ('package.json', 'package-lock.json', 'index.html', 'tsconfig.json', 'vite.config.ts', 'build.mjs', 'check_assets.py')]
     paths += [ROOT / name for name in ['app/build.gradle', 'app/proguard-rules.pro', 'build.gradle', 'settings.gradle',
               'gradle.properties', 'gradle/security-constraints.gradle', 'gradle/diagnostics.gradle', 'scripts/bundle_diagnostics.py', 'scripts/bundle_about.py', 'scripts/validate_icon_library.py', 'scripts/build_icon_library.py', 'scripts/build_apk.py', 'scripts/workspace_storage.py', 'scripts/build_independent.py', 'scripts/install_tcl.py',
-              'prototypes/about/index.html', 'prototypes/about/styles.css', 'prototypes/about/app.js',
-              'prototypes/about/assets/wechat.png', 'prototypes/about/assets/qq-group.png',
-              'prototypes/about/assets/source.svg', 'prototypes/about/assets/wechat.webp', 'prototypes/about/assets/qq-group.webp',
               'LICENSE', 'THIRD_PARTY_NOTICES.md']]
     paths += [p for p in (ROOT / 'remote-core').glob('*') if p.is_file() and p.suffix in ('.go', '.mod', '.sum', '.c') and not p.name.endswith('_test.go')]
     paths += [ROOT / 'scripts/build_components.py', ROOT / 'scripts/build_remote_core.sh']

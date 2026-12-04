@@ -9,7 +9,7 @@ import org.json.JSONObject;
 /** Lifecycle adapter for the existing weather editor and its permission callbacks. */
 final class WeatherSettingsPanel extends ManagementPanel {
     private DesktopWeatherPanel weather;
-    private DesktopSettingsRow hideHomeApps, bootAds;
+    private DesktopSettingsRow hideHomeApps, recentApps, autoUsb, bootAds;
     private android.app.Dialog systemSettingsSheet;
     private boolean entryKeyHeld, destroyed;
     private final SystemSettingsTrial systemSettingsTrial, networkSettingsTrial;
@@ -26,7 +26,10 @@ final class WeatherSettingsPanel extends ManagementPanel {
         if(general){
             gap(weather.body,12);weather.body.addView(activity.section(activity.tr("桌面与启动","Desktop and startup")));
             LinearLayout desktop=activity.group();weather.body.addView(desktop);
-            hideHomeApps=activity.setting(activity.tr("第二屏隐藏首屏应用","Hide Home apps on second screen"),"desktop","second-screen-hide-home");hideHomeApps.checked(new DesktopSettingsStore(this).hideHomeAppsOnSecondScreen());hideHomeApps.setOnClickListener(v->{DesktopSettingsStore settings=new DesktopSettingsStore(this);try{settings.savePhoneValue("hide-home-apps-on-second-screen",!settings.hideHomeAppsOnSecondScreen());PhoneSettingsSession.get(activity).configurationChanged();}catch(java.io.IOException error){message(error.getMessage());}hideHomeApps.checked(settings.hideHomeAppsOnSecondScreen());});activity.addSetting(desktop,hideHomeApps);
+            hideHomeApps=desktopToggle(desktop,activity.tr("第二屏隐藏首屏应用","Hide Home apps on second screen"),"second-screen-hide-home","hide-home-apps-on-second-screen");
+            recentApps=desktopToggle(desktop,activity.tr("第二屏按最近使用排序","Sort second screen by recent use"),"recent-apps","recent-apps");
+            autoUsb=desktopToggle(desktop,activity.tr("在桌面插入 U 盘时自动打开","Open USB drives when connected on Home"),"auto-open-usb","auto-open-usb");
+            refreshDesktopSwitch();
             DesktopSettingsRow guard=activity.setting(activity.tr("桌面管理","Desktop management"),"shield","desktop-guard");guard.tail("arrow");guard.setOnClickListener(v->activity.guardTool());activity.addSetting(desktop,guard);
             DesktopSettingsRow backup=activity.setting(activity.tr("桌面备份与恢复","Desktop backup and restore"),"","desktop-backups");backup.tail("arrow");backup.setOnClickListener(v->activity.backupTool());activity.addSetting(desktop,backup);
             DesktopSettingsRow startup=activity.setting(activity.tr("开机直达","Startup destination"),"desktop","startup-destination");BootAppStore boot=new BootAppStore(this);startup.value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));startup.tail("arrow");startup.setOnClickListener(v->activity.startupTool());activity.addSetting(desktop,startup);
@@ -38,7 +41,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
             DesktopSettingsRow source=activity.setting(activity.tr("信号源配置","Input configuration"),"tools","input-configuration");source.tail("arrow");source.setOnClickListener(v->activity.sourceTool());activity.addSetting(inputs,source);refreshSource();
             DesktopSettingsRow network=setupEntryRow(inputs,activity.tr("网络设置","Network settings"),"general-network-settings",networkSettingsTrial);
             DesktopSettingsRow system=setupEntryRow(inputs,activity.tr("电视系统设置","TV system settings"),"general-system-settings",systemSettingsTrial);
-            Collections.addAll(rows,hideHomeApps,guard,backup,startup,bootAds,adb,source,network,system);
+            Collections.addAll(rows,hideHomeApps,recentApps,autoUsb,guard,backup,startup,bootAds,adb,source,network,system);
         }
         activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
         if(state!=null){scrollY=state.getInt("scroll");focusTag=state.getString("focus");weather.restore(state);}
@@ -166,7 +169,25 @@ final class WeatherSettingsPanel extends ManagementPanel {
         button.setSingleLine(true);
         return button;
     }
-    private void refreshDesktopSwitch(){if(general&&pageRoot!=null)hideHomeApps.checked(new DesktopSettingsStore(this).hideHomeAppsOnSecondScreen());}
+    private DesktopSettingsRow desktopToggle(LinearLayout group,String title,String tag,String key){
+        DesktopSettingsRow row=activity.setting(title,"desktop",tag);
+        row.setOnClickListener(v->{
+            try{
+                new DesktopSettingsStore(this).savePhoneValue(key,!getSharedPreferences("desktop-settings",0).getBoolean(key,false));
+                PhoneSettingsSession.get(activity).configurationChanged();
+            }catch(java.io.IOException error){message(error.getMessage());}
+            refreshDesktopSwitch();
+        });
+        activity.addSetting(group,row);
+        return row;
+    }
+    private void refreshDesktopSwitch(){
+        if(!general||pageRoot==null)return;
+        DesktopSettingsStore settings=new DesktopSettingsStore(this);
+        hideHomeApps.checked(settings.hideHomeAppsOnSecondScreen());
+        recentApps.checked(settings.recentApps());
+        autoUsb.checked(settings.autoOpenUsb());
+    }
     void settingsChanged(){weather.settingsChanged();}
 
     void startupToolReturned(){if(general){BootAppStore boot=new BootAppStore(this);DesktopSettingsRow row=(DesktopSettingsRow)pageRoot.findViewWithTag("startup-destination");row.value(boot.enabled()?boot.label():activity.tr("Quiet TV 首页","Quiet TV Home"));row.requestFocusFromTouch();}}

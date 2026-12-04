@@ -86,6 +86,8 @@ Maintainer development stays local by default; “merge into main” means local
 
 `bundleWeatherConfiguration` 仅将配置写入忽略的构建 assets；没有配置时写入空配置，防止复用先前构建的凭据。私有配置不会进入手机选城接口。APK 内置 Key 可以被提取，公开分发前应配置 Android 包名/签名和 API 权限限制，并按开发者账号的合计免费额度控制用量；本地限流不能代替服务端账号配额。
 
+和风直连构建首次读取随包提供的 Host 和 API Key 时，会将凭据保存到设备上的应用私有存储。保留应用数据覆盖升级后，未附带和风配置的直连构建可以沿用已保存的凭据。手机扫码设置读取电视端的天气来源可用状态。
+
 地区库和手机网页是已提交的生产输入，不需要在线下载。测试仅使用合成凭据；真实接口联调单独记录结果，不记录认证头。
 
 Open-Meteo uses its public HTTPS endpoint without credentials and is disabled until explicitly enabled for non-commercial use. Its current-condition values come from weather models. Each provider keeps separate 429 cooldowns. Manual provider selection never changes the weather provider on failure. Online place search uses UAPI independently of weather source selection; no QWeather GeoAPI response is stored as a place index. Mainland selection, supplemental aliases, online search, source selection and failover share the same code across standard, legacy19 and Coocaa profiles. TV and operator-network acceptance remains separate from JVM tests and compilation.

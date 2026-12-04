@@ -11,7 +11,7 @@ import java.io.IOException;
 public class WallpaperService extends Service {
     @android.annotation.SuppressLint("StaticFieldLeak") // Retains application context only.
     private static DiagnosticSession diagnosticSession;
-    static final int OPEN=1,SOUND=2,PAUSE=3,RELEASE=4;
+    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
     static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19;
     static final long OPERATION_TIMEOUT_MS=2500;
     static WallpaperPlayback.LocalPlayer localPlayer(Context source,Handler worker,Surface surface,android.net.Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events){return null;}
@@ -32,7 +32,8 @@ public class WallpaperService extends Service {
     private boolean softwareAvailable;
     @androidx.annotation.ChecksSdkIntAtLeast(api=16,parameter=0) static boolean softwareSupported(int sdk){return sdk>=16;}
     private Surface output;
-    private boolean prepared,paused,sound,focus;
+    private boolean prepared,paused,focus;
+    private int volume;
     private AudioManager audio;
     private AudioManager.OnAudioFocusChangeListener audioFocus;
     @Override public void onCreate(){
@@ -50,8 +51,8 @@ public class WallpaperService extends Service {
         if(message.arg1!=session){closeInput(data);return;}
         switch(message.what){
             case OPEN:guarded("open",()->open(data));break;
-            case SOUND:guarded("sound",()->{sound=data.getBoolean("enabled");if(software!=null)software.setSound(sound);updateFocus();});break;
-            case PAUSE:guarded("pause",()->{paused=data.getBoolean("enabled");updateFocus();if(software!=null)software.setPaused(paused);else if(prepared){if(paused)player.pause();else{player.start();volume();}}});break;
+            case VOLUME:guarded("volume",()->{volume=data.getInt("volume");if(software!=null)software.setSound(volume>0);updateFocus();});break;
+            case PAUSE:guarded("pause",()->{paused=data.getBoolean("enabled");updateFocus();if(software!=null)software.setPaused(paused);else if(prepared){if(paused)player.pause();else{player.start();applyVolume();}}});break;
             case RELEASE:
                 releasing=true;
                 guardedAsync("release",done->releasePlayer(()->main.post(()->{
@@ -79,7 +80,7 @@ public class WallpaperService extends Service {
         output=data.getParcelable("surface");ParcelFileDescriptor input=data.getParcelable("file");
         try{
             if(output==null||!output.isValid()||input==null)throw new IOException("Missing playback input");
-            audio=(AudioManager)getSystemService(AUDIO_SERVICE);sound=data.getBoolean("sound");paused=data.getBoolean("paused");softwareAvailable=false;
+            audio=(AudioManager)getSystemService(AUDIO_SERVICE);volume=data.getInt("volume");paused=data.getBoolean("paused");softwareAvailable=false;
             final int openedSession=session;
             if(data.getBoolean("softwareOnly")){
                 if(!softwareSupported(Build.VERSION.SDK_INT)){send(FAILED,VideoWallpaperPlayer.Failure.UNSUPPORTED.ordinal(),null);return;}
@@ -89,19 +90,19 @@ public class WallpaperService extends Service {
                     @Override public void size(int width,int height,float ratio){Bundle size=new Bundle();size.putInt("width",width);size.putInt("height",height);size.putFloat("pixelRatio",ratio);send(openedSession,SIZE,0,size);}
                 },(error,event,detail)->diagnostic(openedSession,error,event,detail));
                 SoftwarePlayer owner=software;
-                audioFocus=change->guarded("audio_focus",()->{if(software==owner){focus=change==AudioManager.AUDIOFOCUS_GAIN;volume();}});
-                software.setSound(sound);software.setPaused(paused);updateFocus();software.prepare();return;
+                audioFocus=change->guarded("audio_focus",()->{if(software==owner){focus=change==AudioManager.AUDIOFOCUS_GAIN;applyVolume();}});
+                software.setSound(volume>0);software.setPaused(paused);updateFocus();software.prepare();return;
             }
             if(softwareSupported(Build.VERSION.SDK_INT))try{softwareAvailable=Api16.available(input,data.getLong("offset"),data.getLong("length"));}
             catch(IOException|RuntimeException error){diagnostic(openedSession,false,"wallpaper.video.software_probe_failed",VideoDiagnostics.failureDetails(error));}
             send(SOFTWARE_AVAILABLE,softwareAvailable?1:0,null);
             player=new MediaPlayer();MediaPlayer owner=player;
-            audioFocus=change->guarded("audio_focus",()->{if(player==owner){focus=change==AudioManager.AUDIOFOCUS_GAIN;volume();}});
+            audioFocus=change->guarded("audio_focus",()->{if(player==owner){focus=change==AudioManager.AUDIOFOCUS_GAIN;applyVolume();}});
             player.setSurface(output);player.setScreenOnWhilePlaying(false);player.setLooping(true);
             updateFocus();
             player.setOnPreparedListener(p->{
                 // A prepared decoder is not a rendered frame on API17+.
-                if(p==player)guarded("start",()->{if(p!=player)return;prepared=true;updateFocus();if(!paused){p.start();volume();}send(PREPARED,0,null);});
+                if(p==player)guarded("start",()->{if(p!=player)return;prepared=true;updateFocus();if(!paused){p.start();applyVolume();}send(PREPARED,0,null);});
             });
             player.setOnInfoListener((p,what,extra)->{
                 if(p==player&&Build.VERSION.SDK_INT>=17&&what==MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START)send(FRAME,0,null);
@@ -119,11 +120,11 @@ public class WallpaperService extends Service {
             player.setDataSource(input.getFileDescriptor(),data.getLong("offset"),data.getLong("length"));player.prepareAsync();
         }finally{closeInput(data);}
     }
-    private void volume(){float value=sound&&focus&&!paused?1:0;if(software!=null)software.setVolume(value);else if(player!=null)player.setVolume(value,value);}
+    private void applyVolume(){float value=focus&&!paused?volume/100f:0f;if(software!=null)software.setVolume(value);else if(player!=null)player.setVolume(value,value);}
     private void updateFocus(){
-        if(sound&&!paused&&!focus)focus=audio!=null&&audio.requestAudioFocus(audioFocus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-        if((!sound||paused)&&focus){if(audio!=null)audio.abandonAudioFocus(audioFocus);focus=false;}
-        volume();
+        if(volume>0&&!paused&&!focus)focus=audio!=null&&audio.requestAudioFocus(audioFocus,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if((volume==0||paused)&&focus){if(audio!=null)audio.abandonAudioFocus(audioFocus);focus=false;}
+        applyVolume();
     }
     @android.annotation.TargetApi(16) private static final class Api16 {
         static boolean available(ParcelFileDescriptor input,long offset,long length)throws IOException{return LegacySoftwareEngine.available(input.getFileDescriptor(),offset,length);}

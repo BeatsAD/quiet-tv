@@ -22,8 +22,7 @@ final class HomeEntryArtwork {
     }
 
     private static Bitmap watchTv(Context context){
-        BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=2;
-        Bitmap icon=BitmapFactory.decodeResource(context.getResources(),R.drawable.home_watch_tv_art,options);
+        Bitmap icon=BitmapFactory.decodeResource(context.getResources(),R.drawable.home_watch_tv_art);
         Bitmap bitmap=Bitmap.createBitmap(360,203,Bitmap.Config.ARGB_8888);
         BitmapShader artwork=new BitmapShader(icon,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
         Matrix matrix=new Matrix();matrix.setScale(360f/icon.getWidth(),203f/icon.getHeight());
@@ -45,9 +44,7 @@ final class HomeEntryArtwork {
         paint.setShader(new LinearGradient(0,0,360,203,top,bottom,Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,360,203,paint);paint.setShader(null);
 
-        // Decode near the drawing size; do not retain full-resolution icon bitmaps.
-        BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=2;
-        Bitmap icon=BitmapFactory.decodeResource(context.getResources(),wallpaper?R.drawable.home_wallpaper_art:desktop?R.drawable.home_desktop_art:R.drawable.home_management_art,options);
+        Bitmap icon=BitmapFactory.decodeResource(context.getResources(),wallpaper?R.drawable.home_wallpaper_art:desktop?R.drawable.home_desktop_art:R.drawable.home_management_art);
         paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(34);paint.setColor(Color.WHITE);
         float width=paint.measureText(title);if(width>172){paint.setTextSize(34*172/width);width=paint.measureText(title);}
         float left=(360-144-12-width)/2f,size=desktop||wallpaper?144:132,inset=(144-size)/2f;

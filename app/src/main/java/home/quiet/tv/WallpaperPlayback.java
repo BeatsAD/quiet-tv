@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class WallpaperPlayback {
     interface LocalPlayer {
         void prepare()throws IOException;
-        void setSound(boolean enabled);
+        void setVolume(int volume);
         void setPaused(boolean paused);
         void release(Runnable completed);
     }
@@ -30,7 +30,8 @@ final class WallpaperPlayback {
     private IBinder binder;
     private ParcelFileDescriptor input;
     private long offset,length;
-    private boolean bound,opened,released,terminal,sound,paused,linked,cancelled,softwareAvailable;
+    private boolean bound,opened,released,terminal,paused,linked,cancelled,softwareAvailable;
+    private int volume;
     private final boolean softwareOnly;
     private WallpaperPlayback fallback;
     private LocalPlayer local;
@@ -61,7 +62,7 @@ final class WallpaperPlayback {
             if(local!=null){
                 opened=true;
                 DiagnosticLog.info("wallpaper.video.local",context+" phase=open session="+session+" reason=mitv_starwars_api22");
-                local.setSound(sound);local.setPaused(paused);local.prepare();return;
+                local.setVolume(volume);local.setPaused(paused);local.prepare();return;
             }
             if(BuildConfig.LEGACY_19){
                 if(file!=null){input=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY);offset=0;length=file.length();}
@@ -89,7 +90,7 @@ final class WallpaperPlayback {
             Bundle data=new Bundle();data.putParcelable("surface",surface);data.putParcelable("file",input);
             data.putString("uri",uri().toString());
             data.putBoolean("softwareOnly",softwareOnly);data.putInt("rotation",entry.rotation);data.putString("context",context);
-            data.putLong("offset",offset);data.putLong("length",length);data.putBoolean("sound",sound);data.putBoolean("paused",paused);
+            data.putLong("offset",offset);data.putLong("length",length);data.putInt("volume",volume);data.putBoolean("paused",paused);
             opened=true;send(WallpaperService.OPEN,data);
             DiagnosticLog.info("wallpaper.video.remote",context+" phase=bound session="+session);
         }catch(RemoteException e){remoteFailure("bind_failed");}
@@ -126,13 +127,22 @@ final class WallpaperPlayback {
     private void send(int command,Bundle data)throws RemoteException{
         Message message=Message.obtain(null,command,session,0);message.replyTo=replies;if(data!=null)message.setData(data);remote.send(message);
     }
-    private void control(int command,boolean enabled){
+    private void control(int command,Bundle data){
         if(remote==null||released||terminal)return;
-        Bundle data=new Bundle();data.putBoolean("enabled",enabled);
         try{send(command,data);}catch(RemoteException e){remoteFailure("control_failed");}
     }
-    void setSound(boolean enabled){sound=enabled;if(fallback!=null)fallback.setSound(enabled);else if(local!=null){if(!released&&!terminal)local.setSound(enabled);}else control(WallpaperService.SOUND,enabled);}
-    void setPaused(boolean value){paused=value;if(fallback!=null)fallback.setPaused(value);else if(local!=null){if(!released&&!terminal)local.setPaused(value);}else control(WallpaperService.PAUSE,value);}
+    void setVolume(int value){
+        volume=value;
+        if(fallback!=null)fallback.setVolume(value);
+        else if(local!=null){if(!released&&!terminal)local.setVolume(value);}
+        else{Bundle data=new Bundle();data.putInt("volume",value);control(WallpaperService.VOLUME,data);}
+    }
+    void setPaused(boolean value){
+        paused=value;
+        if(fallback!=null)fallback.setPaused(value);
+        else if(local!=null){if(!released&&!terminal)local.setPaused(value);}
+        else{Bundle data=new Bundle();data.putBoolean("enabled",value);control(WallpaperService.PAUSE,data);}
+    }
     boolean retrySoftware(String reason){
         if(cancelled||released||terminal||softwareOnly||fallback!=null||!softwareAvailable)return false;
         DiagnosticLog.info("wallpaper.video.fallback",context+" from="+(BuildConfig.LEGACY_19?"platform":"hardware")+" to=software reason="+reason+" phase=retiring_player");
@@ -140,7 +150,7 @@ final class WallpaperPlayback {
         retire(()->{
             if(cancelled)return;
             fallback=new WallpaperPlayback(source,worker,surface,file,entry,context,events,true);
-            fallback.setSound(sound);fallback.setPaused(paused);
+            fallback.setVolume(volume);fallback.setPaused(paused);
             DiagnosticLog.info("wallpaper.video.fallback",context+" from="+(BuildConfig.LEGACY_19?"platform":"hardware")+" to=software phase=starting_software");
             try{fallback.prepare();}
             catch(IOException|RuntimeException e){DiagnosticLog.error("wallpaper.video.fallback_failed",context+" "+VideoDiagnostics.failureDetails(e),e);events.failed(e instanceof IOException?VideoWallpaperPlayer.Failure.FILE:VideoWallpaperPlayer.Failure.DECODE);}

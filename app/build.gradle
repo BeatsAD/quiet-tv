@@ -67,7 +67,7 @@ android {
         ignoreAssetsPatterns.add('wallpapers')
         ignoreAssetsPatterns.addAll(['*.rgba', '*.rg8', 'blue.png', 'impostors.json', 'materials.json'])
         if (legacy) ignoreAssetsPatterns.add('weather-gpu')
-        if (compatibility != 'legacy14') ignoreAssetsPatterns.addAll(['wechat.png', 'qq-group.png'])
+        if (compatibility != 'legacy14') ignoreAssetsPatterns.add('qq-group.png')
     }
     sourceSets.main.java.srcDir(legacy ? 'src/legacy19/java' : 'src/standard/java')
     sourceSets.main.java.srcDir('../home-proxy/src/contract/java')
@@ -157,11 +157,10 @@ dependencies {
     }
 }
 
-// Ship the reviewed About screen and its offline licenses, without preview controls.
-def aboutAssets = layout.buildDirectory.dir('generated/aboutAssets')
+// The native About screen only needs the generated offline license documents.
+def aboutAssets = layout.buildDirectory.dir('generated/licenseAssets')
 android.sourceSets.main.assets.srcDir(aboutAssets)
 tasks.register('bundleAbout', Exec) {
-    inputs.files('../prototypes/about/index.html', '../prototypes/about/styles.css', '../prototypes/about/app.js', '../prototypes/about/assets/source.svg', '../prototypes/about/assets/wechat.webp', '../prototypes/about/assets/qq-group.webp', '../prototypes/about/assets/wechat.png', '../prototypes/about/assets/qq-group.png')
     inputs.files('../scripts/bundle_about.py', '../LICENSE', '../THIRD_PARTY_NOTICES.md')
     inputs.file('src/main/assets/phone-settings/tmdb.svg')
     inputs.files(fileTree('src/main/assets/fonts'), fileTree('src/main/assets/licenses'))

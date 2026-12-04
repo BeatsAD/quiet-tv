@@ -162,16 +162,18 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         String context="";
         String shape=string(settings,"icon-shape");
         if(!shape.equals(settings.iconShape()))context+=":icon-shape:"+shape;
-        if(settings.hideHomeAppsOnSecondScreen()&&appearancePreview.containsKey("dock-limit"))context+=":dock-limit:"+number(settings,"dock-limit");
+        int limit=number(settings,"dock-limit");
+        if(limit!=settings.appearance("dock-limit"))context+=":dock-limit:"+limit;
         return context.isEmpty()?key:new HomePreviewCache.Key(key.apps,key.wallpaper,key.configuration,context);
     }
     private void loadLocalScene(){
         final HomePreviewCache.Key key=sceneKey();final Context context=getContext().getApplicationContext();
-        DesktopSettingsStore settings=new DesktopSettingsStore(context);final String size=string(settings,"icon-size"),shape=string(settings,"icon-shape");
-        final int dockLimit=number(settings,"dock-limit");boolean draftGrid=settings.hideHomeAppsOnSecondScreen()&&dockLimit!=settings.appearance("dock-limit");
+        DesktopSettingsStore settings=new DesktopSettingsStore(context);final String shape=string(settings,"icon-shape");
+        final int dockLimit=number(settings,"dock-limit");
+        boolean draftGrid=settings.showHomeApps()&&settings.hideHomeAppsOnSecondScreen()&&dockLimit!=settings.appearance("dock-limit");
         if(applied!=null&&applied.key.equals(key)){if(pendingKey!=null){++generation;pendingKey=null;}return;}
         HomePreviewCache.Scene saved=cache.scene(),previous=applied!=null?applied:saved;
-        HomePreviewCache.Scene local=previous!=null&&previous.key.sameApps(key)?new HomePreviewCache.Scene(key,previous.art,previous.names,previous.gridArt,previous.gridNames,previous.ids,previous.gridIds):draftGrid?null:HomeActivity.previewScene(key,"",size,shape);
+        HomePreviewCache.Scene local=previous!=null&&previous.key.sameApps(key)?new HomePreviewCache.Scene(key,previous.art,previous.names,previous.gridArt,previous.gridNames,previous.ids,previous.gridIds):draftGrid?null:HomeActivity.previewScene(key,dockLimit,shape);
         if(local!=null){if(DiagnosticProbe.allow("preview.cache",2000))DiagnosticLog.info("preview.cache","hit=true");++generation;pendingKey=null;failedKey=null;cache.save(local,cache.generation());applyLocalScene(local);return;}
         if(key.equals(failedKey)||key.equals(pendingKey))return;
         final int request=++generation;final long cacheGeneration=cache.generation();pendingKey=key;failedKey=null;
@@ -182,9 +184,9 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
                 List<Bitmap> art=new ArrayList<>(),gridArt=new ArrayList<>();List<String> names=new ArrayList<>(),gridNames=new ArrayList<>(),ids=new ArrayList<>(),gridIds=new ArrayList<>();
                 ArrayList<HomeAppCatalog.Entry> catalogApps=new HomeAppCatalog(context).desktop(packages);Map<String,Bitmap> artwork=new HashMap<>();
                 for(String pkg:packages)for(HomeAppCatalog.Entry app:catalogApps)if(pkg.equals(app.id)){ids.add(pkg);names.add(app.label);Bitmap image=previewEntry(context,app,shape);art.add(image);artwork.put(pkg,image);break;}
-                ArrayList<String> orderedIds=HomeOrderStore.project(new HomeOrderStore(context).load(),HomeAppCatalog.gridIds(catalogApps));
+                ArrayList<String> orderedIds=HomeOrderStore.project(new HomeOrderStore(context).displayOrder(),HomeAppCatalog.gridIds(catalogApps));
                 orderedIds=HomeAppCatalog.gridIds(orderedIds,packages,dockLimit,settings.showHomeApps(),settings.hideHomeAppsOnSecondScreen());
-                for(String id:previewGridIds(orderedIds,"",size,shape))for(HomeAppCatalog.Entry app:catalogApps)if(id.equals(app.id)){
+                for(String id:previewGridIds(orderedIds,dockLimit,shape))for(HomeAppCatalog.Entry app:catalogApps)if(id.equals(app.id)){
                     gridIds.add(id);gridNames.add(app.label);Bitmap image=artwork.get(id);gridArt.add(image!=null?image:previewEntry(context,app,shape));break;
                 }
                 HomePreviewCache.Scene ready=new HomePreviewCache.Scene(key,art,names,gridArt,gridNames,ids,gridIds);main.post(()->{
@@ -208,12 +210,10 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         Bitmap image=AppArtwork.load(context,app.info);
         return AppArtwork.displayedAsContain(context,app.id)?AppArtwork.desktopCover(context,app.id,image):image;
     }
-    static List<String> previewGridIds(List<String> ordered,String pkg,String size,String shape){
-        int columns=HomeActivity.gridColumns(size,shape);
-        float cardHeight=(864f/columns-16)/("rectangle".equals(shape)?16/9f:1);
-        int rows=Math.max(1,(int)((540-24+16)/(cardHeight+42))),capacity=pkg.isEmpty()?20:Math.min(20,columns*rows);
-        int target=ordered.indexOf(pkg),start=target<capacity?0:Math.max(0,target/columns-rows/2)*columns;
-        return ordered.subList(start,Math.min(ordered.size(),start+capacity));
+    static List<String> previewGridIds(List<String> ordered,int columns,String shape){
+        float stride=HomeActivity.gridRowStride(HomeActivity.gridArtworkHeight(columns,shape));
+        int rows=(int)Math.ceil((SCENE_HEIGHT-HomeActivity.APP_TOP)/stride);
+        return ordered.subList(0,Math.min(ordered.size(),columns*rows));
     }
     private void applyLocalScene(HomePreviewCache.Scene ready){
         applied=ready;band.removeAllViews();
@@ -279,7 +279,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         Object focusStyle=appearancePreview.get(DesktopSettingsStore.APP_FOCUS_STYLE);
         boolean outline=DesktopSettingsStore.FOCUS_OUTLINE.equals(focusStyle==null?settings.appFocusStyle():focusStyle);
         title.setVisibility(!secondScreen&&settings.showHomeApps()&&above&&!header.hasTopShelf()?VISIBLE:GONE);
-        String key=size+shape+limit+titlePosition+number(settings,"dock-scale")+":"+number(settings,"dock-magnification")+":"+settings.dockMagnify()+settings.showDockBackground()+backgrounds.liquidDesktop()+dockDemo+settings.showAllAppsNames()+settings.showHomeApps()+outline;if(key.equals(appearanceSignature))return;appearanceSignature=key;
+        String key=size+shape+limit+titlePosition+number(settings,"dock-scale")+":"+number(settings,"dock-magnification")+":"+settings.dockMagnify()+settings.showDockBackground()+backgrounds.liquidDesktop()+dockDemo+settings.showAllAppsNames()+settings.showHomeApps()+outline+":"+secondScreen;if(key.equals(appearanceSignature))return;appearanceSignature=key;
         band.removeAllViews();boolean empty=ready.art.isEmpty();int count=empty?1:Math.min(ready.art.size(),limit);int active=dockDemo&&!empty?(count-1)/2:-1;
         DockLayout geometry=empty?DockLayout.empty(-1,size,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification")):DockLayout.create(count,active,size,shape,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification"),titlePosition);
         DockLayout reserved=empty?DockLayout.empty(0,size,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification")):DockLayout.create(count,0,size,shape,number(settings,"dock-scale"),settings.dockMagnify(),number(settings,"dock-magnification"),titlePosition);
@@ -290,24 +290,29 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         dockSurface=DockBackdropDrawable.dock(backgrounds,band,scene,1);dockSurface.radiusPixels(geometry.radius);dockSurface.previewGlass(glassPreview);band.setBackgroundDrawable(!empty&&settings.showDockBackground()?dockSurface:null);
         float dockLabelGap=AppFocusOutline.labelGap(geometry.labelGap,outline);
         for(int i=0;i<count;i++){View card=empty?emptyCard():artCard(ready.art.get(i),shape,ready.ids.get(i),outline&&i==Math.max(0,active));FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(Math.round(geometry.cardWidth[i]),Math.round(geometry.cardHeight[i]));cp.leftMargin=Math.round(geometry.x[i]-geometry.left);cp.topMargin=Math.round(geometry.y[i]-geometry.top);band.addView(card,cp);if(!empty&&below){TextView name=appName(ready.names.get(i),geometry.labelSize,panel);FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(cp.width,Math.round(geometry.labelSize*1.4f));lp.leftMargin=cp.leftMargin;lp.topMargin=Math.round(cp.topMargin+geometry.cardHeight[i]+dockLabelGap);band.addView(name,lp);}}
-        grid.removeAllViews();int columns=HomeActivity.gridColumns(size,shape);float cellWidth=864f/columns,cardWidth=cellWidth-16,cardHeight=cardWidth/("rectangle".equals(shape)?16/9f:1);
-        float gridLabelGap=AppFocusOutline.labelGap(6,outline);
+        grid.removeAllViews();
+        if(secondScreen)renderGrid(ready,limit,shape,outline,settings.showAllAppsNames());
+        if(dockLayoutChanged!=null)dockLayoutChanged.run();
+    }
+    private void renderGrid(HomePreviewCache.Scene ready,int columns,String shape,boolean outline,boolean showNames){
+        float cellWidth=HomeActivity.gridCellWidth(columns),cardWidth=cellWidth-HomeActivity.APP_GAP;
+        float cardHeight=HomeActivity.gridArtworkHeight(columns,shape),stride=HomeActivity.gridRowStride(cardHeight);
+        float gridLabelGap=AppFocusOutline.labelGap(HomeActivity.APP_LABEL_GAP,outline);
         for(int i=0;i<ready.gridArt.size();i++){
             FrameLayout tile=new FrameLayout(getContext());
             tile.setClipChildren(false);
             ImageView card=artCard(ready.gridArt.get(i),shape,ready.gridIds.get(i),outline&&i==0);
             tile.addView(card,new FrameLayout.LayoutParams(Math.round(cardWidth),Math.round(cardHeight)));
             TextView name=appName(ready.gridNames.get(i),14,false);
-            name.setVisibility(settings.showAllAppsNames()?VISIBLE:GONE);
-            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,20);
+            name.setVisibility(showNames?VISIBLE:GONE);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,(int)HomeActivity.APP_LABEL_HEIGHT);
             lp.topMargin=Math.round(cardHeight+gridLabelGap);
             tile.addView(name,lp);
-            FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(Math.round(cardWidth),Math.round(cardHeight+gridLabelGap+20));
-            position.leftMargin=Math.round(i%columns*cellWidth+8);
-            position.topMargin=Math.round(24+i/columns*(cardHeight+26+16));
+            FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(Math.round(cardWidth),Math.round(cardHeight+gridLabelGap+HomeActivity.APP_LABEL_HEIGHT));
+            position.leftMargin=Math.round(i%columns*cellWidth+HomeActivity.APP_GAP/2);
+            position.topMargin=Math.round(HomeActivity.APP_TOP+i/columns*stride);
             grid.addView(tile,position);
         }
-        if(dockLayoutChanged!=null)dockLayoutChanged.run();
     }
     private void nameShadow(TextView label,boolean panel){
         if(panel&&backgrounds.liquidDesktop())label.setShadowLayer(0,0,0,0);

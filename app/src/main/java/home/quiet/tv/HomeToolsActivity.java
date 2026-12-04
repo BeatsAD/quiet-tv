@@ -57,7 +57,7 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if(quickNavigation)createQuickHeader(saved);
         buttons=new HomeButtonEditor(this,PhoneSettingsSession.get(this)::configurationChanged,()->{if(!closing&&"buttons".equals(mode))finishButtons();});
         memos=new MemoPanel(this,()->controls.memoCount(memos.unfinished()),()->{if(!closing){if(returnToInline())return;mode="control";controls.setVisibility(View.VISIBLE);controls.reload();controls.focus("memoShortcut");}});
-        files=new FileToolsSheet(this,()->{if(!closing){if(returnToInline())return;if("transfer".equals(getIntent().getStringExtra("home-button"))){setResult(RESULT_OK,new Intent().putExtra("focus-button","transfer"));finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload("transfer");controls.focus("transfer");}}});
+        files=new FileToolsSheet(this,()->{if(!closing){if(returnToInline())return;if("transfer".equals(getIntent().getStringExtra("home-button"))||"usb".equals(getIntent().getStringExtra("home-button"))){setResult(RESULT_OK,new Intent().putExtra("focus-button",origin));finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload(origin);controls.focus(origin);}}});
         boot=new BootToolsSheet(this,()->{if(!closing){if(returnToInline())return;if("boot".equals(getIntent().getStringExtra("home-button"))){setResult(RESULT_OK,new Intent().putExtra("focus-button","boot"));finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload("boot");controls.focus("boot");}}});
         sources=new SourceToolsSheet(this,()->{if(!closing){if(returnToInline())return;String direct=getIntent().getStringExtra("home-button");if("source".equals(direct)||"watchTv".equals(direct)){setResult(RESULT_OK,"source".equals(direct)?new Intent().putExtra("focus-button","source"):new Intent());finish();}else{mode="control";controls.setVisibility(View.VISIBLE);controls.reload("source");controls.focus("source");}}});
         guard=new DesktopGuardSheet(this,this::guardClosed);
@@ -217,7 +217,11 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
         if(QuickControlStore.range(id)){controls.beginRange(id);return false;}
         if("child".equals(id)||"apps".equals(id)||"clock".equals(id)||"weather".equals(id)){settings("child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:"weather".equals(id)?SettingsPages.WEATHER:SettingsPages.DESKTOP,id);return true;}
         if("memoShortcut".equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="memos";memos.show();return true;}
-        if("transfer".equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="files";files.show();return true;}
+        if("transfer".equals(id)||"usb".equals(id)){
+            controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="files";
+            if("usb".equals(id))files.showUsb(getIntent().getStringExtra("mounted-volume"));else files.show();
+            return true;
+        }
         if("wallpaper".equals(id)){settings(SettingsPages.DESKTOP,"",true);return true;}
         if("boot".equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="boot";boot.show();return true;}
         if("source".equals(id)||"watchTv".equals(id)){controls.cancelAdjustments();controls.setVisibility(View.GONE);mode="source";sources.show();return true;}

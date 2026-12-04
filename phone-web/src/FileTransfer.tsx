@@ -141,11 +141,11 @@ export function FileTransfer({client,view,open,run,busy,canWrite,setLocation}:Om
   },[client,source,folderId,canWrite]);
 
   useEffect(()=>{
-    if(!received&&!result&&!locked&&canWrite&&initialRead.current!==generation){
+    if(!received&&(!result||view.keys?.[2]==='direct')&&!locked&&canWrite&&initialRead.current!==generation){
       initialRead.current=generation||'';
       void refresh();
     }
-  },[received,result,locked,canWrite,generation,refresh]);
+  },[received,result,locked,canWrite,generation,refresh,view.keys]);
 
   useEffect(()=>{
     if(authorizationTask?.state!=='completed'||!canWrite)return;
