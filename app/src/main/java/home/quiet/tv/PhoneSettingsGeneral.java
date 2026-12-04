@@ -10,8 +10,8 @@ import org.json.*;
 /** Shared weather, startup, HOME and input engines. System scene results remain user evidence. */
 final class PhoneSettingsGeneral {
     private final Context context;private final PhoneSettingsTasks tasks;private final String scope;private final Runnable changed;private final Handler main=new Handler(Looper.getMainLooper());private final PhoneSettingsActions actions;
-    private final SystemSettingsTrial systemSettingsTrial;
-    PhoneSettingsGeneral(Context context,PhoneSettingsTasks tasks,String scope,Runnable changed){this.context=context;this.tasks=tasks;this.scope=scope;this.changed=changed;actions=new PhoneSettingsActions(context);systemSettingsTrial=new SystemSettingsTrial(context);}
+    private final SystemSettingsTrial systemSettingsTrial,networkSettingsTrial;
+    PhoneSettingsGeneral(Context context,PhoneSettingsTasks tasks,String scope,Runnable changed){this.context=context;this.tasks=tasks;this.scope=scope;this.changed=changed;actions=new PhoneSettingsActions(context);systemSettingsTrial=new SystemSettingsTrial(context);networkSettingsTrial=new SystemSettingsTrial(context,android.provider.Settings.ACTION_WIFI_SETTINGS);}
     JSONObject weather()throws JSONException{
         WeatherStore store=new WeatherStore(context);WeatherData data=store.cached(true);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
     }
@@ -37,8 +37,23 @@ final class PhoneSettingsGeneral {
         AppCacheCleaner.Snapshot snapshot=AppCacheCleaner.inspectCached(context);
         return new JSONObject().put("bytes",snapshot.bytes).put("files",snapshot.files).put("label",snapshot.label);
     }
+    private SystemSettingsTrial entryTrial(String name)throws IOException{
+        if("settings".equals(name))return systemSettingsTrial;
+        if("network".equals(name))return networkSettingsTrial;
+        throw new PhoneSettingsServer.BadInput();
+    }
+    private JSONObject entryState(SystemSettingsTrial trial)throws JSONException{
+        JSONArray candidates=new JSONArray();
+        for(SystemSettingsTrial.Candidate candidate:trial.candidates(true)){
+            candidates.put(new JSONObject().put("id",candidate.id).put("label",candidate.label)
+                .put("component",candidate.component).put("page",candidate.page).put("preferred",candidate.preferred));
+        }
+        return new JSONObject().put("hasTried",trial.hasTried()).put("confirmation",trial.confirmation())
+            .put("hasSaved",trial.hasSaved()).put("candidates",candidates);
+    }
     JSONObject systemSettings()throws JSONException{
-        return new JSONObject().put("hasTried",systemSettingsTrial.hasTried()).put("confirmation",systemSettingsTrial.confirmation());
+        return new JSONObject().put("hasTried",systemSettingsTrial.hasTried()).put("confirmation",systemSettingsTrial.confirmation())
+            .put("settings",entryState(systemSettingsTrial)).put("network",entryState(networkSettingsTrial));
     }
 
     JSONObject systemSettings(String field,Object value,PhoneSettingsServer.Active active)throws IOException{
@@ -46,6 +61,40 @@ final class PhoneSettingsGeneral {
             if(!systemSettingsTrial.remember((String)value))throw new PhoneSettingsServer.Rejected("入口已变化或测试已过期，请重新打开设置");
             return new JSONObject().put("message","已记住当前电视的打开方式");
         },active);
+        if("tryEntry".equals(field)&&value instanceof JSONObject){
+            JSONObject req=(JSONObject)value;
+            String entry=req.optString("entry"),mode=req.optString("mode");
+            if(!("open".equals(mode)||"next".equals(mode)||"detect".equals(mode)))throw new PhoneSettingsServer.BadInput();
+            SystemSettingsTrial trial=entryTrial(entry);
+            return actions.onMain(()->{
+                if(!trial.open("next".equals(mode)))throw new PhoneSettingsServer.Rejected(trial.hasTried()
+                    ?"没有其他可用入口，可重新检测":"当前电视没有可用的"+("network".equals(entry)?"网络设置":"系统设置")+"入口");
+                return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认是否正常打开");
+            },active);
+        }
+        if("openCandidate".equals(field)&&value instanceof JSONObject){
+            JSONObject req=(JSONObject)value;
+            String entry=req.optString("entry"),id=req.optString("id");
+            if(id.isEmpty())throw new PhoneSettingsServer.BadInput();
+            SystemSettingsTrial trial=entryTrial(entry);
+            return actions.onMain(()->{
+                if(!trial.openCandidate(id))throw new PhoneSettingsServer.Rejected("此入口暂不可用，请尝试其他入口");
+                return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认是否正常打开");
+            },active);
+        }
+        if("confirmEntry".equals(field)&&value instanceof JSONObject){
+            JSONObject req=(JSONObject)value;
+            String entry=req.optString("entry"),confirmation=req.optString("confirmation");
+            SystemSettingsTrial trial=entryTrial(entry);
+            return actions.onMain(()->{
+                if(!trial.remember(confirmation))throw new PhoneSettingsServer.Rejected("入口已变化或测试已过期，请重新打开设置");
+                return new JSONObject().put("message","已记住当前电视的打开方式");
+            },active);
+        }
+        if("resetEntry".equals(field)&&value instanceof String){
+            SystemSettingsTrial trial=entryTrial((String)value);
+            return actions.onMain(()->{trial.reset();return new JSONObject().put("message","已恢复默认入口顺序");},active);
+        }
         if(!Boolean.TRUE.equals(value)||!("open".equals(field)||"next".equals(field)||"detect".equals(field)))throw new PhoneSettingsServer.BadInput();
         return actions.onMain(()->{
             if(!systemSettingsTrial.open("next".equals(field)))throw new PhoneSettingsServer.Rejected(systemSettingsTrial.hasTried()

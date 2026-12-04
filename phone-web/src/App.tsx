@@ -842,8 +842,10 @@ export function App(){
   },[client,client.status]);
   async function copyConnection(){try{await copyConnectionAddress();feedback({kind:'success',title:'设置网址已复制'});}catch(error){feedback({kind:'error',title:'复制未完成',detail:error instanceof Error?error.message:'请长按地址栏复制设置网址'});}}
   function general(){return <><Group title="手机连接"><Row title="复制连接网址" icon="Link2Icon" onClick={()=>void copyConnection()}/></Group><Group title="天气"><WeatherSettings client={client} open={open}/></Group><Group title="桌面与启动">{controls(['secondHideHomeApps'])}<Row title="桌面管理" icon="HomeIcon" value={<DesktopManagementStatus state={client.frame?.domains.desktopSwitch} legacyCode={client.frame?.domains.guard?.code}/>} navigate onClick={()=>open({kind:'tool',title:'桌面管理',id:'desktop-switch'})}/><Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/><Row title="开机去向" icon="HomeIcon" value={String(v.bootLabel||'QuietTV 首页')} navigate onClick={()=>open({kind:'tool',title:'开机去向',id:'boot'})}/>{actionExists('bootAds.open')&&<Row title="开机广告" icon="DesktopIcon" value={bootAdsLabel(client.frame?.domains.bootAds?.status)} navigate onClick={()=>open({kind:'tool',title:'开机广告',id:'boot-ads'})}/>}</Group><Group title="连接与信号源"><Row title="ADB 管理" icon="Link2Icon" value={<AdbStatus state={client.frame?.domains.management}/>} navigate onClick={()=>open({kind:'tool',title:'ADB 管理',id:'management'})}/><Row title="信号源配置" icon="DesktopIcon" value={String(v.watchTarget?v.watchLabel||'已配置':hasSavedSourceMenu(client.frame?.domains.inputs?.configuration)?'原厂信号源菜单':'尚未配置')} navigate onClick={()=>open({kind:'tool',title:'信号源配置',id:'inputs'})}/>
-      {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
-        onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
+      {client.frame?.domains.systemSettings&&<>
+        <Row title="网络设置" icon="WifiIcon" navigate onClick={()=>open({kind:'tool',title:'网络设置',id:'network-settings'})}/>
+        <Row title="原设置" icon="GearIcon" navigate onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>
+      </>}
     </Group></>;}
   function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){
@@ -893,17 +895,37 @@ export function App(){
         }}/>;
       if(view.id==='file-detail'||view.id==='file-preview')return <FileDetail key={viewKey(view)} client={client} view={view}
         open={open} run={perform} disabled={busy||!canWrite||!!upload}/>;
-      if(view.id==='system-settings'){
-        const state=client.frame?.domains.systemSettings;
-        const confirmation=typeof state?.confirmation==='string'?state.confirmation:'';
-        const disabled=busy||!canWrite||!state;
-        return <Group>
-          <Row title="打开电视原设置" disabled={disabled} onClick={()=>void perform('systemSettings','open')}/>
-          <Row title="尝试其他打开方式" disabled={disabled} onClick={()=>void perform('systemSettings','next')}/>
-          {confirmation&&<Row title="已正常打开，记住此方式" disabled={disabled}
-            onClick={()=>void perform('systemSettings','remember',confirmation)}/>}
-          {state?.hasTried&&<Row title="重新检测入口" disabled={disabled} onClick={()=>void perform('systemSettings','detect')}/>}
-        </Group>;
+      if(view.id==='system-settings'||view.id==='network-settings'){
+        const entry=view.id==='network-settings'?'network':'settings';
+        const domain=client.frame?.domains.systemSettings as Record<string,unknown>|undefined;
+        const entryState=(domain?.[entry]||(entry==='settings'?domain:undefined)) as {
+          hasTried?:boolean;confirmation?:string;hasSaved?:boolean;
+          candidates?:Array<{id:string;label:string;component:string;page:string;preferred?:boolean}>;
+        }|undefined;
+        const candidates=entryState?.candidates||[];
+        const confirmation=typeof entryState?.confirmation==='string'?entryState.confirmation:'';
+        const disabled=busy||!canWrite||!domain;
+        return <>
+          {confirmation&&<Group><Row title="已正常打开，记住此方式" disabled={disabled}
+            onClick={()=>void perform('systemSettings','confirmEntry',{entry,confirmation})}/></Group>}
+          {candidates.length>0?<Group title="识别到的入口">{candidates.map(item=><Row key={item.id} title={item.label}
+            hint={item.preferred?'当前默认':undefined} disabled={disabled}
+            onClick={()=>void perform('systemSettings','openCandidate',{entry,id:item.id})}/>)}</Group>
+            :<EmptyState icon={entry==='network'?'WifiIcon':'GearIcon'}
+              title={`暂未识别到可用的${entry==='network'?'网络设置':'系统设置'}入口`}
+              description="建议使用电视遥控器进入原厂设置，或前往诊断日志导出信息。"
+              action={actionExists('diagnostics.export')?<button type="button" className="secondary-button" onClick={()=>open({kind:'tool',title:'诊断日志',id:'diagnostics'},true)}>诊断日志</button>:undefined}/>}
+          {candidates.length>0&&<Group>
+            <Row title={entry==='network'?'打开网络设置':'打开电视原设置'} disabled={disabled}
+              onClick={()=>void perform('systemSettings','tryEntry',{entry,mode:'open'})}/>
+            <Row title="尝试其他打开方式" disabled={disabled}
+              onClick={()=>void perform('systemSettings','tryEntry',{entry,mode:'next'})}/>
+            {entryState?.hasTried&&<Row title="重新检测入口" disabled={disabled}
+              onClick={()=>void perform('systemSettings','tryEntry',{entry,mode:'detect'})}/>}
+            {entryState?.hasSaved&&<Row title="恢复默认顺序" disabled={disabled}
+              onClick={()=>void perform('systemSettings','resetEntry',entry)}/>}
+          </Group>}
+        </>;
       }
       if(view.id==='cache'){
         const state=client.frame?.domains.cache;

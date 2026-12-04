@@ -33,7 +33,7 @@ final class SystemSettingsRouter {
     enum Page { NETWORK, WIFI, ETHERNET, SETTINGS, OTHER }
     private final Context context;
     private final PackageManager pm;
-    SystemSettingsRouter(Context context){this.context=context;pm=context.getPackageManager();}
+    SystemSettingsRouter(Context context){this.context=context;pm=context.getPackageManager();SystemEntryProfiles.ensureLoaded(context);}
 
     static boolean xiaomi(String manufacturer,String brand,String model){
         return "xiaomi".equalsIgnoreCase(manufacturer) || "xiaomi".equalsIgnoreCase(brand)
@@ -104,6 +104,8 @@ final class SystemSettingsRouter {
             String page=network?"Settings://com.xgimi.settings.net/wifi_misckey":"Settings://com.xgimi.misckey.main/mainPage";
             intents.add(new Intent("com.xgimi.settings.SETTINGS").setComponent(XGIMI)
                 .putExtra("data",page).putExtra("packageName","com.xgimi.misckey").putExtra("unlocked",false));
+            SystemEntryProfiles.Catalog profiles=SystemEntryProfiles.current();
+            intents.addAll(profiles.intents(network?"network":"settings",Build.MANUFACTURER,Build.BRAND));
             if(network){
                 if(ethernet)intents.add(new Intent(XIAOMI+".ETHERNET_SETTINGS").setPackage(XIAOMI));
                 intents.add(new Intent(NETWORK));
@@ -129,6 +131,7 @@ final class SystemSettingsRouter {
             intents.add(activity("com.tcl.settings","com.tcl.settings.ui.MainActivity"));
             intents.add(activity("com.pptv.setting","com.pptv.setting.root.SettingsActivity"));
             intents.add(activity("com.helios.setting","com.helios.activity.StartActivity"));
+            appendInstalledVendorPackages(intents,profiles,network);
         }else intents.add(new Intent(action));
         intents.add(new Intent(Settings.ACTION_SETTINGS));
         if(network||settings){
@@ -140,18 +143,44 @@ final class SystemSettingsRouter {
         return intents;
     }
 
+    private void appendInstalledVendorPackages(List<Intent> intents,SystemEntryProfiles.Catalog profiles,boolean network){
+        for(String pkg:profiles.vendorPackages){
+            try{pm.getPackageInfo(pkg,0);}catch(PackageManager.NameNotFoundException missing){continue;}
+            if(network){
+                intents.add(new Intent(NETWORK).setPackage(pkg));
+                intents.add(new Intent(Settings.ACTION_WIFI_SETTINGS).setPackage(pkg));
+                intents.add(new Intent(Settings.ACTION_WIRELESS_SETTINGS).setPackage(pkg));
+            }else{
+                intents.add(new Intent(Settings.ACTION_SETTINGS).setPackage(pkg));
+                if(Build.VERSION.SDK_INT>=21){
+                    Intent leanback=pm.getLeanbackLaunchIntentForPackage(pkg);
+                    if(leanback!=null)intents.add(leanback);
+                }
+                Intent launch=pm.getLaunchIntentForPackage(pkg);
+                if(launch!=null)intents.add(launch);
+            }
+        }
+    }
+
     private List<ComponentInfo> targets(Intent intent){
         ArrayList<ComponentInfo> values=new ArrayList<>();LaunchType type=launchType(intent);
         if(type==LaunchType.BROADCAST){
             List<ResolveInfo> receivers=pm.queryBroadcastReceivers(intent,0);
             if(receivers!=null)for(ResolveInfo receiver:receivers)if(receiver!=null&&receiver.activityInfo!=null)values.add(receiver.activityInfo);
+        }else if(type==LaunchType.SERVICE){
+            ResolveInfo resolved=pm.resolveService(intent,0);
+            if(resolved!=null&&resolved.serviceInfo!=null)values.add(resolved.serviceInfo);
+        }else if(intent.getComponent()!=null){
+            ResolveInfo resolved=pm.resolveActivity(intent,0);
+            if(resolved!=null&&resolved.activityInfo!=null)values.add(resolved.activityInfo);
         }else{
-            ResolveInfo resolved=type==LaunchType.SERVICE?pm.resolveService(intent,0):pm.resolveActivity(intent,0);
-            ComponentInfo info=resolved==null?null:type==LaunchType.SERVICE?resolved.serviceInfo:resolved.activityInfo;
-            if(info!=null)values.add(info);
-            if(type==LaunchType.ACTIVITY&&intent.getComponent()==null&&Settings.ACTION_SETTINGS.equals(intent.getAction())){
-                List<ResolveInfo> entries=pm.queryIntentActivities(intent,0);
-                if(entries!=null)for(ResolveInfo entry:entries)if(entry!=null&&entry.activityInfo!=null)values.add(entry.activityInfo);
+            List<ResolveInfo> entries=pm.queryIntentActivities(intent,0);
+            if(entries!=null)for(ResolveInfo entry:entries)if(entry!=null&&entry.activityInfo!=null)values.add(entry.activityInfo);
+            if(values.size()>1){
+                SystemEntryProfiles.Catalog profiles=SystemEntryProfiles.current();
+                java.util.Collections.sort(values,(a,b)->Integer.compare(
+                    SystemEntryProfiles.packagePriority(profiles,a.packageName),
+                    SystemEntryProfiles.packagePriority(profiles,b.packageName)));
             }
         }
         return values;
@@ -197,6 +226,28 @@ final class SystemSettingsRouter {
         }catch(RuntimeException failure){DiagnosticLog.error("settings.route.failed",failure);}
         return result;
     }
+    String routeLabel(Route route,boolean chinese){
+        ComponentName target=route.launch.getComponent();
+        String pkg=target.getPackageName();
+        String appName="";
+        try{
+            ApplicationInfo app=pm.getApplicationInfo(pkg,0);
+            CharSequence label=pm.getApplicationLabel(app);
+            if(label!=null)appName=label.toString().trim();
+        }catch(PackageManager.NameNotFoundException|RuntimeException ignored){}
+        if(appName.isEmpty()){
+            if(SystemEntryProfiles.isGenericAosp(pkg))appName=chinese?"Android TV 设置":"Android TV Settings";
+            else appName=pkg;
+        }
+        String pageLabel;
+        if(route.page==Page.NETWORK)pageLabel=chinese?"网络":"Network";
+        else if(route.page==Page.WIFI)pageLabel=chinese?"Wi-Fi":"Wi-Fi";
+        else if(route.page==Page.ETHERNET)pageLabel=chinese?"有线网络":"Ethernet";
+        else if(route.page==Page.SETTINGS)pageLabel=chinese?"系统设置":"Settings";
+        else pageLabel=chinese?"入口":"Entry";
+        return appName+"  "+pageLabel;
+    }
+
     boolean open(String action){return open(action,false,java.util.Collections.emptySet())!=null;}
     SettingsRouteMemory.Attempt openCandidate(String action,String identity){return open(action,true,java.util.Collections.emptySet(),identity);}
     SettingsRouteMemory.Attempt open(String action,boolean trial,java.util.Set<String> excluded){return open(action,trial,excluded,"");}
@@ -210,10 +261,14 @@ final class SystemSettingsRouter {
             NetworkInfo active=manager==null?null:manager.getActiveNetworkInfo();
             ethernet=active!=null&&active.isConnected()&&active.getType()==ConnectivityManager.TYPE_ETHERNET;
         }
-        String slot=action+"|"+ethernet;SettingsRouteMemory memory=new SettingsRouteMemory(context);
+        String slot=action+"|"+ethernet;String alternateSlot=Settings.ACTION_WIFI_SETTINGS.equals(action)?action+"|"+(!ethernet):"";
+        SettingsRouteMemory memory=new SettingsRouteMemory(context);
         List<Route> routes=routes(action,ethernet);
         // A record can only reorder newly resolved built-in candidates, never supply an Intent.
-        for(int i=0;i<routes.size();i++)if(!settingsFallback(action,routes.get(i).page)&&memory.preferred(slot,routes.get(i))){Route preferred=routes.remove(i);routes.add(0,preferred);break;}
+        int preferredIndex=-1;
+        for(int i=0;i<routes.size();i++)if(memory.preferred(slot,routes.get(i))){preferredIndex=i;break;}
+        if(preferredIndex<0&&!alternateSlot.isEmpty())for(int i=0;i<routes.size();i++)if(memory.preferred(alternateSlot,routes.get(i))){preferredIndex=i;break;}
+        if(preferredIndex>0){Route preferred=routes.remove(preferredIndex);routes.add(0,preferred);}
         diagnostic.stage("ROUTING",android.os.SystemClock.elapsedRealtime());
         for(Route route:routes){
             if(!selected.isEmpty()&&!selected.equals(route.identity))continue;

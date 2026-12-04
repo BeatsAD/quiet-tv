@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "vendorPackages": [
+    "com.tianci.setting",
+    "com.coocaa.settings",
+    "com.skyworth.setting",
+    "com.tcl.settings",
+    "com.hisense.tv.settings",
+    "com.jamdeo.tv.settings",
+    "com.xiaomi.mitv.settings",
+    "com.dangbei.leard.settings",
+    "com.konka.tvsettings",
+    "com.konka.systemsetting",
+    "com.android.newsettings",
+    "com.haier.tv.menusetting.ui",
+    "com.pptv.setting",
+    "com.helios.setting",
+    "com.changhong.settings"
+  ],
+  "entries": [
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["skyworth", "coocaa"],
+      "package": "com.tianci.setting",
+      "action": "android.settings.WIFI_SETTINGS",
+      "labelZh": "创维网络设置",
+      "labelEn": "Skyworth network settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["skyworth", "coocaa"],
+      "package": "com.tianci.setting",
+      "action": "android.settings.NETWORK_SETTINGS",
+      "labelZh": "创维网络设置",
+      "labelEn": "Skyworth network settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["skyworth", "coocaa"],
+      "component": "com.tianci.setting/.activity.MainActivity",
+      "labelZh": "创维系统设置",
+      "labelEn": "Skyworth system settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["skyworth", "coocaa"],
+      "package": "com.tianci.setting",
+      "action": "android.settings.SETTINGS",
+      "labelZh": "创维系统设置",
+      "labelEn": "Skyworth system settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["tcl", "ffalcon"],
+      "package": "com.tcl.settings",
+      "action": "android.settings.WIFI_SETTINGS",
+      "labelZh": "TCL 网络设置",
+      "labelEn": "TCL network settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["tcl", "ffalcon"],
+      "package": "com.tcl.settings",
+      "action": "android.settings.NETWORK_SETTINGS",
+      "labelZh": "TCL 网络设置",
+      "labelEn": "TCL network settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["tcl", "ffalcon"],
+      "component": "com.tcl.settings/com.tcl.settings.ui.MainActivity",
+      "labelZh": "TCL 系统设置",
+      "labelEn": "TCL system settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["tcl", "ffalcon"],
+      "package": "com.tcl.settings",
+      "action": "android.settings.SETTINGS",
+      "labelZh": "TCL 系统设置",
+      "labelEn": "TCL system settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.hisense.tv.settings",
+      "action": "android.settings.WIFI_SETTINGS",
+      "labelZh": "海信网络设置",
+      "labelEn": "Hisense network settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.hisense.tv.settings",
+      "action": "android.settings.NETWORK_SETTINGS",
+      "labelZh": "海信网络设置",
+      "labelEn": "Hisense network settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.jamdeo.tv.settings",
+      "action": "android.settings.WIFI_SETTINGS",
+      "labelZh": "海信网络设置",
+      "labelEn": "Hisense network settings"
+    },
+    {
+      "entry": "network",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.jamdeo.tv.settings",
+      "action": "android.settings.NETWORK_SETTINGS",
+      "labelZh": "海信网络设置",
+      "labelEn": "Hisense network settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["hisense"],
+      "component": "com.android.tv.settings/com.hisense.systemsettings.MainActivity",
+      "labelZh": "海信系统设置",
+      "labelEn": "Hisense system settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.hisense.tv.settings",
+      "action": "android.settings.SETTINGS",
+      "labelZh": "海信系统设置",
+      "labelEn": "Hisense system settings"
+    },
+    {
+      "entry": "settings",
+      "type": "activity",
+      "brands": ["hisense"],
+      "package": "com.jamdeo.tv.settings",
+      "action": "android.settings.SETTINGS",
+      "labelZh": "海信系统设置",
+      "labelEn": "Hisense system settings"
+    }
+  ]
+}

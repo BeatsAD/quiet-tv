@@ -130,9 +130,6 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private String maintenanceInputRequest="";
     private String maintenanceEntryRequest="";
     private boolean automaticInputPending;
-    private SettingsRouteMemory.Attempt settingsTrial;
-    private String settingsTrialAction="";
-    private final HashSet<String> settingsTried=new HashSet<>();
     private final String homeInstance=Integer.toHexString(System.identityHashCode(this));
     private int homeResumeSequence;
     private long homeResumeStarted,homePausedAt;
@@ -2365,7 +2362,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             int page="child".equals(id)?SettingsPages.CHILD:"apps".equals(id)?SettingsPages.APPS:SettingsPages.DESKTOP;
             leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class).putExtra("management-page",page).putExtra("quick-selected",id).putExtra("desktop-background-entry","wallpaper".equals(id))));return;
         }
-        if("network".equals(id)||"bluetooth".equals(id)||"systemSettings".equals(id)){leaveHome(()->{if(!new SystemSettingsRouter(this).open("network".equals(id)?Settings.ACTION_WIFI_SETTINGS:"bluetooth".equals(id)?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_SETTINGS)){wallpapers.resume();OperationFeedback.error(this,"设置未能打开，请从原设置进入");}});return;}
+        if("network".equals(id)||"bluetooth".equals(id)||"systemSettings".equals(id)){leaveHome(()->{if(!new SystemSettingsRouter(this).open("network".equals(id)?Settings.ACTION_WIFI_SETTINGS:"bluetooth".equals(id)?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_SETTINGS)){wallpapers.resume();OperationFeedback.error(this,"设置未能打开，可前往桌面设置「通用」配对入口或使用遥控器");}});return;}
         leaveHome(()->startActivity(settingsIntent(HomeToolsActivity.class).putExtra("mode","control").putExtra("home-button",id).putExtra("inline-quick-origin",true).putExtra("chinese",chinese)));
     }
     private void switchQuickDesktop(){
@@ -2450,41 +2447,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!dispatched)systemEntryPending="";
     }
     private void openSettings(String action){
-        settingsTrial=null;settingsTried.clear();
         leaveSystemEntry(Settings.ACTION_WIFI_SETTINGS.equals(action)?"network":"settings",()->{
             boolean opened=new SystemSettingsRouter(this).open(action);systemEntryResult(opened);
-            if(!opened){wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("系统设置不可用，请使用电视遥控器","Settings unavailable; use the TV remote"));}
-        });
-    }
-    private void showSettingsTest(String action){
-        cancelInputWork();
-        if(!action.equals(settingsTrialAction)){settingsTrial=null;settingsTried.clear();settingsTrialAction=action;}
-        ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> operations=new ArrayList<>();
-        labels.add(tr("测试当前入口","Test current entry"));operations.add(()->{settingsTried.clear();testSettings(action);});
-        if(!settingsTried.isEmpty()){labels.add(tr("测试下一个入口","Test next entry"));operations.add(()->testSettings(action));}
-        SettingsRouteMemory.Attempt attempt=settingsTrial;
-        if(attempt!=null&&(attempt.result()==SettingsRouteMemory.Result.DISPATCHED_UNVERIFIED||attempt.result()==SettingsRouteMemory.Result.WINDOW_OBSERVED)){
-            if(!attempt.fallback()){
-                labels.add(Settings.ACTION_WIFI_SETTINGS.equals(action)?tr("已正常打开网络设置，记住入口","Network settings worked; remember entry"):tr("已正常打开系统设置，记住入口","System settings worked; remember entry"));
-                operations.add(()->{
-                    boolean saved=new SettingsRouteMemory(this).confirm(attempt,true);
-                    OperationFeedback.get(this).show(saved?OperationFeedback.Kind.SUCCESS:OperationFeedback.Kind.ERROR,saved?tr("已记住当前固件的入口","Entry remembered for this firmware"):tr("入口已变化或测试已过期，请重新测试","Entry changed or test expired; test again"));settingsTrial=null;
-                });
-            }
-            labels.add(tr("没有正常打开","Did not open correctly"));operations.add(()->{new SettingsRouteMemory(this).confirm(attempt,false);settingsTrial=null;showSettingsTest(action);});
-        }
-        String title=attempt!=null&&attempt.fallback()?tr("当前是系统设置首页入口","Current entry opens the settings home"):Settings.ACTION_WIFI_SETTINGS.equals(action)?tr("网络入口测试","Network entry test"):tr("系统设置入口测试","System settings entry test");
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
-            .setItems(labels.toArray(new String[0]),(d,which)->operations.get(which).run()).create();
-        showSettingsDialog(dialog,title);
-    }
-    private void testSettings(String action){
-        settingsTrial=null;
-        leaveSystemEntry(Settings.ACTION_WIFI_SETTINGS.equals(action)?"network.test":"settings.test",()->{
-            settingsTrial=new SystemSettingsRouter(this).open(action,true,settingsTried);
-            boolean opened=settingsTrial!=null;systemEntryResult(opened);
-            if(opened){settingsTried.add(settingsTrial.identity);OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,tr("返回后长按同一入口，确认是否正常打开","After returning, long-press this entry to confirm the result"));}
-            else{wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("没有其他可用入口，可重新测试或使用电视遥控器","No further entry; restart the test or use the TV remote"));}
+            if(!opened){wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("入口暂不可用，可前往桌面设置「通用」配对入口或使用遥控器","Entry unavailable; pair it in Desktop Settings or use the TV remote"));}
         });
     }
 
