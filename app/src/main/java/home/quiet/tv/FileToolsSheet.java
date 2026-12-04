@@ -508,7 +508,7 @@ final class FileToolsSheet {
         if(at==0)return;
         if(Build.VERSION.SDK_INT>=21){
             tree=FileTransferSource.Documents.remembered(ui,at==2);
-            if(tree!=null&&mountedVolume!=null&&!sameVolume(tree,mountedVolume))tree=null;
+            if(tree!=null&&mountedVolume!=null&&!FileTransferSource.Documents.matchesVolume(tree,mountedVolume))tree=null;
             if(tree!=null){
                 if(FileTransferSource.Documents.persistedRead(ui,tree))current=FileTransferSource.Documents.root(tree);
                 else{tree=null;error="目录授权已失效，请重新授权";}
@@ -518,10 +518,6 @@ final class FileToolsSheet {
             if(folder!=null&&mountedVolume!=null&&!folder.getPath().equals(mountedVolume)&&!folder.getPath().startsWith(mountedVolume+"/"))folder=null;
             boundary=folder;
         }catch(IOException ignored){error="已记住的目录不可用，请重新选择";}
-    }
-    private static boolean sameVolume(Uri tree,String mounted){
-        String id=android.provider.DocumentsContract.getTreeDocumentId(tree);
-        return id!=null&&id.split(":",2)[0].equalsIgnoreCase(new File(mounted).getName());
     }
     private boolean enterUsbRoot(List<?> roots){
         if(!directUsb||source!=2)return false;

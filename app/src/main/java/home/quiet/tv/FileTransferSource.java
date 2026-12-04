@@ -115,6 +115,10 @@ final class FileTransferSource {
         try{return tree!=null&&"content".equals(tree.getScheme())&&tree.getAuthority()!=null&&DocumentsContract.getTreeDocumentId(tree)!=null;}
         catch(IllegalArgumentException invalid){return false;}
     }
+    static boolean matchesVolume(Uri tree,String mounted){
+        String id=DocumentsContract.getTreeDocumentId(tree);
+        return id!=null&&id.split(":",2)[0].equalsIgnoreCase(new File(mounted).getName());
+    }
     static Uri remembered(Context context,boolean usb){
         String value=directories(context).getString(key(usb),null);if(value==null)return null;
         try{Uri uri=Uri.parse(value);return validTree(uri)?uri:null;}
