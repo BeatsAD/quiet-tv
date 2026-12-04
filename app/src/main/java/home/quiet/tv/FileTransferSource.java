@@ -56,6 +56,22 @@ final class FileTransferSource {
         return candidate!=null&&candidate.activityInfo!=null&&candidate.activityInfo.exported
             &&!"com.android.tv.frameworkpackagestubs".equals(candidate.activityInfo.packageName);
     }
+    static boolean removableMount(Context context,String path){
+        if(path==null||path.equals(Environment.getExternalStorageDirectory().getPath()))return false;
+        if(Build.VERSION.SDK_INT>=24){
+            StorageManager manager=(StorageManager)context.getSystemService(Context.STORAGE_SERVICE);
+            StorageVolume volume=manager==null?null:manager.getStorageVolume(new File(path));
+            if(volume!=null){
+                String label=String.valueOf(volume.getDescription(context)).toLowerCase(Locale.ROOT).replace(" ","");
+                return !volume.isPrimary()&&volume.isRemovable()&&!label.contains("sdcard")&&!label.contains("sd卡");
+            }
+        }
+        return externalMountPath(path);
+    }
+    static boolean externalMountPath(String path){
+        return path.matches("/storage/(?!emulated(?:/|$)|self(?:/|$)|sdcard[0-9]*(?:/|$))[^/]+/?")
+            ||path.startsWith("/mnt/usb")||path.startsWith("/mnt/media_rw/");
+    }
     static List<Item> volumes(Context context,boolean usb){
         List<Item> result=volumes(usb);
         if(Build.VERSION.SDK_INT>=30){
@@ -98,6 +114,10 @@ final class FileTransferSource {
     static boolean validTree(Uri tree){
         try{return tree!=null&&"content".equals(tree.getScheme())&&tree.getAuthority()!=null&&DocumentsContract.getTreeDocumentId(tree)!=null;}
         catch(IllegalArgumentException invalid){return false;}
+    }
+    static boolean matchesVolume(Uri tree,String mounted){
+        String id=DocumentsContract.getTreeDocumentId(tree);
+        return id!=null&&id.split(":",2)[0].equalsIgnoreCase(new File(mounted).getName());
     }
     static Uri remembered(Context context,boolean usb){
         String value=directories(context).getString(key(usb),null);if(value==null)return null;

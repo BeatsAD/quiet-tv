@@ -9,7 +9,7 @@ import java.io.IOException;
 
 /** Bound-only Media3 process. Its main Looper can retire a blocked codec without stopping HOME. */
 public class WallpaperService extends Service {
-    static final int OPEN=1,SOUND=2,PAUSE=3,RELEASE=4;
+    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
     static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19;
     static final long OPERATION_TIMEOUT_MS=2500;
     static boolean localPlayback(int sdk,String manufacturer,String model,String device){
@@ -48,7 +48,7 @@ public class WallpaperService extends Service {
         if(message.arg1!=session)return;
         switch(message.what){
             case OPEN:guarded("open",done->{open(data);done.run();});break;
-            case SOUND:guarded("sound",done->{if(player!=null)player.setSound(data.getBoolean("enabled"));done.run();});break;
+            case VOLUME:guarded("volume",done->{if(player!=null)player.setVolume(data.getInt("volume"));done.run();});break;
             case PAUSE:guarded("pause",done->{if(player!=null)player.setPaused(data.getBoolean("enabled"));done.run();});break;
             case RELEASE:
                 releasing=true;
@@ -85,7 +85,7 @@ public class WallpaperService extends Service {
             @Override public void failed(VideoWallpaperPlayer.Failure reason){send(openedSession,FAILED,reason.ordinal(),null);}
             @Override public void size(int width,int height,float ratio){Bundle size=new Bundle();size.putInt("width",width);size.putInt("height",height);size.putFloat("pixelRatio",ratio);send(openedSession,SIZE,0,size);}
         },(error,event,detail)->diagnostic(openedSession,error,event,detail));
-        player.setSound(data.getBoolean("sound"));player.setPaused(data.getBoolean("paused"));player.prepare();
+        player.setVolume(data.getInt("volume"));player.setPaused(data.getBoolean("paused"));player.prepare();
     }
     private void diagnostic(boolean error,String event,String detail){diagnostic(session,error,event,detail);}
     private void diagnostic(int expected,boolean error,String event,String detail){

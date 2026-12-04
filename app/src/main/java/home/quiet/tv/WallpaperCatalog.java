@@ -65,6 +65,7 @@ final class WallpaperCatalog {
     String current = DEFAULT;
     String weatherQuality="auto";
     boolean rotating,sound,weather,weatherDayNight=true;
+    int volume=100;
     int rotationSeconds=WallpaperRotation.DEFAULT_SECONDS,imageRotationSeconds=WallpaperRotation.DEFAULT_SECONDS,videoRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
     String lastVideo="",staticBeforeVideo=DEFAULT,lastFixed=DEFAULT;
     boolean rotationBeforeVideo, wallpaperBuiltinHidden, saverBuiltinHidden;
@@ -194,7 +195,7 @@ final class WallpaperCatalog {
     }
     WallpaperCatalog copy() {
         WallpaperCatalog result=new WallpaperCatalog();
-        result.current=current;result.rotating=rotating;result.sound=sound;result.weather=weather;result.weatherDayNight=weatherDayNight;
+        result.current=current;result.rotating=rotating;result.sound=sound;result.volume=volume;result.weather=weather;result.weatherDayNight=weatherDayNight;
         result.weatherQuality=weatherQuality;
         result.rotationSeconds=rotationSeconds;result.imageRotationSeconds=imageRotationSeconds;result.videoRotationSeconds=videoRotationSeconds;
         result.lastVideo=lastVideo;result.staticBeforeVideo=staticBeforeVideo;result.lastFixed=lastFixed;result.rotationBeforeVideo=rotationBeforeVideo;result.dailySource=dailySource;result.lastLocal=lastLocal;
@@ -207,6 +208,7 @@ final class WallpaperCatalog {
     }
     JSONObject json() throws JSONException {
         JSONObject result=new JSONObject().put("version",2).put("current",current).put("rotating",rotating).put("sound",sound).put("weather",weather).put("weatherDayNight",weatherDayNight);
+        if(volume!=100)result.put("volume",volume);
         result.put("weatherQuality",weatherQuality);
         result.put("lastVideo",lastVideo).put("staticBeforeVideo",staticBeforeVideo).put("rotationBeforeVideo",rotationBeforeVideo).put("lastFixed",lastFixed);
         result.put("rotationSeconds",rotationSeconds).put("imageRotationSeconds",imageRotationSeconds).put("videoRotationSeconds",videoRotationSeconds);
@@ -227,6 +229,7 @@ final class WallpaperCatalog {
         if (json.getInt("version")!=1&&json.getInt("version")!=2) throw new JSONException("Unsupported wallpaper catalog");
         WallpaperCatalog result=new WallpaperCatalog();
         result.current=json.optString("current",DEFAULT); result.rotating=json.optBoolean("rotating",false);result.sound=json.optBoolean("sound",false);result.weather=json.optBoolean("weather",false);result.weatherDayNight=json.optBoolean("weatherDayNight",true);
+        result.volume=Math.max(0,Math.min(100,json.optInt("volume",100)));
         String quality=json.optString("weatherQuality","auto");result.weatherQuality=WeatherPerformance.valid(quality)?quality:"auto";
         result.lastVideo=json.optString("lastVideo","");result.staticBeforeVideo=json.optString("staticBeforeVideo",DEFAULT);result.rotationBeforeVideo=json.optBoolean("rotationBeforeVideo",false);
         int minutes=json.optInt("rotationMinutes",5);

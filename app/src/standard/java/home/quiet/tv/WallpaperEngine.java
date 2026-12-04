@@ -181,8 +181,9 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
     private void info(String event,String detail){log.record(false,event,detail);}
     private void error(String event,String detail,Throwable error){log.record(true,event,detail+" "+DiagnosticLog.trace(error));}
     @Override public void prepare()throws java.io.IOException{player.prepare();}
-    @Override public void setSound(boolean enabled){
-        player.setVolume(enabled?1f:0f);
+    @Override public void setVolume(int volume){
+        player.setVolume(volume/100f);
+        boolean enabled=volume>0;
         player.setAudioAttributes(AudioAttributes.DEFAULT,enabled);
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!enabled).build());
     }

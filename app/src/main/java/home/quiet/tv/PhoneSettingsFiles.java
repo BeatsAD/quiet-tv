@@ -139,7 +139,11 @@ final class PhoneSettingsFiles {
             else{
                 values=FileTransferSource.volumes(context,nextSource.equals("usb"));
                 if(values.isEmpty())throw new BrowseIssue("local".equals(nextSource)&&FileTransferSource.missingPermissions(context).length>0?"permission":"unavailable");
-                if("local".equals(nextSource)&&values.size()==1){
+                if("usb".equals(nextSource)&&values.size()==1){
+                    root=values.get(0).file;
+                    nextFolder=values.get(0).name;
+                    values=sharedChildren(root,root);
+                }else if("local".equals(nextSource)&&values.size()==1){
                     FileTransferSource.Item item=values.get(0);
                     values=Collections.singletonList(new FileTransferSource.Item("电视存储根目录",item.bytes,true,item.uri,item.file));
                 }
@@ -149,18 +153,21 @@ final class PhoneSettingsFiles {
             if(parentNode==null||!parentNode.item.directory)throw new BrowseIssue("stale");
             require(parentNode);root=parentNode.root;tree=parentNode.tree;up=parentNode.parent;nextFolder=parentNode.item.name;
             if(tree!=null)values=FileTransferSource.Documents.children(context,tree,parentNode.item.uri);
-            else{
-                try{values=FileTransferSource.children(parentNode.item.file);}
-                catch(IOException failure){
-                    if(FileTransferSource.missingPermissions(context).length>0)throw new BrowseIssue("permission");
-                    throw failure;
-                }
-                File canonicalRoot=root.getCanonicalFile();
-                for(Iterator<FileTransferSource.Item> items=values.iterator();items.hasNext();)
-                    if(!sharedPath(canonicalRoot,items.next().file.getCanonicalFile()))items.remove();
-            }
+            else values=sharedChildren(root,parentNode.item.file);
         }
         JSONArray out=new JSONArray();synchronized(this){work.check();if(id.isEmpty())nodes.clear();if(nodes.size()+values.size()>2000)throw new IOException("目录项过多，请从根目录重新读取较小目录");for(FileTransferSource.Item item:values){String key=UUID.randomUUID().toString();File boundary=root==null&&tree==null?item.file:root;nodes.put(key,new Node(item,boundary,tree,id));out.put(new JSONObject().put("id",key).put("name",item.name).put("directory",item.directory).put("bytes",item.bytes));}listing=out;source=nextSource;folder=nextFolder;parent=up;folderId=id;browseStatus="ready";}
+    }
+    private List<FileTransferSource.Item> sharedChildren(File root,File folder)throws IOException{
+        List<FileTransferSource.Item> values;
+        try{values=FileTransferSource.children(folder);}
+        catch(IOException failure){
+            if(FileTransferSource.missingPermissions(context).length>0)throw new BrowseIssue("permission");
+            throw failure;
+        }
+        File canonicalRoot=root.getCanonicalFile();
+        for(Iterator<FileTransferSource.Item> items=values.iterator();items.hasNext();)
+            if(!sharedPath(canonicalRoot,items.next().file.getCanonicalFile()))items.remove();
+        return values;
     }
     private synchronized void publishBrowseIssue(String nextSource,String id,String status,PhoneSettingsTasks.Job work)throws InterruptedIOException{
         work.check();

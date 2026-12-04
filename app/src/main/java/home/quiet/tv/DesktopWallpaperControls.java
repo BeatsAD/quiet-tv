@@ -24,7 +24,7 @@ final class DesktopWallpaperControls {
     private final Runnable dailyStateChanged=this::scheduleDailyRefresh;
     private final WeatherSettingsSheet weatherEditor;
     private DisplayAppearanceChoice modeChoice,sourceChoice,qualityChoice;
-    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,homeQuote,city,source,sound,component,intervalRow;
+    private DesktopSettingsRow choose,dayNight,dailyDetails,movieInfo,homeQuote,city,source,sound,volume,component,intervalRow;
     private boolean componentsListening;
     private final home.quiet.components.ComponentRepository.Listener componentsChanged=this::refreshComponent;
     private TextView rotationNote,lowNote,summary,summaryDetail;
@@ -93,7 +93,16 @@ final class DesktopWallpaperControls {
             if(apply(false,seconds)){intervalEditor.reset(currentSeconds());PhoneSettingsSession.get(ui).configurationChanged();}
         },rewired);
         group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
-        rotationNote=note("");group.addView(rotationNote);sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});refresh();
+        rotationNote=note("");group.addView(rotationNote);sound=row(tr("背景声音","Background sound"),"wall-sound",()->{try{store.sound(!store.snapshot().sound);refresh();scene();}catch(IOException error){error(error.getMessage());}});
+        String volumeTitle=tr("壁纸音量","Wallpaper volume");
+        volume=row(volumeTitle,"wall-volume",()->VideoVolumeDialog.show(ui,ui.unit,ui.chinese(),volumeTitle,store.snapshot().volume,
+                (canvas,paint)->ui.drawSheetBackdrop(canvas),ui::filterSheetBackdrop,level->{
+                    store.volume(level);
+                    refresh();
+                    scene();
+                    PhoneSettingsSession.get(ui).configurationChanged();
+                }));
+        refresh();
     }
     private boolean video(){WallpaperCatalog.Entry entry=store.snapshot().find(candidate);return entry!=null&&entry.video();}
     private int currentSeconds(){
@@ -125,7 +134,12 @@ final class DesktopWallpaperControls {
         intervalEditor.setVisibility(rotating&&intervalOpen?View.VISIBLE:View.GONE);
         intervalEditor.refresh(seconds);
         rotationNote.setText(video()?tr("至少需要 2 个视频才能轮换","At least 2 videos are needed for rotation"):tr("至少需要 2 张图片才能轮换","At least 2 images are needed for rotation"));rotationNote.setVisibility(rotating&&store.snapshot().count(video())<2?View.VISIBLE:View.GONE);
-        sound.setVisibility(video()?View.VISIBLE:View.GONE);sound.available(!rotating&&!weather&&!busy);sound.checked(state.sound&&!rotating&&!weather);sound.displayDescription(rotating||weather?tr("当前方式保持静音","This mode stays muted"):"");modeChoice.refresh();if(picking&&expanded)media.syncCatalog();media.refreshSelection();dailyStatus();rewired.run();
+        boolean video=video();
+        sound.setVisibility(video?View.VISIBLE:View.GONE);sound.available(!rotating&&!weather&&!busy);sound.checked(state.sound&&!rotating&&!weather);sound.displayDescription(rotating||weather?tr("当前方式保持静音","This mode stays muted"):"");
+        volume.setVisibility(video&&state.sound&&!rotating&&!weather?View.VISIBLE:View.GONE);
+        volume.available(!busy);
+        volume.value(state.volume+"%");
+        modeChoice.refresh();if(picking&&expanded)media.syncCatalog();media.refreshSelection();dailyStatus();rewired.run();
     }
     private void saveHomeContent(String key,boolean enabled){
         try{

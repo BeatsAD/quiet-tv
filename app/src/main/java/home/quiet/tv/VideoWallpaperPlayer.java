@@ -91,10 +91,12 @@ final class VideoWallpaperPlayer {
     private Target target;
     private boolean enabled,screenOff,rendered,destroyed;
     private volatile boolean paused;
-    private volatile boolean sound;
-    void setSound(boolean enabled){
-        sound=enabled;final int request=generation;
-        if(!releaseBlocked())worker.post(()->{if(request==generation&&decoder!=null&&decoder.owner==owner)try{decoder.player.setSound(sound);}catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.sound_failed",e);main.post(()->fail(request,Failure.DECODE));}});
+    private volatile int volume;
+    void setSound(boolean enabled){setVolume(enabled?100:0);}
+    void setVolume(int value){
+        if(volume==value)return;
+        volume=value;final int request=generation;
+        if(!releaseBlocked())worker.post(()->{if(request==generation&&decoder!=null&&decoder.owner==owner)try{decoder.player.setVolume(volume);}catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.sound_failed",e);main.post(()->fail(request,Failure.DECODE));}});
     }
     private volatile int generation;
     private final Runnable timeout=()->{
@@ -119,7 +121,7 @@ final class VideoWallpaperPlayer {
     void diagnosticState(String phase){
         Target t=target;
         DiagnosticLog.info("wallpaper.video.state",context(generation)+" phase="+phase+" uptimeMs="+SystemClock.uptimeMillis()+" displayState="+displayState()+" interactive="+interactive()
-            +" enabled="+enabled+" paused="+paused+" screenOff="+screenOff+" wakePending="+wakeBroadcastPending+" rendered="+rendered+" sound="+sound
+            +" enabled="+enabled+" paused="+paused+" screenOff="+screenOff+" wakePending="+wakeBroadcastPending+" rendered="+rendered+" sound="+(volume>0)+" volume="+volume
             +" window="+host.getWindowVisibility()+" shown="+host.isShown()+" focus="+host.hasWindowFocus()+" output="+(t==null?"missing":t.textureOutput?"texture":"surface")
             +" epoch="+(t==null?-1:t.epoch)+" preparing="+(t!=null&&t.preparing)+" started="+(t!=null&&t.started)+" updated="+(t!=null&&t.updated)
             +" surfaceValid="+(t!=null&&(t.textureOutput?t.texture!=null:t.surface!=null&&t.surface.isValid()))+" holder="+(t==null?"unknown":t.surfaceWidth+"x"+t.surfaceHeight)+" evidence=state_only");
@@ -467,7 +469,7 @@ final class VideoWallpaperPlayer {
                     });
                     decoder=new Decoder(owner,next.outputId,detached,player,output,next.textureOutput,diagnosticContext,next.outputEvidence);
                     main.post(()->{if(current(next,request)&&!paused){main.removeCallbacks(timeout);main.postDelayed(timeout,8000);}});
-                    player.setSound(sound);player.setPaused(paused);player.prepare();
+                    player.setVolume(volume);player.setPaused(paused);player.prepare();
                 }catch(IOException|RuntimeException e){DiagnosticLog.error("wallpaper.video.prepare_failed",diagnosticContext+" "+VideoDiagnostics.failureDetails(e),e);main.post(()->fail(request,e instanceof IOException?Failure.FILE:Failure.DECODE));}
                 finally{if(decoder==null){detached.countDown();if(next.textureOutput&&output!=null)releaseSurface(output,next.outputEvidence);}done.run();}
             });

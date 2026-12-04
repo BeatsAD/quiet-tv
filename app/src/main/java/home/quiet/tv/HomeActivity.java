@@ -32,13 +32,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private static final String DESKTOP_SETTINGS_ENTRY = HomeAppCatalog.DESKTOP_SETTINGS;
     private static final String MANAGEMENT_ENTRY = HomeAppCatalog.MANAGEMENT;
     private static final String ADD_DOCK_ENTRY = "quiet:add-dock";
-    static final int APP_COLUMNS = 5;
-    static int gridColumns(String size,String shape){return "rectangle".equals(shape)?("small".equals(size)?6:"large".equals(size)?4:5):7;}
-    private int appColumns=APP_COLUMNS;
+    private int appColumns=DockStore.INITIAL_DEFAULT_LIMIT;
     private PhoneSettingsServer.Active phoneActionAuthority;private String phoneWeatherKey="";
     private String appearanceKey="",pendingHomeAction="",quickReturn="",pendingButtonFocus="",pendingAppFocus="";
     private boolean pendingDockFocus;
-    private int dockLimit=5;
     private Integer brightnessDraft,blurDraft,dockScaleDraft,dockMagnificationDraft;
     private String phoneWallpaperKey="";
     private final Runnable phoneConfiguration=this::phoneConfigurationChanged;
@@ -47,8 +44,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private static final float CONTENT_MARGIN = 48;
     // The complete first screen scrolls as one item; preserve its original composition.
     private static final float HOME_HEADER_HEIGHT = 540;
-    private static final float APP_TOP = 24, APP_TITLE_HEIGHT = APP_TOP;
-    private static final float APP_GAP = 16, APP_LABEL_GAP = 6, APP_LABEL_HEIGHT = 20;
+    static final float APP_TOP = 24, APP_GAP = 16, APP_LABEL_GAP = 6, APP_LABEL_HEIGHT = 20;
+    private static final float APP_TITLE_HEIGHT = APP_TOP;
     private static final float FOCUS_SCALE = 1.065f;
     // A critically damped spring settles without bouncing past the target.
     private static final android.animation.TimeInterpolator FOCUS_MOTION = t -> (float)((1-(1+8*t)*Math.exp(-8*t))/(1-9*Math.exp(-8)));
@@ -257,6 +254,20 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             }finally{if(watch!=null)watch.end();if(op!=null)op.finish();}
         }
     };
+    private boolean openingUsb;
+    private final BroadcastReceiver usbMount=new BroadcastReceiver(){
+        @Override public void onReceive(Context context,Intent event){
+            if(!Intent.ACTION_MEDIA_MOUNTED.equals(event.getAction())||event.getData()==null
+                ||openingUsb||!desktopSettings.autoOpenUsb()||!screensaverAllowed()||screensaver==null||screensaver.showing()
+                ||!HomeGuardState.interactive(context)||!HomeGuardState.unlocked(context))return;
+            String path=event.getData().getPath();
+            if(!FileTransferSource.removableMount(context,path))return;
+            openingUsb=true;saveFocus();
+            leaveHome(()->startActivityForResult(settingsIntent(HomeToolsActivity.class)
+                .putExtra("home-button","usb").putExtra("mounted-volume",path)
+                .putExtra("chinese",chinese),HomeToolsActivity.REQUEST));
+        }
+    };
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if(Intent.ACTION_PACKAGE_REMOVED.equals(i.getAction()) && i.getBooleanExtra(Intent.EXTRA_REPLACING,false))return;
@@ -393,7 +404,18 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             int[] point=new int[2];dockTiles.get(0).getLocationOnScreen(point);return point[1];
         });
         list = new RecyclerView(this){
-            @Override public void draw(Canvas canvas){int save=canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());super.draw(canvas);canvas.restoreToCount(save);}
+            @Override public void draw(Canvas canvas){
+                int save=canvas.save();
+                canvas.clipRect(0,0,getWidth(),getHeight());
+                super.draw(canvas);
+                Tile tile=selected;
+                if(tile!=null&&tile.getParent()==this&&tile.usesGridFocusLabel()&&desktopSettings.showAllAppsNames()){
+                    int left=tile.getLeft();
+                    canvas.translate(left,tile.getTop());
+                    tile.drawAppLabel(canvas,tile.imageHeight(),getPaddingLeft()-left,getWidth()-getPaddingRight()-left,1);
+                }
+                canvas.restoreToCount(save);
+            }
         };
         list.setClipChildren(false); list.setClipToPadding(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER); list.setItemAnimator(null);
@@ -463,11 +485,34 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         updateHomeHint();
         applyDockAppearance();
         updateHeaderEntries();
-        int nextLimit=desktopSettings.appearance("dock-limit");if(nextLimit!=dockLimit&&row==0)activePackage="";dockLimit=nextLimit;
+        int nextLimit=desktopSettings.appearance("dock-limit");
+        boolean columnsChanged=appColumns!=nextLimit;
+        if(columnsChanged){
+            appColumns=nextLimit;
+            layout.setSpanCount(appColumns);
+            if(row==0)activePackage="";
+            else if(row>0){
+                for(int i=0;i<apps.size();i++)if(activePackage.equals(apps.get(i).pkg)){
+                    row=1+i/appColumns;
+                    column=i%appColumns;
+                    break;
+                }
+                row=Math.min(row,gridRows());
+                column=Math.max(0,Math.min(column,maxColumn(row)));
+                if(row>0){
+                    if(scrollAnimation!=null)scrollAnimation.cancel();
+                    list.stopScroll();
+                    layout.scrollToPositionWithOffset(2+(row-1)*appColumns,px(APP_TOP));
+                }
+            }
+        }
         String nextAppearance=desktopSettings.iconSize()+desktopSettings.iconShape()+":"+desktopSettings.appearance("dock-scale")+":"+desktopSettings.dockMagnify()+desktopSettings.appearance("dock-magnification")+desktopSettings.appTitlePosition()+":"+focusOutline;
-        if(!appearanceKey.equals(nextAppearance)){appearanceKey=nextAppearance;appColumns=gridColumns(desktopSettings.iconSize(),desktopSettings.iconShape());layout.setSpanCount(appColumns);if(row>0&&!activePackage.isEmpty())for(int i=0;i<apps.size();i++)if(activePackage.equals(apps.get(i).pkg)){row=1+i/appColumns;column=i%appColumns;break;}if(appAdapter!=null)appAdapter.notifyDataSetChanged();}
+        if(columnsChanged||!appearanceKey.equals(nextAppearance)){
+            appearanceKey=nextAppearance;
+            if(appAdapter!=null)appAdapter.notifyDataSetChanged();
+        }
         for(Tile tile:visibleTiles.values())if(tile.showLabel)tile.invalidate();
-        if(restoreFocus&&ready&&resumed)focusCurrent(false);else updateTopShelf();
+        if((restoreFocus||columnsChanged)&&ready&&resumed)focusCurrent(false);else updateTopShelf();
     }
 
     private void updateHeaderEntries(){
@@ -564,7 +609,18 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         try{resumeHome();}finally{if(watch!=null)watch.end();}
     }
 
+    private void refreshRecentUsage(){
+        if(desktopSettings.recentApps()&&Build.VERSION.SDK_INT>=21){
+            loader.execute(()->{
+                if(RecentApps.importUsage(getApplicationContext()))main.post(()->{
+                    if(resumed&&!UiCompat.destroyed(this))loadApps("recent_usage");
+                });
+            });
+        }
+    }
+
     private void resumeHome(){
+        openingUsb=false;
         homeResumeStarted=SystemClock.uptimeMillis();++homeResumeSequence;homeDrawPending=true;homeReadyDrawn=false;homeFocusSeen=false;
         homeResumeEvent("home.resume.begin","sincePauseMs="+(homePausedAt==0?-1:homeResumeStarted-homePausedAt));
         super.onResume(); resumed=true;DailyQuote.get(this).observe(dailyQuoteChanged);legacyDeferredTrials.clear();lastUpdateIdleInput=SystemClock.uptimeMillis();UpdateRepository.get(this).add(homeUpdateListener);
@@ -579,6 +635,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         getWindow().getDecorView().post(()->{if(resumed && hasWindowFocus()){new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);launchBootApp();}}});
         IntentFilter time=new IntentFilter(Intent.ACTION_TIME_TICK);time.addAction(Intent.ACTION_TIME_CHANGED);time.addAction(Intent.ACTION_TIMEZONE_CHANGED);time.addAction(Intent.ACTION_SCREEN_OFF);time.addAction(Intent.ACTION_SCREEN_ON);
         registerReceiver(timeReceiver,time);
+        IntentFilter media=new IntentFilter(Intent.ACTION_MEDIA_MOUNTED);
+        media.addDataScheme("file");
+        registerReceiver(usbMount,media); // ACTION_MEDIA_MOUNTED is a protected system broadcast.
         if(Build.VERSION.SDK_INT>=24)stopNetworkCallback=Api24.observe(this);
         else registerReceiver(legacyNetworkReceiver,new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
         long routesReadyAt=SystemClock.uptimeMillis();
@@ -594,6 +653,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         long mediaReadyAt=SystemClock.uptimeMillis();
         if(quickSettingsOpening){quickSettingsOpening=false;closeQuickControls(false);}
         if(quickControls!=null)quickControls.resume();
+        refreshRecentUsage();
         loadApps("resume");
         loader.execute(()->BootHomeActivity.reconcile(getApplicationContext()));
         beginPendingMove();
@@ -794,7 +854,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();
             String evidence="attempt="+attempt+" source=boot_app target="+pkg+" "+DiagnosticLog.intent(intent);
             DiagnosticLog.info("app.autostart.request",evidence);
-            startActivity(intent);store.dispatched(pkg,pkg+"/");
+            startActivity(intent);RecentApps.opened(this,pkg);store.dispatched(pkg,pkg+"/");
             Log.i(BootAppStore.TAG,"launch requested");DiagnosticLog.info("app.autostart.dispatched",evidence+" result=dispatched_unverified");
         }catch(RuntimeException e){Log.w(BootAppStore.TAG,"launch rejected");DiagnosticLog.error("app.autostart.failed","attempt="+attempt+" source=boot_app target="+pkg,e);wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("自启应用暂时无法打开","Unable to open startup app"));}});
     }
@@ -881,6 +941,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(dockPress!=null)dockPress.cancel();updateDock(false);
         HomeGuardRecovery.leftHome(this);
         resumed=false;DailyQuote.get(this).forget(dailyQuoteChanged);cancelUnshownLegacyTrial();main.removeCallbacks(confirmHold);heldPackage="";cancelMove();if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();saveFocus();wallpapers.pause();weather.pause();
+        unregisterReceiver(usbMount);
         unregisterReceiver(timeReceiver);
         if(Build.VERSION.SDK_INT>=24)stopNetworkCallback.run();
         else unregisterReceiver(legacyNetworkReceiver);
@@ -981,7 +1042,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private HomeCatalogRefresh.Input catalogInput(){
-        return new HomeCatalogRefresh.Input(new DockStore(this).load(),new HomeOrderStore(this).signature(),
+        return new HomeCatalogRefresh.Input(new DockStore(this).load(),new HomeOrderStore(this).displaySignature(),
             new ChildModeStore(this).revision(),AppCoverStore.get(this).revision(),packageRevision,homeAppsVisible,new HomeVisibilityStore(this).signature()+new AppNameStore(this).signature()+new BootAppStore(this).watchRevision()+":"+desktopSettings.appListSignature()+":"+new AppFolderStore(this).signature()
                 +(legacyIcons==null?"":":legacy-art:"+(legacyArtworkStarted?legacyIcons.signature():"stock_start")));
     }
@@ -1290,7 +1351,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         int x=getResources().getDisplayMetrics().widthPixels/2,y=px(280);
         int[] location=new int[2];
         Rect cardBounds=new Rect();
-        if(row==0&&dockBand!=null&&column<dockTiles.size()){
+        if(row==0&&dockBand!=null&&hasCurrentDockTiles()&&column<dockTiles.size()){
             // Dock focus can update on the next frame. Use the target card's layout.
             DockLayout geometry=dockGeometry(column);
             dockBand.getLocationOnScreen(location);
@@ -1322,7 +1383,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     static void coverToolHeader(boolean covered){HomeActivity home=liveHome.get();if(home!=null&&home.homeHeader!=null)home.homeHeader.buttons.setAlpha(covered?0:1);}
     private Intent settingsIntent(Class<?> page){return addSettingsBackdrop(new Intent(this,page).putExtra("home-network-icon",networkIcon));}
     /** Reuse the rendered catalog only while it still describes the current desktop. */
-    static HomePreviewCache.Scene previewScene(HomePreviewCache.Key key,String pkg,String size,String shape){
+    static HomePreviewCache.Scene previewScene(HomePreviewCache.Key key,int columns,String shape){
         HomeActivity home=liveHome.get();
         if(home==null||home.waitingForUnlock||!home.ready||UiCompat.destroyed(home)||!home.catalogRefresh.current(home.catalogInput()))return null;
         HomePreviewCache.Key current=HomePreviewCache.Key.read(home,home.chinese,HomePreviewCache.get(home).packages());
@@ -1330,7 +1391,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         Map<String,App> available=home.previewCatalog;
         List<Bitmap> art=new ArrayList<>(),gridArt=new ArrayList<>();List<String> names=new ArrayList<>(),gridNames=new ArrayList<>(),ids=new ArrayList<>(),gridIds=new ArrayList<>();
         for(String id:key.apps.pinned){App app=available.get(id);if(app!=null){if(app.trialArtwork)return null;art.add(app.banner);names.add(app.label);ids.add(id);}}
-        for(String id:HomePreviewView.previewGridIds(home.appIds(home.apps),pkg,size,shape)){App app=available.get(id);if(app.trialArtwork)return null;gridArt.add(app.banner);gridNames.add(app.label);gridIds.add(id);}
+        for(String id:HomePreviewView.previewGridIds(home.appIds(home.apps),columns,shape)){App app=available.get(id);if(app.trialArtwork)return null;gridArt.add(app.banner);gridNames.add(app.label);gridIds.add(id);}
         return new HomePreviewCache.Scene(key,art,names,gridArt,gridNames,ids,gridIds);
     }
     static void drawDesktopWallpaper(Canvas canvas,Paint paint){
@@ -1377,6 +1438,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private ArrayList<String> appIds(List<App> values){ArrayList<String> ids=new ArrayList<>();for(App app:values)ids.add(app.pkg);return ids;}
     private void beginPendingMove(){
         if(pendingMove==null||pendingMove.isEmpty()||!resumed||!ready||catalogRefresh.loading())return;
+        if(!pendingMoveDock&&desktopSettings.recentApps()){pendingMove="";return;}
         List<App> values=pendingMoveDock?dock:apps;int index=-1;for(int i=0;i<values.size();i++)if(pendingMove.equals(values.get(i).pkg))index=i;
         if(index>=0){
             beginMove(pendingMove,pendingMoveDock,catalogInput());
@@ -1601,7 +1663,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         homeHint.setVisibility(show?View.VISIBLE:View.GONE);
         if(!show)return;
         boolean touch=list.isInTouchMode()&&getPackageManager().hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN);
-        String hint=touch?tr("上滑查看应用  长按后拖动排序","Swipe up for apps  Hold and drag to reorder")
+        String hint=touch&&desktopSettings.recentApps()?tr("上滑查看应用  长按管理应用","Swipe up for apps  Hold to manage")
+            :touch?tr("上滑查看应用  长按后拖动排序","Swipe up for apps  Hold and drag to reorder")
             :tr("按 ↓ 查看全部应用  长按确定管理应用","Press ↓ for all apps  Hold OK to manage");
         homeHint.setText(homeHintSeen?"⌄":hint);
         homeHint.setTextColor(homeHintSeen?0x70ffffff:0xa8ffffff);
@@ -1685,6 +1748,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void clearSelected(boolean animate){
         if(selected==null)return;
         Tile previous=selected;selected=null;previous.setSelected(false);previous.invalidate();
+        if(previous.showLabel&&appColumns==DockStore.CAPACITY)list.invalidate();
         if(!dockTiles.contains(previous))transformTile(previous,1,0,0,animate,260);
     }
 
@@ -1721,7 +1785,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
 
     private Tile currentAppTile(){
-        if(row==0)return column<dockTiles.size()?dockTiles.get(column):null;
+        if(row==0)return hasCurrentDockTiles()&&column<dockTiles.size()?dockTiles.get(column):null;
         if(row<0)return null;
         RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(2+(row-1)*appColumns+column);
         return holder!=null?(Tile)holder.itemView:null;
@@ -1736,6 +1800,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(row>0){
             tile.setPivotX(tile.getWidth()/2f);tile.setPivotY(tile.getHeight()/2f);
             transformTile(tile,FOCUS_SCALE,0,-px(2),animate,320);
+            if(appColumns==DockStore.CAPACITY)list.invalidate();
         }
         if(pendingAppFocus.isEmpty())activePackage=app.pkg;
         updateHeroTitle();
@@ -1746,6 +1811,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     private App currentApp(){if(row==0)return !homeAppsVisible||dock.isEmpty()?null:dock.get(Math.min(column,dock.size()-1));int n=(row-1)*appColumns+column;return n>=0&&n<apps.size()?apps.get(n):null;}
     private boolean startTileDrag(Tile source){
+        if(source.showLabel&&desktopSettings.recentApps())return false;
         if(!confirmAllowed()||catalogRefresh.loading())return false;
         HomeCatalogRefresh.Input input=catalogInput();
         if(!catalogRefresh.current(input))return false;
@@ -1991,6 +2057,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 String evidence="attempt="+DiagnosticOperation.nextId(SystemClock.elapsedRealtime())+" source=desktop_tile target="+app.pkg+" "+DiagnosticLog.intent(intent);
                 DiagnosticLog.info("app.launch.request",evidence);
                 startActivity(intent);
+                RecentApps.opened(this,app.pkg);
                 externalLaunchDispatched=true;if(launch!=null)launch.stage("DISPATCHED_UNVERIFIED");
                 DiagnosticLog.info("app.launch.dispatched",evidence+" result=dispatched_unverified");
             }catch(RuntimeException e){if(launch!=null)launch.stage("FAILED");DiagnosticLog.error("app.launch.failed",e);wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("应用暂不可用，请检查儿童模式设置","App unavailable"));}finally{if(launch!=null)launch.finish();}
@@ -2064,9 +2131,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             if(p.topMargin!=top){p.topMargin=top;heroTitle.setLayoutParams(p);}
         }
     }
+    private boolean hasCurrentDockTiles(){
+        // A catalog refresh changes the app list before RecyclerView rebinds the Dock.
+        if(dockTiles.isEmpty()||dockTiles.size()!=dock.size())return false;
+        for(int i=0;i<dock.size();i++)if(dockTiles.get(i).app!=dock.get(i))return false;
+        return true;
+    }
     private void updateDock(boolean animate) {
         updateHeroTitle();
-        if(dockTiles.isEmpty()||!(dockBand instanceof DockBand)||dockTiles.get(0).getWidth()==0)return;
+        if(!hasCurrentDockTiles()||!(dockBand instanceof DockBand)||dockTiles.get(0).getWidth()==0)return;
         int focus=(row==0||dockMagnificationDraft!=null)&&homeAppsVisible?Math.min(column,dockTiles.size()-1):-1;if(animate&&focus==dockFocus)return;dockFocus=focus;if(dockPress!=null)dockPress.cancel();
         DockLayout geometry=dockGeometry(focus);renderedDockGeometry=geometry;boolean motion=animate&&!SettingsFocusMotion.reduced();((DockBand)dockBand).surface(geometry,motion);
         for(int i=0;i<dockTiles.size();i++){Tile tile=dockTiles.get(i);tile.animate().cancel();tile.setPivotX(0);tile.setPivotY(0);float scale=px(geometry.cardWidth[i])/(float)tile.getWidth(),dx=px(geometry.x[i]-CONTENT_MARGIN)-tile.getLeft(),dy=px(geometry.y[i])-tile.getTop();
@@ -2081,8 +2154,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     @android.annotation.TargetApi(21) private static final class DockCurve {static android.animation.TimeInterpolator value(){return new android.view.animation.PathInterpolator(.25f,.1f,.25f,1);}}
     private void pressDock(boolean pressed) {
         if(dockPress!=null)dockPress.cancel();
-        if(row!=0||!homeAppsVisible||dockTiles.isEmpty())return;
-        Tile item=dockTiles.get(Math.min(column,dockTiles.size()-1));if(item.getWidth()<=0)return;item.animate().cancel();float from=item.getScaleX(),target=px(dockGeometry(column).cardWidth[column])/(float)item.getWidth()*(pressed?.98f:1);
+        if(row!=0||!homeAppsVisible||!hasCurrentDockTiles())return;
+        int index=Math.min(column,dockTiles.size()-1);
+        Tile item=dockTiles.get(index);if(item.getWidth()<=0)return;item.animate().cancel();float from=item.getScaleX(),target=px(dockGeometry(index).cardWidth[index])/(float)item.getWidth()*(pressed?.98f:1);
         dockPress=ValueAnimator.ofFloat(from,target);dockPress.setDuration(pressed?80:120);dockPress.setInterpolator(FOCUS_MOTION);
         dockPress.addUpdateListener(a->{float value=(float)a.getAnimatedValue();item.setScaleX(value);item.setScaleY(value);});dockPress.start();
     }
@@ -2122,12 +2196,17 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         @Override protected void onDetachedFromWindow(){if(geometryAnimation!=null)geometryAnimation.cancel();super.onDetachedFromWindow();}
     }
 
+    static float gridCellWidth(int columns){return (960-2*CONTENT_MARGIN)/columns;}
+    static float gridArtworkHeight(int columns,String shape){
+        return (gridCellWidth(columns)-APP_GAP)/("rectangle".equals(shape)?16/9f:1);
+    }
+    static float gridRowStride(float artHeight){return artHeight+APP_GAP+APP_LABEL_GAP+APP_LABEL_HEIGHT;}
     private float gridLabelGap(){return AppFocusOutline.labelGap(APP_LABEL_GAP,focusOutline);}
     // Use part of the existing row gap to keep titles clear of the ring at the same row positions.
     private float gridBottomMargin(){return APP_GAP+APP_LABEL_GAP-gridLabelGap();}
 
     private final class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder>{
-        private float gridHeight(){return ((960-2*CONTENT_MARGIN)/appColumns-APP_GAP)/("rectangle".equals(desktopSettings.iconShape())?16/9f:1)+gridLabelGap()+APP_LABEL_HEIGHT;}
+        private float gridHeight(){return gridArtworkHeight(appColumns,desktopSettings.iconShape())+gridLabelGap()+APP_LABEL_HEIGHT;}
         @Override public int getItemViewType(int position){return position==0?0:position==1?1:2;}
         @Override public int getItemCount(){return 2+apps.size();}
         @Override public RecyclerView.ViewHolder onCreateViewHolder(android.view.ViewGroup parent,int type){
@@ -2263,23 +2342,26 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 if(app.members!=null)appFocusOutline.drawFolder(c,rect,app.folderShape,outlineUnit);
                 else appFocusOutline.draw(c,rect,radius,outlineUnit);
             }
-            if(!add&&(showLabel&&desktopSettings.showAllAppsNames()||!showLabel&&"below".equals(desktopSettings.appTitlePosition()))){
-                drawAppLabel(c,h);
+            if(!add&&!usesGridFocusLabel()&&(showLabel&&desktopSettings.showAllAppsNames()||!showLabel&&"below".equals(desktopSettings.appTitlePosition()))){
+                drawAppLabel(c,h,0,getWidth(),Math.max(.01f,getScaleX()));
             }
             if(app.pkg.equals(movingPackage)){
                 paint.setColor(UiPalette.TEXT);float width=px(58),height=px(20);RectF badge=new RectF(getWidth()-width-px(5),px(5),getWidth()-px(5),px(5)+height);SurfaceCorners.draw(c,badge,px(SurfaceCorners.CONTROL),px(SurfaceCorners.CONTROL),paint);
                 paint.setColor(0xff000000);paint.setTypeface(Typeface.DEFAULT);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(px(11));c.drawText(tr("移动中","Moving"),badge.centerX(),badge.centerY()+px(4),paint);
             }
         }
-        private void drawAppLabel(Canvas canvas,float artworkHeight){
+        // In the densest grid the selected title can extend across the label row above its neighbors.
+        private boolean usesGridFocusLabel(){
+            return showLabel&&appColumns==DockStore.CAPACITY&&selected==this&&row>0&&app==currentApp();
+        }
+        private void drawAppLabel(Canvas canvas,float artworkHeight,float left,float right,float scale){
             DockLayout geometry=renderedDockGeometry;
             if(!showLabel&&geometry==null)return;
             boolean focused=selected==this&&row>=0;
-            float scale=Math.max(.01f,getScaleX());
             float textSize=showLabel?px(14):geometry.labelSize*unit/scale;
             boolean glass=wallpapers.liquidDesktop();
             float padding=focused?px(8)/scale:0;
-            float textWidth=Math.max(0,getWidth()-px(4)/scale-2*padding);
+            float textWidth=Math.max(0,right-left-px(4)/scale-2*padding);
             boolean onGlass=glass&&!showLabel&&desktopSettings.showDockBackground();
             if(textSize!=labelSize||textWidth!=labelWidth||focused!=labelFocused||glass!=labelGlass||onGlass!=labelOnGlass||!app.label.equals(labelSource)){
                 labelSize=textSize;
@@ -2302,6 +2384,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             float top=artworkHeight+(showLabel?px(gridLabelGap()):AppFocusOutline.labelGap(geometry.labelGap,focusOutline)*unit/scale);
             if(focused){
                 float halfWidth=labelTextWidth/2+padding;
+                center=Math.max(left+halfWidth,Math.min(center,right-halfWidth));
                 float edgeInset=unit/(2*scale);
                 labelBounds.set(center-halfWidth,top+edgeInset,center+halfWidth,top+lineHeight-edgeInset);
                 float radius=labelBounds.height()/2;
@@ -2335,7 +2418,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     // A transparent tools Activity pauses HOME while its Dock remains visible underneath.
-    private void phoneConfigurationChanged(){if(waitingForUnlock||wallpapers==null||UiCompat.destroyed(this))return;if(!getSharedPreferences("desktop-settings",0).getAll().equals(appliedDesktopValues)){applyDesktopSettings(false);updateClock();updateNetwork();}WeatherStore phoneWeather=new WeatherStore(this);WeatherData cachedWeather=phoneWeather.cached(chinese);String weatherKey=phoneWeather.key(chinese)+phoneWeather.enabled()+":"+(cachedWeather==null?0:cachedWeather.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}if(ready&&(resumed||root.getWindowVisibility()==View.VISIBLE))loadApps("phone_settings");WallpaperStore media=WallpaperStore.get(this);WallpaperCatalog catalog=media.snapshot();String key=catalog.current+catalog.rotating+catalog.sound+catalog.weather+catalog.weatherDayNight+":"+catalog.rotationSeconds+":"+media.imageKey(catalog.current)+":"+media.manualVersion();if(!key.equals(phoneWallpaperKey)){phoneWallpaperKey=key;wallpapers.settingsChanged();}if(screensaver!=null)screensaver.settingsChanged();updateTopShelf();DiagnosticLog.info("home.configuration.applied","parent="+DiagnosticOperation.current()+" evidence=configuration_callback_not_presentation");}
+    private void phoneConfigurationChanged(){
+        if(waitingForUnlock||wallpapers==null||UiCompat.destroyed(this))return;
+        if(!getSharedPreferences("desktop-settings",0).getAll().equals(appliedDesktopValues)){
+            boolean wasRecent=appliedDesktopValues!=null&&Boolean.TRUE.equals(appliedDesktopValues.get("recent-apps"));
+            applyDesktopSettings(false);
+            if(resumed&&!wasRecent&&desktopSettings.recentApps())refreshRecentUsage();
+            updateClock();updateNetwork();
+        }
+        WeatherStore phoneWeather=new WeatherStore(this);WeatherData cachedWeather=phoneWeather.cached(chinese);String weatherKey=phoneWeather.key(chinese)+phoneWeather.enabled()+":"+(cachedWeather==null?0:cachedWeather.fetchedAt);if(!weatherKey.equals(phoneWeatherKey)){phoneWeatherKey=weatherKey;weather.settingsChanged();}if(ready&&(resumed||root.getWindowVisibility()==View.VISIBLE))loadApps("phone_settings");WallpaperStore media=WallpaperStore.get(this);WallpaperCatalog catalog=media.snapshot();String key=catalog.current+catalog.rotating+catalog.sound+catalog.weather+catalog.weatherDayNight+":"+catalog.rotationSeconds+":"+media.imageKey(catalog.current)+":"+media.manualVersion();if(!key.equals(phoneWallpaperKey)){phoneWallpaperKey=key;wallpapers.settingsChanged();}else wallpapers.updateVideoVolume();if(screensaver!=null)screensaver.settingsChanged();updateTopShelf();DiagnosticLog.info("home.configuration.applied","parent="+DiagnosticOperation.current()+" evidence=configuration_callback_not_presentation");}
     static boolean phoneAction(Context context,String id,PhoneSettingsServer.Active authority){HomeActivity home=liveHome.get();if(home==null||!home.ready||UiCompat.destroyed(home)||(!"screensaver".equals(id)&&!"source".equals(id)&&!(id.startsWith("input:")&&id.length()>6)&&!(id.startsWith("app:")&&AppCoverStore.packageName(id.substring(4))))||!home.pendingHomeAction.isEmpty()||!authority.valid())return false;home.pendingHomeAction=id;home.phoneActionAuthority=authority;try{context.startActivity(new Intent(context,HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));home.main.post(home::runPendingHomeAction);return true;}catch(RuntimeException unavailable){home.pendingHomeAction="";home.phoneActionAuthority=null;return false;}}
     static Bitmap previewArtwork(Context context,String pkg){HomeActivity home=liveHome.get();if(home==null||home.previewCatalogRevision!=home.packageRevision||UiCompat.destroyed(home))return null;App app=home.previewCatalog.get(pkg);return app!=null&&!app.trialArtwork&&(app.members!=null||AppCoverStore.get(context).key(pkg).equals(app.coverKey))&&!app.banner.isRecycled()?app.banner:null;}
     static byte[] phoneBackground()throws java.io.IOException {HomeActivity home=liveHome.get();if(home==null||home.root==null||home.root.getWidth()<1)throw new java.io.IOException("背景预览不可用");Bitmap image=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,85,output);image.recycle();return output.toByteArray();}
@@ -2403,7 +2494,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!pendingFeedback.isEmpty()){String text=pendingFeedback;pendingFeedback="";operationFeedback.show(pendingFeedbackSuccess?OperationFeedback.Kind.SUCCESS:OperationFeedback.Kind.INFO,text);}
         if(pendingDockFocus){pendingDockFocus=false;pendingButtonFocus="";quickReturn="";applyDesktopSettings();row=0;column=Math.min(restoreColumn,maxColumn(0));activePackage="";focusCurrent(false);}
         else if(!pendingButtonFocus.isEmpty()){applyDesktopSettings();int index=homeButtonIndex(pendingButtonFocus);pendingButtonFocus="";if(index>=0){row=-1;topColumn=index;focusCurrent(false);}}
-        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("input:")){openPhoneInputCandidate(action.substring(6));return;}if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();ExternalActivityLauncher.open(this,"phone.app.open",launch);});return;}if(ShortcutFolder.bound(action)&&action.equals(quickReturn)){quickReturn="";openFolderShortcut(action,true);return;}executeHomeButton(action);
+        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("input:")){openPhoneInputCandidate(action.substring(6));return;}if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();if(ExternalActivityLauncher.open(this,"phone.app.open",launch))RecentApps.opened(this,pkg);});return;}if(ShortcutFolder.bound(action)&&action.equals(quickReturn)){quickReturn="";openFolderShortcut(action,true);return;}executeHomeButton(action);
     }
     private void returnToQuick(){
         if(quickReturn.isEmpty()&&restoredQuickControls==null||pendingHomeAction!=null&&!pendingHomeAction.isEmpty()||!resumed||!ready||!hasWindowFocus()||inputDiscoveryPending||screensaver.showing()||wallpapers.pickerShowing()||inputPopup!=null&&inputPopup.isShowing())return;

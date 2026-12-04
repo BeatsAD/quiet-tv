@@ -24,7 +24,7 @@ final class PhoneSettingsPreview {
         try{
             ChildModeStore child=new ChildModeStore(context);JSONObject rules=new JSONObject(child.preferences.getString("rules","{}")),hidden=new JSONObject();
             for(Iterator<String> keys=rules.keys();keys.hasNext();){String key=keys.next();JSONObject rule=rules.optJSONObject(key);if(rule!=null&&rule.optBoolean("hidden"))hidden.put(key,true);}
-            return new JSONObject().put("packages",packageEpoch).put("hidden",new HomeVisibilityStore(context).signature()).put("order",new HomeOrderStore(context).signature())
+            return new JSONObject().put("packages",packageEpoch).put("hidden",new HomeVisibilityStore(context).signature()).put("order",new HomeOrderStore(context).displaySignature())
                 .put("folders",new AppFolderStore(context).signature()).put("folderShape",new DesktopSettingsStore(context).iconShape()).put("showWatchTv",new DesktopSettingsStore(context).showWatchTv()).put("covers",AppCoverStore.get(context).revision()).put("iconSafety",AppArtwork.previewRevision(context)).put("childEnabled",child.enabled()).put("childHidden",hidden);
         }catch(JSONException e){throw new IOException("应用预览状态无法读取",e);}
     }

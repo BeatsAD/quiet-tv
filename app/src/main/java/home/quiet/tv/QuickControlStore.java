@@ -10,7 +10,7 @@ final class QuickControlStore {
     static final String SETTINGS="desktopSettings";
     static final String GUARD="desktopGuard";
     static final String SCREENSAVER_SOUND="saverSound";
-    static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","memoShortcut","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification",SETTINGS,GUARD,ShortcutFolder.PICKER));
+    static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","memoShortcut","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification","usb",SETTINGS,GUARD,ShortcutFolder.PICKER));
     private static final List<String> RETIRED_PANEL_ITEMS=Arrays.asList("clock","weather");
     // The full catalog still supplies HOME button labels and validates older backups.
     static final List<String> PANEL_ITEMS;
@@ -100,6 +100,6 @@ final class QuickControlStore {
     static int rangeMaximum(String id){return "dockScale".equals(id)?130:"dockMagnification".equals(id)?160:100;}
     static int rangeValue(String id,DesktopSettingsStore desktop){switch(id){case "brightness":return desktop.homeWallpaperBrightness();case "homeBlur":return desktop.homeWallpaperBlur();case "dockScale":return desktop.appearance("dock-scale");case "dockMagnification":return desktop.appearance("dock-magnification");default:throw new IllegalArgumentException("Unknown desktop adjustment");}}
     static String rangeProperty(String id){switch(id){case "brightness":return "brightness";case "homeBlur":return "blur";case "dockScale":return "dock-scale";case "dockMagnification":return "dock-magnification";default:throw new IllegalArgumentException("Unknown desktop adjustment");}}
-    private static final String[] ZH={"按键音","背景明暗","网络设置","信号源","壁纸声音","屏保声音","原桌面","文件传输","备忘录","更换壁纸","立即屏保","开机直达","蓝牙","音量","儿童模式",SettingsPages.title(SettingsPages.APPS,true),"时钟","天气","系统设置","首页背景模糊度","Dock 栏大小","Dock 聚焦放大幅度"};
-    private static final String[] EN={"Key sounds","Background brightness","Network","Inputs","Wallpaper sound","Screensaver sound","Original launcher","File transfer","My notes","Change background","Screensaver","Startup destination","Bluetooth","Volume","Child mode",SettingsPages.title(SettingsPages.APPS,false),"Clock","Weather","System settings","Home background blur","Dock size","Dock magnification"};
+    private static final String[] ZH={"按键音","背景明暗","网络设置","信号源","壁纸声音","屏保声音","原桌面","文件传输","备忘录","更换壁纸","立即屏保","开机直达","蓝牙","音量","儿童模式",SettingsPages.title(SettingsPages.APPS,true),"时钟","天气","系统设置","首页背景模糊度","Dock 栏大小","Dock 聚焦放大幅度","U 盘"};
+    private static final String[] EN={"Key sounds","Background brightness","Network","Inputs","Wallpaper sound","Screensaver sound","Original launcher","File transfer","My notes","Change background","Screensaver","Startup destination","Bluetooth","Volume","Child mode",SettingsPages.title(SettingsPages.APPS,false),"Clock","Weather","System settings","Home background blur","Dock size","Dock magnification","USB drive"};
 }

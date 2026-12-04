@@ -157,7 +157,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void menu(){
         content("menu",name(pkg));boolean real=!pkg.startsWith("quiet:")&&!pkg.isEmpty();String protectedReason=protection();Button first;
-        first=option("移动","move",()->{setResult(RESULT_OK,new Intent().putExtra("action","move").putExtra("package",pkg).putExtra("dock",fromDock));finish();});
+        first=!fromDock&&new DesktopSettingsStore(this).recentApps()?null:option("移动","move",()->{setResult(RESULT_OK,new Intent().putExtra("action","move").putExtra("package",pkg).putExtra("dock",fromDock));finish();});
         boolean canAdd=new DockStore(this).loadAvailable().size()<new DockStore(this).capacity();
         if(AppFolderStore.isFolder(pkg)){
             Button home=option(fromDock?"移除首页位置":"添加到首页",fromDock?"pin-off":"pin",()->{
@@ -168,7 +168,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
                 openFolderSheet("管理文件夹");
                 folderSheets.desktopDetails(pkg);
             });
-            show(200,first,true);return;
+            show(200,first==null?box.getChildAt(0):first,true);return;
         }
         AppFolderStore folders=new AppFolderStore(this);
         if(folders.canGroup(folders.read(),pkg))option("移到文件夹","folder",()->{
@@ -183,7 +183,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         Button hide=option("隐藏","eye-off",this::hide);hide.setEnabled(canHide());
         Button cover=option("更换图标","image",this::coverMenu);cover.setEnabled(AppCoverPolicy.allowed(this,pkg));option("管理此应用","layout-grid",()->{startActivity(new Intent(this,AppManagementActivity.class).putExtra("management-page",SettingsPages.APPS).putExtra("selected-package",pkg).putExtra("backdrop",backdrop));finish();});
         Button uninstall=option("卸载应用","trash",this::authorizeUninstall);uninstall.setEnabled(real&&protectedReason.isEmpty());
-        show(200,first,true);
+        show(200,first==null?box.getChildAt(0):first,true);
     }
     private void openFolderSheet(String action){
         View source=menuBox.findViewWithTag("app-menu-"+action);

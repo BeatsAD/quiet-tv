@@ -64,7 +64,18 @@ final class FileToolsSheet {
     private Button compact(String text,String tag,Runnable action,boolean primary){Button value=button(text,tag,action,primary);sheet.body.addView(value,new LinearLayout.LayoutParams(-2,ui.px(34.56f)));return value;}
     private Button menu(String text,String tag,Runnable action,boolean primary){Button value=button(text,tag,action,primary);value.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14.4f*ui.unit);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,ui.px(39.36f));lp.bottomMargin=ui.px(7.2f);sheet.body.addView(value,lp);return value;}
     private void identify(View value,String tag){value.setTag(tag);value.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});value.setId(androidx.core.view.ViewCompat.generateViewId());value.setFocusableInTouchMode(true);}
-    void show(){if(open())return;entries=Collections.emptyList();installerOpened=false;phase="list";source=0;folder=boundary=null;tree=current=null;parents.clear();receipt=null;selected=null;error=notice="";receivedChanged=false;focus="file-source-0";create();phone.start();}
+    private boolean directUsb;
+    private String mountedVolume;
+    void show(){show(false,null);}
+    void showUsb(String mounted){show(true,mounted);}
+    private void show(boolean usb,String mounted){
+        if(open())return;
+        entries=Collections.emptyList();installerOpened=false;phase="list";receipt=null;selected=null;
+        error=notice="";receivedChanged=false;
+        directUsb=usb;mountedVolume=mounted;
+        selectSource(usb?2:0);
+        create();phone.start();
+    }
     void authorizeFromPhone(String id){
         PhoneSettingsTasks.Job request=phone.filePermission(id);
         if(request==null||!"queued".equals(request.state)||!request.active())return;
@@ -335,7 +346,7 @@ final class FileToolsSheet {
         if(!open()||store==null||!phase.equals("list")||confirmation!=null)return;receivedChanged=false;int version=++listVersion;
         String gridFocus=source>0&&UsbFileGrid.focusTag(focus)?focus:null;
         loading=true;render();int at=source;File path=folder;Uri root=tree,location=current;
-        worker.execute(()->{List<?> entries;String problem="";try{entries=at==0?store.list():root!=null?FileTransferSource.Documents.children(ui,root,location):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(ui,at==2);}catch(IOException|RuntimeException failure){entries=Collections.emptyList();problem="目录无法读取，请检查连接或重新授权";}List<?> values=entries;String message=problem;main.post(()->{if(!open()||version!=listVersion||!phase.equals("list"))return;loading=false;this.entries=values;if(gridFocus!=null)focus=gridFocus;if(!message.isEmpty())error=message;notice=values.isEmpty()?(source==1&&tree==null&&FileTransferSource.partialMediaAccess(ui)?"当前没有已授权的照片和视频，可在读取选项中重新选择":source==0?"还没有接收文件":source==2?"未发现可读取的 U 盘，请检查连接或授权目录":"没有可读取的文件，可通过读取选项选择文件或授权目录"):"";render();if(reopenDeleteAfterLoad){reopenDeleteAfterLoad=false;showDeleteConfirmation();}});});
+        worker.execute(()->{List<?> entries;String problem="";try{entries=at==0?store.list():root!=null?FileTransferSource.Documents.children(ui,root,location):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(ui,at==2);}catch(IOException|RuntimeException failure){entries=Collections.emptyList();problem="目录无法读取，请检查连接或重新授权";}List<?> values=entries;String message=problem;main.post(()->{if(!open()||version!=listVersion||!phase.equals("list"))return;loading=false;if(enterUsbRoot(values))return;this.entries=values;if(gridFocus!=null)focus=gridFocus;if(!message.isEmpty())error=message;notice=values.isEmpty()?(source==1&&tree==null&&FileTransferSource.partialMediaAccess(ui)?"当前没有已授权的照片和视频，可在读取选项中重新选择":source==0?"还没有接收文件":folder!=null||tree!=null?"目录为空":source==2?"未发现可读取的 U 盘，请检查连接或授权目录":"没有可读取的文件，可通过读取选项选择文件或授权目录"):"";render();if(reopenDeleteAfterLoad){reopenDeleteAfterLoad=false;showDeleteConfirmation();}});});
     }
     private void addFile(LinearLayout parent,Object item){
         FileTransferStore.Entry entry=item instanceof FileTransferStore.Entry?(FileTransferStore.Entry)item:null;
@@ -487,7 +498,42 @@ final class FileToolsSheet {
         }
     }
 
-    private void source(int at){if(busy)return;source=at;folder=boundary=null;tree=current=null;parents.clear();error="";temporaryDirectory=false;focus="file-source-"+at;if(at>0){if(Build.VERSION.SDK_INT>=21){tree=FileTransferSource.Documents.remembered(ui,at==2);if(tree!=null){if(FileTransferSource.Documents.persistedRead(ui,tree))current=FileTransferSource.Documents.root(tree);else{tree=null;error="目录授权已失效，请重新授权";}}}else try{folder=boundary=FileTransferSource.LocalDirectories.remembered(ui,at==2);}catch(IOException ignored){error="已记住的目录不可用，请重新选择";}}readList();}
+    private void source(int at){
+        if(busy)return;
+        directUsb=false;mountedVolume=null;
+        selectSource(at);readList();
+    }
+    private void selectSource(int at){
+        source=at;folder=boundary=null;tree=current=null;parents.clear();error="";temporaryDirectory=false;focus="file-source-"+at;
+        if(at==0)return;
+        if(Build.VERSION.SDK_INT>=21){
+            tree=FileTransferSource.Documents.remembered(ui,at==2);
+            if(tree!=null&&mountedVolume!=null&&!FileTransferSource.Documents.matchesVolume(tree,mountedVolume))tree=null;
+            if(tree!=null){
+                if(FileTransferSource.Documents.persistedRead(ui,tree))current=FileTransferSource.Documents.root(tree);
+                else{tree=null;error="目录授权已失效，请重新授权";}
+            }
+        }else try{
+            folder=FileTransferSource.LocalDirectories.remembered(ui,at==2);
+            if(folder!=null&&mountedVolume!=null&&!folder.getPath().equals(mountedVolume)&&!folder.getPath().startsWith(mountedVolume+"/"))folder=null;
+            boundary=folder;
+        }catch(IOException ignored){error="已记住的目录不可用，请重新选择";}
+    }
+    private boolean enterUsbRoot(List<?> roots){
+        if(!directUsb||source!=2)return false;
+        directUsb=false;
+        if(tree!=null||folder!=null){if(!roots.isEmpty())focus=UsbFileGrid.FIRST;return false;}
+        for(Object value:roots){
+            FileTransferSource.Item item=(FileTransferSource.Item)value;
+            // Only descend into a root found by the file browser, never a raw broadcast path.
+            String path=item.file.getPath();
+            if(mountedVolume==null?roots.size()==1:path.equals(mountedVolume)
+                ||mountedVolume.startsWith("/mnt/media_rw/")&&path.equals("/storage/"+new File(mountedVolume).getName())){
+                openDirectory(item);return true;
+            }
+        }
+        return false;
+    }
     private void openDirectory(FileTransferSource.Item item){
         if(tree!=null){parents.push(current);current=item.uri;}
         else{if(folder==null)boundary=item.file;folder=item.file;}

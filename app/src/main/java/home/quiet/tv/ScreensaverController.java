@@ -127,7 +127,11 @@ final class ScreensaverController {
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
         if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared);
         else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WallpaperGpuSupport.available(activity),
-            catalog.weatherDayNight,settings.sound&&(settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog)),prepared);
+            catalog.weatherDayNight,videoVolume(catalog),prepared);
+    }
+    private int videoVolume(WallpaperCatalog catalog){
+        boolean video=settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog);
+        return settings.sound&&video?settings.volume:0;
     }
     private void wallReady(boolean available){
         if(!wallBackground||state==State.OFF||state==State.EXITING)return;
@@ -160,7 +164,7 @@ final class ScreensaverController {
         if(state==State.OFF){if(changed)interaction();return;}if(state==State.EXITING)return;
         WallpaperCatalog catalog=media.snapshot();
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
-            if(!wallBackground)wallpapers.temporarySound(settings.sound&&(settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog)));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
+            if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
     }
     private Runnable pendingExit;
     void exit(){exit(null);}

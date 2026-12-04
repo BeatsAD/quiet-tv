@@ -21,7 +21,7 @@ final class ScreensaverDisplayControls {
     private final DesktopMediaImportPanel importer;
     private ScreensaverSettings settings;
     private DisplayAppearanceChoice waiting,content,timePosition,weatherPosition,analogStyle,digitalLayout;
-    private DesktopSettingsRow choose,doubleOk,time,weather,sound,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound;
+    private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound;
     private DesktopSettingsRow wallMedia,movieMedia;
     private FeiniuMovieWallPanel moviePanel;
     private LinearLayout library;
@@ -75,6 +75,14 @@ final class ScreensaverDisplayControls {
         weather=toggle(tr("显示天气","Show weather"),"saver-weather",current->current.weather(!current.showWeather));
         weatherPosition=positionChoice(false,bridge);group.addView(weatherPosition);
         sound=row(tr("屏保声音","Screensaver sound"),"saver-sound");sound.setOnClickListener(v->{try{saveSettings(current->current.sound(!current.sound));PhoneSettingsSession.get(ui).configurationChanged();}catch(IOException error){ui.error(error.getMessage());}});group.addView(sound,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
+        String volumeTitle=tr("屏保音量","Screensaver volume");
+        volume=row(volumeTitle,"saver-volume");
+        volume.setOnClickListener(v->VideoVolumeDialog.show(ui,ui.unit,ui.chinese(),volumeTitle,settings.volume,
+                (canvas,paint)->ui.drawSheetBackdrop(canvas),ui::filterSheetBackdrop,level->{
+                    saveSettings(current->current.volume(level));
+                    PhoneSettingsSession.get(ui).configurationChanged();
+                }));
+        group.addView(volume,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         quote=row(tr("显示每日格言","Show daily quote"),"saver-quote");
         quote.setOnClickListener(v->{
             try{
@@ -149,7 +157,10 @@ final class ScreensaverDisplayControls {
         lunar.checked(settings.clock.lunar);
         seconds.setVisibility(digital&&!settings.largeDateVisible()?View.VISIBLE:View.GONE);
         seconds.checked(settings.clock.seconds);
-        sound.setVisibility(settings.video(media.snapshot())?View.VISIBLE:View.GONE);sound.checked(settings.sound);
+        boolean video=settings.video(media.snapshot());
+        sound.setVisibility(video?View.VISIBLE:View.GONE);sound.checked(settings.sound);
+        volume.setVisibility(video&&settings.sound?View.VISIBLE:View.GONE);
+        volume.value(settings.volume+"%");
         flipSeconds.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSeconds.checked(settings.flipShowSeconds);flipSound.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSound.checked(settings.flipSound);
         boolean positionFocused=timePosition.hasFocus();if(settings.flipping()&&timePosition.getVisibility()==View.VISIBLE){timePosition.cancel(false);draftTimePosition="";}
         timePosition.setVisibility(!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(settings.showWeather?View.VISIBLE:View.GONE);

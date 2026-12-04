@@ -14,6 +14,8 @@ final class HomeOrderStore {
     private final SharedPreferences preferences;
     HomeOrderStore(Context context){this.context=context;preferences=context.getSharedPreferences("home-order",0);}
     String signature(){return preferences.getString("packages","");}
+    String displaySignature(){return signature()+(new DesktopSettingsStore(context).recentApps()?":recent:"+RecentApps.revision(context):"");}
+    ArrayList<String> displayOrder(){return RecentApps.first(context,load());}
     boolean custom(){return preferences.contains("packages");}
     ArrayList<String> load(){
         synchronized(LOCK){
@@ -26,6 +28,7 @@ final class HomeOrderStore {
     }
     ArrayList<String> order(List<String> defaults){
         synchronized(LOCK){
+            if(new DesktopSettingsStore(context).recentApps())return project(displayOrder(),defaults);
             if(!custom())return new ArrayList<>(defaults);
             ArrayList<String> saved=load(),known=new ArrayList<>(saved);
             AppFolderStore.State folders=null;
@@ -47,6 +50,7 @@ final class HomeOrderStore {
         }
     }
     boolean save(List<String> visible,List<String> defaults,boolean reset){synchronized(DesktopSettingsStore.MUTATIONS){
+        if(new DesktopSettingsStore(context).recentApps())return false;
         if(visible.size()!=new HashSet<>(visible).size() || !new HashSet<>(visible).equals(new HashSet<>(defaults)))throw new IllegalArgumentException("Home order must contain every visible entry once");
         synchronized(LOCK){
             SharedPreferences.Editor editor=preferences.edit();
@@ -60,6 +64,7 @@ final class HomeOrderStore {
         }
     }}
     void remove(String id){
+        RecentApps.remove(context,id);
         synchronized(LOCK){ArrayList<String> saved=load();if(saved.remove(id))preferences.edit().putString("packages",new JSONArray(saved).toString()).apply();}
     }
     static ArrayList<String> project(List<String> order,List<String> visible){
