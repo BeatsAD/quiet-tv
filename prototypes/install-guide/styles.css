@@ -47,6 +47,8 @@ h1 { margin: 12px 0 14px; font-size: clamp(30px, 5.5vw, 76px); letter-spacing: -
 .secondary:hover { text-decoration: none; border-color: var(--blue); }
 #version { color: var(--muted); font-size: 14px; }
 .tv { width: min(900px, 100%); margin: 38px auto 0; position: relative; }
+.original, picture { display: block; }
+.original { cursor: zoom-in; }
 .tv img {
   width: 100%; height: auto; border: clamp(4px, .6vw, 9px) solid #141922; border-radius: 1.4% / 2.4%;
   box-shadow: 0 26px 48px -16px #112a4659, 0 0 0 1px #636d78;
@@ -72,7 +74,10 @@ h3 + p, h2 + p, details p { margin-top: 10px; }
 #packages p, .note, .guide-note, #toast { font-size: 14px; }
 #packages p { white-space: pre-wrap; margin-top: 4px; }
 #packages details { grid-column: 1/-1; border: 0; font-size: 13px; color: var(--muted); }
-#packages summary { padding: 5px 0 0; font-weight: 400; }
+#packages summary { padding: 10px 0 4px; color: var(--blue); font-weight: 500; font-size: 15px; }
+.mirrors { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 12px; }
+.mirrors a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
+#packages code { display: block; margin-top: 6px; color: var(--ink); user-select: all; }
 code { overflow-wrap: anywhere; }
 .tabs, .brands { display: flex; gap: 4px; border-radius: 14px; background: #eff3f8; padding: 4px; }
 [role=tab] { flex: 1; min-height: 44px; border-radius: 10px; padding: 6px; }
@@ -119,7 +124,7 @@ footer a { color: var(--muted); }
   .features { grid-template-columns: minmax(0,1fr); gap: 30px; margin-top: 24px; }
   .features img { margin-bottom: 14px; }
   #packages article { padding: 18px; grid-template-columns: minmax(0,1fr); }
-  #packages .primary { grid-row: 3; margin-top: 16px; }
+  #packages .primary { margin-top: 16px; }
   .brands { flex-wrap: wrap; }
   .brands button { flex: 1 0 29%; font-size: 14px; }
   footer { gap: 14px; }

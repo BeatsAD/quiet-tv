@@ -81,6 +81,8 @@ jobs:
           persist-credentials: false
       - name: Configure GitHub Pages
         uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Install WebP encoder
+        run: command -v cwebp || (sudo apt-get update && sudo apt-get install -y webp)
       - name: Prepare installation guide
         env:
           GITHUB_TOKEN: ${{ github.token }}
