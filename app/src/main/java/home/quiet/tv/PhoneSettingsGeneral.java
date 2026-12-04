@@ -46,7 +46,7 @@ final class PhoneSettingsGeneral {
         JSONArray candidates=new JSONArray();
         for(SystemSettingsTrial.Candidate candidate:trial.candidates(true)){
             candidates.put(new JSONObject().put("id",candidate.id).put("label",candidate.label)
-                .put("component",candidate.component).put("page",candidate.page).put("preferred",candidate.preferred));
+                .put("component",candidate.component).put("page",candidate.page.name()).put("preferred",candidate.preferred));
         }
         return new JSONObject().put("hasTried",trial.hasTried()).put("confirmation",trial.confirmation())
             .put("hasSaved",trial.hasSaved()).put("candidates",candidates);

@@ -14,7 +14,7 @@
     "src/AdbManagement.css": "de349e7a1dbc504d027a34c39adf1590bee35c79c8e19019c35d86226c52dd43",
     "src/AdbManagement.tsx": "951a56b39d84d342f39804d81b709634397d6c6f7023b65eda071e47fe305dad",
     "src/AnalogClock.tsx": "e87eaa7f7a4c00073b817750ecdc5b5915c69d223b9253837a80fad3104a8468",
-    "src/App.tsx": "eeaadde3b371fd4a799e6e349e623b9b3c77d77c5796f0597ab6c5136a9f1102",
+    "src/App.tsx": "57c07d01456b89ffaf94f2e778c9bbf6767cc11c63b0f7d9a208277e4d1b1f48",
     "src/AppActionConfirmation.tsx": "35632d4c91f509c8bbea1bfc0ed22ccf07ac0305c4325b23c637b2ec74bac4e4",
     "src/AppFilterMenu.tsx": "a2d57a5935359a7583f9b964b32ce4402f789b1f8a844b78820dd9a199a879ea",
     "src/AppFolderSettings.tsx": "502ba0dc34d921b6b0a896509c452ce0d196f2eaaedebd9457af4ab13aff37cc",
@@ -64,7 +64,7 @@
     "src/main.tsx": "c8f91041b2391225735967f5c578d8ea3a2b9304855ca111d0bcd5e239fb8d71",
     "src/media.ts": "035b50c477dde35283ba3c3e739d1721f80c865be11a674baeb2321b3c3edb7b",
     "src/motion.ts": "9ce52e86ba9c34adf3512bf5af8d7bbb9374bce1af1dc4891bc40af3c84eef00",
-    "src/operationResults.ts": "fcfe3dc6c15ae7780c8f59e887a9d2a2a3b0db2a2085694aa1569930be8b27e7",
+    "src/operationResults.ts": "551ccda3759cd290d3a12c11cf656b50541ced25056151109cc5c16bbe786a17",
     "src/outfit-digits.ttf": "01268099a66bdcaf0bcdb9c2b79ad7792943647dc8050f84008dba24a2ba2aab",
     "src/presentation.ts": "77aad1ac307850f5075316c33b423202ceea6894dfe53d4ee624663b60f02dc8",
     "src/preview.tsx": "971bb29a1e4a218b0cac85beaf4b26577c0db357c73cd29592bc9b28ca20082e",
@@ -82,7 +82,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "a7c199be9283458bc38a76492bd3129c54a1c54aa33fead12e0a894f7debc4af",
+    "app.js": "3196957e72a36f1ce56e9bf5682d4e5f0aef374991743f42bc3cec05cdff09b1",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/qq-group.webp": "0d3ba62781f9755600f8beb6c47fdf199f9632eb4b3a0c35f3f581dbdd9e9a09",
     "assets/quiettv-assistant-launcher.png": "da1bc1d5c0d935492b005044d5fdabb8470b4327020e69355d4c0118d00af108",
