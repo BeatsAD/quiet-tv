@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import time
 from urllib.request import Request, urlopen
 from build_update_manifest import verify_feed
@@ -78,6 +79,83 @@ def release_index(releases, profiles=None):
             'source': API, 'latestVersion': records[0]['versionName'] if records else None, 'releases': records}
 
 
+EDITIONS = {
+    'standard': ('Android 5 及以上', '标准版'),
+    'legacy14': ('Android 4.0–4.4', '兼容版'),
+    'legacy19': ('Android 4.4', '仅适用于 4.4'),
+}
+MIRRORS = ('ghfast.top', 'gh-proxy.com', 'v4.gh-proxy.org')
+
+
+def package_cards(release):
+    cards = []
+    for edition, (system, label) in EDITIONS.items():
+        for asset in release['assets']:
+            if (asset.get('packageName') != 'home.quiet.tv' or asset['homeMode'] != 'standard'
+                    or asset.get('compatibility') != edition):
+                continue
+            url = asset['url']
+            digest = asset['sha256']
+            if (not url.startswith(f"{REPOSITORY}/releases/download/{release['tag']}/")
+                    or not url.lower().endswith('.apk') or not re.fullmatch('[a-f0-9]{64}', digest or '')):
+                continue
+            info = '  '.join(filter(None, (label, ' / '.join(asset['abis']),
+                                          f"构建 {asset['versionCode']}", f"{asset['bytes'] / 1048576:.1f} MB")))
+            url = escape(url)
+            mirrors = ''.join(f'<a href="https://{host}/{url}" rel="noreferrer" '
+                              f'aria-label="从 {host} 下载 {system} {escape(info)}">{host} ↓</a>'
+                              for host in MIRRORS)
+            cards.append(f'''<article>
+  <div><h3>{system}</h3><p>{escape(info)}</p></div>
+  <a class="primary" href="{url}" aria-label="从 GitHub 下载 APK {system} {escape(info)}">GitHub 下载</a>
+  <details><summary>镜像下载与 SHA-256</summary>
+    <div class="mirrors">{mirrors}</div>
+    <p>镜像由第三方提供。安装前请核对文件的 SHA-256，不一致时请勿安装。</p>
+    <code>{digest}</code>
+  </details>
+</article>''')
+    return '\n'.join(cards) or '<p>请从 GitHub 发布页查看安装包和校验值。</p>'
+
+
+def render_downloads(html, index, output):
+    release = index['releases'][0] if index['releases'] else None
+    url = REPOSITORY + '/releases'
+    title = '查看公开版本'
+    cards = '<p>暂无公开安装包。</p>'
+    if release:
+        url += '/tag/' + release['tag']
+        title = release['title'] or 'Quiet TV ' + release['versionName']
+        cards = package_cards(release)
+    # Both the initial page and the background refresh use the same verified links.
+    panel = (f'<div id="packages" data-checked="{index["checkedAt"]}" '
+             f'data-title="{escape(title)}" data-url="{url}">{cards}</div>')
+    (output / 'downloads.html').write_text('<meta charset="utf-8">' + panel)
+    return (html.replace('<!-- packages -->', panel)
+            .replace('RELEASE_URL', url).replace('RELEASE_TITLE', escape(title)))
+
+
+def webp(source, width):
+    target = source.with_name(f'{source.stem}-{width}.webp')
+    subprocess.run(['cwebp', '-quiet', '-q', '85', '-resize', str(width), '0',
+                    str(source), '-o', str(target)], check=True)
+    return f'assets/{target.name}?v={hashlib.sha256(target.read_bytes()).hexdigest()[:12]}'
+
+
+def responsive_images(html, output):
+    icon = webp(output / 'assets/quiettv_launcher.png', 96)
+    html = html.replace('assets/quiettv_launcher.webp', icon)
+
+    def picture(match):
+        original, attributes = match.groups()
+        source = output / original
+        mobile, desktop = (800, 1600) if source.name == 'desktop.png' else (640, 800)
+        return (f'<picture><source type="image/webp" media="(max-width: 600px)" srcset="{webp(source, mobile)}">'
+                f'<source type="image/webp" srcset="{webp(source, desktop)}">'
+                f'<img src="{original}"{attributes}></picture>')
+
+    return re.sub(r'<img src="(assets/[a-z-]+\.png)"([^>]*)>', picture, html)
+
+
 def build_site(output, releases):
     feed = verify_feed(ROOT / 'updates/updates.json')
     profiles = {artifact['url']: artifact for release in feed['releases'] for artifact in release['artifacts']}
@@ -110,7 +188,9 @@ def build_site(output, releases):
     html = (source / 'index.html').read_text()
     prompt = (ROOT / 'docs/AGENT.md').read_text().split('```text\n', 1)[1].split('\n```', 1)[0]
     html = html.replace('<!-- install-request -->', escape(prompt))
-    for name in ('app.js', 'styles.css', logo):
+    html = responsive_images(html, output)
+    html = render_downloads(html, index, output)
+    for name in ('app.js', 'styles.css'):
         digest = hashlib.sha256((output / name).read_bytes()).hexdigest()[:12]
         html = html.replace('"' + name + '"', f'"{name}?v={digest}"')
     (output / 'index.html').write_text(html)

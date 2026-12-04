@@ -49,6 +49,9 @@ jobs:
           python3 scripts/build_update_manifest.py --verify updates/updates.json
           python3 scripts/build_update_manifest.py --verify updates/updates-v2.json
           python3 scripts/build_update_manifest.py --verify updates/updates-independent.json
+      - name: Install WebP encoder
+        if: steps.scope.outputs.install == 'true'
+        run: command -v cwebp || (sudo apt-get update && sudo apt-get install -y webp)
       - name: Check installation site and latest release index
         if: steps.scope.outputs.install == 'true'
         env:
