@@ -67,7 +67,8 @@ final class WeatherGlassView extends View {
         super(home);cadence=new WeatherCadence(home.getWindowManager().getDefaultDisplay().getRefreshRate());this.home=home;this.rim=rim;this.wallpaper=wallpaper;
         wipe.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         wipe.setColor(0x42ffffff);wipe.setStrokeCap(Paint.Cap.ROUND);
-        setFocusable(false);setClickable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setFocusable(false);setClickable(false);
+        if(android.os.Build.VERSION.SDK_INT>=16)setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setVisibility(GONE);
     }
     void update(WeatherData data,boolean active){
