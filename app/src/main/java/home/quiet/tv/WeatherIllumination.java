@@ -31,7 +31,7 @@ final class WeatherIllumination {
             double horizontal=Math.hypot(position.east,position.north),c=horizontal>1e-12?Math.cos(moonElevation)/horizontal:0;
             lunar=new float[]{(float)(position.east*c),(float)Math.sin(moonElevation),(float)(position.north*c)};
             sun=new float[]{(float)(position.sunEast*(1-night)+position.east*c*night),(float)(position.sunUp*(1-night)+Math.sin(moonElevation)*night),(float)(position.sunNorth*(1-night)+position.north*c*night)};
-            moonLight=(float)(moon.illuminated*smooth(-1,3,position.altitude));
+            moonLight=(float)(moon.illuminated*position.eclipseLight*smooth(-1,3,position.altitude));
         }else{float heading=latitude<0?1:-1;sun=new float[]{heading*(x*(1-night)+.5f*night),y*(1-night)+.6f*night,heading*(z*(1-night)+1.4f*night)};solar=sun;lunar=new float[]{0,1,0};moonLight=1;}
         solarGain=(float)smooth(-1,5,altitude);lunarGain=lunarPosition?night*moonLight:0;
     }
@@ -40,7 +40,8 @@ final class WeatherIllumination {
     }
     static WeatherIllumination at(long now,double latitude,double longitude,boolean follow,boolean live){
         long minute=now/60000;
-        if(!follow)return new WeatherIllumination(Long.MIN_VALUE,35,-.7,now,latitude,longitude,follow,live);
+        // Fixed daylight keeps the sun inside the standard TV camera; live astronomy retains its true altitude.
+        if(!follow)return new WeatherIllumination(Long.MIN_VALUE,32,.40,now,latitude,longitude,follow,live);
         if(Double.isNaN(latitude)||Double.isNaN(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180){
             Calendar local=Calendar.getInstance();local.setTimeInMillis(now);
             double hour=local.get(Calendar.HOUR_OF_DAY)+local.get(Calendar.MINUTE)/60d;

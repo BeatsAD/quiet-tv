@@ -12,7 +12,7 @@ import org.json.*;
 /** Two opt-in components. Downloading never starts a node or changes wallpaper selection. */
 public final class ComponentRepository {
     public static final String INDEX="https://github.com/BeatsAD/quiet-tv/releases/download/v2.0.0/QuietTV_components.json";
-    public static final String WEATHER_INDEX="https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-v1.0.0/QuietTV_components.json";
+    public static final String WEATHER_INDEX="https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-v2.0.0/QuietTV_components.json";
     public interface Listener {void changed();}
     private static ComponentRepository instance;
     public static synchronized ComponentRepository get(Context context){if(instance==null)instance=new ComponentRepository(context);return instance;}
@@ -50,6 +50,7 @@ public final class ComponentRepository {
         private final File directory;private final ComponentManifest.Artifact artifact;
         private final ComponentRepository owner;private boolean closed;
         private Resources(ComponentRepository owner,File directory,ComponentManifest.Artifact artifact){this.owner=owner;this.directory=directory;this.artifact=artifact;}
+        public boolean contains(String name){return artifact.files.containsKey(name);}
         public synchronized File file(String name)throws IOException{if(closed)throw new IOException("组件资源已释放");ComponentManifest.Entry entry=artifact.files.get(name);if(entry==null)throw new IOException("组件不包含此资源");File f=new File(directory,name);if(!f.isFile()||f.length()!=entry.bytes)throw new IOException("组件资源不完整");return f;}
         @Override public synchronized void close(){if(closed)return;closed=true;synchronized(owner){Integer users=owner.resourceUsers.get(artifact.id);int count=users==null?0:users;if(count<=1)owner.resourceUsers.remove(artifact.id);else owner.resourceUsers.put(artifact.id,count-1);owner.notifyAll();}}
     }
@@ -63,6 +64,7 @@ public final class ComponentRepository {
         State s=states.get(id);if(s==null)throw new IllegalArgumentException("component");String reason=reason(id);ComponentManifest catalog=catalogs.get(id);ComponentManifest.Artifact a=catalog==null?installed.get(id):catalog.select(target,id);
         try{return new JSONObject().put("id",id).put("target",target).put("supported",reason.isEmpty()).put("reason",reason)
             .put("state",reason.isEmpty()||s.uninstallPending?s.state:"unsupported").put("message",s.message).put("taskId",s.task).put("ready",isReady(id)).put("version",a==null?"":a.version)
+            .put("updateAvailable",id.equals("weather")&&a!=null&&installed.containsKey(id)&&!a.sha256.equals(installed.get(id).sha256))
             .put("uninstallSupported",id.equals("weather")&&target.equals("tv")).put("canUninstall",id.equals("weather")&&target.equals("tv")&&(s.uninstallPending||ready.containsKey(id)||ComponentFiles.hasWeather(root)))
             .put("downloadedBytes",s.received).put("totalBytes",s.total>0?s.total:a==null?0:a.bytes).put("expandedBytes",a==null?0:a.expandedBytes).put("updatePending",id.equals("tailscale")&&!loadedHash.isEmpty()&&installed.get(id)!=null&&!loadedHash.equals(installed.get(id).sha256));
         }catch(JSONException e){throw new IllegalStateException(e);}

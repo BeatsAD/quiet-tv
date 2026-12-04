@@ -61,6 +61,13 @@ final class WallpaperStore {
     synchronized String currentId() { return catalog.current; }
     synchronized boolean dailyMovieSelected(){return catalog.dailyMovieSelected();}
     synchronized boolean weatherEnabled() { return catalog.weather; }
+    synchronized String weatherQuality(){return catalog.weatherQuality;}
+    synchronized void weatherQuality(String value)throws IOException{
+        if(!WeatherPerformance.valid(value))throw new IllegalArgumentException();
+        if(value.equals(catalog.weatherQuality))return;
+        WallpaperCatalog next=catalog.copy();next.weatherQuality=value;
+        persist(next);manualVersion++;DesktopBackups.changed();
+    }
     synchronized boolean weatherDayNight() { return catalog.weatherDayNight; }
     synchronized WallpaperCatalog.Entry entry(String id) { return catalog.find(id); }
     synchronized void prepareBackdrop(String key,Bitmap image,Bitmap blur,boolean fullResolution){

@@ -33,6 +33,8 @@ Quiet TV 基于 [cleanyourtv](https://github.com/Gathin23/cleanyourtv)（原名 
 
 ## 在线服务与媒体
 
+- 天气壁纸月面由 NASA LRO 的 LROC 反照率和 LOLA 高程数据转换生成，来源为 NASA Scientific Visualization Studio 的 Ernie Wright 制作的 [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/)。[APK 内来源说明](app/src/main/assets/licenses/quiet-weather-materials-CC0.txt)
+
 - 内置壁纸「优胜美地山谷」取自 Ted Wakabayashi 拍摄的[公共领域照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg)，裁切至 16:9。
 - 必应每日壁纸保留图片版权与来源链接，在线图片不作为内置资源分发。用户上传的图片和视频由用户确认使用权。
 - 天气地区补充坐标与 Open-Meteo 数据使用 CC BY 4.0；[Open-Meteo 免费接口](https://open-meteo.com/en/terms)仅限非商业使用。和风、OpenWeather 等服务按各自条款使用，界面保留实际数据来源。

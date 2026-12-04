@@ -61,7 +61,7 @@ export default {
     }
 
     const path = `/weather/v1/current/${latitude.toFixed(2)}/${longitude.toFixed(2)}?lang=${lang}`;
-    const cacheKey = new Request(new URL(path + '&schema=2', url.origin));
+    const cacheKey = new Request(new URL(path + '&schema=4', url.origin));
     const cached = await caches.default.match(cacheKey);
     if (cached) return clientResponse(cached);
 
@@ -79,6 +79,11 @@ export default {
       if (response.status === 429) return error(429, 'weather_rate_limited', { 'Retry-After': '60' });
       if (!response.ok) return error(502, 'weather_unavailable');
       const data = await response.json();
+      const speed = data.wind?.speed, direction = data.wind?.direction?.degree, gust = data.windGust;
+      const velocity = v => v?.unit === 'm/s' && Number.isFinite(v.value) && v.value >= 0 && v.value <= 150;
+      const wind = {};
+      if (velocity(speed)) wind.speed = { value: speed.value, unit: 'm/s' };
+      if (Number.isFinite(direction) && direction >= 0 && direction <= 360) wind.direction = { degree: direction };
       const condition = data.condition;
       const temperature = data.temperature;
       const attributions = data.metadata?.attributions ?? [];
@@ -89,10 +94,15 @@ export default {
         return error(502, 'invalid_weather_response');
       }
 
+      const fraction = v => Number.isFinite(v) && v >= 0 && v <= 1;
       const observation = Date.parse(data.validTime);
       const result = Response.json({
         condition: { text: condition.text, code: condition.code },
         temperature: { value: temperature.value, unit: temperature.unit },
+        ...(fraction(data.humidity) && { humidity: data.humidity }),
+        ...(fraction(data.cloudCover) && { cloudCover: data.cloudCover }),
+        ...(Object.keys(wind).length && { wind }),
+        ...(velocity(gust) && { windGust: { value: gust.value, unit: 'm/s' } }),
         metadata: { attributions },
         ...(Number.isFinite(observation) && { observedAt: observation }),
       }, { headers: { 'Cache-Control': `max-age=${CACHE_SECONDS}` } });

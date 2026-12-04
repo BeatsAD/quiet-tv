@@ -17,24 +17,27 @@ final class WeatherData {
     final String city, province, adcode, description, icon, locationSource,provider;
     final double temperature,latitude,longitude;
     final String placeCode;
+    final int providerCondition;
     final long fetchedAt, observedAt;
     final WeatherAtmosphere atmosphere;
     private final JSONArray attributions;
     WeatherData(JSONObject json,long fetchedAt,String source)throws JSONException {
         city=required(json,"city");province=json.optString("province","");adcode=json.optString("adcode","");
         latitude=json.optDouble("latitude",Double.NaN);longitude=json.optDouble("longitude",Double.NaN);placeCode=json.optString("placeCode",adcode);
+        providerCondition=json.optInt("providerCondition",-1);
         description=required(json,"weather");icon=json.optString("weather_icon","999");temperature=json.getDouble("temperature");
         if(Double.isNaN(temperature)||Double.isInfinite(temperature))throw new JSONException("Invalid temperature");
-        this.fetchedAt=fetchedAt;locationSource=source;provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json);
+        this.fetchedAt=fetchedAt;locationSource=source;provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json,WeatherWallpaperScene.condition(provider,providerCondition,description,icon));
         attributions=json.optJSONArray("attributions");
         observedAt=json.has("observedAt")?json.getLong("observedAt"):reportTime(json.optString("report_time",""),fetchedAt);
     }
     private WeatherData(JSONObject json)throws JSONException {
         city=required(json,"city");province=json.optString("province","");adcode=json.optString("adcode","");
         latitude=json.optDouble("latitude",Double.NaN);longitude=json.optDouble("longitude",Double.NaN);placeCode=json.optString("placeCode",adcode);
+        providerCondition=json.optInt("providerCondition",-1);
         description=required(json,"weather");icon=json.optString("weather_icon","999");temperature=json.getDouble("temperature");
         if(Double.isNaN(temperature)||Double.isInfinite(temperature))throw new JSONException("Invalid temperature");
-        fetchedAt=json.getLong("fetchedAt");observedAt=json.optLong("observedAt",0);locationSource=required(json,"source");provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json);
+        fetchedAt=json.getLong("fetchedAt");observedAt=json.optLong("observedAt",0);locationSource=required(json,"source");provider=json.optString("provider","uapi");atmosphere=new WeatherAtmosphere(json,WeatherWallpaperScene.condition(provider,providerCondition,description,icon));
         attributions=json.optJSONArray("attributions");
     }
     static WeatherData read(JSONObject json)throws JSONException{return new WeatherData(json);}
@@ -68,6 +71,7 @@ final class WeatherData {
     JSONObject json()throws JSONException{
         JSONObject result=new JSONObject().put("city",city).put("province",province).put("adcode",adcode).put("weather",description)
             .put("weather_icon",icon).put("temperature",temperature).put("fetchedAt",fetchedAt).put("observedAt",observedAt).put("source",locationSource).put("provider",provider).put("placeCode",placeCode);
+        if(providerCondition>=0)result.put("providerCondition",providerCondition);
         if(attributions!=null)result.put("attributions",attributions);
         if(WeatherRegions.coordinates(latitude,longitude))result.put("latitude",latitude).put("longitude",longitude);atmosphere.write(result);return result;
     }

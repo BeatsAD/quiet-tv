@@ -418,6 +418,9 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 list.post(()->appAdapter.notifyItemChanged(0));
             }
         });
+        WeatherGlassView windowWeather=new WeatherGlassView(this,this::locateWeatherRim,wallpapers);
+        root.addView(windowWeather,new FrameLayout.LayoutParams(-1,-1));
+        wallpapers.glassSurface(windowWeather);
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(RecyclerView rv, int dx, int dy) {
                 View header=layout.findViewByPosition(0);
@@ -2090,6 +2093,20 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         View header=layout.findViewByPosition(0);boolean visible=row<0 && header!=null && header.getTop()==0;
         for(TextView pill:pills){boolean focused=visible && visiblePills.indexOf(pill)==topColumn;if(pill.isActivated()!=focused){pill.setActivated(focused);SettingsFocusMotion.update(pill,focused);}if(!focused)pill.setPressed(false);}
         homeHeader.controlVisibility();
+    }
+
+    private final int[] weatherBandLocation=new int[2],weatherRootLocation=new int[2];
+    void drawWeatherForeground(Canvas canvas){
+        if(list.isShown())drawSnapshotView(list,canvas);
+    }
+    private float locateWeatherRim(RectF out){
+        out.setEmpty();
+        if(!(dockBand instanceof DockBand)||!dockBand.isShown()||!desktopSettings.showDockBackground()
+                ||dock.isEmpty()||dock.size()==1&&ADD_DOCK_ENTRY.equals(dock.get(0).pkg))return 0;
+        DockBand band=(DockBand)dockBand;
+        band.getLocationInWindow(weatherBandLocation);root.getLocationInWindow(weatherRootLocation);
+        out.set(band.surfaceBounds);out.offset(weatherBandLocation[0]-weatherRootLocation[0],weatherBandLocation[1]-weatherRootLocation[1]);
+        return band.surfaceRadius;
     }
 
     private void applyDockAppearance(){

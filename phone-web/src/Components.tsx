@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfirmDialog, Group, Icon, Row, fileSize } from './widgets';
 
-type Status={supported?:boolean;ready?:boolean;canUninstall?:boolean;uninstallSupported?:boolean;updatePending?:boolean;reason?:string;state?:string;message?:string;downloadedBytes?:number;totalBytes?:number};
+type Status={updateAvailable?:boolean;version?:string;supported?:boolean;ready?:boolean;canUninstall?:boolean;uninstallSupported?:boolean;updatePending?:boolean;reason?:string;state?:string;message?:string;downloadedBytes?:number;totalBytes?:number};
 export function weatherComponent(client:PhoneClient):Status{return client.frame?.domains.components?.weather as Status||{};}
 export function WeatherComponentRow({client,onClick}:{client:PhoneClient;onClick:()=>void}){
   if(!client.frame?.domains.components)return null;
@@ -22,7 +22,7 @@ export function WeatherComponent({client,run,disabled,actionsHost}:{
   const busy=['checking','downloading','verifying'].includes(state),removing=state==='removing',removeFailed=state==='remove_failed';
   const total=Number(s.totalBytes||0),done=Number(s.downloadedBytes||0);
   const resourceStatus=removing||removeFailed?weatherResourceStates[state]:
-    s.reason||(s.updatePending?'重启应用后生效':weatherResourceStates[state]||(s.ready?'已下载':'未下载'));
+    s.reason||(state==='ready'&&s.updateAvailable?'可更新至 '+s.version:s.updatePending?'重启应用后生效':weatherResourceStates[state]||(s.ready?'已下载':'未下载'));
   const enableHint=s.ready&&!s.updatePending&&!busy&&!removing&&!removeFailed&&client.value('wallMode')!=='weather'
     ?'选择「随天气变化」启用。':undefined;
   const uninstallBlocked=disabled||!s.canUninstall||busy||removing;
@@ -52,7 +52,7 @@ export function WeatherComponent({client,run,disabled,actionsHost}:{
     {actionsHost&&createPortal(<div className="paired-actions">
       <button type="button" className="secondary-button" disabled={uninstallBlocked} onClick={()=>setConfirm(true)}>卸载</button>
       <button type="button" className="primary-button" disabled={disabled||!s.supported||removing||removeFailed}
-        onClick={()=>void run(busy?'cancel':'start')}>{busy?'取消下载':s.ready?'检查组件更新':'下载天气资源'}</button>
+        onClick={()=>void run(busy?'cancel':'start')}>{busy?'取消下载':s.updateAvailable?'更新天气资源':s.ready?'检查组件更新':'下载天气资源'}</button>
     </div>,actionsHost)}
     {confirm&&<ConfirmDialog title="卸载天气资源？" confirmLabel="卸载" busyLabel="正在提交…" busy={submitting}
       disabled={uninstallBlocked} onCancel={()=>setConfirm(false)}

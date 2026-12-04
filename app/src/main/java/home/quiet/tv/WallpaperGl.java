@@ -16,7 +16,16 @@ final class WallpaperGl {
     private final Set<Target> targets=new LinkedHashSet<>();
     WallpaperGl(Context context)throws IOException{this.context=context;int[] a={0};glGenVertexArrays(1,a,0);vao=a[0];glBindVertexArray(vao);glGenBuffers(1,quad,0);glBindBuffer(GL_ARRAY_BUFFER,quad[0]);FloatBuffer data=ByteBuffer.allocateDirect(48).order(ByteOrder.nativeOrder()).asFloatBuffer();data.put(new float[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1}).position(0);glBufferData(GL_ARRAY_BUFFER,48,data,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,false,0,0);glDisable(GL_BLEND);}
     private home.quiet.components.ComponentRepository.Resources componentResources;
-    private InputStream resource(String asset)throws IOException{if(asset.endsWith(".glsl")||asset.equals("weather.json"))return context.getAssets().open("weather-gpu/"+asset);if(componentResources==null)componentResources=home.quiet.components.ComponentRepository.get(context).resources("weather");return new FileInputStream(componentResources.file(asset));}
+    private InputStream resource(String asset)throws IOException{
+        if(asset.endsWith(".glsl")||asset.equals("weather.json"))return context.getAssets().open("weather-gpu/"+asset);
+        if(componentResources==null)componentResources=home.quiet.components.ComponentRepository.get(context).resources("weather");
+        if(asset.equals("moon/lroc.png")){
+            // Installed 1.0.0 archives predate the lunar map.
+            if(!componentResources.contains("lroc.png"))return context.getAssets().open("weather-gpu/"+asset);
+            asset="lroc.png";
+        }
+        return new FileInputStream(componentResources.file(asset));
+    }
     byte[] bytes(String asset)throws IOException{try(InputStream in=resource(asset);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toByteArray();}}
     String text(String asset)throws IOException{return new String(bytes(asset),java.nio.charset.StandardCharsets.UTF_8);}
     int texture(int target){int[] a={0};glGenTextures(1,a,0);textures.add(a[0]);glBindTexture(target,a[0]);glTexParameteri(target,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(target,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(target,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(target,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);return a[0];}

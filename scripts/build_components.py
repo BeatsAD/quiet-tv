@@ -44,6 +44,9 @@ def main():
                 parser.error('Weather resources belong to the TV')
             directory = ROOT / 'app/src/main/assets/weather-gpu'
             paths = sorted(p for p in directory.iterdir() if p.is_file() and not p.name.endswith('.glsl') and p.name != 'weather.json')
+            if args.version != '1.0.0':
+                paths.append(directory / 'moon/lroc.png')
+                paths.sort(key=lambda p: p.name)
         else:
             if args.core is None:
                 parser.error('--core is required')
