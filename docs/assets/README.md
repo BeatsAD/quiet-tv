@@ -1,5 +1,11 @@
 # 展示素材来源 / Showcase provenance
 
+## 安装页首页
+
+[新版桌面](../../prototypes/install-guide/assets/desktop.png)来自 Android TV 13 模拟器，使用 2.2.0.1 本地测试构建 10657，展示常用应用栏。壁纸为 Ted Wakabayashi 的[优胜美地公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg)。[桌面管理示例](../../prototypes/install-guide/assets/management.png)来自 Android 9 模拟器的守护验证，展示测试时的桌面状态。第一排功能图沿用下节的桌面设置、手机壁纸和影视墙演示。界面随版本和设备而异，下载版本以发布页为准。
+
+第二排使用项目验收截图。[桌面管理](../../prototypes/install-guide/assets/desktop-lock.png)截取自 12 月 4 日构建 10650 的三行管理界面。[儿童模式](../../prototypes/install-guide/assets/children.png)和[日常工具](../../prototypes/install-guide/assets/tools.png)来自 12 月 3 日构建 10632。儿童模式仅展示应用和规则设置，未收录设备配对区域。
+
 ## 2.1.x 首页素材 / Homepage showcase
 
 电视画面取自索尼 BRAVIA VH1（Android 12）和 Android TV 模拟器的联调记录，原始截图为 1920×1080。手机壁纸联动图来自扫码配对验收。封面的手机画面与影视墙预览使用 2.1.4 公开标准 APK（构建 10532）内置网页和本地演示数据。本节展示界面，实机验证范围见[兼容性](../COMPATIBILITY.md#样机验证记录)。
