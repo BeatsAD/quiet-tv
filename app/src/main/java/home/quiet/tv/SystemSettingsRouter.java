@@ -30,7 +30,14 @@ final class SystemSettingsRouter {
     private static final ComponentName HAIER=new ComponentName("com.haier.tv.menusetting.ui","com.haier.tv.menusetting.ui.SettingsService");
     private static final ComponentName HISENSE=new ComponentName("com.android.tv.settings","com.hisense.systemsettings.MainActivity");
     enum LaunchType { ACTIVITY, SERVICE, BROADCAST }
-    enum Page { NETWORK, WIFI, ETHERNET, SETTINGS, OTHER }
+    enum Page {
+        NETWORK("网络", "Network"), WIFI("Wi-Fi", "Wi-Fi"), ETHERNET("有线网络", "Ethernet"),
+        SETTINGS("系统设置", "Settings"), OTHER("入口", "Entry");
+
+        final String chinese, english;
+        Page(String chinese, String english){this.chinese=chinese;this.english=english;}
+        String label(boolean localized){return localized?chinese:english;}
+    }
     private final Context context;
     private final PackageManager pm;
     SystemSettingsRouter(Context context){this.context=context;pm=context.getPackageManager();SystemEntryProfiles.ensureLoaded(context);}
@@ -226,7 +233,7 @@ final class SystemSettingsRouter {
         }catch(RuntimeException failure){DiagnosticLog.error("settings.route.failed",failure);}
         return result;
     }
-    String routeLabel(Route route,boolean chinese){
+    String routeAppName(Route route,boolean chinese){
         ComponentName target=route.launch.getComponent();
         String pkg=target.getPackageName();
         String appName="";
@@ -239,13 +246,7 @@ final class SystemSettingsRouter {
             if(SystemEntryProfiles.isGenericAosp(pkg))appName=chinese?"Android TV 设置":"Android TV Settings";
             else appName=pkg;
         }
-        String pageLabel;
-        if(route.page==Page.NETWORK)pageLabel=chinese?"网络":"Network";
-        else if(route.page==Page.WIFI)pageLabel=chinese?"Wi-Fi":"Wi-Fi";
-        else if(route.page==Page.ETHERNET)pageLabel=chinese?"有线网络":"Ethernet";
-        else if(route.page==Page.SETTINGS)pageLabel=chinese?"系统设置":"Settings";
-        else pageLabel=chinese?"入口":"Entry";
-        return appName+"  "+pageLabel;
+        return appName;
     }
 
     boolean open(String action){return open(action,false,java.util.Collections.emptySet())!=null;}

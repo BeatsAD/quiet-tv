@@ -11,11 +11,14 @@ import java.util.List;
 /** The current attempts to open the TV's own settings or network settings, scoped to one UI or phone session. */
 final class SystemSettingsTrial {
     static final class Candidate {
-        final String id, label, component, page;
+        final String id, label, title, appName, component;
+        final SystemSettingsRouter.Page page;
         final boolean preferred;
-        Candidate(String id, String label, String component, String page, boolean preferred) {
+        Candidate(String id, String title, String appName, String component, SystemSettingsRouter.Page page, boolean preferred) {
             this.id = id;
-            this.label = label;
+            this.label = appName + "  " + title;
+            this.title = title;
+            this.appName = appName;
             this.component = component;
             this.page = page;
             this.preferred = preferred;
@@ -58,9 +61,10 @@ final class SystemSettingsTrial {
             if (preferred && preferredIndex < 0) preferredIndex = i;
             result.add(new Candidate(
                 route.identity,
-                router.routeLabel(route, chinese),
+                route.page.label(chinese),
+                router.routeAppName(route, chinese),
                 route.launch.getComponent().flattenToShortString(),
-                route.page.name(),
+                route.page,
                 preferred
             ));
         }
