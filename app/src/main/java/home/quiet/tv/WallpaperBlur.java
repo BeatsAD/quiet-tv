@@ -126,7 +126,7 @@ final class WallpaperBlur {
     void invalidate(){
         if(!canCapture()||dissolveSource!=null&&filteredGeneration==generation)return;
         dirty=true;if(scheduled||busy)return;scheduled=true;
-        int interval=nativeVideo?(amount>0?100:1000):66;
+        int interval=nativeVideo?(amount>0?300:1000):66;
         long delay=Math.max(0,capturedAt+interval-SystemClock.uptimeMillis());
         main.postDelayed(capture,delay);
     }

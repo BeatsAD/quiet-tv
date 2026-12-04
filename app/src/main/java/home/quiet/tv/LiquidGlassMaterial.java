@@ -2,6 +2,7 @@ package home.quiet.tv;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
@@ -26,8 +27,10 @@ final class LiquidGlassMaterial {
             0x67b4daf7, 0x72edbfef, 0x68b5e5d0, 0x76ffe1b4, 0x7cc0dbfc, 0x67b4daf7
     };
     private static final float[] SPECTRUM_STOPS = {0f, .18f, .37f, .60f, .81f, 1f};
-    private static final int[] REFLECTION = {0xc9ffffff, 0x9cffffff, 0x00ffffff, 0x00ffffff, 0x8cffffff, 0xc9ffffff};
-    private static final float[] REFLECTION_STOPS = {0f, .12f, .31f, .69f, .88f, 1f};
+    // Translucent peaks let the refracted wallpaper color show through the rim.
+    private static final int[] REFLECTION = {
+            0x86ffffff, 0x2affffff, 0x07ffffff, 0x07ffffff, 0x26ffffff, 0x79ffffff
+    };
 
     // Compress bright scenery enough for white settings text while letting its colors show through.
     static final ColorMatrixColorFilter BACKDROP_TONE = new ColorMatrixColorFilter(new float[]{
@@ -44,12 +47,18 @@ final class LiquidGlassMaterial {
     private final Matrix reflectionMatrix = new Matrix();
     private final Matrix spectrumMatrix = new Matrix();
     private final SweepGradient spectrum = new SweepGradient(0, 0, SPECTRUM, SPECTRUM_STOPS);
-    private final LinearGradient reflection = new LinearGradient(0, 0, 1, 1, REFLECTION, REFLECTION_STOPS, Shader.TileMode.CLAMP);
+    private LinearGradient reflection;
+    private float reflectionBand;
+    private int opacity = 255;
+
+    void setAlpha(int alpha) { opacity = alpha; }
+    void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
 
     void drawBody(Canvas canvas, RectF area, float radius, int color) {
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(color);
+        paint.setAlpha(Color.alpha(color) * opacity / 255);
         SurfaceCorners.draw(canvas, area, radius, radius, paint);
     }
 
@@ -71,15 +80,25 @@ final class LiquidGlassMaterial {
 
     private void drawRim(Canvas canvas, RectF area, Path outline, float radius, float unit, int rimColor, Shader rimShader) {
         if (area.isEmpty()) return;
-        if (!shaderBounds.equals(area)) {
+        float width = Math.max(.75f, .95f * unit);
+        // On a round corner the vertical normal falls from 1 to 0 over one radius.
+        // Keep long vertical sides dim even when the panel is much taller than its corners.
+        float band = Math.min(.499f, Math.max(width, Math.min(radius, area.width() / 2)) / area.height());
+        boolean changed = !shaderBounds.equals(area);
+        if (changed) {
             shaderBounds.set(area);
             spectrumMatrix.setTranslate(area.centerX(), area.centerY());
             spectrum.setLocalMatrix(spectrumMatrix);
             reflectionMatrix.setScale(area.width(), area.height());
             reflectionMatrix.postTranslate(area.left, area.top);
-            reflection.setLocalMatrix(reflectionMatrix);
         }
-        float width = Math.max(.75f, .95f * unit);
+        if (reflection == null || band != reflectionBand) {
+            reflectionBand = band;
+            reflection = new LinearGradient(0, 0, 0, 1, REFLECTION,
+                    new float[]{0, .3f * band, band, 1 - band, 1 - .3f * band, 1}, Shader.TileMode.CLAMP);
+            changed = true;
+        }
+        if (changed) reflection.setLocalMatrix(reflectionMatrix);
         Path shape = outline;
         if (shape == null) {
             rimBounds.set(area);
@@ -92,10 +111,14 @@ final class LiquidGlassMaterial {
         if (rimColor != Color.TRANSPARENT) {
             paint.setStrokeWidth(width);
             paint.setColor(rimColor);
+            paint.setAlpha(Color.alpha(rimColor) * opacity / 255);
             paint.setShader(rimShader);
             canvas.drawPath(shape, paint);
         }
         paint.setColor(Color.WHITE);
+        // A full-width reflection needs less intensity on large sheets.
+        float shortSide = Math.min(area.width(), area.height());
+        paint.setAlpha(Math.round(opacity * Math.min(1f, Math.max(.62f, 64 * unit / shortSide))));
         paint.setStrokeWidth(width * .68f);
         paint.setShader(reflection);
         canvas.drawPath(shape, paint);

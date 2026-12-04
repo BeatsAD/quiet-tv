@@ -8,7 +8,7 @@ import android.provider.Settings;
 import java.io.IOException;
 import org.json.JSONObject;
 
-/** Local setup uses the current system HOME and permissions confirmed in system Settings. */
+/** Use the current stock HOME or an explicitly recorded target, with a live accessibility binding. */
 final class DesktopGuardSetup {
     private final Context context;
 
@@ -16,13 +16,16 @@ final class DesktopGuardSetup {
         this.context = context;
     }
 
-    private HomeGuardState.Candidate candidate(HomeGuardState guard, HomeController.State home) {
-        if (!guard.supported() || !HomeGuardState.unlocked(context) || !home.known || home.isOwn(context)
+    private HomeGuardState.Candidate candidate(HomeGuardState guard, HomeController.State home) throws Exception {
+        if (!guard.supported() || !HomeGuardState.unlocked(context)
                 || !home.ownUsable || guard.helperActive() || guard.preferences.getBoolean("configured", false)
                 || "OFF".equals(guard.preferences.getString("mode", "AUTO"))
                 || guard.preferences.getBoolean("proxyPausePending", false)) return null;
+        String target = home.actual;
+        if (DesktopFirstSetup.chooser(home) || home.isOwn(context)) target = new SetupStore(context).originalHome();
+        else if (!home.known) return null;
         for (HomeGuardState.Candidate candidate : guard.candidates()) {
-            if (candidate.component.flattenToString().equals(home.actual)) return candidate;
+            if (candidate.component.flattenToString().equals(target)) return candidate;
         }
         return null;
     }
@@ -33,7 +36,7 @@ final class DesktopGuardSetup {
         String recorded = new SetupStore(context).originalHome();
         if (!recorded.isEmpty() && !original.component.equals(ComponentName.unflattenFromString(recorded))) return null;
         boolean notification = HomeGuardRecovery.notificationSupported(context);
-        return accessibility(guard).put("original", home.actual).put("label", original.label)
+        return accessibility(guard).put("original", original.component.flattenToString()).put("label", original.label)
                 .put("preferGuard", HomeGuardPolicy.xiaomi(Build.MANUFACTURER, Build.BRAND)
                         && "com.mitv.tvhome".equals(original.component.getPackageName()))
                 .put("notificationSupported", notification)
@@ -89,15 +92,19 @@ final class DesktopGuardSetup {
         HomeGuardState guard = new HomeGuardState(context);
         HomeController.State home = new HomeController(context).inspect();
         JSONObject current = status(guard, home);
-        if (current == null || !expected.equals(home.actual))
+        if (current == null || !expected.equals(current.optString("original")))
             throw new IOException("桌面状态已变化，请重新核对原桌面。");
         if (!current.getBoolean("accessibilityAllowed") || !current.getBoolean("accessibilityBound"))
             throw new IOException("请先在电视开启无障碍并确认桌面守护已连接。");
 
-        new SetupStore(context).baseline(home.actual, home.actual);
-        guard.select(ComponentName.unflattenFromString(home.actual));
-        if (!home.actual.equals(guard.selected())) throw new IOException("原桌面记录未保存。");
-        String problem = guard.enable();
+        new SetupStore(context).baseline(home.resolved, expected);
+        guard.select(ComponentName.unflattenFromString(expected));
+        if (!expected.equals(guard.selected())) throw new IOException("原桌面记录未保存。");
+        String problem;
+        if (home.isOwn(context)) {
+            new DesktopRoutes(context).nativeObserver();
+            problem = guard.enableProblem();
+        } else problem = guard.enable();
         if (!problem.isEmpty() || !guard.observationReady())
             throw new IOException(problem.isEmpty() ? "守护已配置，等待无障碍连接。" : problem);
     }

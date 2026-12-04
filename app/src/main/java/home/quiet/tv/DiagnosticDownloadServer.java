@@ -23,13 +23,13 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
     private volatile boolean closed;
     DiagnosticDownloadServer(String host,File file,Assets assets){this(host,file,assets,SESSION_MS);}
     DiagnosticDownloadServer(String host,File file,Assets assets,long lifetime){
-        super(host,0);this.host=host;this.file=file;this.assets=assets;this.lifetime=lifetime;
+        super(null,0);this.host=host;this.file=file;this.assets=assets;this.lifetime=lifetime;
         setServerSocketFactory(LocalServerSocketFactory.plain("diagnostic_download",null));
         byte[] bytes=new byte[16];new SecureRandom().nextBytes(bytes);StringBuilder value=new StringBuilder();
         for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));token=value.toString();
         setAsyncRunner(new AsyncRunner(){
             private final Set<ClientHandler> clients=new HashSet<>();
-            public synchronized void exec(ClientHandler client){if(closed||clients.size()>=2){client.close();return;}clients.add(client);Thread t=new Thread(client,"diagnostic-http");t.setDaemon(true);t.start();}
+            public synchronized void exec(ClientHandler client){if(closed||clients.size()>=6){client.close();return;}clients.add(client);Thread t=new Thread(client,"diagnostic-http");t.setDaemon(true);t.start();}
             public synchronized void closed(ClientHandler client){clients.remove(client);}
             public synchronized void closeAll(){for(ClientHandler client:clients)client.close();clients.clear();}
         });
@@ -45,7 +45,8 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
         DiagnosticDownloadServer server=new DiagnosticDownloadServer(host,file,assets);server.fileName="QuietTV-diagnostics.zip";server.mime="application/zip";server.maximumBytes=DiagnosticBundle.MAX_BYTES;return server;
     }
     void listen() throws IOException {start(10000,true);}
-    String address(){return "http://"+host+":"+getListeningPort()+"/"+token+"/";}
+    String shortAddress(){return "http://"+host+":"+getListeningPort();}
+    String address(){return shortAddress()+"/"+token+"/";}
     boolean expired(){return closed||(System.nanoTime()-started)/1000000>=lifetime;}
     void invalidate(){closed=true;}
     @Override public void stop(){invalidate();super.stop();if(deleteOnStop)file.delete();}
@@ -62,8 +63,8 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
     }
     private Response route(IHTTPSession session){
         if(expired())return text(Response.Status.GONE,"链接已失效，请在电视上重新打开诊断日志。");
-        String authority=host+":"+getListeningPort(),origin=session.getHeaders().get("origin");
-        if(!authority.equals(session.getHeaders().get("host"))||(origin!=null&&!origin.equals("http://"+authority)))return text(Response.Status.FORBIDDEN,"无法访问此链接");
+        String origin=session.getHeaders().get("origin");
+        if(!LocalServerSocketFactory.allowedRequest(host,getListeningPort(),session.getHeaders().get("host"),origin))return text(Response.Status.FORBIDDEN,"无法访问此链接");
         String prefix="/"+token+"/",uri=session.getUri();
         if(!uri.startsWith(prefix))return text(Response.Status.NOT_FOUND,"链接无效");
         if(session.getMethod()!=Method.GET&&session.getMethod()!=Method.HEAD)return text(Response.Status.METHOD_NOT_ALLOWED,"仅支持下载");

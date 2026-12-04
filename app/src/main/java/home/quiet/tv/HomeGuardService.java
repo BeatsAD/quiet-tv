@@ -505,6 +505,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         if(!state.enabled() || !HomeGuardState.canShow(this)){cancel();return;}
         String pkg=event.getPackageName()==null?null:event.getPackageName().toString(),cls=event.getClassName()==null?null:event.getClassName().toString();
         boolean complete=pkg!=null && !pkg.isEmpty() && cls!=null && !cls.isEmpty();
+        if(complete && DesktopFirstSetup.RESOLVER.equals(pkg+"/"+cls))DesktopSwitch.get(this).checkLock();
         if(complete && !activity(pkg,cls))return;
         long now=SystemClock.uptimeMillis(),eventTime=event.getEventTime(),age=now-eventTime;
         if(age<0 || age>HomeGuardPolicy.MAX_AGE_MS){if(complete && HomeGuardPolicy.matches(state.eventHomes(),pkg,cls))HomeGuardRecovery.observed("accessibility",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"stale_event",age);return;}

@@ -99,6 +99,19 @@ final class AdbController implements Closeable {
         // Android 5/6 have no am get-current-user. Only accept a uniquely resumed foreground user.
         return parseForegroundUser(shell("dumpsys activity activities"));
     }
+    private boolean legacySingleUser(int expectedUser) throws Exception {
+        if(Build.VERSION.SDK_INT<21 || Build.VERSION.SDK_INT>23 || expectedUser!=0)return false;
+        try{return ShellCapabilities.onlySystemUser(shell("pm list users"));}
+        catch(SocketTimeoutException e){throw e;}
+        catch(IOException unavailable){return false;}
+    }
+    String formatPackageCommand(String command,int expectedUser,String target) throws Exception {
+        ShellCapabilities current=capabilities;
+        if(command.isEmpty())throw new IOException("系统不支持此应用操作");
+        if(!current.hasUserOption(command) && (expectedUser!=user || !legacySingleUser(expectedUser)))
+            throw new IOException("无法确认系统只有一个用户，未执行无用户参数的应用操作");
+        return current.formatUserCommand(command,expectedUser,target);
+    }
     static int parseForegroundUser(String output) throws IOException {
         java.util.regex.Matcher match=java.util.regex.Pattern.compile("mResumedActivity:[ \\t]*ActivityRecord\\{[^\\r\\n}]*\\bu([0-9]+)\\b").matcher(output);
         int found=-1;
@@ -184,13 +197,17 @@ final class AdbController implements Closeable {
                 }
                 stage="前台用户核对";publish(Stage.USER,"正在核对当前用户",attempt);
                 user=currentUser();
-                if(user!=android.os.Process.myUid()/100000)throw new IOException("前台用户已切换，请重新打开应用管理");
+                if(user!=android.os.Process.myUid()/100000)throw new IOException("前台用户已切换，请重新打开「应用与图标」");
                 stage="管理能力核对";publish(Stage.CAPABILITIES,"正在核对管理能力",attempt);
                 String pmHelp="",cmdHelp="",roleHelp="";
                 try{pmHelp=shell("pm help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
                 try{cmdHelp=shell("cmd package help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
                 if(Build.VERSION.SDK_INT>=29)try{roleHelp=shell("cmd role help 2>&1 || true");}catch(SocketTimeoutException e){throw e;}catch(IOException ignored){}
-                capabilities=new ShellCapabilities(pmHelp,cmdHelp,roleHelp);
+                capabilities=new ShellCapabilities(pmHelp,cmdHelp,roleHelp,legacySingleUser(user));
+                DiagnosticLog.info("adb.capabilities","attempt="+diagnosticId(attempt)+" generation="+attempt
+                        +" enable="+capabilities.enable+" disable="+capabilities.disable
+                        +" uninstall="+capabilities.uninstall+" defaultState="+capabilities.defaultState
+                        +" restore="+!capabilities.restore.isEmpty()+" sdk="+Build.VERSION.SDK_INT+" user="+user);
                 host=candidate;connectedPort=port;
                 if(closed || generation.get()!=attempt)throw new IOException("连接已取消");
                 if(!c.isConnectionEstablished())throw new IOException("ADB 连接已断开，请重新连接");

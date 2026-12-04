@@ -17,6 +17,8 @@ final class DesktopGuardSheet {
     private android.graphics.Bitmap guide;
     private String screen="home",focus="",error="",result="",confirmationRevision="",confirmationFocus="";
     private JSONObject state=new JSONObject(),confirmation;
+    private String parent="home";
+    private boolean awaitingSelection;
     private boolean destroyed,refreshing,working,listening,resumed,repairAttempted;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable changed=this::refresh;
@@ -71,9 +73,16 @@ final class DesktopGuardSheet {
     private void stop(){resumed=false;handler.removeCallbacks(poll);if(listening){engine.forget(changed);listening=false;}}
     private void refresh(){
         if(!open()||refreshing)return;refreshing=true;
-        engine.worker.execute(()->{JSONObject next=engine.state();ui.runOnUiThread(()->{refreshing=false;if(!open())return;boolean first=state.optInt("presentationVersion")==0;boolean different=!next.toString().equals(state.toString());state=next;if(first)focus="";if(different&&!screen.equals("confirm"))render();});});
+        engine.worker.execute(()->{JSONObject next=engine.state();ui.runOnUiThread(()->{refreshing=false;if(!open())return;boolean first=state.optInt("presentationVersion")==0;boolean different=!next.toString().equals(state.toString());state=next;
+            if(awaitingSelection&&next.optJSONObject("mainDesktop")!=null&&new android.content.ComponentName(ui,HomeActivity.class).flattenToString().equals(next.optJSONObject("mainDesktop").optString("systemHome"))){
+                awaitingSelection=false;result="已读回 Quiet TV 为默认桌面，请验证遥控器 HOME、开机和唤醒。";different=true;
+            }
+            if(first)focus="";if(different&&!screen.equals("confirm"))render();});});
     }
-    void show(){if(open())return;screen="home";focus="";error=result="";repairAttempted=false;create();}
+    private boolean shortcut;
+    void show(){show(false);}
+    void showShortcut(){show(true);}
+    private void show(boolean shortcut){if(open())return;this.shortcut=shortcut;awaitingSelection=false;screen=shortcut?"guard":"home";focus="";error=result="";repairAttempted=false;create();}
     boolean canGoBack(){return open()&&!working;}
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("桌面管理");ManagementUi.Sheet own=sheet;
@@ -88,7 +97,7 @@ final class DesktopGuardSheet {
         sheet.body.post(()->{
             if(!open())return;
             View target=focusable(key);
-            if(target==null)for(String fallback:new String[]{"guard-settings-current","guard-settings-original","guard-settings-guard","guard-local-setup","guard-repair","guard-recovery","guard-notification","guard-enable","guard-computer"}){
+            if(target==null)for(String fallback:new String[]{"guard-settings-quiet","guard-settings-original","guard-settings-guard","guard-settings-check","guard-option-0","guard-repair","guard-recovery","guard-accessibility","guard-notification","guard-enable","guard-computer"}){
                 target=focusable(fallback);
                 if(target!=null)break;
             }
@@ -110,7 +119,8 @@ final class DesktopGuardSheet {
         if(screen.equals("computer"))computer();
         else if(screen.equals("setup"))setup();
         else if(screen.equals("confirm"))confirmation();
-        else home();
+        else if(screen.equals("home"))home();
+        else options();
         if(!error.isEmpty())copy(error,false);
         if(!result.isEmpty())copy(result,true);
         sheet.prompt(screen.equals("confirm"));
@@ -121,43 +131,73 @@ final class DesktopGuardSheet {
         if(settings==null){copy("正在读取电视桌面状态",false);return;}
         boolean available=!working&&!state.optBoolean("busy");
         LinearLayout group=ui.listGroup();block(group,8,0);
-        JSONArray rows=settings.optJSONArray("rows");
-        JSONObject guard=state.optJSONObject("guard");
-        if(rows!=null)for(int i=0;i<rows.length();i++){
-            JSONObject entry=rows.optJSONObject(i);
-            if(entry==null)continue;
+        JSONArray menu=settings.optJSONArray("menu");
+        for(int i=0;menu!=null&&i<menu.length();i++){
+            JSONObject entry=menu.optJSONObject(i);
+            String id=entry.optString("id"),value=entry.optString("value"),tag="guard-settings-"+id;
             JSONObject action=entry.optJSONObject("action");
-            String tag="guard-settings-"+entry.optString("id");
-            Runnable clicked=action!=null&&action.optBoolean("enabled")?()->confirm(action,tag):null;
-            String id=entry.optString("id"),value=entry.optString("value");
-            if("guard".equals(id)&&guard!=null)value=guard.optString("label",value);
-            DesktopSettingsRow setting=row(group,entry.optString("title"),value,tag,clicked,clicked==null||available);
-            if("guard".equals(id))guardStatus(setting,value,guard==null?"":guard.optString("state"));
-            else {
-                switch(value){
-                    case "已启用": setting.statusValue(value,"circle-check",UiPalette.STATUS_SUCCESS,0xff146c2e);break;
-                    case "已禁用": setting.statusValue(value,"unplug",UiPalette.SECONDARY,0xff525b66);break;
-                    case "不可用": setting.statusValue(value,"circle-exclamation-point",UiPalette.STATUS_ERROR,0xffb3261e);break;
-                    default: setting.statusValue(value,"circle-exclamation-point",UiPalette.STATUS_WARNING,0xff7a4b00);
-                }
-                setting.statusName(entry.optString("name"));
+            Runnable click=null;
+            if(action!=null)click=()->confirm(action,tag);
+            else if(entry.has("options"))click=()->go("guard".equals(id)&&localSetup()!=null?"setup":id,"");
+            DesktopSettingsRow item=row(group,entry.optString("title"),value,tag,click,click==null||available);
+            if("guard".equals(id)){
+                String status=state.optJSONObject("guard").optString("state");
+                if(!"direct".equals(status)&&!"unconfigured".equals(status))guardStatus(item,value,status);
+            }else if("quiet".equals(id)){
+                if("已手动验证".equals(value)||"已锁定".equals(value)||"已设为默认".equals(value))
+                    item.statusValue(value,"circle-check",UiPalette.STATUS_SUCCESS,0xff146c2e);
+                else if("锁定失效".equals(value))item.statusValue(value,"circle-exclamation-point",UiPalette.STATUS_ERROR,0xffb3261e);
+                else if("等待验证".equals(value))item.statusValue(value,"circle-exclamation-point",UiPalette.STATUS_WARNING,0xff7a4b00);
             }
+            String note=entry.optString("note");
+            if(!note.isEmpty()&&!note.equals(error))copy(note,true);
         }
-        JSONObject repair=settings.optJSONObject("guardRepair");
+        String reason=settings.optString("reason");
+        if(!reason.isEmpty()&&!reason.equals(error)&&!settings.has("guardRepair"))copy(reason,true);
+        if(!available)copy("正在更改桌面设置，请稍候。",true);
+    }
+    private void options(){
+        JSONObject settings=state.optJSONObject("settings");
+        boolean guardShortcut=shortcut&&"guard".equals(screen);
+        if(guardShortcut)sheet.heading.setText("桌面守护");
+        if(guardShortcut&&settings==null){copy("正在读取电视桌面状态",false);return;}
+        JSONArray menu=settings==null?null:settings.optJSONArray("menu");
+        JSONObject entry=null;
+        for(int i=0;menu!=null&&i<menu.length();i++)
+            if(screen.equals(menu.optJSONObject(i).optString("id")))entry=menu.optJSONObject(i);
+        if(entry==null||!guardShortcut&&!entry.has("options")){copy("桌面状态已变化，请返回查看。",false);return;}
+        sheet.heading.setText(entry.optString("title"));
+        boolean available=!working&&!state.optBoolean("busy");
+        LinearLayout group=ui.listGroup();block(group,8,0);
+        if("quiet".equals(screen)){
+            JSONObject current=settings.optJSONArray("rows").optJSONObject(0);
+            row(group,"系统默认桌面",current.optString("name").isEmpty()?current.optString("value"):current.optString("name"),"",null,true);
+        }
+        if(guardShortcut){
+            String status=state.optJSONObject("guard").optString("state");
+            DesktopSettingsRow statusRow=row(group,"守护状态",entry.optString("value"),"",null,true);
+            guardStatus(statusRow,entry.optString("value"),status);
+            JSONObject direct=entry.optJSONObject("action");
+            if(direct!=null)row(group,direct.optString("title"),"","guard-option-0",()->confirm(direct,"guard-option-0"),available);
+            if(localSetup()!=null)row(group,"设置桌面守护","","guard-enable",()->go("setup","guard-accessibility"),available);
+        }
+        JSONArray actions=entry.optJSONArray("options");
+        for(int i=0;actions!=null&&i<actions.length();i++){
+            JSONObject action=actions.optJSONObject(i);String tag="guard-option-"+i;
+            row(group,action.optString("title"),"",tag,()->confirm(action,tag),available);
+        }
+        JSONObject repair="guard".equals(screen)?settings.optJSONObject("guardRepair"):null;
         if(repair!=null){
             row(group,"修复守护","","guard-repair",()->repair(false),available);
             if(repairAttempted&&repair.optBoolean("canRetry")&&repair.optBoolean("accessibilitySettings")&&!repair.optBoolean("accessibilityBound"))
                 row(group,"打开无障碍设置","","guard-repair-accessibility",()->repair(true),available);
         }
-        String recovery=settings.optString("recovery"),reason=settings.optString("reason");
-        if(repair==null&&!reason.isEmpty()&&!reason.equals(error))copy(reason,true);
+        String recovery=entry.optString("recovery");
         if(recovery.equals("system"))row(group,"设置 Quiet TV 桌面","","guard-recovery",this::system,available);
         else if(recovery.equals("authorize"))row(group,"去授权","在电视上确认","guard-recovery",this::authorize,available);
-        else if(recovery.equals("computer")&&(repair==null||repairAttempted))row(group,"通过电脑设置与恢复","","guard-recovery",()->go("computer","sheet-close"),available);
-        if(settings.optJSONObject("guardSetup")!=null)
-            row(group,"设置桌面守护","","guard-local-setup",()->go("setup","guard-accessibility"),available);
-        if(!available)copy("正在更改桌面设置，请稍候。",true);
+        else if(recovery.equals("computer")||repair!=null&&repairAttempted)row(group,"通过电脑设置与恢复","","guard-recovery",this::openComputer,available);
     }
+    private void openComputer(){parent=screen;go("computer","sheet-close");}
     private void repair(boolean openSettings){
         if(working)return;
         repairAttempted=true;
@@ -186,8 +226,8 @@ final class DesktopGuardSheet {
         if(setup.optBoolean("notificationSupported"))
             row(group,"通知使用权",setup.optBoolean("notificationAllowed")?"已授权":setup.optBoolean("notificationSettings")?"用于后台恢复":"入口不可用",
                     "guard-notification",setup.optBoolean("notificationSettings")?()->permission("notification"):null,available);
-        row(group,working?"正在设置":"启用桌面守护","","guard-enable",()->enable(setup.optString("original")),available&&allowed&&bound);
-        row(group,"通过电脑继续","","guard-computer",()->go("computer","sheet-close"),available);
+        row(group,working?"正在设置":"启用桌面守护","","guard-enable",()->enable(state.optJSONObject("settings").optJSONObject("firstSetup").optString("revision")),available&&allowed&&bound);
+        row(group,"通过电脑继续","","guard-computer",this::openComputer,available);
     }
     private void permission(String type){
         focus="guard-"+type;
@@ -198,13 +238,13 @@ final class DesktopGuardSheet {
         ui.feedback(DesktopGuardSetup.permissionPrompt(ui,type));
         error="";refresh();
     }
-    private void enable(String original){
+    private void enable(String revision){
         if(working)return;
         working=true;error="";render();
         engine.worker.execute(()->{
             try{
-                JSONObject response=engine.configureGuard(original);
-                ui.runOnUiThread(()->{working=false;if(!open())return;state=response;screen="home";focus="guard-settings-guard";
+                JSONObject response=engine.manage("setup-guard",revision,()->!destroyed);
+                ui.runOnUiThread(()->{working=false;if(!open())return;state=response;screen=shortcut?"guard":"home";focus=shortcut?"guard-option-0":"guard-settings-guard";
                     result="守护已连接。请按实体 HOME 键确认，开机和待机唤醒仍待验证。";render();refresh();});
             }catch(Exception failure){
                 ui.runOnUiThread(()->{working=false;if(!open())return;error=DesktopSwitch.message(failure);render();refresh();});
@@ -216,7 +256,8 @@ final class DesktopGuardSheet {
         ui.feedback("请在电视上确认系统调试授权。");refresh();
     }
     private void confirm(JSONObject action,String tag){
-        confirmation=action;confirmationRevision=state.optString("revision");confirmationFocus=tag;
+        parent=screen;confirmation=action;confirmationRevision=action.optString("id").startsWith("setup-")
+                ?state.optJSONObject("settings").optJSONObject("firstSetup").optString("revision"):action.optString("revision",state.optString("revision"));confirmationFocus=tag;
         screen="confirm";focus="guard-cancel";error=result="";render();
     }
     private void confirmation(){
@@ -230,9 +271,9 @@ final class DesktopGuardSheet {
     private void execute(){
         if(working||confirmation==null)return;working=true;String id=confirmation.optString("id"),revision=confirmationRevision;render();
         engine.worker.execute(()->{String failure="";JSONObject next=null;try{next=engine.manage(id,revision,()->!destroyed);}catch(Exception e){failure=DesktopSwitch.message(e);}
-            JSONObject response=next;String problem=failure;ui.runOnUiThread(()->{working=false;if(!open())return;if(response!=null)state=response;error=problem;result=response==null?"":response.optString("message");screen="home";focus=problem.isEmpty()?"":confirmationFocus;confirmation=null;render();refresh();if(!problem.isEmpty())ui.error("桌面操作未完成，请查看当前状态");else ui.success("桌面设置已更新，请按遥控器 HOME 键试一下");});});
+            JSONObject response=next;String problem=failure;ui.runOnUiThread(()->{working=false;if(!open())return;if(response!=null)state=response;awaitingSelection=response!=null&&("setup-system".equals(id)||"setup-system-settings".equals(id));error=problem;result=response==null||DesktopLock.action(id)?"":response.optString("message");screen=shortcut?"guard":"home";focus=problem.isEmpty()?"":confirmationFocus;confirmation=null;render();refresh();if(!problem.isEmpty())ui.error("桌面操作未完成，请查看当前状态");else if(DesktopLock.action(id))ui.feedback(response.optString("message"));else if(!id.startsWith("setup-"))ui.success("桌面设置已更新，请按遥控器 HOME 键试一下");});});
     }
-    private void system(){if(!MaintenanceHelpActivity.openHomeSettings(ui,"maintenance.home_settings")){go("computer","sheet-close");return;}result="请在系统设置里选择默认桌面，再按遥控器 HOME 键试一下。";refresh();render();}
+    private void system(){if(!MaintenanceHelpActivity.openHomeSettings(ui,"maintenance.home_settings")){openComputer();return;}result="请在系统设置里选择默认桌面，再按遥控器 HOME 键试一下。";refresh();render();}
     private void computer(){
         LinearLayout transfer=ui.row();transfer.setGravity(Gravity.CENTER_VERTICAL);transfer.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));transfer.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,9.6f));block(transfer,14.08f,0);
         ImageView qr=new QrCodeView(ui,ui.unit);qr.setContentDescription("电脑配置与恢复说明二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setPadding(p(5.12f),p(5.12f),p(5.12f),p(5.12f));
@@ -247,12 +288,15 @@ final class DesktopGuardSheet {
     void pause(){stop();}
     private void back(){
         if(!canGoBack())return;
-        if(screen.equals("home")){
+        if(screen.equals("home")||shortcut&&screen.equals("guard")){
             sheet.dialog.dismiss();
-        }else go("home",screen.equals("confirm")?confirmationFocus:screen.equals("setup")?"guard-local-setup":"guard-recovery");
+        }else if(screen.equals("confirm"))go(parent,confirmationFocus);
+        else if(screen.equals("computer"))go(parent,parent.equals("setup")?"guard-computer":"guard-recovery");
+        else if(shortcut&&screen.equals("setup"))go("guard","guard-enable");
+        else go("home","guard-settings-"+(screen.equals("setup")?"guard":screen));
     }
-    void save(Bundle saved){if(!open())return;Bundle value=new Bundle();value.putString("screen",screen.equals("confirm")?"home":screen);value.putString("focus",focus);saved.putBundle("desktop-guard",value);}
-    private void readState(Bundle saved){Bundle value=saved.getBundle("desktop-guard");if(value==null)return;screen=value.getString("screen","home");if(!screen.equals("computer")&&!screen.equals("setup"))screen="home";focus=value.getString("focus","");}
+    void save(Bundle saved){if(!open())return;Bundle value=new Bundle();value.putString("screen",screen.equals("confirm")?parent:screen);value.putString("parent",parent);value.putString("focus",focus);value.putBoolean("shortcut",shortcut);saved.putBundle("desktop-guard",value);}
+    private void readState(Bundle saved){Bundle value=saved.getBundle("desktop-guard");if(value==null)return;screen=value.getString("screen","home");parent=value.getString("parent","home");focus=value.getString("focus","");shortcut=value.getBoolean("shortcut");}
     void restore(Bundle saved){if(saved==null||!saved.containsKey("desktop-guard"))return;readState(saved);create();}
     private void releaseGuide(){if(guide!=null){guide.recycle();guide=null;}}
     void destroy(){destroyed=true;stop();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();}sheet=null;releaseGuide();}

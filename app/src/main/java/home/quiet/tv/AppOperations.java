@@ -39,13 +39,14 @@ final class AppOperations {
     private static final ReentrantLock MUTATION=new ReentrantLock();
     static void begin()throws IOException{if(!MUTATION.tryLock())throw new IOException("已有应用操作正在执行");}
     static void end(){MUTATION.unlock();}
+    static boolean canEnableState(int enabledSetting){return enabledSetting==2 || enabledSetting==3 || enabledSetting==4;}
     List<Action> actions(AppRepository.App app){
         ArrayList<Action> result=new ArrayList<>();
         if(!protection(app).isEmpty() || !app.verified || !app.metadataKnown)return result;
         if(presets.bootAd(app.pkg) && !presets.bootAdMatches(app.pkg,app.versionCode))return result;
         if(app.installed){
             if(app.enabled && (app.enabledSetting==0 || app.enabledSetting==1))result.add(Action.DISABLE);
-            else if(!app.enabled && app.enabledSetting==3)result.add(Action.ENABLE);
+            else if(!app.enabled && canEnableState(app.enabledSetting))result.add(Action.ENABLE);
             result.add(Action.UNINSTALL);
         }else if(app.recoverable)result.add(Action.RESTORE);
         for(Iterator<Action> it=result.iterator();it.hasNext();){
@@ -57,7 +58,7 @@ final class AppOperations {
         return result;
     }
     String explanation(AppRepository.App app,Action action){
-        if(action==Action.DISABLE)return "禁用后此应用暂时无法使用，安装和数据保留。\n可在“管理应用 → 已禁用”中重新启用。";
+        if(action==Action.DISABLE)return "禁用后此应用暂时无法使用，安装和数据保留。\n可在“应用与图标 → 已禁用”中重新启用。";
         if(action==Action.ENABLE)return "重新启用此应用；有本机禁用记录时恢复记录中的启用状态。";
         if(action==Action.RESTORE)return "系统仍保留安装包，将为当前用户恢复安装。此前删除的数据不会恢复。";
         return "将卸载此应用，并删除当前用户的应用数据。\n"+DATA_LOSS+"\n"+(app.system?"系统保留的安装包可以恢复安装，已删除的数据不会恢复。":"再次使用需要重新安装。");
@@ -81,7 +82,7 @@ final class AppOperations {
             String command=action==Action.DISABLE?adb.capabilities.disableCommand:action==Action.ENABLE?(enabled==0?adb.capabilities.defaultStateCommand:adb.capabilities.enableCommand):action==Action.UNINSTALL?adb.capabilities.uninstallCommand:adb.capabilities.restore;
             String id=UUID.randomUUID().toString();record(id,user,before,action,null,"执行前");
             adb.validateUser();if(!allowed.call())throw new InterruptedIOException("操作已取消或连接已结束");String failure="";
-            try{adb.shell(command+" --user "+user+" "+before.pkg);}catch(Exception e){failure=e.getMessage()==null?e.toString():e.getMessage();}
+            try{adb.shell(adb.formatPackageCommand(command,user,before.pkg));}catch(Exception e){failure=e.getMessage()==null?e.toString():e.getMessage();}
             AppRepository.App after;
             try{adb.validateUser();after=repository.find(adb,before.pkg);}
             catch(Exception e){record(id,user,before,action,null,"结果不明");throw new IOException("连接中断，结果未确认。请重新连接查询，不要重复操作",e);}

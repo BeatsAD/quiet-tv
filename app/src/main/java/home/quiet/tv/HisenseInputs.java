@@ -13,7 +13,13 @@ final class HisenseInputs {
     static final ComponentName SOURCE=new ComponentName("com.jamdeo.tv.service","com.jamdeo.tv.service.SourceService");
     static final ComponentName TRANSITION=new ComponentName("com.hisense.tv.tiletransition","com.hisense.tv.tiletransition.TileTransitionService");
     static final String ACTION="com.jamdeo.tv.policy.SILO_SWITCH_EVENT",EXTRA="silo_input_src_id";
+    private static final Pattern HDMI_PORT=Pattern.compile("HDMI\\s*[-_]?\\s*([1-9][0-9]*)(?:$|[^0-9])",Pattern.CASE_INSENSITIVE);
     private static Connection connection;
+    static String parseHdmiPort(String raw){
+        if(raw==null)return "";
+        Matcher match=HDMI_PORT.matcher(raw.trim());
+        return match.find()?match.group(1):"";
+    }
     static boolean callable(Context context){
         for(ComponentName component:new ComponentName[]{SOURCE,TRANSITION})try{
             ServiceInfo info=context.getPackageManager().getServiceInfo(component,0);
@@ -43,13 +49,13 @@ final class HisenseInputs {
                 if(!worker||System.nanoTime()>=deadline)return Collections.emptyList();
                 Thread.sleep(50);
             }while(true);
-            ArrayList<VendorTvInputs.Source> result=new ArrayList<>();Set<Integer> seen=new HashSet<>();Pattern hdmi=Pattern.compile("HDMI\\s*([1-9][0-9]*)",Pattern.CASE_INSENSITIVE);
+            ArrayList<VendorTvInputs.Source> result=new ArrayList<>();Set<Integer> seen=new HashSet<>();
             for(Object item:ports){
                 if(!(item instanceof Integer)||(Integer)item<=0||!seen.add((Integer)item))continue;
                 Object value=name.invoke(manager,item);if(!(value instanceof String))continue;
-                Matcher match=hdmi.matcher(((String)value).trim());if(!match.matches())continue;
+                String port=parseHdmiPort((String)value);if(port.isEmpty())continue;
                 int id=(Integer)item;Intent intent=new Intent(ACTION).setPackage(TRANSITION.getPackageName()).putExtra(EXTRA,id);
-                result.add(new VendorTvInputs.Source("HDMI "+match.group(1),intent,null,"hisense:"+id,TRANSITION.getPackageName(),VendorTvInputs.TYPE_HDMI));
+                result.add(new VendorTvInputs.Source("HDMI "+port,intent,null,"hisense:"+id,TRANSITION.getPackageName(),VendorTvInputs.TYPE_HDMI));
             }
             return result;
         }catch(InterruptedException cancelled){Thread.currentThread().interrupt();return Collections.emptyList();}

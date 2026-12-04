@@ -141,8 +141,8 @@ final class LiquidGlassLens {
             perimeter.getPosTan(i * length / steps, point, tangent);
             // The outline runs clockwise in screen coordinates. Its left normal points inward.
             float nx = -tangent[1], ny = tangent[0];
-            float facing = (nx * .55f + ny * .84f);
-            float glow = .10f + .80f * Math.max(0, facing) + .36f * Math.max(0, -facing);
+            float vertical = Math.abs(ny);
+            float glow = .03f + (ny > 0 ? .54f : .49f) * vertical * vertical * (float)Math.sqrt(vertical);
             for (int j = 0; j < rings; j++) {
                 int v = i * rings + j, offset = v * 2;
                 float depth = DEPTH[j], inward = transmissionWidth * depth;

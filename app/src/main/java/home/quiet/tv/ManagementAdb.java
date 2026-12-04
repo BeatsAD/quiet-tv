@@ -16,7 +16,14 @@ final class ManagementAdb {
     final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners=new CopyOnWriteArrayList<>();
-    private final Runnable dispatch=()->{for(Listener listener:listeners)listener.changed();};
+    private boolean wasConnected;
+    private final Runnable dispatch=this::dispatchChanges;
+    private void dispatchChanges(){
+        boolean connected=state()==AdbConnectionKeeper.State.CONNECTED;
+        if(connected&&!wasConnected)DesktopSwitch.get(context).checkLock();
+        wasConnected=connected;
+        for(Listener listener:listeners)listener.changed();
+    }
     private final Runnable authorizationTick=new Runnable(){public void run(){if(!waitingAuthorization()||listeners.isEmpty())return;dispatch.run();main.postDelayed(this,1000);}};
     private final AdbConnectionKeeper keeper;
     private final Context context;
@@ -25,8 +32,10 @@ final class ManagementAdb {
         this.context=context;preferences=context.getSharedPreferences("adb",0);
         adb=new AdbController(context,value->progressChanged());
         keeper=new AdbConnectionKeeper(new AdbConnectionKeeper.Client(){
-            public boolean available(){
+            public boolean available(boolean existing){
                 if(!HomeGuardState.unlocked(context))return false;
+                // Only an existing, opted-in connection may be verified while the switch reads zero.
+                if(existing && HomeGuardAdb.ready(context))return true;
                 try{return (Build.VERSION.SDK_INT>=17?Api17.enabled(context):Settings.Secure.getInt(context.getContentResolver(),"adb_enabled",-1))!=0;}
                 catch(SecurityException unknown){return true;} // The verified protocol remains authoritative.
             }
@@ -50,7 +59,8 @@ final class ManagementAdb {
     }
     void request(){keeper.request();}
     void request(String trigger){keeper.request(trigger);}
-    void requestFromSettings(){keeper.requestFromSettings();}
+    void requestFromSettings(){refreshStatus();keeper.requestFromSettings();}
+    void refreshStatus(){main.removeCallbacks(dispatch);main.post(dispatch);}
     void requestAuthorization(){preferences.edit().putBoolean("managementPaused",false).apply();HomeGuardAdb.observeSettings(context,"management_resume");keeper.requestAuthorization();}
     void pause(){preferences.edit().putBoolean("managementPaused",true).apply();HomeGuardAdb.observeSettings(context,"management_pause");keeper.pause();}
     void check(){keeper.checkConnected();main.removeCallbacks(dispatch);main.post(dispatch);}
@@ -58,13 +68,13 @@ final class ManagementAdb {
     AdbConnectionKeeper.State state(){return keeper.state();}
     String detail(){return keeper.detail();}
     boolean paused(){return keeper.paused();}
-    private void progressChanged(){main.removeCallbacks(dispatch);main.post(dispatch);main.removeCallbacks(authorizationTick);if(waitingAuthorization()&&!listeners.isEmpty())main.postDelayed(authorizationTick,1000);}
+    private void progressChanged(){refreshStatus();main.removeCallbacks(authorizationTick);if(waitingAuthorization()&&!listeners.isEmpty())main.postDelayed(authorizationTick,1000);}
     boolean waitingAuthorization(){return adb!=null&&state()==AdbConnectionKeeper.State.CONNECTING&&adb.waitingAuthorization();}
     int authorizationSeconds(){return waitingAuthorization()?adb.authorizationSeconds():0;}
     boolean timedOut(){return !paused()&&state()==AdbConnectionKeeper.State.DISCONNECTED&&adb.connectionTimedOut();}
     String tone(){
         if(state()==AdbConnectionKeeper.State.CONNECTED)return "success";
-        if(waitingAuthorization())return "warning";
+        if(waitingAuthorization() || HomeGuardAdb.limited(context))return "warning";
         if(state()==AdbConnectionKeeper.State.CONNECTING)return "progress";
         return !paused()&&(timedOut()||adb.failure()!=AdbController.Failure.NONE)?"error":"neutral";
     }
@@ -74,6 +84,10 @@ final class ManagementAdb {
         return timedOut()?"连接超时":!paused()&&adb.failure()!=AdbController.Failure.NONE?"连接失败":"未连接";
     }
     String description(){
+        String status=connectionDescription();
+        return HomeGuardAdb.limited(context)?status+" "+HomeGuardAdb.WARNING:status;
+    }
+    private String connectionDescription(){
         if(state()==AdbConnectionKeeper.State.CONNECTED)return "Quiet TV 已连接当前电视。";
         if(waitingAuthorization())return "请在电视的系统调试授权窗口选择允许。电脑已获授权，不代表 Quiet TV 已获授权。";
         if(state()==AdbConnectionKeeper.State.CONNECTING)return adb.stage()==AdbController.Stage.HANDSHAKE?"正在核对 Quiet TV 已有的本机 ADB 授权。":"正在连接并核对当前电视与用户。";
@@ -83,7 +97,7 @@ final class ManagementAdb {
     }
     int port(){int actual=adb.connectedPort();return actual>0?actual:preferences.getInt("port",5555);}
     String debugging(){
-        if(state()==AdbConnectionKeeper.State.CONNECTED)return "已开启";
+        if(HomeGuardAdb.limited(context))return "反复关闭";
         try{
             int enabled=Build.VERSION.SDK_INT>=17?Api17.value(context):Settings.Secure.getInt(context.getContentResolver(),"adb_enabled",-1);
             return enabled==1?"已开启":"待确认";

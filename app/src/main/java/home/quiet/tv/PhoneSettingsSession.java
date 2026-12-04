@@ -64,9 +64,15 @@ final class PhoneSettingsSession {
             fallback="home".equals(launcher.optString("greeting"))?(chinese?"欢迎回家":"Welcome home"):"";
         }catch(JSONException problem){throw new IOException("桌面配置不可用",problem);}
         boolean language=chinese;
-        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire);
+        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
         candidate.listen();
         return candidate;
+    }
+    private void handleServerBroken(int job){
+        synchronized(stateLock){
+            if(job!=generation||server==null)return;
+        }
+        start();
     }
     private String lanOrLoopbackAddress(){
         String network=WallpaperUploadPanel.lanAddress(context);

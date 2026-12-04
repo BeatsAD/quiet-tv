@@ -9,6 +9,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 
@@ -126,6 +127,19 @@ final class VendorTvInputs {
         catch(RuntimeException failure){discovery.failed=true;return false;}
     }
     private boolean permitted(String permission){return permission==null || context.getPackageManager().checkPermission(permission,context.getPackageName())==PackageManager.PERMISSION_GRANTED;}
+    static String skyworthKey(String authority,String value,int ordinal,boolean duplicated){
+        return duplicated?authority+":"+value+":"+ordinal:authority+":"+value;
+    }
+    static List<String> skyworthKeys(String authority,List<String> names,List<Integer> ordinals){
+        HashMap<String,Integer> counts=new HashMap<>();
+        for(String value:names)counts.put(value,counts.containsKey(value)?counts.get(value)+1:1);
+        ArrayList<String> keys=new ArrayList<>(names.size());
+        for(int i=0;i<names.size();i++){
+            String value=names.get(i);
+            keys.add(skyworthKey(authority,value,ordinals.get(i),counts.get(value)>1));
+        }
+        return keys;
+    }
     private List<Source> skyworth(boolean sdk){
         ArrayList<Source> sources=new ArrayList<>();
         try{
@@ -135,16 +149,26 @@ final class VendorTvInputs {
             try(Cursor cursor=context.getContentResolver().query(Uri.parse("content://"+authority+"/system/source_list"),columns,null,null,null)){
                 if(cursor==null){discovery.failed=true;DiagnosticLog.info("input.vendor.query","provider="+authority+" result=null_cursor");return sources;}
                 int name=cursor.getColumnIndexOrThrow("sourceName"),index=cursor.getColumnIndexOrThrow("sourceIndex"),display=cursor.getColumnIndexOrThrow("displayName");
+                int signalColumn=sdk?cursor.getColumnIndexOrThrow("signalState"):-1;
                 HashSet<String> seen=new HashSet<>();
+                ArrayList<String> names=new ArrayList<>(),labels=new ArrayList<>();
+                ArrayList<Integer> ordinals=new ArrayList<>(),signals=new ArrayList<>();
                 while(cursor.moveToNext()){
                     String value=cursor.getString(name);if(value==null || value.isEmpty())continue;
                     int ordinal=cursor.getInt(index);if(!seen.add(value+":"+ordinal))continue;
                     String label=cursor.getString(display);if(label==null || label.isEmpty())label=value;
+                    names.add(value);ordinals.add(ordinal);labels.add(label);
+                    if(sdk)signals.add(cursor.getInt(signalColumn));
+                }
+                List<String> keys=skyworthKeys(authority,names,ordinals);
+                for(int i=0;i<names.size();i++){
+                    String value=names.get(i),label=labels.get(i),key=keys.get(i);
+                    int ordinal=ordinals.get(i);
                     Bundle data=new Bundle();data.putString("name",value);data.putInt("index",ordinal);
                     if(sdk){
-                        data.putString("displayname",label);data.putInt("signal",cursor.getInt(cursor.getColumnIndexOrThrow("signalState")));
-                        sources.add(new Source(label,new Intent().setComponent(SKY_PLAYER).putExtra("source",data),null,authority+":"+value,"com.skyworth.tv",sourceType(value)));
-                    }else sources.add(new Source(label,null,data,authority+":"+value,"com.skyworth.tv",sourceType(value)));
+                        data.putString("displayname",label);data.putInt("signal",signals.get(i));
+                        sources.add(new Source(label,new Intent().setComponent(SKY_PLAYER).putExtra("source",data),null,key,"com.skyworth.tv",sourceType(value)));
+                    }else sources.add(new Source(label,null,data,key,"com.skyworth.tv",sourceType(value)));
                 }
             }
             if(sources.isEmpty())discovery.empty=true;

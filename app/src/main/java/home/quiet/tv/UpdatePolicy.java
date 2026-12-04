@@ -8,12 +8,19 @@ final class UpdatePolicy {
     }
     static boolean nearlyDone(long downloaded,long total){return total>0&&(downloaded>=total-total/20||total-downloaded<=512*1024);}
     static final class Speed {
+        private final long initialAt,initialBytes;
         private long started,bytes;private int slow;
-        Speed(long now,long downloaded){started=now;bytes=downloaded;}
+        Speed(long now,long downloaded){initialAt=now;initialBytes=downloaded;started=now;bytes=downloaded;}
         boolean switchSource(long now,long downloaded,long total){
-            long elapsed=now-started;if(elapsed<5000)return false;
-            slow=(downloaded-bytes)*1000/Math.max(1,elapsed)<100*1024?slow+1:0;started=now;bytes=downloaded;
-            return slow>=3&&!nearlyDone(downloaded,total);
+            if(nearlyDone(downloaded,total))return false;
+            long elapsed=now-started;
+            if(elapsed>=3000){
+                slow=(downloaded-bytes)*1000/Math.max(1,elapsed)<250*1024?slow+1:0;
+                started=now;bytes=downloaded;
+            }
+            long totalElapsed=now-initialAt;
+            boolean overallSlow=totalElapsed>=8000&&(downloaded-initialBytes)*1000/Math.max(1,totalElapsed)<200*1024;
+            return slow>=2||overallSlow;
         }
     }
 }

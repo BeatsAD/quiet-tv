@@ -87,7 +87,7 @@ def operation(tool, arguments):
                 'source-test': 'input-test', 'source-observe': 'input-test', 'source-observe-stop': 'input-test',
                 'source-cancel': 'input-test', 'source-confirm': 'input', 'source-restore': 'input',
                 'input-open': 'test', 'profile-set': 'input', 'profile-reset': 'input',
-                'repair': 'home', 'management-config': 'adb', 'disable': 'manage',
+                'repair': 'home', 'confirm-original': 'home', 'management-config': 'adb', 'disable': 'manage',
                 'restore': 'restore', 'restore-app': 'restore', 'pause': 'restore'}.get(arguments[0], 'unknown')
     action = option(arguments, '--action', 'inspect')
     if action == 'inspect':

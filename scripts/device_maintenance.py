@@ -656,6 +656,22 @@ def run(args, adb, journal):
         journal.event("adb_guard_configured", result=result)
         print(json.dumps(saved, ensure_ascii=False, indent=2))
         print("本机 ADB 守护配置已保存；连接授权、真实前台跳转、实体 HOME、断开电脑后的开机及唤醒尚未验收。")
+    elif args.action == "confirm-original":
+        first = snapshot.get("firstSetup", {})
+        home = guard.canonical_home(args.home or "")
+        if not first.get("chooser") or not any(a["id"].startswith("setup-original-") and a["original"] == home
+                                               for a in first.get("actions", [])):
+            raise ValueError("仅可确认当前选择器下列出的原桌面候选，请先 inspect 核对")
+        print("记录用户确认的原桌面 " + home + "，保留此前未选定默认 HOME 的记录，不切换桌面。")
+        if args.apply:
+            unchanged_user(adb, args.user)
+            result = inspect(adb, args.package, args.user, "confirm_original", home=home,
+                             extras={"revision": first["revision"]})
+            if not same_scope(snapshot, result) or result.get("originalHome") != home or not result.get("originalUsable"):
+                raise ValueError("原桌面记录未确认，请重新检查")
+            journal.event("original_confirmed", home=home)
+        else:
+            print("仅预览，未写入。")
     elif args.action == "management-config":
         if "daily-app-management-v1" not in snapshot.get("capabilities", []):
             raise ValueError("已安装 APK 尚不支持日常应用管理配置")
@@ -726,7 +742,7 @@ def run(args, adb, journal):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("management-config", "inspect", "repair", "pause", "restore", "disable", "restore-app", "input-list", "input-open", "profile-get", "profile-set", "profile-reset", "entry-list", "entry-status", "entry-test", "entry-confirm") + SOURCE_ACTIONS)
+    parser.add_argument("action", choices=("management-config", "confirm-original", "inspect", "repair", "pause", "restore", "disable", "restore-app", "input-list", "input-open", "profile-get", "profile-set", "profile-reset", "entry-list", "entry-status", "entry-test", "entry-confirm") + SOURCE_ACTIONS)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--user", required=True, type=int)
     parser.add_argument("--package", default=tcl.PACKAGE, choices=(tcl.PACKAGE, "com.ts.launcher", "com.coocaa.quiettv"))
@@ -754,15 +770,15 @@ def main():
     parser.add_argument("--native-observer", action="store_true", help="已确认默认 HOME 被厂商绕过，补充原桌面观察")
     parser.add_argument("--adb-guard", action="store_true", help="显式配置 API19 本机 ADB 桌面守护")
     parser.add_argument("--window-guard", action="store_true", help="显式配置 API18 无障碍窗口桌面守护")
-    parser.add_argument("--home", help="窗口守护或 adb-guard 使用的实际原桌面完整组件")
+    parser.add_argument("--home", help="确认原桌面或配置守护使用的完整组件")
     parser.add_argument("--adb", default="adb")
     args = parser.parse_args()
     if args.user < 0 or args.target and not re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+", args.target):
         parser.error("用户或包名无效")
     if (args.adb_guard or args.window_guard) and (args.action != "repair" or args.native_observer) or args.adb_guard and args.window_guard:
         parser.error("--adb-guard 与 --window-guard 仅用于 repair，不互相叠加或与 --native-observer 混用")
-    if args.home and not (args.adb_guard or args.window_guard) or args.window_guard and args.port is not None:
-        parser.error("--home 仅用于指定守护；--window-guard 不配置本机 ADB 端口")
+    if args.home and not (args.adb_guard or args.window_guard or args.action == "confirm-original") or args.window_guard and args.port is not None:
+        parser.error("--home 仅用于确认原桌面或指定守护；--window-guard 不配置本机 ADB 端口")
     if args.action in ("disable", "restore-app") and not args.target:
         parser.error("需要 --target 指定单个应用")
     if args.action == "restore-app" and not args.from_record:

@@ -10,7 +10,7 @@ import android.widget.*;
 
 /** Shared presentation for application visibility, cover and package confirmations. */
 final class AppActionConfirmationUi {
-    static final String HIDE="隐藏此应用在 Quiet TV 桌面上的入口。\n应用和数据保留，可在“管理应用 → 隐藏应用”中恢复显示。";
+    static final String HIDE="隐藏此应用在 Quiet TV 桌面上的入口。\n应用和数据保留，可在“应用与图标 → 隐藏应用”中恢复显示。";
     static final String RESTORE_COVER="恢复应用自带封面，移除当前自定义封面。\n应用数据保留。";
 
     static void content(ManagementUi ui,ManagementUi.Sheet sheet,String pkg,String name,String description,boolean destructive){

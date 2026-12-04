@@ -141,6 +141,14 @@ final class SourceToolsSheet {
         }
         return true;
     }
+    static String emptySourceHint(JSONObject channels){
+        if(channels!=null)for(String key:new String[]{"standard","vendor","panels"}){
+            JSONObject item=channels.optJSONObject(key);
+            if(item!=null&&"RESTRICTED".equals(item.optString("state")))
+                return "系统限制第三方访问信号源，可使用遥控器信号源键，或在诊断与反馈中辅助识别";
+        }
+        return "当前固件未开放可用信号源接口，可使用遥控器信号源键，或在诊断与反馈中辅助识别";
+    }
     private String searchBody(String target){
         String state=snapshot.optString("searchState");
         boolean searching=state.equals("SEARCHING");
@@ -159,11 +167,19 @@ final class SourceToolsSheet {
         String searchError=snapshot.optString("error");
         if(state.equals("TIMEOUT"))copy(snapshot.optString("stage","搜索超时"),true);
         if(!searchError.isEmpty())copy(searchError,true);
-        else if(!searching&&groups.isEmpty()&&!state.equals("TIMEOUT"))sheet.emptyListMessage("暂未找到可配置的信号源。");
-        Button retryButton=retry?action(actions(),"重新检测",SEARCH_RETRY,this::search,groups.isEmpty()):null;
+        else if(!searching&&groups.isEmpty()&&!state.equals("TIMEOUT")){
+            sheet.emptyListMessage("暂未找到可配置的信号源。");
+            copy(emptySourceHint(snapshot.optJSONObject("channels")),true);
+        }
+        Button diagnosticsButton=null,retryButton=null;
+        if(retry){
+            LinearLayout bar=actions();
+            if(groups.isEmpty())diagnosticsButton=action(bar,"诊断与反馈","source-search-diagnostics",()->go("diagnostics","source-observe"),false);
+            retryButton=action(bar,"重新检测",SEARCH_RETRY,this::search,groups.isEmpty());
+        }
 
         if(searching||busy)return target;
-        wireSourceGrid(cards,retryButton);
+        wireSourceGrid(cards,diagnosticsButton,retryButton);
         boolean initial=focusFirstSearchResult&&target.equals("sheet-close");
         focusFirstSearchResult=false;
         if(!initial&&sheet.box.findViewWithTag(target)!=null)return target;
@@ -204,9 +220,16 @@ final class SourceToolsSheet {
         }
         return cards;
     }
-    private void wireSourceGrid(List<Button> cards,Button retry){
+    private void wireSourceGrid(List<Button> cards,Button diagnosticsButton,Button retry){
         if(cards.isEmpty()){
-            if(retry!=null){close.setNextFocusDownId(retry.getId());retry.setNextFocusUpId(close.getId());}
+            if(retry!=null){
+                close.setNextFocusDownId(retry.getId());retry.setNextFocusUpId(close.getId());
+                if(diagnosticsButton!=null){
+                    diagnosticsButton.setNextFocusUpId(close.getId());
+                    diagnosticsButton.setNextFocusRightId(retry.getId());
+                    retry.setNextFocusLeftId(diagnosticsButton.getId());
+                }
+            }
             return;
         }
         int last=cards.size()-1;

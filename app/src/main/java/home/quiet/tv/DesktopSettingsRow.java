@@ -222,7 +222,7 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
     void textSizes(float titleSize,float valueSize){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,titleSize*ui.unit);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,valueSize*ui.unit);}
     void available(boolean enabled){setEnabled(enabled);setAlpha(ui.unifiedSettings()?1f:enabled?1f:.55f);}
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info){super.onInitializeAccessibilityNodeInfo(info);info.setClassName(checkable?Switch.class.getName():Button.class.getName());info.setCheckable(checkable);if(checkable)info.setChecked(checked);}
-    private static final class Toggle extends Drawable {
+    static final class Toggle extends Drawable {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final RectF track=new RectF();final boolean settings,child;
         final GlassStyle glassStyle;
         LiquidSwitchLens lens;
@@ -270,7 +270,8 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
             Rect r=getBounds();
             if(liquid()){
                 if(lens==null)lens=new LiquidSwitchLens();
-                lens.draw(c,r,motion==null?progress:motion.position(),motion==null?0:motion.size(),focused,enabled);
+                lens.draw(c,r,motion==null?progress:motion.position(),motion==null?0:motion.size(),
+                        motion==null?1:motion.widthScale(),motion==null?1:motion.heightScale(),focused,enabled);
                 return;
             }
             int save=c.save();c.translate(r.left,r.top);

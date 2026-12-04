@@ -103,6 +103,52 @@ final class DesktopManagementState {
         String currentStatus=currentName.isEmpty()?"无法确认":(own||"quiet".equals(desktop))&&!quietUsable?"不可用":"已启用";
         JSONObject settings=settings(actions,desktop,currentName,currentStatus,originalName,originalStatus,state,label,phase,runtime,problem);
         settings.put("guardRepair",repair);
+        JSONObject first=!incomplete&&"quiet".equals(phase)&&(record==null||"quiet".equals(record.optString("phase")))
+                ?runtime.optJSONObject("firstSetup"):null;
+        if(first==null&&runtime.has("firstSetup"))settings.remove("guardSetup");
+        if(first!=null){
+            JSONArray rows=settings.getJSONArray("rows"),choices=first.getJSONArray("choices");
+            JSONObject current=rows.getJSONObject(0),original=rows.getJSONObject(1);
+            if(first.optBoolean("chooser")){
+                current.put("title","系统默认桌面").put("value","尚未设置").put("name","");
+                desktopLabel="尚未设置";hint="请选择默认桌面，或确认原桌面后设置守护。";
+            }else if(!own&&!first.optString("label").isEmpty()){
+                desktopLabel=first.getString("label");hint="可将 Quiet TV 设为默认桌面。";
+                current.put("name",desktopLabel).put("value","已启用");
+            }
+            boolean choose=first.optString("original").isEmpty()&&choices.length()>0;
+            if(choose)original.put("value","待确认").put("name",choices.length()==1?choices.getJSONObject(0).getString("label"):"");
+            else if(!first.optString("label").isEmpty())original.put("value","已启用").put("name",first.getString("label"));
+            settings.put("firstSetup",first).put("guardSetup",runtime.optJSONObject("guardSetup"));
+            if(own)hint="请验证遥控器 HOME、开机和唤醒。";
+            if(!own||choose){
+                message="";
+                String note=choose&&choices.length()>1?"请先确认电视原桌面。":choices.length()==0?(first.optBoolean("stockDisabled")?"检测到电视原桌面已被禁用，请先恢复原桌面或通过系统选择默认桌面。":"未识别到可恢复的原桌面，请保留现有桌面。"):"";
+                settings.put("recovery","computer").put("reason",note);
+            }
+        }
+        // A working relay does not make Quiet TV the system default.
+        JSONObject current=settings.getJSONArray("rows").getJSONObject(0);
+        if(runtime.has("homeKnown")){
+            boolean known=runtime.optBoolean("homeKnown");
+            current.put("title","系统默认桌面").put("name",own?"Quiet TV":known?runtime.optString("systemHomeLabel"):"")
+                    .put("value",known?"已启用":runtime.optBoolean("chooser")?"尚未设置":"无法确认");
+        }
+        JSONObject lock=runtime.optJSONObject("lock");
+        if(lock!=null){
+            settings.put("lock",lock);
+            JSONObject original=settings.getJSONArray("rows").getJSONObject(1);
+            if(!lock.optString("originalLabel").isEmpty())
+                original.put("name",lock.getString("originalLabel")).put("value","已启用");
+            JSONObject restore=original.optJSONObject("action");
+            if(restore!=null&&restore.optBoolean("enabled")&&"stock".equals(restore.optString("id"))){
+                original.remove("action");
+                if(lock.optBoolean("active"))restore.put("explanation","解除锁定并暂停守护，恢复已记录的电视原桌面。");
+                settings.put("restore",restore);
+            }
+            if(lock.has("toggle"))settings.getJSONArray("rows").put(setting("lock","锁定为默认桌面",lock.getString("value"),lock.getJSONObject("toggle")).put("name",""));
+        }
+        settings.put("menu",menu(settings,own,state,label));
         return out.put("presentationVersion",1).put("mainDesktop",new JSONObject().put("id",desktop).put("label",desktopLabel).put("hint",hint)
                 .put("systemHome",runtime.optString("systemHome")).put("source","system_and_route"))
             .put("guard",new JSONObject().put("state",state).put("label",label).put("needed",needed).put("reason",runtime.optString("problem")))
@@ -110,6 +156,68 @@ final class DesktopManagementState {
             .put("summary","direct".equals(state)?"Quiet TV 已设为默认":desktopLabel+"  "+label).put("mode",desktopLabel).put("verification",verification)
             .put("canVerify",runtime.optBoolean("canVerify")&&!incomplete).put("systemSelection",runtime.optBoolean("systemSelection"))
             .put("operation",pending==null?new JSONObject():pending).put("message",message);
+    }
+    // Both clients use the same three destinations. Keep the actual system HOME in rows
+    // for diagnostics even when guard handover makes Quiet TV the visible desktop.
+    private static JSONArray menu(JSONObject settings,boolean own,String guardState,String guardLabel)throws JSONException{
+        JSONArray rows=settings.getJSONArray("rows");
+        JSONObject current=rows.getJSONObject(0),original=rows.getJSONObject(1),guard=rows.getJSONObject(2);
+        JSONObject first=settings.optJSONObject("firstSetup"),lock=settings.optJSONObject("lock");
+        JSONObject toggle=lock==null?null:lock.optJSONObject("toggle");
+        boolean active=lock!=null&&lock.optBoolean("active");
+        JSONArray quietActions=new JSONArray(),originalActions=new JSONArray(),guardActions=new JSONArray();
+        if(lock!=null){
+            addEnabled(quietActions,lock.optJSONObject("reapply"));
+            addEnabled(quietActions,lock.optJSONObject("verify"));
+        }
+        if(toggle!=null){
+            JSONObject action=new JSONObject(toggle.toString());
+            if(!own&&!active)action.put("title","设为默认并锁定");
+            quietActions.put(action);
+        }
+        addEnabled(quietActions,current.optJSONObject("action"));
+        addEnabled(originalActions,settings.optJSONObject("restore"));
+        addEnabled(guardActions,guard.optJSONObject("action"));
+        JSONArray choices=first==null?null:first.optJSONArray("actions");
+        for(int i=0;choices!=null&&i<choices.length();i++){
+            JSONObject action=new JSONObject(choices.getJSONObject(i).toString());
+            String id=action.getString("id");
+            if("setup-system".equals(id))action.put("title","通过系统选择默认桌面");
+            if("setup-connect".equals(id)||"setup-adb".equals(id)){
+                if(active)continue;
+                action.put("title","通过 ADB 设为默认（不锁定）");
+            }
+            addEnabled(id.startsWith("setup-original-")?originalActions:quietActions,action);
+        }
+        String recovery=settings.optString("recovery");
+        boolean repair=settings.has("guardRepair"),setup=settings.has("guardSetup");
+        boolean issue=repair||"review".equals(guardState)||"disconnected".equals(guardState)||"authorization".equals(guardState);
+        String value=active?lock.getString("value"):own?"已设为默认":toggle!=null?"设为默认并锁定":
+                quietActions.length()>0?"设为默认":"已启用".equals(current.optString("value"))?"未设为默认":current.optString("value");
+        boolean failed="锁定失效".equals(value);
+        String stock=original.optString("name"),status=original.optString("value");
+        if(!"已启用".equals(status)||stock.isEmpty())stock=stock.isEmpty()?status:stock+"  "+status;
+        boolean stockHelp=original.has("action")&&!recovery.isEmpty();
+        boolean quietHelp=!stockHelp&&!recovery.isEmpty()&&(!active||failed||issue);
+        JSONObject quiet=destination("quiet","Quiet TV 桌面",value,quietActions,quietHelp);
+        if(quietHelp)quiet.put("recovery",recovery);
+        if(lock!=null)quiet.put("note",lock.optString("reason"));
+        JSONObject stockRow=destination("original","电视原桌面",stock,originalActions,stockHelp);
+        if(stockHelp)stockRow.put("recovery",recovery);
+        JSONArray result=new JSONArray().put(quiet).put(stockRow)
+                .put(destination("guard","桌面守护","unconfigured".equals(guardState)?"未开启":guardLabel,guardActions,setup||repair));
+        if(lock!=null&&(failed||issue||lock.optBoolean("needsCheck")||"无法确认".equals(value)))
+            result.put(setting("check","重新检查桌面状态","",lock.optJSONObject("check")));
+        return result;
+    }
+    private static void addEnabled(JSONArray list,JSONObject action)throws JSONException{
+        if(action!=null&&action.optBoolean("enabled"))list.put(action);
+    }
+    private static JSONObject destination(String id,String title,String value,JSONArray choices,boolean extra)throws JSONException{
+        if(!extra&&choices.length()==1)return setting(id,title,value,choices.getJSONObject(0));
+        JSONObject row=setting(id,title,value,null);
+        if(extra||choices.length()>0)row.put("options",choices);
+        return row;
     }
     private static JSONObject settings(JSONArray actions,String desktop,String currentName,String currentStatus,
                                        String originalName,String originalStatus,String guardState,String guardLabel,

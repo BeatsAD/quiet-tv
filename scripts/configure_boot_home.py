@@ -13,6 +13,20 @@ import install_tcl as tcl
 from home_capabilities import real_home
 from verify_install import HOME, HOME_ARGS, component, help_text, resolver
 
+CHOOSER = 'android/com.android.internal.app.ResolverActivity'
+
+
+def confirmed_stock(adb, user, *, restoring=False):
+    import device_maintenance as maintenance
+    snapshot = maintenance.inspect(adb, tcl.PACKAGE, user)
+    stock = snapshot.get('originalHome', '')
+    first = snapshot.get('firstSetup', {})
+    if (not real_home(stock) or stock.split('/')[0] == tcl.PACKAGE or not snapshot.get('originalUsable')
+            or not restoring and (not first.get('chooser') or first.get('original') != stock)):
+        raise ValueError('系统尚未选定 HOME。请先在桌面管理确认原桌面，或用 device_maintenance.py inspect 核对候选后执行 confirm-original，再重新预览。')
+    return stock
+
+
 VIDAA = 'persist.vt.use_home_pkg'
 STOCK = 'com.jamdeo.tv.vod'
 EARLY_HOME = tcl.PACKAGE + '/' + tcl.PACKAGE + '.BootHomeActivity'
@@ -141,10 +155,11 @@ def prepare(adb, user, tools, apk, journal):
     before = component(adb.shell(*resolver(adb, device['sdk'], user)))
     if HOME not in homes:
         raise NoNativeRoute('Quiet TV 不在本机 HOME 候选中，可独立评估已有兼容守护')
-    if before not in homes or not real_home(before):
+    stock = confirmed_stock(adb, user) if before == CHOOSER else before
+    if stock not in homes or not real_home(stock):
         raise ValueError('目标 HOME 候选或原默认 HOME 未确认，未修改电视')
     journal.event('boot_baseline', device=device, home_before=before, target_package=package,
-                  original_package=adb.shell('dumpsys', 'package', before.split('/')[0]))
+                  original_package=adb.shell('dumpsys', 'package', stock.split('/')[0]))
     steps = []
     vendor = ' '.join(adb.shell('getprop', key) for key in ('ro.product.brand', 'ro.product.manufacturer')).lower().split()
     stock_homes = {h for h in homes if h.startswith(STOCK + '/')}
@@ -164,6 +179,9 @@ def prepare(adb, user, tools, apk, journal):
         steps.append({'kind': 'home', 'before': before, 'after': HOME})
     plan = {'schemaVersion': 1, 'device': device, 'apkSha256': metadata['sha256'],
             'homeBefore': before, 'route': route, 'steps': steps}
+    if before == CHOOSER:
+        plan['confirmedStock'] = stock
+        print('原先未选定 HOME。恢复时可切换至已确认的原桌面 ' + stock + '，不会将系统选择器写为默认桌面。')
     journal.event('boot_plan', plan=plan)
     print('开机桌面计划：' + json.dumps(plan, ensure_ascii=False))
     return plan, setter
@@ -222,6 +240,8 @@ def ensure_boot_entry(adb, device, journal, required=False):
 def apply_plan(adb, plan, setter, journal):
     device = plan['device']
     check_device(adb, device)
+    if plan.get('homeBefore') == CHOOSER and confirmed_stock(adb, device['user']) != plan.get('confirmedStock'):
+        raise ValueError('原桌面记录已变化，请重新预览')
     for step in plan['steps']:
         if read_step(adb, step, device) != step['before']:
             raise ValueError('执行前状态变化，请重新预览')
@@ -304,7 +324,13 @@ def restore(adb, user, path, journal, apply=False):
         raise ValueError('记录格式或用户不匹配')
     check_device(adb, plan['device'])
     setter, homes = home_commands(adb, plan['device']['sdk'], user)
-    if plan['homeBefore'] not in homes or 'ResolverActivity' in plan['homeBefore']:
+    stock = plan['homeBefore']
+    if stock == CHOOSER:
+        stock = confirmed_stock(adb, user, restoring=True)
+        if stock != plan.get('confirmedStock'):
+            raise ValueError('原桌面恢复记录不一致')
+        print('原先未选定 HOME。若已切到 Quiet TV，恢复将明确选择 ' + stock + ' 为默认桌面。')
+    if stock not in homes or 'ResolverActivity' in stock:
         raise ValueError('原 HOME 已不可用，未恢复')
     steps = plan['steps']
     if len(steps) > 2:
@@ -322,10 +348,20 @@ def restore(adb, user, path, journal, apply=False):
     if not attempted.issubset(set(range(len(steps)))):
         raise ValueError('恢复记录的执行序号无效')
     selected = [(i, s) for i, s in enumerate(steps) if i in attempted]
-    for _, step in selected:
-        if read_step(adb, step, plan['device']) not in (step['before'], step['after']):
+    # Preserve the chooser if the attempted write never changed HOME. Otherwise
+    # restoration selects the confirmed stock activity, never the resolver itself.
+    restore_steps = []
+    for index, step in selected:
+        actual = read_step(adb, step, plan['device'])
+        if step['kind'] == 'home' and step['before'] == CHOOSER:
+            if actual == CHOOSER:
+                continue
+            step = dict(step, before=stock)
+        if actual not in (step['before'], step['after']):
             raise ValueError('现场状态已被其他操作改变，未覆盖')
-    journal.event('boot_restore_plan', source=str(path), plan=plan, attempted=sorted(attempted))
+        restore_steps.append((index, step))
+    selected = restore_steps
+    journal.event('boot_restore_plan', source=str(path), plan=plan, attempted=sorted(attempted), restoreSteps=selected)
     if not apply:
         print('恢复预览：仅撤销此记录中尝试过的 HOME／海信属性修改，不改应用权限或包状态。')
         return

@@ -73,6 +73,26 @@ final class AppFolderSheets {
     }
     private void notifyChanged(){PhoneSettingsSession.get(ui).configurationChanged();}
 
+    void chooseShortcut(String replacing, java.util.function.Consumer<String> selected){
+        AppFolderStore.State state=store.read();
+        page("选择文件夹",null);
+        Button first=null;
+        if(state.enabled)for(AppFolderStore.Folder folder:state.folders.values()){
+            if(folder.id.equals(replacing))continue;
+            Button entry=item(folder.name,()->{
+                if(!ShortcutFolder.available(ui,folder.id)){chooseShortcut(replacing,selected);return;}
+                sheet.dialog.dismiss();
+                selected.accept(folder.id);
+            });
+            if(first==null)first=entry;
+        }
+        if(first==null){
+            sheet.emptyListMessage(state.enabled?"暂无其他可选文件夹":"应用文件夹已关闭");
+            first=item("管理应用文件夹",this::manage);
+        }
+        show(first);
+    }
+
     void manage(){
         AppFolderStore.State state=store.read();
         page("应用文件夹",null);
@@ -122,7 +142,8 @@ final class AppFolderSheets {
         sheet.settingsActions(true);
         DesktopSettingsRow visibility=toggle("显示在首页",pinned,
             ()->write(pinned?"unpin":"pin",id,"",refresh));
-        sheet.actions.addView(visibility,new LinearLayout.LayoutParams(ui.px(130),-1));
+        sheet.actions.addView(visibility,new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.MATCH_PARENT));
         sheet.actions.addView(new View(ui),new LinearLayout.LayoutParams(0,1,1));
         sheet.action("重命名",()->editName("重命名",folder.name,"rename",id,refresh,ignored->refresh.run()));
         Button delete=sheet.action("删除文件夹",()->{

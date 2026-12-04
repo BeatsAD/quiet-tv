@@ -26,15 +26,18 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private boolean enterAfterRead;
     private int tabEntries;
     private Picker picker;
+    private AppFolderSheets folderPicker;
+    private TextView folderLabel;
+    private String folderLabelId="";
     private final Runnable phoneChanged=this::phoneChanged;
     private void phoneChanged(){if(!active||destroyed)return;QuickControlStore.Snapshot next=store.cached();if(committed==null||next==null||next.revision!=committed.revision){if(!locked()&&!editing()&&!retentionDraft)load();}else updatePreview();}
     QuickControlEditorPanel(AppManagementActivity activity){super(activity);}
     private int p(float logical){return px(logical*.75f);}
-    private String title(String id){return QuickControlStore.title(id,activity.chinese());}
+    private String title(String id){return QuickControlStore.title(activity,id,activity.chinese());}
     private TextView text(String value,float size,float height,int color){TextView t=label(value,13);QuickControlPreviewView.controlType(t,size,height,unit,color);return t;}
     @Override boolean useSettingListStyle(){return false;}
     @Override public void onCreate(Bundle state){
-        store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.PANEL_ITEMS.contains(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
+        store=new QuickControlStore(new File(activity.getFilesDir(),"quick-controls"));restored=state;if(state==null){String requested=activity.getIntent().getStringExtra("quick-selected");if(QuickControlStore.PANEL_ITEMS.contains(requested)||ShortcutFolder.bound(requested)){restored=new Bundle();restored.putString("quick-selected",requested);restored.putString("quick-focus","managed-"+requested);restored.putBoolean("quick-content-focus",true);}}
         pageRoot=row();pageRoot.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);activity.attachPanel(pageRoot);
         int listInset=p(4.48f), focusClearance=p(12);
         int columnStart=px(ManagementUi.SETTINGS_TAB_LABEL_INSET)-listInset;
@@ -100,7 +103,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
                 saveFocus=saved.getString("quick-save-focus","");
                 pendingNotice=saved.getString("quick-save-notice","快捷功能已保存");
                 ArrayList<String> draft=saved.getStringArrayList("quick-order");
-                boolean valid=draft!=null&&new HashSet<>(draft).size()==draft.size()&&QuickControlStore.ALL.containsAll(draft);
+                boolean valid=ShortcutFolder.validSelection(draft,QuickControlStore.ALL,QuickControlStore.ALL.size());
                 if(valid)draft=new ArrayList<>(QuickControlStore.normalize(draft));
                 String savedMove=saved.getString("quick-moving","");
                 if(!valid||!draft.contains(savedMove))savedMove="";
@@ -123,15 +126,15 @@ final class QuickControlEditorPanel extends ManagementPanel {
         try{QuickControlStore.validateLimit(committed.ids,next);}catch(IOException failure){error(failure.getMessage());return;}retentionDraft=false;pending=new ArrayList<>(next);order.clear();order.addAll(pending);saveFocus=target;pendingNotice=notice;persist();
     }
     private void persist(){
-        if(busy||pending==null||committed==null)return;busy=true;error="";ArrayList<String> next=new ArrayList<>(pending);long revision=committed.revision;String notice=pendingNotice;if(picker==null)render();
-        worker.execute(()->{QuickControlStore.Snapshot result=null;boolean changed=false;try{result=store.save(revision,next);}catch(QuickControlStore.Changed failure){changed=true;}catch(IOException failure){}QuickControlStore.Snapshot ready=result;boolean stale=changed;main.post(()->{
+        if(busy||pending==null||committed==null)return;busy=true;error="";ArrayList<String> next=new ArrayList<>(pending);long revision=committed.revision;List<String> before=committed.ids;String notice=pendingNotice;if(picker==null)render();
+        worker.execute(()->{QuickControlStore.Snapshot result=null;boolean changed=false;try{ShortcutFolder.checkBinding(activity,before,next);result=store.save(revision,next);}catch(QuickControlStore.Changed failure){changed=true;}catch(IOException failure){}QuickControlStore.Snapshot ready=result;boolean stale=changed;main.post(()->{
             if(destroyed)return;busy=false;dismissPicker();if(ready==null){conflict=stale;error=stale?"快捷功能已在其他位置修改，草稿已保留。请重新读取后再编辑。":"保存未确认，本次修改已保留。请重试保存或重新读取。";render();if(active)focus("quick-error-retry",false);return;}
             committed=ready;pending=null;order.clear();order.addAll(ready.ids);moving="";error="";conflict=false;if(!order.contains(selected))selected=order.isEmpty()?"":order.get(0);render();PhoneSettingsSession.get(activity).configurationChanged();if(active){focus(saveFocus,false);success(notice);}
         });});
     }
     private void reload(){if(busy||refreshing)return;retentionDraft=false;moving="";pending=null;restored=null;load();}
     private void render(){
-        if(content==null)return;listScroll=scroll.getScrollY();tooltip.reset();content.removeAllViews();targets.clear();boolean enabled=!locked();restore.setEnabled(enabled&&!editing());restore.setAlpha(1f);renderError();
+        if(content==null)return;listScroll=scroll.getScrollY();tooltip.reset();content.removeAllViews();targets.clear();folderLabel=null;folderLabelId="";boolean enabled=!locked();restore.setEnabled(enabled&&!editing());restore.setAlpha(1f);renderError();
         capacity.setText(committed==null?"":"（"+QuickControlStore.buttonCount(order)+"/"+QuickControlStore.MAX_BUTTONS+"）");
         if(committed==null){content.addView(text(busy?"正在读取快捷功能…":"快捷功能读取失败",14.72f,22.08f,UiPalette.SECONDARY));updatePreview();return;}
         if(legacy()){
@@ -170,6 +173,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         icon.setDuplicateParentStateEnabled(true);
         LinearLayout.LayoutParams ip=(LinearLayout.LayoutParams)icon.getLayoutParams();ip.leftMargin=p(8.32f);name.addView(icon,ip);
         TextView label=text(title(id),16.64f,23.296f,UiPalette.TEXT);
+        if(ShortcutFolder.bound(id)){folderLabel=label;folderLabelId=id;}
         childColors(label,UiPalette.TEXT);
         label.setSingleLine();label.setEllipsize(android.text.TextUtils.TruncateAt.END);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=p(8.32f);name.addView(label,lp);
         name.setEnabled(enabled&&picker==null&&(moving.isEmpty()||moving.equals(id)));
@@ -265,6 +269,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         picker.show();
     }
     private void dismissPicker(){
+        if(folderPicker!=null)folderPicker.dismiss();
         if(picker==null)return;
         Picker open=picker;
         picker=null;
@@ -280,6 +285,12 @@ final class QuickControlEditorPanel extends ManagementPanel {
     }
     private void add(Picker open,String id){
         if(picker!=open||locked()||!QuickControlStore.canAdd(order,id,open.replace))return;
+        if(ShortcutFolder.PICKER.equals(id)){
+            if(folderPicker!=null)return;
+            folderPicker=new AppFolderSheets(activity,()->folderPicker=null);
+            folderPicker.chooseShortcut(open.replace,folder->add(open,folder));
+            return;
+        }
         ArrayList<String> next=new ArrayList<>(order);
         if(!open.replace.isEmpty())next.set(next.indexOf(open.replace),id);
         else next.add(open.after.isEmpty()?next.size():next.indexOf(open.after)+1,id);
@@ -350,13 +361,22 @@ final class QuickControlEditorPanel extends ManagementPanel {
         else content.post(move);
     }
     private void updatePreview(){
+        if(folderLabel!=null){
+            String title=title(folderLabelId);
+            if(!title.contentEquals(folderLabel.getText())){
+                folderLabel.setText(title);
+                View row=targets.get("managed-"+folderLabelId);if(row!=null)row.setContentDescription("管理"+title);
+            }
+        }
         if(preview==null)return;
         preview.setVisibility(committed==null?View.INVISIBLE:View.VISIBLE);
         if(committed==null)return;
         DesktopSettingsStore desktop=new DesktopSettingsStore(this);
         WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
-        preview.render(order,selected,desktop.keySounds(),wallpaper.audible(),saver!=null&&saver.sound&&saver.video(wallpaper),desktop,activity.chinese());
+        boolean videoSaver = saver != null && saver.video(wallpaper);
+        preview.render(order, selected, desktop.keySounds(), wallpaper.audible(),
+                videoSaver && saver.sound, videoSaver, desktop, activity.chinese());
     }
     @Override void resetTabEntry(){
         tabEntries++;

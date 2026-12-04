@@ -559,6 +559,9 @@ final class AppListPanel extends ManagementPanel {
             addAction(actions,"卸载应用","trash",()->confirmSystemUninstall(app));
         }
         if(!protectedReason.isEmpty())return protectedReason;
+        if(app.installed&&!app.enabled&&!available.contains(AppOperations.Action.ENABLE)){
+            return adb.connected()?"本机规则或系统暂不支持重新启用":"连接 ADB 管理后可重新启用";
+        }
         if(app.system&&available.isEmpty())return adb.connected()?"本机规则或系统暂不支持此操作":"连接管理后可查看可用操作";
         return null;
     }

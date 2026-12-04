@@ -11,8 +11,11 @@ public final class HomeGuardBootReceiver extends BroadcastReceiver {
         if(!updated && !Intent.ACTION_BOOT_COMPLETED.equals(action) && !Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action))return;
         DiagnosticLog.info(updated?"home_guard.package_replaced":"home_guard.boot","action="+action+" elapsedRealtimeMs="+SystemClock.elapsedRealtime());
         Context c=supplied.getApplicationContext();BootHomeActivity.reconcile(c);HomeGuardAdb.restoreSetting(c);HomeGuardSync.refresh(c);HomeGuardAdb.ensure(c);HomeGuardRecovery.ensureBinding(c,updated?"应用升级":"开机");
+        DesktopSwitch.get(c).checkLock();
         if(updated)return;
-        if(!Intent.ACTION_BOOT_COMPLETED.equals(action) || !new HomeGuardState(c).ready())return;
+        if(!Intent.ACTION_BOOT_COMPLETED.equals(action))return;
+        if(HomeGuardState.unlocked(c) && new DesktopLock(c).enabled())ManagementAdb.get(c).request("boot");
+        if(!new HomeGuardState(c).ready())return;
         PendingResult pending=goAsync();
         HomeGuardRecovery.bootCompleted(c,pending::finish);
     }

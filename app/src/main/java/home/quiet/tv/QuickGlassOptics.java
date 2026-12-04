@@ -21,9 +21,13 @@ final class QuickGlassOptics {
             "sdf(p+float2(0,1))-sdf(p-float2(0,1)));n/=max(length(n),0.001);" +
             "float2 bend=n*(bendDistance*edge*edge);" +
             "float3 rgb=float3(desktop.eval(p-1.014*bend).r,desktop.eval(p-bend).g,desktop.eval(p-0.986*bend).b);" +
-            "float facing=dot(n,float2(-0.7071,-0.7071));" +
-            "float hair=clamp(1.-abs(d+1.)/2.,0.,1.);" +
-            "rgb+=0.46*hair*pow(abs(facing),4.5);" +
+            // A soft inner reflection takes its hue from the existing refracted sample.
+            // The shared material draws the thin outer edge on every Android version.
+            "float vertical=abs(n.y);" +
+            "float glow=vertical*vertical*sqrt(vertical)*max(0.,1.-abs(d+1.5)/2.5);" +
+            "float peak=max(0.16,max(rgb.r,max(rgb.g,rgb.b)));" +
+            "float3 light=mix(float3(1.),rgb/peak,0.32);" +
+            "rgb=mix(rgb,light,glow*(n.y < 0.0 ? 0.22 : 0.20));" +
             "float a=clamp(0.5-d/1.5,0.,1.)*smoothstep(0.,0.85,edge)*0.83;" +
             "return half4(half3(clamp(rgb,0.,1.)*a),half(a));}");
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);

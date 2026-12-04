@@ -13,11 +13,12 @@ final class LiquidSwitchLens {
     private static final int[] FILM = {0xffffc287, 0xff83edff, 0xfff1a6ee, 0xff95dfff, 0xffffdc88};
     private Bitmap image;
     private int[] pixels;
-    private float lastPosition, lastSize;
+    private float lastPosition, lastSize, lastWidthScale, lastHeightScale;
     private int lastOff;
     private boolean lastEnabled;
 
-    void draw(Canvas canvas, Rect bounds, float position, float size, boolean focused, boolean enabled) {
+    void draw(Canvas canvas, Rect bounds, float position, float size, float widthScale,
+              float heightScale, boolean focused, boolean enabled) {
         int w = bounds.width(), h = bounds.height();
         if (w == 0 || h == 0) return;
         int off = focused ? 0x43787880 : 0x46b5b5bd;
@@ -26,12 +27,16 @@ final class LiquidSwitchLens {
             image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             pixels = new int[w * h];
         }
-        if (resized || position != lastPosition || size != lastSize || off != lastOff || enabled != lastEnabled) {
+        if (resized || position != lastPosition || size != lastSize
+                || widthScale != lastWidthScale || heightScale != lastHeightScale
+                || off != lastOff || enabled != lastEnabled) {
             lastPosition = position;
             lastSize = size;
+            lastWidthScale = widthScale;
+            lastHeightScale = heightScale;
             lastOff = off;
             lastEnabled = enabled;
-            render(w, h, position, size, off, enabled);
+            render(w, h, position, size, widthScale, heightScale, off, enabled);
             image.setPixels(pixels, 0, w, 0, 0, w, h);
         }
         canvas.drawBitmap(image, null, bounds, null);
@@ -68,11 +73,12 @@ final class LiquidSwitchLens {
         return ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * cover));
     }
 
-    private void render(int w, int h, float position, float size, int off, boolean enabled) {
+    private void render(int w, int h, float position, float size, float widthScale,
+                        float heightScale, int off, boolean enabled) {
         float aa = (float) HEIGHT / h, fill = clamp(position);
         float cx = (position - .5f) * 22;
-        float radius = 12 * (1 + .60f * size);
-        float half = 19 * (1 + .55f * size), straight = half - radius;
+        float radius = 12 * heightScale;
+        float half = 19 * widthScale, straight = half - radius;
         for (int j = 0, i = 0; j < h; j++) {
             float y = (j + .5f) * HEIGHT / h - HEIGHT / 2f;
             for (int k = 0; k < w; k++, i++) {
@@ -93,7 +99,7 @@ final class LiquidSwitchLens {
                 float rim = clamp(1 - depth / (radius * .39f));
                 float bend = .79f - .49f * rim * rim + .97f * rim * rim * rim * rim;
                 int glass = track(cx + dx * bend, y * bend, fill, off, aa * (1 + 2 * rim));
-                pixels[i] = shade(base, glass, dx, y, half, radius, cap, depth, rim, coverage,
+                pixels[i] = shade(base, glass, dx, y, half, radius, depth, rim, coverage,
                         position, size, aa, enabled);
             }
         }
@@ -101,26 +107,22 @@ final class LiquidSwitchLens {
 
     // Both controls refract their own track, then use the same film and moving reflections.
     static int shade(int base, int glass, float dx, float y, float half, float radius,
-                     float cap, float depth, float rim, float coverage, float position,
+                     float depth, float rim, float coverage, float position,
                      float size, float aa, boolean enabled) {
         float u = dx / half, v = y / radius;
         glass = over(glass, 0xdaf6ff, .075f + .055f * (1 - v));
         glass = over(glass, 0x163450, .105f * rim * (1 - rim) * 4);
-        // Opposing cyan, rose and gold bands follow the capsule as it swells.
+        // The colored film follows the capsule as it swells.
         if (rim > 0) {
             float phase = u + .52f * v + .32f * size + .26f * position + .38f * rim;
             glass = over(glass, filmColor(phase), .49f * rim * rim);
-            float edge = clamp(.5f + (.55f - depth) / aa);
-            glass = over(glass, 0xffffff, edge * (.40f + .23f * Math.abs(v)));
-        }
-
-        // Two narrow window reflections, each with a smaller glint just inside it.
-        float a = (cap + Math.abs(y)) / radius, b = (cap - Math.abs(y)) / radius;
-        if (dx * y > 0) {
-            float shift = (position - .5f) * .14f + size * .08f;
-            float light = spot(a - 1.13f, b - shift, .095f, .38f, aa / radius)
-                    + spot(a - .94f, b - shift + .12f, .047f, .17f, aa / radius);
-            glass = over(glass, 0xffffff, light);
+            // The straight track-facing edges have vertical normals. The caps fade
+            // continuously towards their horizontal tips, including during a press.
+            float vertical = clamp(Math.abs(y) / (radius - depth));
+            float facing = vertical * vertical * (float)Math.sqrt(vertical);
+            float edge = clamp(.5f + (.65f - depth) / aa);
+            float light = .035f * edge + facing * (.48f * edge + .22f * rim * rim);
+            glass = over(glass, 0xffffff, y < 0 ? light : .9f * light);
         }
         if (!enabled) glass = over(glass, 0x8997a1, .42f);
         if (coverage == 1) return glass;
@@ -129,10 +131,5 @@ final class LiquidSwitchLens {
         float alpha = front + Color.alpha(base) * (1 - coverage);
         int mixed = ColorUtils.blendARGB(base, glass, front / alpha);
         return ColorUtils.setAlphaComponent(mixed, Math.round(alpha));
-    }
-
-    private static float spot(float x, float y, float width, float height, float aa) {
-        float d = 1 - Math.abs(x) / width - square(y / height);
-        return clamp(.5f + d * width / aa);
     }
 }

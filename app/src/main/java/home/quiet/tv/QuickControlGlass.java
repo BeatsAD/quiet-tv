@@ -67,6 +67,68 @@ final class QuickControlGlass {
         setSource(bitmap, lens, 0, true);
     }
 
+    static final class Prepared {
+        final Bitmap sharp, soft, bevel;
+        final boolean refracting, prepared;
+        final int generation;
+
+        Prepared(Bitmap sharp, Bitmap soft, Bitmap bevel, boolean refracting, boolean prepared, int generation) {
+            this.sharp = sharp;
+            this.soft = soft;
+            this.bevel = bevel;
+            this.refracting = refracting;
+            this.prepared = prepared;
+            this.generation = generation;
+        }
+    }
+
+    static Prepared prepare(Bitmap source, boolean lens, int diffuseWidth, boolean page, boolean header) {
+        if (source == null || source.isRecycled()) return new Prepared(null, null, null, lens, false, 0);
+        int gen = source.getGenerationId();
+        try {
+            Bitmap soft = diffuse(source, diffuseWidth);
+            QuickGlassContrast.soften(soft, page, header);
+            Bitmap bevel = lens && !page ? QuickGlassContrast.bevel(source, null, header) : null;
+            return new Prepared(source, soft, bevel, lens, false, gen);
+        } catch (OutOfMemoryError error) {
+            DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
+            return new Prepared(source, null, null, lens, false, gen);
+        }
+    }
+
+    boolean hasSource() {
+        return softShader != null && sharpShader != null && sharp != null && !sharp.isRecycled();
+    }
+
+    void applyPrepared(Prepared next) {
+        if (next == null) {
+            setSource(null, false, 0, false);
+            return;
+        }
+        if (sharp == next.sharp && generation == next.generation && refracting == next.refracting
+                && prepared == next.prepared && softShader != null) {
+            return;
+        }
+        refracting = next.refracting;
+        prepared = next.prepared;
+        generation = next.generation;
+        sharp = next.sharp;
+        soft = next.soft;
+        bevel = next.bevel;
+        contrast = null;
+        softShader = null;
+        sharpShader = null;
+        if (sharp != null && !sharp.isRecycled() && soft != null && !soft.isRecycled()) {
+            sharpShader = new BitmapShader(bevel != null ? bevel : sharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                QuickGlassOptics.filter(sharpShader);
+                QuickGlassOptics.filter(softShader);
+            }
+        }
+        if (cards != null) cards.glassFrameChanged(sharp == null);
+    }
+
     private void setSource(Bitmap bitmap, boolean lens, int diffuseWidth, boolean ready) {
         int next = bitmap == null || bitmap.isRecycled() ? 0 : bitmap.getGenerationId();
         if (sharp == bitmap && generation == next && refracting == lens && prepared == ready) return;
@@ -98,7 +160,7 @@ final class QuickControlGlass {
     }
 
     // Four bilinear samples form a small low-pass filter. Prepare it once per source frame.
-    private Bitmap diffuse(Bitmap source, int targetWidth) {
+    private static Bitmap diffuse(Bitmap source, int targetWidth) {
         int w = Math.min(targetWidth, source.getWidth());
         int h = Math.max(1, Math.round(w * (source.getHeight() / (float) source.getWidth())));
         Bitmap result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);

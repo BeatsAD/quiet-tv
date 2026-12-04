@@ -277,22 +277,16 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             paint.setColor(light?0xe6d4dae8:0xcb353940);
             drawShape(canvas,outline,radius);
         }
-        if(settingsSheet){
+        if(settingsSheet && !alertDialog){
             paint.setShader(null);
-            if(!alertDialog){
-                paint.setColor(UiPalette.CONTROL);
-                drawShape(canvas,outline,radius);
-            }
-            drawEdge(canvas,outline,radius,UiPalette.EDGE);
-            return;
+            paint.setColor(UiPalette.CONTROL);
+            drawShape(canvas,outline,radius);
         }
         if(liquid==null)liquid=new LiquidGlassMaterial();
         liquid.drawReflection(canvas,area,outline,radius,unit);
     }
     private void drawEdge(Canvas canvas,Path outline,float radius){
-        drawEdge(canvas,outline,radius,light?0xe6ffffff:DARK_EDGE);
-    }
-    private void drawEdge(Canvas canvas,Path outline,float radius,int color){
+        int color=light?0xe6ffffff:DARK_EDGE;
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(.75f*unit);
         paint.setColor(color);

@@ -84,6 +84,7 @@
         <activity android:name=".HomeSortActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".WatchTvActivity" android:exported="false" android:screenOrientation="sensorLandscape" />
         <activity android:name=".UpdateReminderActivity" android:exported="false" android:screenOrientation="behind" android:theme="@style/HomeActionsTheme" />
+        <activity android:name=".DesktopSetupPromptActivity" android:exported="false" android:screenOrientation="behind" android:theme="@style/HomeActionsTheme" />
         <activity android:name=".DesktopSettingsActivity" android:exported="false" android:screenOrientation="sensorLandscape" android:theme="@style/ManagementTheme" />
         <activity android:name=".HomeProxyEntryActivity" android:exported="true" android:enabled="${homeGuardAvailable}"
             android:launchMode="singleTask" android:taskAffinity="${applicationId}.proxyEntry"

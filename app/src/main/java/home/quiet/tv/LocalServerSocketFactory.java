@@ -3,6 +3,7 @@ package home.quiet.tv;
 import fi.iki.elonen.NanoHTTPD;
 import java.io.IOException;
 import java.net.*;
+import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.net.ssl.*;
 
@@ -32,6 +33,33 @@ final class LocalServerSocketFactory implements NanoHTTPD.ServerSocketFactory {
 
     static LocalServerSocketFactory tls(String tag, SSLSocketFactory tlsFactory, String[] protocols, Runnable onBroken) {
         return new LocalServerSocketFactory(tag, tlsFactory, protocols, onBroken);
+    }
+
+    /** Allows the advertised LAN host or another active LAN IPv4 on this device with matching Origin. */
+    static boolean allowedRequest(String primaryHost, int port, String hostHeader, String originHeader) {
+        if (hostHeader == null || hostHeader.isEmpty()) return false;
+        boolean hostAllowed = primaryHost != null && (primaryHost + ":" + port).equalsIgnoreCase(hostHeader);
+        if (!hostAllowed) {
+            String suffix = ":" + port;
+            if (!hostHeader.endsWith(suffix) || hostHeader.length() <= suffix.length()) return false;
+            String requestHost = hostHeader.substring(0, hostHeader.length() - suffix.length());
+            try {
+                for (NetworkInterface nic : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!nic.isUp() || nic.isLoopback()) continue;
+                    for (InetAddress address : Collections.list(nic.getInetAddresses())) {
+                        if (WallpaperUploadPanel.usableLanAddress(address) && requestHost.equals(address.getHostAddress())) {
+                            hostAllowed = true;
+                            break;
+                        }
+                    }
+                    if (hostAllowed) break;
+                }
+            } catch (SocketException ignored) {
+                return false;
+            }
+        }
+        if (!hostAllowed) return false;
+        return originHeader == null || originHeader.equalsIgnoreCase("http://" + hostHeader);
     }
 
     @Override

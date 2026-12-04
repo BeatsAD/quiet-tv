@@ -83,7 +83,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
         if(HomeAppCatalog.WATCH_TV.equals(id))return "看电视";
         if(HomeAppCatalog.WALLPAPER.equals(id))return "壁纸设置";
         if(HomeAppCatalog.DESKTOP_SETTINGS.equals(id))return "桌面设置";
-        if(HomeAppCatalog.MANAGEMENT.equals(id))return "应用管理";
+        if(HomeAppCatalog.MANAGEMENT.equals(id))return SettingsPages.title(SettingsPages.APPS,true);
         try{return new AppNameStore(this).display(id,getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(id,0)).toString());}
         catch(PackageManager.NameNotFoundException e){return id;}
     }
@@ -481,8 +481,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
     }
     private void confirmUninstall(){
         AppRepository.App app=metadata(pkg);if(app==null||!app.installed||!protection().isEmpty()){failure("应用状态已变化，不能卸载");return;}
-        content("uninstall","卸载应用？");sheet.text(name(pkg));TextView warning=muted(app.system?"请在「管理应用」中查看此系统应用的卸载选项。":"将卸载此应用并删除当前用户的应用数据，无法恢复。",12);QuickControlPreviewView.type(warning,14.464f,23.8656f,unit,UiPalette.SECONDARY);box.addView(warning);sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);
-        Button confirm=sheet.action(app.system?"管理应用":"卸载",()->{
+        content("uninstall","卸载应用？");sheet.text(name(pkg));TextView warning=muted(app.system?"请在「应用与图标」中查看此系统应用的卸载选项。":"将卸载此应用并删除当前用户的应用数据，无法恢复。",12);QuickControlPreviewView.type(warning,14.464f,23.8656f,unit,UiPalette.SECONDARY);box.addView(warning);sheet.settingsActions(true);Button cancel=sheet.action("取消",this::handleBack);
+        Button confirm=sheet.action(app.system?SettingsPages.title(SettingsPages.APPS,true):"卸载",()->{
             AppRepository.App latest=metadata(pkg);
             if(latest==null||!latest.installed||latest.system!=app.system||!protection().isEmpty()||new ChildModeStore(this).hidden(pkg)){failure("应用状态已变化，请重新确认");return;}
             if(app.system){startActivity(new Intent(this,AppManagementActivity.class).putExtra("selected-package",pkg));finish();return;}

@@ -24,6 +24,23 @@ final class DesktopSwitch {
     void listen(Runnable listener){listeners.addIfAbsent(listener);}
     void forget(Runnable listener){listeners.remove(listener);}
     private void changed(){main.post(()->{PhoneSettingsSession.get(context).configurationChanged();for(Runnable listener:listeners)listener.run();});}
+    private final Runnable reconcile=()->worker.execute(this::recoverLock);
+    void checkLock(){
+        if(!BuildConfig.DECLARES_HOME||!HomeGuardState.unlocked(context)||!new DesktopLock(context).enabled())return;
+        main.removeCallbacks(reconcile);
+        main.postDelayed(reconcile,750);
+    }
+    private void recoverLock(){
+        DesktopLock lock=new DesktopLock(context);
+        if(!lock.enabled()||!lock.hold().isEmpty()||!HomeGuardState.unlocked(context))return;
+        if(!running.compareAndSet(false,true))return;
+        try{
+            AppOperations.begin();
+            try{new DevicePort(()->lock.enabled()&&HomeGuardState.unlocked(context)).recover(lock,false);}
+            finally{AppOperations.end();}
+        }catch(Exception failure){DiagnosticLog.error("desktop.lock.check",failure);}
+        finally{running.set(false);changed();}
+    }
     boolean busy(){return running.get();}
     JSONObject state(){
         DevicePort port=new DevicePort(()->true);
@@ -38,20 +55,6 @@ final class DesktopSwitch {
     }
     JSONObject execute(String id,String revision,Callable<Boolean> authority)throws Exception {return execute(id,revision,authority,false);}
     JSONObject manage(String id,String revision,Callable<Boolean> authority)throws Exception {return execute(id,revision,authority,true);}
-    JSONObject configureGuard(String original)throws Exception {
-        if(!running.compareAndSet(false,true))throw new IOException("已有桌面操作正在执行，请等待完成。");
-        changed();
-        try {
-            AppOperations.begin();
-            try {
-                DevicePort port=new DevicePort(()->true);
-                JSONObject setup=state().getJSONObject("settings").optJSONObject("guardSetup");
-                if(setup==null || !original.equals(setup.optString("original")))throw new IOException("桌面状态已变化，请重新打开桌面管理。");
-                port.ui(()->{new DesktopGuardSetup(context).enable(original);return null;});
-            } finally {AppOperations.end();}
-        } finally {running.set(false);changed();}
-        return state();
-    }
     String repairGuard(Context caller,boolean openSettings)throws Exception {
         if(!running.compareAndSet(false,true))throw new IOException("已有桌面操作正在执行，请等待完成。");
         try{
@@ -74,7 +77,10 @@ final class DesktopSwitch {
     }
     private JSONObject execute(String id,String revision,Callable<Boolean> authority,boolean management)throws Exception {
         if(!running.compareAndSet(false,true))throw new IOException("已有桌面操作正在执行，请等待完成。");
-        boolean locked=false;changed();try{AppOperations.begin();locked=true;DesktopSwitchPlan plan=new DesktopSwitchPlan(new DevicePort(authority));return management?plan.manage(id,revision):plan.run(id,revision);}
+        boolean locked=false;changed();try{AppOperations.begin();locked=true;DevicePort port=new DevicePort(authority);
+            if(management&&DesktopLock.action(id))return port.manageLock(id,revision);
+            if(management&&id.startsWith("setup-"))return port.firstSetup(id,revision);
+            DesktopSwitchPlan plan=new DesktopSwitchPlan(port);return management?plan.manage(id,revision):plan.run(id,revision);}
         finally{if(locked)AppOperations.end();running.set(false);changed();}
     }
     JSONObject verify(String scene,String result,String revision,Callable<Boolean> authority)throws Exception {
@@ -126,22 +132,37 @@ final class DesktopSwitch {
                 ||"DIRECT".equals(homeRoute)&&!actual.isOwn(context)||proxy&&!actual.isProxy(context)
                 ||!Arrays.asList("DIRECT","RELAY").contains(homeRoute);
             boolean builtInGuard=!paused&&needed&&!window&&!localAdb&&!proxy&&guard.enabled();
+            boolean connected=adb!=null&&adb.connected();
+            boolean system=MaintenanceHelpActivity.homeSettingsIntent(context)!=null;
+            JSONObject first=null;
+            if(!configured&&!paused&&!review&&!guard.preferences.getBoolean("proxyPausePending",false)){
+                try{
+                    String recorded=original();
+                    first=DesktopFirstSetup.options(context,guard,actual,recorded,system,
+                            connected,connected&&adb.capabilities.canSetHome()&&!adb.capabilities.resolve.isEmpty());
+                    if(first==null&&!recorded.isEmpty()&&!actual.isOwn(context)&&!actual.isProxy(context)
+                            &&actual.ownUsable&&(actual.known||DesktopFirstSetup.chooser(actual))){
+                        review=true;
+                        problem="原桌面记录与当前状态不符，请通过电脑核对。";
+                    }
+                }catch(IOException conflict){problem=message(conflict);review=true;}
+            }
             boolean bindingChanged=builtInGuard&&HomeGuardRecovery.bindingBlocked(context);
             boolean repairable=builtInGuard&&(!ready||bindingChanged)&&!review
-                    &&actual.known&&actual.ownUsable&&guard.recoveryReady()&&!guard.helperActive()
-                    &&("DIRECT".equals(homeRoute)||actual.actual.equals(guard.selected()));
+                    &&actual.ownUsable&&guard.recoveryReady()&&!guard.helperActive()
+                    &&("DIRECT".equals(homeRoute)||actual.actual.equals(guard.selected())||DesktopFirstSetup.chooser(actual)&&guard.selected().equals(store.originalHome()));
             review|=bindingChanged;
             if(review&&problem.isEmpty())problem="无法确认之前的桌面设置，请通过电脑继续。";
             ready&=!review;
             for(String scene:new String[]{"home","reboot","coldBoot","wake"})verification.put(scene,routes.test(scene));
             String homeLabel="其他桌面";if(actual.known&&!actual.actual.isEmpty())try{homeLabel=context.getPackageManager().getActivityInfo(ComponentName.unflattenFromString(actual.actual),0).loadLabel(context.getPackageManager()).toString();}catch(PackageManager.NameNotFoundException|SecurityException ignored){}
-            return r.put("homeOwn",actual.isOwn(context)).put("homeKnown",actual.known).put("systemHomeLabel",homeLabel).put("systemHome",actual.actual).put("quietUsable",actual.ownUsable)
+            return r.put("homeOwn",actual.isOwn(context)).put("homeKnown",actual.known).put("chooser",DesktopFirstSetup.chooser(actual)).put("lock",new DesktopLock(context).view(actual,lockOptions(actual,first),writable(),unsupported())).put("systemHomeLabel",homeLabel).put("systemHome",actual.actual).put("quietUsable",actual.ownUsable)
                 .put("paused",paused).put("configured",configured).put("guardNeeded",needed).put("guardReady",ready)
                 .put("authorized",authorized).put("routeValid",window||localAdb||routes.current()).put("needsReview",review).put("problem",problem)
                 .put("externalHelper",guard.helperActive()).put("proxyPausePending",guard.preferences.getBoolean("proxyPausePending",false))
                 .put("verification",verification).put("canVerify",routes.current()&&!window&&!localAdb)
-                .put("systemSelection",MaintenanceHelpActivity.homeSettingsIntent(context)!=null)
-                .put("guardSetup",configured?null:new DesktopGuardSetup(context).status(guard,actual))
+                .put("systemSelection",system).put("firstSetup",first)
+                .put("guardSetup",first==null?null:new DesktopGuardSetup(context).status(guard,actual))
                 .put("guardRepair",repairable?new DesktopGuardSetup(context).repairStatus(guard):null)
                 .put("managementConnected",management!=null&&management.adb.connected());
         }
@@ -187,35 +208,208 @@ final class DesktopSwitch {
         private String resolve(AdbController client)throws Exception {
             if(client.capabilities.resolve.isEmpty())throw new IOException("无法通过系统命令读取默认桌面。");String result=HomeController.parseComponent(command(client,client.capabilities.resolve+" --brief --user "+client.user+" -a android.intent.action.MAIN -c android.intent.category.HOME"));if(result.isEmpty())throw new IOException("系统 HOME 查询结果不明确。");return ComponentName.unflattenFromString(result).flattenToString();
         }
+        private boolean unsupported(){
+            return adb!=null&&adb.connected()&&(!adb.capabilities.canSetHome()||adb.capabilities.resolve.isEmpty());
+        }
+        private boolean writable(){
+            return adb!=null&&adb.connected()&&!management.paused()&&adb.capabilities.canSetHome()&&!adb.capabilities.resolve.isEmpty();
+        }
+        private JSONObject lockOptions(HomeController.State home,JSONObject first)throws Exception{
+            boolean guardConfigured=guard.preferences.getBoolean("configured",false);
+            boolean guardPaused="OFF".equals(guard.preferences.getString("mode","AUTO"));
+            if(!DesktopLock.allowed(BuildConfig.DECLARES_HOME,guardConfigured,guardPaused,
+                    guard.preferences.getBoolean("proxyPausePending",false),
+                    new DesktopRoutes(context,false).proxySelected(),
+                    LegacyWindowHomeGuard.configured(context)||LegacyAdbHomeGuard.configured(context)))return null;
+            JSONObject record=load(),pending=management().optJSONObject("pending"),takeover=store.get().optJSONObject("takeover");
+            if(record!=null&&!"quiet".equals(record.optString("phase"))||pending!=null&&!"completed".equals(pending.optString("phase"))
+                    ||takeover!=null&&!Arrays.asList("applied","restored","rolled-back").contains(takeover.optString("state")))return null;
+            if(first!=null)return first;
+            String original;
+            try{original=original();}catch(IOException conflict){return null;}
+            return DesktopFirstSetup.options(context,guard,home,original,false,false,false);
+        }
+        private JSONObject lockView(HomeController.State home)throws Exception{
+            DesktopLock lock=new DesktopLock(context);
+            return lock.view(home,lockOptions(home,null),writable(),unsupported());
+        }
+        private DevicePort authorize()throws Exception{
+            ManagementAdb link=ui(()->ManagementAdb.get(context));
+            link.worker.submit(link::requestAuthorization).get();
+            if(link.worker.submit(link::state).get()!=AdbConnectionKeeper.State.CONNECTED)throw new IOException(link.description());
+            return new DevicePort(authority);
+        }
+        private JSONObject manageLock(String id,String revision)throws Exception{
+            if(!authority.call())throw new IOException("操作已取消或设置连接已结束。");
+            DesktopLock lock=new DesktopLock(context);
+            HomeController.State home=new HomeController(context).inspect();
+            JSONObject view=lockView(home);
+            JSONObject action=view.optJSONObject("lock-on".equals(id)||"lock-off".equals(id)?"toggle":id.substring("lock-".length()));
+            if(action==null||!id.equals(action.optString("id"))||!revision.equals(action.getString("revision")))
+                throw new IOException("桌面状态已变化，请重新确认。");
+            String result;
+            if("lock-off".equals(id)){
+                lock.disable();
+                result="已解除自动锁定，系统默认桌面和守护设置保留。";
+            }else if("lock-verify".equals(id)){
+                AdbController client=shell();
+                String focus=AdbHomeGuardPolicy.focused(client.shell(DesktopLock.FOCUS),client.user);
+                if(!focus.startsWith(context.getPackageName()+"/")||!home.actual.equals(resolve(client)))
+                    throw new IOException("请确认 Quiet TV 是默认桌面，并在电视上打开 Quiet TV 后再验证。");
+                check();
+                lock.verified();
+                result="已记录手动验证结果。";
+            }else if("lock-on".equals(id)||"lock-reapply".equals(id)){
+                DevicePort active=adb!=null&&adb.connected()?this:authorize();
+                active.enableLock(lock,revision);
+                result="已核对系统默认桌面为 Quiet TV，请重启后验证。";
+            }else{
+                if(lock.enabled()){
+                    DevicePort active=!writable()&&DesktopFirstSetup.chooser(home)&&lock.hold().isEmpty()?authorize():this;
+                    active.recover(lock,true);
+                }
+                result="已重新读取系统默认桌面和守护状态。";
+            }
+            return state().put("message",result);
+        }
+        private void enableLock(DesktopLock lock,String revision)throws Exception{
+            AdbController client=shell();
+            HomeController.State home=new HomeController(context).inspect();
+            JSONObject options=lockOptions(home,null);
+            String stock=DesktopLock.target(options);
+            if(stock.isEmpty()||!revision.equals(lock.view(home,options,writable(),unsupported()).getString("revision")))
+                throw new IOException("桌面状态已变化，请重新确认。");
+            if(!writable())throw new IOException("本机 ADB 无法设置并核对默认桌面，请使用系统选择或桌面守护。");
+            if(!home.resolved.equals(resolve(client)))throw new IOException("系统默认桌面已变化，请重新确认。");
+            store.baseline(home.resolved,stock);
+            if(!stock.equals(store.originalHome()))throw new IOException("原桌面记录不一致，未切换。");
+            if(!home.isOwn(context))setAndVerify(client,home.resolved);
+            check();
+            lock.enable(stock);
+        }
+        private void recover(DesktopLock lock,boolean manual)throws Exception{
+            HomeController.State home=new HomeController(context).inspect();
+            if(home.known&&!home.isOwn(context)){
+                lock.hold("当前默认是其他桌面，已暂停自动恢复。请核对后重新设置。");
+                return;
+            }
+            if(!lock.sameDevice()||!lock.stock().equals(store.originalHome()))return;
+            String target=DesktopLock.target(lockOptions(home,null));
+            if(home.isOwn(context)){
+                if(manual&&target.equals(lock.stock())&&writable()&&home.actual.equals(resolve(shell())))lock.hold("");
+                return;
+            }
+            if(!DesktopLock.canRepair(home.resolved,lock.stock(),target,writable(),!manual&&!lock.hold().isEmpty()))return;
+            AdbController client=shell();
+            String current=resolve(client);
+            if(!DesktopFirstSetup.isChooser(current))return;
+            // A failed or interrupted write needs a fresh user check. Never loop on package broadcasts.
+            lock.hold("恢复结果待确认，请重新检查桌面状态。");
+            setAndVerify(client,current);
+            lock.hold("");
+            DiagnosticLog.info("desktop.lock.restored","HOME confirmed");
+            // Restoring the preference does not dismiss an already open boot HOME chooser.
+            // Never send BACK or interact with a generic resolver dialog.
+            if(manual)return;
+            // Full activity dumps can be truncated on the local TV connection. Read only
+            // the record boundaries and HOME intent needed to identify the focused chooser.
+            String focus=client.shell(DesktopLock.FOCUS);
+            if(!DesktopFirstSetup.isChooser(AdbHomeGuardPolicy.focused(focus,client.user)))return;
+            String records=client.shell(DesktopLock.CHOOSER_RECORDS);
+            if(DesktopLock.foregroundHomeChooser(records,client.user)
+                    &&new ComponentName(context,HomeActivity.class).flattenToString().equals(resolve(client))
+                    &&DesktopFirstSetup.isChooser(AdbHomeGuardPolicy.focused(
+                            client.shell(DesktopLock.FOCUS),client.user))){
+                check();
+                command(client,"am start --user "+client.user+" -a android.intent.action.MAIN -c android.intent.category.HOME");
+            }
+        }
+        JSONObject firstSetup(String id,String revision)throws Exception {
+            if(!authority.call())throw new IOException("操作已取消或设置连接已结束。");
+            JSONObject settings=state().getJSONObject("settings"),first=settings.optJSONObject("firstSetup");
+            if(first==null||!first.getString("revision").equals(revision))throw new IOException("桌面状态已变化，请重新确认。");
+            if("setup-guard".equals(id)){
+                JSONObject setup=settings.optJSONObject("guardSetup");
+                if(setup==null)throw new IOException("当前无法设置守护。");
+                ui(()->{new DesktopGuardSetup(context).enable(setup.getString("original"));return null;});
+                return state().put("message","守护已连接，请验证遥控器 HOME、开机和唤醒。");
+            }
+            JSONArray actions=first.getJSONArray("actions");JSONObject action=null;
+            for(int i=0;i<actions.length();i++)if(id.equals(actions.getJSONObject(i).getString("id")))action=actions.getJSONObject(i);
+            if(action==null)throw new IOException("当前不能执行此桌面操作。");
+            String stock=action.getString("original"),before=first.getString("resolved");
+            store.baseline(before,stock);
+            if(!stock.equals(store.originalHome()))throw new IOException("原桌面记录不一致，未切换。");
+            String result="已记录电视原桌面，未更改系统默认桌面。";
+            if("setup-system".equals(id)){
+                boolean opened=ui(()->MaintenanceHelpActivity.openHomeSettings(context,"desktop.first")
+                        ||DesktopFirstSetup.isChooser(before)&&ExternalActivityLauncher.open(context,"desktop.chooser",HomeController.homeIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
+                if(!opened)throw new IOException("系统选择入口不可用，请通过 ADB 设置或使用桌面守护。");
+                result="请在电视上选择 Quiet TV 和“始终”，返回后核对当前桌面。";
+            }else if("setup-system-settings".equals(id)){
+                boolean opened=ui(()->MaintenanceHelpActivity.openFallbackHomeSettings(context,"desktop.first.fallback"));
+                if(!opened)throw new IOException("系统默认应用设置入口不可用，请通过 ADB 设置或使用桌面守护。");
+                result="请在电视系统设置里将主屏幕应用改为 Quiet TV，返回后核对当前桌面。";
+            }else if("setup-connect".equals(id)||"setup-adb".equals(id)){
+                DevicePort active="setup-connect".equals(id)?authorize():this;
+                active.setFirstHome(first,stock);
+                result="已读回 Quiet TV 为默认桌面，请验证遥控器 HOME、开机和唤醒。";
+            }
+            return state().put("message",result);
+        }
+        private void setFirstHome(JSONObject expected,String stock)throws Exception {
+            AdbController client=shell();
+            JSONObject first=state().getJSONObject("settings").optJSONObject("firstSetup");
+            String before=expected.getString("resolved");
+            if(first==null||!stock.equals(first.optString("original"))||!before.equals(first.optString("resolved"))
+                    ||!expected.getJSONArray("choices").toString().equals(first.getJSONArray("choices").toString()))
+                throw new IOException("桌面状态已变化，请重新确认。");
+            if(!first.optBoolean("writable"))throw new IOException("本机 ADB 无法设置并核对默认桌面，请使用系统选择或桌面守护。");
+            setAndVerify(client,before);
+        }
+        private void setAndVerify(AdbController client,String before)throws Exception{
+            String target=new ComponentName(context,HomeActivity.class).flattenToString();
+            if(!before.equals(resolve(client)))throw new IOException("系统 HOME 已变化，请重新确认。");
+            check();
+            store.homeSwitch(before,target,client.user,"pending","");
+            writeHome(client,target,before,false,null);
+            HomeController.State observed=new HomeController(context).inspect();
+            boolean confirmed=target.equals(observed.actual);
+            store.homeSwitch(before,target,client.user,confirmed?"complete":"unconfirmed",observed.resolved);
+            if(!confirmed)throw new IOException("系统默认桌面未确认，请查看当前状态。");
+        }
         public void enabled(boolean component,int value)throws Exception {
             AdbController client=shell();JSONObject before=read();String stock=before.getString("original"),pkg=ComponentName.unflattenFromString(stock).getPackageName();
             AppPackageState actual=AppPackageState.parse(command(client,"dumpsys package "+quote(pkg)),client.user);if(!actual.installed||actual.version!=before.getLong("version")||actual.enabled!=before.getInt("packageSetting"))throw new IOException("原桌面状态已变化，请返回查看。");
-            String command=client.capabilities.enabledCommand(value);if(command.isEmpty())throw new IOException("系统不支持恢复此启用状态。");command(client,command+" --user "+client.user+" "+quote(component?stock:pkg));
+            String command=client.capabilities.enabledCommand(value);if(command.isEmpty())throw new IOException("系统不支持恢复此启用状态。");command(client,client.formatPackageCommand(command,client.user,quote(component?stock:pkg)));
             client.validateUser();AppPackageState after=AppPackageState.parse(command(client,"dumpsys package "+quote(pkg)),client.user);if(after.version!=actual.version||!after.installed||(!component&&after.enabled!=value))throw new IOException("原桌面包状态写入后未确认。");
             if(component&&context.getPackageManager().getComponentEnabledSetting(ComponentName.unflattenFromString(stock))!=value)throw new IOException("原桌面组件状态写入后未确认。");
         }
         public void home(String target,boolean deferred)throws Exception {
             AdbController client=shell();JSONObject r=load(),b=r.getJSONObject("baseline");if(!(target.equals(b.getString("home"))||target.equals(b.getString("stockHome"))))throw new IOException("HOME 目标不属于本次切换记录。");
             if(!new HomeController(context).component(target,true))throw new IOException("目标 HOME 组件不可用。");String before=resolve(client);if(!before.equals(b.getString("home"))&&!before.equals(b.getString("stockHome")))throw new IOException("系统 HOME 已被其他操作改变。");
-            if(!client.capabilities.canSetHome())throw new IOException("系统没有 HOME 切换命令。");
-            String after="",pkg=ComponentName.unflattenFromString(target).getPackageName();
-            IOException firstError=null;
-            if(!client.capabilities.home.isEmpty()){
-                try{command(client,client.capabilities.home+" --user "+client.user+" "+quote(target));client.validateUser();after=resolve(client);}
-                catch(IOException failure){firstError=failure;}
+            writeHome(client,target,before,deferred,b);
+        }
+        private void writeHome(AdbController client,String target,String before,boolean deferred,JSONObject baseline)throws Exception {
+            List<String> commands=new ArrayList<>();
+            String user=" --user "+client.user+" ";
+            if(!client.capabilities.home.isEmpty())commands.add(client.capabilities.home+user+quote(target));
+            if(!client.capabilities.roleHome.isEmpty())commands.add(client.capabilities.roleHome+user+"android.app.role.HOME "+quote(ComponentName.unflattenFromString(target).getPackageName()));
+            if(!client.capabilities.homeSingleUser.isEmpty()&&client.user==0&&android.os.Process.myUid()/100000==0)
+                commands.add(client.capabilities.homeSingleUser+" "+quote(target));
+            if(commands.isEmpty())throw new IOException("系统没有可用于当前用户的 HOME 切换命令。");
+            IOException rejection=null;
+            for(String value:commands){
+                check();
+                try{command(client,value);}
+                catch(AdbController.CommandFailure failure){rejection=failure;}
+                client.validateUser();
+                String after=resolve(client);
+                if(homeConfirmed(target,after,deferred,baseline))return;
+                if(!before.equals(after))throw new IOException("系统已切换到其他桌面，请重新核对。");
             }
-            if(!homeConfirmed(target,after,deferred,b)&&!client.capabilities.roleHome.isEmpty()){
-                try{command(client,client.capabilities.roleHome+" --user "+client.user+" android.app.role.HOME "+quote(pkg));client.validateUser();after=resolve(client);}
-                catch(IOException failure){if(firstError==null)firstError=failure;}
-            }
-            if(!homeConfirmed(target,after,deferred,b)&&!client.capabilities.homeSingleUser.isEmpty()&&client.user==0&&android.os.Process.myUid()/100000==0){
-                try{command(client,client.capabilities.homeSingleUser+" "+quote(target));client.validateUser();after=resolve(client);}
-                catch(IOException failure){if(firstError==null)firstError=failure;}
-            }
-            if(!homeConfirmed(target,after,deferred,b)){
-                if(firstError!=null)throw firstError;
-                throw new IOException("HOME 切换结果未确认。");
-            }
+            if(rejection!=null)throw rejection;
+            throw new IOException("默认桌面未生效。请查看桌面管理中的守护选项。");
         }
         private boolean homeConfirmed(String target,String after,boolean deferred,JSONObject b)throws JSONException {
             return !after.isEmpty()&&(after.equals(target)||(deferred&&b.optBoolean("requiresStockDisabled")&&!b.optBoolean("dependsOnStock")&&target.equals(new ComponentName(context,HomeActivity.class).flattenToString())&&after.equals(b.getString("stockHome"))));

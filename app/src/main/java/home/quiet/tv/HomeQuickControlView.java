@@ -52,6 +52,8 @@ final class HomeQuickControlView extends LinearLayout {
     private int restoreScroll,memoCount=-1;private String pendingRange="";
     private Bitmap qr;
     private QrCodeView qrView;
+    private TextView folderLabel;
+    private String folderId="";
     private final java.util.concurrent.ExecutorService qrWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final ViewTreeObserver.OnPreDrawListener revealOnPreDraw=this::reveal;
     private final Runnable sessionChanged=this::sessionChanged;
@@ -125,29 +127,23 @@ final class HomeQuickControlView extends LinearLayout {
     private void shortcuts(QuickControlStore.Snapshot value){QuickControlStore.Snapshot latest=ui.cachedShortcuts();if(latest!=null&&latest.revision!=value.revision)value=latest;boolean changed=!rendered||!ids.equals(value.ids);if(!forcedRange.isEmpty()&&!rangeViews.containsKey(forcedRange))changed=true;ids=value.ids;if(changed)render();else if(!restoredFocus.isEmpty()){String next=restoredFocus;restoredFocus="";focus(next);}}
     private ImageView icon(String glyph){ImageView v=new ImageView(context);QuickControlIcon drawable=new QuickControlIcon(glyph);drawable.color(UiPalette.TEXT);v.setImageDrawable(drawable);v.setDuplicateParentStateEnabled(true);return v;}
     private void render(){
-        cancelAdjustments();String remembered=restoredFocus.isEmpty()?focus:restoredFocus;restoredFocus="";int y=scroll.getScrollY();modules.clearCards();targets.keySet().removeAll(QuickControlStore.ALL);targets.remove(QuickControlStore.SETTINGS);rangeViews.clear();
+        cancelAdjustments();String remembered=restoredFocus.isEmpty()?focus:restoredFocus;restoredFocus="";int y=scroll.getScrollY();modules.clearCards();targets.keySet().removeAll(QuickControlStore.ALL);targets.remove(folderId);folderId="";folderLabel=null;rangeViews.clear();
         grid=QuickControlStore.grid(ids);
         for(int rowIndex=0;rowIndex<(grid.size()+2)/3;rowIndex++){
             LinearLayout row=row();row.setClipChildren(false);row.setClipToPadding(false);LayoutParams rp=new LayoutParams(-1,p(64));if(rowIndex>0)rp.topMargin=p(8);modules.addView(row,rp);
             for(int col=0;col<3;col++){
                 int index=rowIndex*3+col;String id=index<grid.size()?grid.get(index):"";LayoutParams lp=new LayoutParams(0,-1,1);if(col>0)lp.leftMargin=p(8);
                 if(id.isEmpty()){row.addView(new View(context),lp);continue;}
-                LinearLayout card=new LinearLayout(context){
-                    @Override public void setPressed(boolean pressed){
-                        boolean changed=pressed!=isPressed();
-                        super.setPressed(pressed);
-                        if(!changed)return;
-                        UiMotion.scale(this,pressed&&!SettingsFocusMotion.reduced()?.985f:1,pressed?80:120);
-                    }
-                };
-                card.setOrientation(VERTICAL);card.setGravity(Gravity.CENTER);card.setPadding(p(4),p(5),p(4),p(5));card.setClipChildren(false);card.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);identify(card,id);card.setContentDescription(QuickControlStore.title(id,chinese));card.setClickable(true);
-                ImageView icon=icon(QuickControlPreviewView.glyph(id));card.addView(icon,new LayoutParams(p(24),p(24)));TextView name=text(QuickControlStore.shortTitle(id,chinese),16,22);name.setGravity(Gravity.CENTER);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);LayoutParams np=new LayoutParams(-1,-2);np.topMargin=p(6);card.addView(name,np);
+                QuickControlTile card = new QuickControlTile(context, id, p(24));
+                card.setPadding(p(4), p(5), p(4), p(5));
+                identify(card, id);
+                String title=QuickControlStore.title(context,id,chinese);
+                card.setContentDescription(title);
+                TextView name=text(ShortcutFolder.bound(id)?title:QuickControlStore.shortTitle(context,id,chinese),16,22);name.setGravity(Gravity.CENTER);name.setSingleLine();name.setEllipsize(android.text.TextUtils.TruncateAt.END);LayoutParams np=new LayoutParams(-1,-2);np.topMargin=p(6);card.addView(name,np);
+                if(ShortcutFolder.bound(id)){folderId=id;folderLabel=name;}
                 row.addView(card,lp);
-                QuickControlIcon drawable = (QuickControlIcon) icon.getDrawable();
-                modules.register(card, card, (color, focused, active) -> {
-                    drawable.color(color);
-                    drawable.setFocused(focused);
-                    drawable.setSoundOn(active);
+                modules.register(card, card, (color, focused) -> {
+                    card.drawInk(color, focused);
                     name.setTextColor(color);
                 });
                 card.setOnClickListener(v->{if(QuickControlStore.SCREENSAVER_SOUND.equals(id))toggleScreensaverSound();else execute.accept(id);});SettingsTouchClick.attach(card);
@@ -163,11 +159,23 @@ final class HomeQuickControlView extends LinearLayout {
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(QuickControlStore.title(id,chinese),16,22);line.addView(title,new LayoutParams(0,-2,1));TextView level=text("",16,22);line.addView(level);card.addView(line,new LayoutParams(-1,p(20)));
         LinearLayout controls=row();controls.setGravity(Gravity.CENTER_VERTICAL);ImageView low=icon(QuickControlPreviewView.rangeGlyph(id,false)),high=icon(QuickControlPreviewView.rangeGlyph(id,true));controls.addView(low,new LayoutParams(p(24),p(24)));
         RangeSlider track=new RangeSlider(id,card,level);identify(track,id);track.setContentDescription(QuickControlStore.title(id,chinese)+"  左右调整  确定保存  上下保存并切换  返回取消");LayoutParams trackSize=new LayoutParams(0,p(32),1);trackSize.leftMargin=trackSize.rightMargin=p(10);controls.addView(track,trackSize);controls.addView(high,new LayoutParams(p(24),p(24)));LayoutParams rowSize=new LayoutParams(-1,p(32));rowSize.topMargin=p(12);card.addView(controls,rowSize);rangeViews.put(id,track);
-        modules.register(track,card,(color,focused,active)->{title.setTextColor(color);level.setTextColor(color);((QuickControlIcon)low.getDrawable()).color(color);((QuickControlIcon)high.getDrawable()).color(color);track.ink=color;track.invalidate();});
+        modules.register(track, card, (color, focused) -> {
+            title.setTextColor(color);
+            level.setTextColor(color);
+            ((QuickControlIcon) low.getDrawable()).color(color);
+            ((QuickControlIcon) high.getDrawable()).color(color);
+            track.ink = color;
+            track.invalidate();
+        });
     }
     void memoCount(int count){memoCount=count;refresh();}
     void refresh(){
-        if(destroyed)return;WallpaperCatalog wall=WallpaperStore.get(context).snapshot();
+        if(destroyed)return;
+        if(folderLabel!=null){
+            String title=ShortcutFolder.title(context,folderId,chinese);
+            if(!title.contentEquals(folderLabel.getText())){folderLabel.setText(title);View card=targets.get(folderId);if(card!=null)card.setContentDescription(title);}
+        }
+        WallpaperCatalog wall=WallpaperStore.get(context).snapshot();
         setToggleState("keySounds",desktop.keySounds(),true);
         setToggleState("mute",wall.audible(),true);
         if(targets.containsKey(QuickControlStore.SCREENSAVER_SOUND)){
@@ -178,11 +186,13 @@ final class HomeQuickControlView extends LinearLayout {
         adjustHint.setVisibility(GONE);for(RangeSlider track:rangeViews.values())track.refresh();
     }
     private void setToggleState(String id,boolean on,boolean available){
-        View target=targets.get(id);
-        if(target==null)return;
-        String status=available?(chinese?(on?"已开启":"已关闭"):(on?"On":"Off")):screensaverSoundUnavailable();
-        target.setContentDescription(QuickControlStore.title(id,chinese)+"  "+status);
-        modules.setOn(target,on);
+        QuickControlTile target = (QuickControlTile) targets.get(id);
+        if (target == null) return;
+        String title = QuickControlStore.title(id, chinese);
+        target.checked(on, available);
+        target.setContentDescription(available ? title : title + "  " + screensaverSoundUnavailable());
+        String status = chinese ? (on ? "已开启" : "已关闭") : (on ? "On" : "Off");
+        androidx.core.view.ViewCompat.setStateDescription(target, available ? status : null);
     }
     private String screensaverSoundUnavailable(){return chinese?"选择视频屏保后可开启":"Select a video screensaver to enable sound";}
     private void toggleScreensaverSound(){
@@ -207,7 +217,7 @@ final class HomeQuickControlView extends LinearLayout {
     private final class RangeSlider extends View {
         final String id;final boolean sound;final SettingsRangeDraft draft;final LinearLayout card;final TextView level;private final Paint paint=new Paint(3);
         private final Runnable autoCommit=this::commit;
-        int ink=UiPalette.TEXT;
+        private int ink = UiPalette.TEXT;
         RangeSlider(String id,LinearLayout card,TextView level){super(context);this.id=id;sound="volume".equals(id);this.card=card;this.level=level;draft=new SettingsRangeDraft(minimum(),maximum(),sound?1:5);setBackgroundColor(Color.TRANSPARENT);}
         int current(){return sound?volumeValue():QuickControlStore.rangeValue(id,desktop);}
         int minimum(){return QuickControlStore.rangeMinimum(id);}int maximum(){return sound?volumeMaximum():"dockScale".equals(id)?HomeActivity.maximumQuickDockScale(context):QuickControlStore.rangeMaximum(id);}

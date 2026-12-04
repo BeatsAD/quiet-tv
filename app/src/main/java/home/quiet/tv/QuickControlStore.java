@@ -8,8 +8,9 @@ import org.json.*;
 /** Shortcut membership is independent of the tools' own content and desktop preferences. */
 final class QuickControlStore {
     static final String SETTINGS="desktopSettings";
+    static final String GUARD="desktopGuard";
     static final String SCREENSAVER_SOUND="saverSound";
-    static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","memoShortcut","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification",SETTINGS));
+    static final List<String> ALL=Collections.unmodifiableList(Arrays.asList("keySounds","brightness","network","source","mute",SCREENSAVER_SOUND,"original","transfer","memoShortcut","wallpaper","screensaver","boot","bluetooth","volume","child","apps","clock","weather","systemSettings","homeBlur","dockScale","dockMagnification",SETTINGS,GUARD,ShortcutFolder.PICKER));
     private static final List<String> RETIRED_PANEL_ITEMS=Arrays.asList("clock","weather");
     // The full catalog still supplies HOME button labels and validates older backups.
     static final List<String> PANEL_ITEMS;
@@ -42,7 +43,7 @@ final class QuickControlStore {
     }
     static List<String> overflow(List<String> ids){List<String> result=buttons(ids);result.remove(SETTINGS);return result.subList(Math.min(MAX_BUTTONS,result.size()),result.size());}
     static List<String> grid(List<String> ids){List<String> result=new ArrayList<>();int count=0;for(String id:buttons(ids))if(SETTINGS.equals(id)||count++<MAX_BUTTONS)result.add(id);return result;}
-    static boolean canAdd(List<String> ids,String id,String replace){return PANEL_ITEMS.contains(id)&&!SETTINGS.equals(id)&&!SETTINGS.equals(replace)&&!ids.contains(id)&&(range(id)?allRanges(ids).size()-(range(replace)&&ids.contains(replace)?1:0)<RANGE_LIMIT:buttonCount(ids)-(replace!=null&&!replace.isEmpty()&&!range(replace)?1:0)<MAX_BUTTONS);}
+    static boolean canAdd(List<String> ids,String id,String replace){return (PANEL_ITEMS.contains(id)||ShortcutFolder.bound(id))&&!SETTINGS.equals(id)&&!SETTINGS.equals(replace)&&!ShortcutFolder.alreadyAdded(ids,id,replace)&&(range(id)?allRanges(ids).size()-(range(replace)&&ids.contains(replace)?1:0)<RANGE_LIMIT:buttonCount(ids)-(replace!=null&&!replace.isEmpty()&&!range(replace)?1:0)<MAX_BUTTONS);}
     static void validateLimit(List<String> before,List<String> ids)throws IOException{
         validate(ids,PANEL_ITEMS);
         if(!ids.contains(SETTINGS))throw new IOException("桌面设置必须保留，可调整位置");
@@ -77,7 +78,7 @@ final class QuickControlStore {
         ids=normalized;if(current.ids.equals(ids))return current;
         if(current.revision==Long.MAX_VALUE)throw new IOException("快捷功能版本无法继续保存");Snapshot next=new Snapshot(ids,current.revision+1);write(next);return remember(next);
     }}
-    private static void validate(List<String> ids,List<String> allowed)throws IOException {if(ids==null||ids.size()>allowed.size()||new HashSet<>(ids).size()!=ids.size()||!allowed.containsAll(ids))throw new IOException("快捷功能配置无效");}
+    static void validate(List<String> ids,List<String> allowed)throws IOException {if(!ShortcutFolder.validSelection(ids,allowed,allowed.size()))throw new IOException("快捷功能配置无效");}
     private Snapshot load()throws IOException{
         AtomicFile atomic=new AtomicFile(file);if(!file.exists()&&!new File(file+".bak").exists()){if(directory.exists()&&!directory.isDirectory())throw new IOException("快捷功能存储不可用");return new Snapshot(DEFAULT,0);}
         try{JSONObject data=new JSONObject(new String(atomic.readFully(),Charsets.UTF_8));if(data.getInt("version")!=1)throw new IOException("不支持的快捷功能格式");long revision=data.getLong("revision");if(revision<0)throw new IOException("快捷功能版本无效");JSONArray array=data.getJSONArray("items");List<String> ids=new ArrayList<>();for(int i=0;i<array.length();i++)ids.add(array.getString(i));validate(ids,ALL);return new Snapshot(normalize(ids),revision);}
@@ -90,13 +91,15 @@ final class QuickControlStore {
         try{output=atomic.startWrite();output.write(bytes);output.getFD().sync();atomic.finishWrite(output);output=null;if(!Arrays.equals(bytes,atomic.readFully()))throw new IOException("快捷功能保存未完成");DesktopBackups.changed();}
         catch(IOException error){if(output!=null)atomic.failWrite(output);throw error;}
     }
-    static String title(String id,boolean chinese){if(SETTINGS.equals(id))return chinese?"桌面设置":"Desktop settings";int index=ALL.indexOf(id);if(index<0)return "";return (chinese?ZH:EN)[index];}
-    static String shortTitle(String id,boolean chinese){return SCREENSAVER_SOUND.equals(id)&&!chinese?"Saver sound":title(id,chinese);}
+    static String title(String id,boolean chinese){if(SETTINGS.equals(id))return chinese?"桌面设置":"Desktop settings";if(GUARD.equals(id))return chinese?"桌面守护":"Desktop guard";if(ShortcutFolder.PICKER.equals(id))return chinese?"文件夹":"Folder";int index=ALL.indexOf(id);if(index<0)return "";return (chinese?ZH:EN)[index];}
+    static String title(android.content.Context context,String id,boolean chinese){return ShortcutFolder.bound(id)?ShortcutFolder.title(context,id,chinese):title(id,chinese);}
+    static String shortTitle(android.content.Context context,String id,boolean chinese){return SCREENSAVER_SOUND.equals(id)&&!chinese?"Saver sound":title(context,id,chinese);}
+    static boolean toggle(String id){return "keySounds".equals(id)||"mute".equals(id)||SCREENSAVER_SOUND.equals(id);}
     static boolean range(String id){return RANGES.contains(id);}
     static int rangeMinimum(String id){return "brightness".equals(id)?20:"dockScale".equals(id)?70:"dockMagnification".equals(id)?100:0;}
     static int rangeMaximum(String id){return "dockScale".equals(id)?130:"dockMagnification".equals(id)?160:100;}
     static int rangeValue(String id,DesktopSettingsStore desktop){switch(id){case "brightness":return desktop.homeWallpaperBrightness();case "homeBlur":return desktop.homeWallpaperBlur();case "dockScale":return desktop.appearance("dock-scale");case "dockMagnification":return desktop.appearance("dock-magnification");default:throw new IllegalArgumentException("Unknown desktop adjustment");}}
     static String rangeProperty(String id){switch(id){case "brightness":return "brightness";case "homeBlur":return "blur";case "dockScale":return "dock-scale";case "dockMagnification":return "dock-magnification";default:throw new IllegalArgumentException("Unknown desktop adjustment");}}
-    private static final String[] ZH={"按键音","背景明暗","网络设置","信号源","壁纸声音","屏保声音","原桌面","文件传输","备忘录","更换壁纸","立即屏保","开机直达","蓝牙","音量","儿童模式","应用管理","时钟","天气","系统设置","首页背景模糊度","Dock 栏大小","Dock 聚焦放大幅度"};
-    private static final String[] EN={"Key sounds","Background brightness","Network","Inputs","Wallpaper sound","Screensaver sound","Original launcher","File transfer","My notes","Change background","Screensaver","Startup destination","Bluetooth","Volume","Child mode","Manage apps","Clock","Weather","System settings","Home background blur","Dock size","Dock magnification"};
+    private static final String[] ZH={"按键音","背景明暗","网络设置","信号源","壁纸声音","屏保声音","原桌面","文件传输","备忘录","更换壁纸","立即屏保","开机直达","蓝牙","音量","儿童模式",SettingsPages.title(SettingsPages.APPS,true),"时钟","天气","系统设置","首页背景模糊度","Dock 栏大小","Dock 聚焦放大幅度"};
+    private static final String[] EN={"Key sounds","Background brightness","Network","Inputs","Wallpaper sound","Screensaver sound","Original launcher","File transfer","My notes","Change background","Screensaver","Startup destination","Bluetooth","Volume","Child mode",SettingsPages.title(SettingsPages.APPS,false),"Clock","Weather","System settings","Home background blur","Dock size","Dock magnification"};
 }

@@ -47,7 +47,17 @@ final class DiagnosticDeviceSnapshot {
         String debug="无法确认";
         try{int value=Build.VERSION.SDK_INT>=17?Settings.Global.getInt(context.getContentResolver(),"adb_enabled",-1):Settings.Secure.getInt(context.getContentResolver(),"adb_enabled",-1);if(value==1)debug="已开启";}catch(SecurityException ignored){}
         return "电脑 ADB 连接：需由电脑核对\n系统调试开关："+debug+"\n应用内管理连接："+(management==null?"本进程尚未建立":management.state().name()+"  原因分类："+management.adb.failure().name())
-            +"\n保持 ADB 调试："+HomeGuardAdb.summary(context)+"\n";
+            +"\n系统 adbd 服务（导出时）："+adbService()+"\n保持 ADB 调试："+HomeGuardAdb.summary(context)+"\n";
+    }
+    static String adbService(){
+        try{
+            Process process=new ProcessBuilder("/system/bin/getprop","init.svc.adbd").start();
+            try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(process.getInputStream()))){
+                String value=reader.readLine();
+                if(Arrays.asList("running","stopped","stopping","restarting").contains(value))return value;
+            }finally{process.destroy();}
+        }catch(java.io.IOException|SecurityException ignored){}
+        return "unknown";
     }
     @android.annotation.SuppressLint("ObsoleteSdkInt") // Shared with the API19 build.
     private void device() throws JSONException {

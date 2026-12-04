@@ -34,7 +34,7 @@ final class TvInputController {
 
     private final Context context;
     private final PackageManager pm;
-    TvInputController(Context context){this.context=context;pm=context.getPackageManager();}
+    TvInputController(Context context){this.context=context;pm=context.getPackageManager();TvInputRoutes.ensureLoaded(context);}
 
     List<TvInputInfo> rawInputs(){
         TvInputManager manager=(TvInputManager)context.getSystemService(Context.TV_INPUT_SERVICE);
@@ -74,6 +74,18 @@ final class TvInputController {
         mergeVendorSources(snapshot);
         return snapshot;
     }
+    static Set<Integer> unresolvedTypes(Map<String,Integer> registered,Set<String> covered,Set<Integer> visibleStandardTypes,Set<Integer> playableStandardTypes){
+        Set<Integer> unresolved=new HashSet<>();
+        for(Map.Entry<String,Integer> input:registered.entrySet()){
+            if(covered.contains(input.getKey()))continue;
+            int type=input.getValue();
+            // Allow vendor HDMI candidates when standard HDMI ports are visible (not user-hidden)
+            // but none of them has a callable direct playback route.
+            if(type==VendorTvInputs.TYPE_HDMI&&visibleStandardTypes.contains(type)&&!playableStandardTypes.contains(type))continue;
+            unresolved.add(type);
+        }
+        return unresolved;
+    }
     void mergeVendorSources(Snapshot snapshot){
         Map<String,Integer> registered=new HashMap<>();Set<String> ids=new HashSet<>();boolean unknown=false;
         for(TvInputInfo input:snapshot.raw)try{ids.add(input.getId());}catch(RuntimeException unavailable){unknown=true;}
@@ -89,15 +101,21 @@ final class TvInputController {
             String target=profile.vendorTarget(source.key);
             if(counts.get(source.key)==1&&registered.containsKey(target)&&registered.get(target)==source.type)covered.add(target);
         }
-        Set<Integer> unresolved=new HashSet<>();for(Map.Entry<String,Integer> input:registered.entrySet())if(!covered.contains(input.getKey()))unresolved.add(input.getValue());
+        Set<Integer> visibleStandardTypes=new HashSet<>(),playableStandardTypes=new HashSet<>();
+        for(TvInputInfo input:snapshot.inputs)try{
+            int type=input.getType();
+            visibleStandardTypes.add(type);
+            if(type==TvInputInfo.TYPE_HDMI&&hdmiIntent(input)!=null)playableStandardTypes.add(type);
+        }catch(RuntimeException unavailable){unknown=true;}
+        Set<Integer> unresolved=unresolvedTypes(registered,covered,visibleStandardTypes,playableStandardTypes);
         for(Iterator<VendorTvInputs.Source> it=snapshot.vendor.sources.iterator();it.hasNext();){
             VendorTvInputs.Source source=it.next();
             String target=profile.vendorTarget(source.key),label=new SourcePairingStore(context).label(source.key);if(label.isEmpty())label=profile.label(source.key);if(!label.isEmpty())source.label=label;
             // Supplement within a type only when every registered physical port has a unique,
-            // explicit native alias. Missing/stale mappings retain the first-batch conservative rule.
+            // explicit native alias, or when visible standard HDMI ports have no callable playback route.
             if(unknown||profile.hidden(source.key)||covered.contains(target)||unresolved.contains(source.type)||source.type<0&&!registered.isEmpty()||counts.get(source.key)>1)it.remove();
         }
-        DiagnosticLog.info("input.vendor.merge","registeredTypes="+registered+" unknown="+unknown+" usable="+snapshot.vendor.sources.size());
+        DiagnosticLog.info("input.vendor.merge","registeredTypes="+registered+" playableTypes="+playableStandardTypes+" unknown="+unknown+" usable="+snapshot.vendor.sources.size());
     }
 
     Snapshot inspect(){
@@ -151,46 +169,13 @@ final class TvInputController {
         Route(String activity,String action){label=null;source=-1;this.activity=activity;this.action=action;}
     }
     static Route correction(String model,String provider,int type,String id){
-        if(("MiTV-ANTL0".equals(model)||"MiTV_ANTL0".equals(model)) && "com.droidlogic.tvinput".equals(provider)
-                && type==TvInputInfo.TYPE_HDMI && id.endsWith("/HW6"))return new Route("HDMI 1",23);
-        if(("MiTV-MFFU1".equals(model)||"MiTV_MFFU1".equals(model)) && "com.mediatek.tvinput".equals(provider)
-                && type==TvInputInfo.TYPE_DISPLAY_PORT){
-            if(id.endsWith("/HW9"))return new Route("DP",29);
-            if(id.endsWith("/HW10"))return new Route("USB-C",30);
-        }
-        if(("MiTV-MFZP0".equals(model)||"MiTV_MFZP0".equals(model)) && "com.mediatek.tvinput".equals(provider)
-                && type==TvInputInfo.TYPE_HDMI){
-            for(int port=4;port<=6;port++)if(id.endsWith("/HW"+port))return new Route("HDMI "+(port-3),port+19);
-        }
-        return null;
+        return TvInputRoutes.current().correction(model,provider,type,id,"");
     }
     static Route xiaomiRoute(String model,String provider,int type,String id){
-        Route corrected=correction(model,provider,type,id);if(corrected!=null)return corrected;
-        // CN MediaTek firmware registers these inputs but does not handle their standard VIEW URI.
-        // Use only registered, known hardware IDs; never infer ports from the Xiaomi brand alone.
-        if(!"com.mediatek.tvinput".equals(provider))return null;
-        if(type==TvInputInfo.TYPE_HDMI){
-            if("MiTV-MFZP0".equals(model)||"MiTV_MFZP0".equals(model))return null;
-            for(int port=5;port<=7;port++)if(id.endsWith("/HW"+port))return new Route(null,port+18);
-        }
-        if(type==TvInputInfo.TYPE_COMPOSITE && id.endsWith("/HW2"))return new Route(null,2);
-        if(type==TvInputInfo.TYPE_TUNER){
-            if(id.endsWith("/HW0"))return new Route("dtmb.DTMBActivity","DTMB_PLAY");
-            if(id.endsWith("/HW1"))return new Route("AtvActivity","ATV_PLAY");
-        }
-        return null;
+        return TvInputRoutes.current().route(model,provider,type,id,"");
     }
     static Route xiaomiRoute(String model,String provider,int type,String id,String firmware){
-        Route corrected=correction(model,provider,type,id,firmware);if(corrected!=null)return corrected;
-        if(("MiTV4-ANSM0".equals(model)||"MiTV4_ANSM0".equals(model)||"MiTV4A".equals(model))
-                && "com.droidlogic.tvinput".equals(provider)){
-            int major=0;try{major=Integer.parseInt(firmware.split("\\.")[0]);}catch(NumberFormatException ignored){}
-            if(type==TvInputInfo.TYPE_HDMI){
-                if(major<22 && id.endsWith("/HW7"))return new Route(null,23);
-                if(major>=22)for(int port=5;port<=7;port++)if(id.endsWith("/HW"+port))return new Route(null,port+18);
-            }
-        }
-        return xiaomiRoute(model,provider,type,id);
+        return TvInputRoutes.current().route(model,provider,type,id,firmware);
     }
     static Route xiaomiRoute(String model,String provider,int type,String id,String firmware,String label){
         Route corrected=correction(model,provider,type,id,firmware);if(corrected!=null)return corrected;
@@ -218,18 +203,10 @@ final class TvInputController {
         return hiddenInput(model,provider,id,"");
     }
     static boolean hiddenInput(String model,String provider,String id,String firmware){
-        if(ansm0Firmware(model,provider,firmware) && id.endsWith("/HDMI300004"))return true;
-        return "com.mediatek.tvinput".equals(provider) && ((("MiTV-MFTR0".equals(model)||"MiTV_MFTR0".equals(model)) && id.endsWith("/HW8"))
-            || (("MiTV-MFZP0".equals(model)||"MiTV_MFZP0".equals(model)) && id.endsWith("/HW7")));
-    }
-    private static boolean ansm0Firmware(String model,String provider,String firmware){
-        return ("MiTV4-ANSM0".equals(model)||"MiTV4_ANSM0".equals(model)) && "com.droidlogic.tvinput".equals(provider)
-            && "22.11.18.3386".equals(firmware);
+        return TvInputRoutes.current().hidden(model,provider,id,firmware);
     }
     static Route correction(String model,String provider,int type,String id,String firmware){
-        // This firmware exposes physical HDMI1 as HAL HDMI3/HW7, but tvplayer expects source 23.
-        if(ansm0Firmware(model,provider,firmware) && type==TvInputInfo.TYPE_HDMI && id.endsWith("/HW7"))return new Route("HDMI 1",23);
-        return correction(model,provider,type,id);
+        return TvInputRoutes.current().correction(model,provider,type,id,firmware);
     }
     private Route correction(TvInputInfo input){
         android.content.pm.ServiceInfo service=input.getServiceInfo();
@@ -303,8 +280,8 @@ final class TvInputController {
     static Integer tclSource(String device,String hardware,String provider,int type,String label){
         if(!"com.tcl.tvinput".equals(provider) || !("T966D5".equalsIgnoreCase(device) || "mt5879".equalsIgnoreCase(device) || "mt5879".equalsIgnoreCase(hardware)))return null;
         if(type==TvInputInfo.TYPE_HDMI){
-            java.util.regex.Matcher match=java.util.regex.Pattern.compile("(?i)^HDMI\\s*([1-4])(?:\\s.*|\\(.*)?$").matcher(label.trim());
-            return match.matches()?7+Integer.parseInt(match.group(1)):null;
+            java.util.regex.Matcher match=java.util.regex.Pattern.compile("HDMI\\s*[-_]?\\s*([1-4])(?:$|[^0-9])",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(label.trim());
+            return match.find()?7+Integer.parseInt(match.group(1)):null;
         }
         if(type==TvInputInfo.TYPE_COMPOSITE)return 3;
         if(type==TvInputInfo.TYPE_TUNER && (label.toUpperCase(Locale.ROOT).contains("DTV") || label.toUpperCase(Locale.ROOT).contains("DTMB")))return 2;

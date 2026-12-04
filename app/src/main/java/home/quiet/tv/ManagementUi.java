@@ -101,7 +101,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         if(unifiedSettings()){root.setPadding(px(48),px(30),px(48),px(24));root.setClipChildren(false);root.setClipToPadding(false);}
         header=row();root.addView(header,new LinearLayout.LayoutParams(-1,px(38)));
         Button back=iconButton("返回","arrow-left",18,()->{handleBack();KeyFeedback.back(this);});header.addView(back,new LinearLayout.LayoutParams(px(34),px(34)));
-        TextView title=label("应用管理",27);title.setPadding(px(14),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+        TextView title=label(SettingsPages.title(SettingsPages.APPS,chinese()),27);title.setPadding(px(14),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
     }
     private void prepareBackdrop(){
         ImageView image=new ImageView(this);backdropImage=image;image.setScaleType(ImageView.ScaleType.CENTER_CROP);stage.addView(image,new FrameLayout.LayoutParams(-1,-1));
@@ -316,14 +316,14 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         private final QuickControlGlass quickGlass;
         private final float requestedRadius;
         private final RectF area=new RectF();
-        private final Drawable card;
+        private final LiquidGlassMaterial card;
         private LiquidGlassLens lens;
 
         SettingsGlassBackground(View view,float radius,LiquidGlassLens.Surface profile,QuickControlCards cards,ImageView source){
             this.source=source;
             quickGlass=cards==null?null:cards.attachGlass(stage);
             this.view=view;fallback=view.getBackground();this.profile=profile;requestedRadius=radius*unit;
-            card=profile==null?null:settingsCard(radius);
+            card=profile==null?null:new LiquidGlassMaterial();
         }
         @Override public void draw(Canvas canvas){
             if(glassStyle.mode()!=GlassStyle.Mode.LIQUID){
@@ -346,8 +346,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                 if(quickGlass==null)pageGlass.drawCard(canvas,area,corner,unit,lens);
                 else pageGlass.drawDiffusedEdge(canvas,area,corner,unit,lens);
             }
-            card.setBounds(getBounds());
-            card.draw(canvas);
+            card.drawBody(canvas,area,corner,UiPalette.CONTROL);
+            card.drawReflection(canvas,area,corner,unit);
             if(quickGlass!=null){
                 quickGlass.preparedSource(visiblePageBackdrop(),glassStyle.refracting());
             }

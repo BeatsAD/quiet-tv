@@ -101,7 +101,7 @@ final class SourcePairingUi {
             sheet.text(channelName(key)+"："+reason);
         }
         if(!InputAdb.connected()){
-            sheet.text("可进入应用管理，点击“ADB 未连接”并确认电视授权，再返回看电视重新搜索。");
+            sheet.text("可进入「应用与图标」，点击“ADB 未连接”并确认电视授权，再返回看电视重新搜索。");
             sheet.option("检查本机连接",()->{watching=false;sheet.dialog.dismiss();host.activity.selectManagementPage(0);});
         }
         if(InputSourceObservation.hasEvidence(host))sheet.option("导出信号源诊断",this::diagnostic);

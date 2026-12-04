@@ -35,6 +35,7 @@ final class HomeHeaderView extends FrameLayout {
     private final DailyQuoteView quote;
     private DailyQuote.Entry quoteEntry, appliedQuote;
     private String movieKey="";
+    private HomeHeaderGlass rowGlass;
     private final float unit;
     private final boolean chinese;
     private final Typeface typeface;
@@ -44,12 +45,14 @@ final class HomeHeaderView extends FrameLayout {
     private float applicationAreaTop=386;
     private boolean weatherAvailable;
     private boolean clockActive;
+    private boolean fixedGreeting;
     private boolean controlExpanded=true;
     private float controlProgress=1f;
     private ValueAnimator controlAnimation;
     private String calendarDay="",lunarDay="";
     private final SimpleDateFormat minuteFormat=new SimpleDateFormat("HH:mm",Locale.US),secondFormat=new SimpleDateFormat("HH:mm:ss",Locale.US);
-    private final Runnable secondsTick=new Runnable(){public void run(){if(secondsVisible()){updateTime(Calendar.getInstance());postDelayed(this,1000-System.currentTimeMillis()%1000);}}};
+    private final Runnable clockTick=new Runnable(){public void run(){if(!clockVisible())return;Calendar now=Calendar.getInstance();if(refreshClock(now))apply();postDelayed(this,nextTickDelayMs(now.getTimeInMillis(),perSecond()));}};
+    static long nextTickDelayMs(long nowMillis,boolean perSecond){long period=perSecond?1000L:60000L;long remainder=nowMillis%period;if(remainder<0)remainder+=period;long delay=period-remainder;return delay<=0?period:delay;}
     HomeHeaderView(Context context,float unit,boolean chinese,Typeface typeface){
         super(context);this.unit=unit;this.chinese=chinese;this.typeface=typeface;settings=new DesktopSettingsStore(context);avatars=new GreetingAvatarStore(context);
         setClipChildren(false);setFocusable(false);
@@ -139,14 +142,17 @@ final class HomeHeaderView extends FrameLayout {
         buttonBackdrop(background, background, origin);
     }
     private void buttonBackdrop(DockBackdropDrawable.Background frosted, DockBackdropDrawable.Background liquid, View origin){
-        HomeHeaderGlass rowGlass=new HomeHeaderGlass(buttons,origin,liquid,unit);
+        rowGlass=new HomeHeaderGlass(buttons,origin,liquid,unit);
         for(TextView pill:pills){
             DockBackdropDrawable surface=new DockBackdropDrawable(frosted,pill,origin,unit,true,true);
             surface.headerGlass(rowGlass);
             pill.setBackgroundDrawable(surface);
         }
     }
-    void invalidateButtonBackdrops(){for(TextView pill:pills)pill.invalidate();}
+    void invalidateButtonBackdrops(){
+        if(rowGlass!=null)rowGlass.invalidateBackdrop();
+        for(TextView pill:pills)pill.invalidate();
+    }
     private void detach(View v){if(v.getParent()!=null)((android.view.ViewGroup)v.getParent()).removeView(v);}
     private void add(LinearLayout parent,View v,int width,int height,int top){detach(v);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:px(width),height<0?height:px(height));p.topMargin=px(top);parent.addView(v,p);}
     void previewClockStyle(String value){previewClockStyle=value;}
@@ -241,9 +247,18 @@ final class HomeHeaderView extends FrameLayout {
         try{List<String> ids=HomeButtonStore.visibleIds(new HomeButtonStore(getContext()).read().ids);buttonIds.clear();buttonIds.addAll(ids);}catch(java.io.IOException error){DiagnosticLog.info("home.buttons.unavailable","keep existing view");}
         int count=buttonIds.size();
         FrameLayout.LayoutParams bounds=(FrameLayout.LayoutParams)buttons.getLayoutParams();bounds.width=px(Math.max(125.76f,35.52f+(count-1)*45.12f));bounds.leftMargin=0;bounds.rightMargin=px(RIGHT_BUTTON_MARGIN);bounds.gravity=Gravity.RIGHT|Gravity.TOP;buttons.setLayoutParams(bounds);
-        for(int i=0;i<pills.size();i++){TextView pill=pills.get(i);boolean show=i<count;pill.setVisibility(show?VISIBLE:GONE);if(show){String id=buttonIds.get(i);if(!id.equals(pill.getTag())){pill.setTag(id);pill.setContentDescription(HomeButtonStore.title(id,chinese));setPillIcon(pill,headerGlyph(id));}FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)pill.getLayoutParams();int margin=bounds.width-p.width-px((count-1-i)*45.12f);if(p.leftMargin!=margin){p.leftMargin=margin;pill.setLayoutParams(p);}}}
+        for(int i=0;i<pills.size();i++){TextView pill=pills.get(i);boolean show=i<count;pill.setVisibility(show?VISIBLE:GONE);if(show){String id=buttonIds.get(i);if(!id.equals(pill.getTag())){pill.setTag(id);setPillIcon(pill,headerGlyph(id));pill.setContentDescription(HomeButtonStore.title(getContext(),id,chinese));}FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)pill.getLayoutParams();int margin=bounds.width-p.width-px((count-1-i)*45.12f);if(p.leftMargin!=margin){p.leftMargin=margin;pill.setLayoutParams(p);}}}
         buttons.setVisibility(count==0?GONE:VISIBLE);
-        controlVisibility();syncSeconds();
+        controlVisibility();syncClock();
+    }
+    void refreshFolderShortcut(){
+        for(TextView pill:pills){
+            Object id=pill.getTag();
+            if(id instanceof String&&ShortcutFolder.bound((String)id)&&pill.getVisibility()==VISIBLE){
+                String title=ShortcutFolder.title(getContext(),(String)id,chinese);
+                if(!title.equals(pill.getContentDescription()))pill.setContentDescription(title);
+            }
+        }
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);for(TextView pill:pills)SettingsFocusMotion.update(pill,focused&&(pill.isFocused()||pill.isActivated()));controlVisibility();}
     private final ViewTreeObserver.OnTouchModeChangeListener controlTouchMode=touch->controlVisibility();
@@ -280,20 +295,28 @@ final class HomeHeaderView extends FrameLayout {
     }
     private void cancelControlAnimation(){ValueAnimator previous=controlAnimation;controlAnimation=null;if(previous!=null)previous.cancel();}
     void updateClock(boolean fixedGreeting){
-        Calendar now=Calendar.getInstance();String automatic=DesktopSettingsStore.automaticGreeting(chinese,now.get(Calendar.HOUR_OF_DAY));String custom=settings.greetingText(fixedGreeting?tr("欢迎回家","Welcome home"):"");greeting.setText(custom.isEmpty()?automatic:custom);
+        this.fixedGreeting=fixedGreeting;
+        refreshClock(Calendar.getInstance());
+        apply();
+    }
+    private boolean refreshClock(Calendar now){
+        String automatic=DesktopSettingsStore.automaticGreeting(chinese,now.get(Calendar.HOUR_OF_DAY));String custom=settings.greetingText(fixedGreeting?tr("欢迎回家","Welcome home"):"");greeting.setText(custom.isEmpty()?automatic:custom);
         minuteFormat.setTimeZone(now.getTimeZone());secondFormat.setTimeZone(now.getTimeZone());updateTime(now);
         String day=now.get(Calendar.YEAR)+"-"+now.get(Calendar.MONTH)+"-"+now.get(Calendar.DAY_OF_MONTH)+":"+now.getTimeZone().getID();
         if(!day.equals(calendarDay)){calendarDay=day;date.setText(new SimpleDateFormat(chinese?"M月d日  EEEE":"EEEE, MMMM d",chinese?Locale.SIMPLIFIED_CHINESE:Locale.US).format(now.getTime()));}
-        if(settings.showLunarDate()&&!day.equals(lunarDay)){lunarDay=day;lunarDate.setText(LunarDate.format(now));}apply();
+        boolean hadLunar=lunarDate.length()>0;
+        if(settings.showLunarDate()&&!day.equals(lunarDay)){lunarDay=day;lunarDate.setText(LunarDate.format(now));}
+        return hadLunar!=(lunarDate.length()>0);
     }
     private void updateTime(Calendar now){String value=(settings.showSeconds()?secondFormat:minuteFormat).format(now.getTime());if(!value.contentEquals(clock.getText()))clock.setText(value);analogClock.time(now,settings.showSeconds(),value);}
-    void clockActive(boolean active){clockActive=active;syncSeconds();}
-    private boolean secondsVisible(){android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);return clockActive&&getWindowToken()!=null&&getWindowVisibility()==VISIBLE&&isShown()&&settings.showTime()&&settings.showSeconds()&&power!=null&&power.isScreenOn();}
-    private void syncSeconds(){removeCallbacks(secondsTick);if(settings!=null&&clock!=null&&secondsVisible()){updateTime(Calendar.getInstance());postDelayed(secondsTick,1000-System.currentTimeMillis()%1000);}}
-    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();getViewTreeObserver().addOnTouchModeChangeListener(controlTouchMode);controlVisibility();syncSeconds();}
-    @Override protected void onDetachedFromWindow(){removeCallbacks(secondsTick);cancelControlAnimation();drawControl(controlExpanded?1f:0f);if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnTouchModeChangeListener(controlTouchMode);super.onDetachedFromWindow();}
-    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);syncSeconds();}
-    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);controlVisibility();syncSeconds();}
+    void clockActive(boolean active){clockActive=active;syncClock();}
+    private boolean perSecond(){return settings.showTime()&&settings.showSeconds();}
+    private boolean clockVisible(){android.os.PowerManager power=(android.os.PowerManager)getContext().getSystemService(Context.POWER_SERVICE);boolean interactive=power!=null&&(Build.VERSION.SDK_INT>=20?power.isInteractive():power.isScreenOn());return clockActive&&getWindowToken()!=null&&getWindowVisibility()==VISIBLE&&isShown()&&(settings.showTime()||settings.showDate()||settings.greetingEnabled())&&interactive;}
+    private void syncClock(){removeCallbacks(clockTick);if(settings!=null&&clock!=null&&clockVisible()){Calendar now=Calendar.getInstance();if(refreshClock(now))apply();postDelayed(clockTick,nextTickDelayMs(now.getTimeInMillis(),perSecond()));}}
+    @Override protected void onAttachedToWindow(){super.onAttachedToWindow();getViewTreeObserver().addOnTouchModeChangeListener(controlTouchMode);controlVisibility();syncClock();}
+    @Override protected void onDetachedFromWindow(){removeCallbacks(clockTick);cancelControlAnimation();drawControl(controlExpanded?1f:0f);if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnTouchModeChangeListener(controlTouchMode);super.onDetachedFromWindow();}
+    @Override protected void onVisibilityChanged(View changed,int visibility){super.onVisibilityChanged(changed,visibility);syncClock();}
+    @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);controlVisibility();syncClock();}
     void weather(WeatherData data){
         weatherAvailable=data!=null;
         if(data==null){

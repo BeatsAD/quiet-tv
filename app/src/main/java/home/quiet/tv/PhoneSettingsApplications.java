@@ -28,8 +28,13 @@ final class PhoneSettingsApplications {
                 String hideReason=operations.hidingProtection(app);if(hideReason.isEmpty())add(actions,hidden?"show":"hide",hidden?"恢复显示":"隐藏应用",false,childHidden?"请在儿童模式中恢复此应用":"");
                 boolean pinnedNow=pinned.contains(app.pkg);if(!folders.enabled||folders.member(app.pkg)==null)add(actions,pinnedNow?"dockRemove":"dockAdd",pinnedNow?"移除首页位置":"添加到首页",false,!pinnedNow&&(childHidden||hidden)?"请先恢复应用显示":!pinnedNow&&dockCount>=dock.capacity()?"Dock 已满":"");
             }
-            for(AppOperations.Action action:operations.actions(app)){add(actions,action.name(),action.label,true,"");actions.getJSONObject(actions.length()-1).put("explanation",operations.explanation(app,action));}
-            if((adb()==null||!adb().connected())&&!app.system&&app.installed&&protection.isEmpty())add(actions,"systemUninstall","卸载应用",true,"");
+            List<AppOperations.Action> available=operations.actions(app);
+            for(AppOperations.Action action:available){add(actions,action.name(),action.label,true,"");actions.getJSONObject(actions.length()-1).put("explanation",operations.explanation(app,action));}
+            boolean adbConnected=adb()!=null&&adb().connected();
+            if(!adbConnected&&app.installed&&!app.enabled&&protection.isEmpty()&&!available.contains(AppOperations.Action.ENABLE)){
+                add(actions,AppOperations.Action.ENABLE.name(),AppOperations.Action.ENABLE.label,true,"请先在电视端连接 ADB 管理");
+            }
+            if(!adbConnected&&!app.system&&app.installed&&protection.isEmpty())add(actions,"systemUninstall","卸载应用",true,"");
             String encoded=java.net.URLEncoder.encode(app.pkg,"UTF-8");JSONObject item=new JSONObject().put("id",app.pkg).put("name",app.label).put("originalName",app.originalName).put("canRename",AppNameStore.allowed(context,app)).put("version",app.version).put("apkBytes",app.apkSizeBytes).put("system",app.system).put("installed",app.installed).put("recoverable",app.recoverable).put("verified",app.verified).put("hidden",hidden).put("childHidden",childHidden).put("disabled",app.installed&&!app.enabled).put("protected",!protection.isEmpty()).put("protection",protection).put("icon","api/resources/icon/"+encoded+"?v="+version).put("actions",actions);
             values.put(item);
         }return values;}catch(JSONException e){throw new IOException(e);}
@@ -66,7 +71,7 @@ final class PhoneSettingsApplications {
                 requireUninstallParent(action,pkg,work::active);
                 AppRepository.App current=new AppRepository(context).find(pkg);if(current==null||current.versionCode!=selected.versionCode||current.installed!=selected.installed||current.enabled!=selected.enabled)throw new PhoneSettingsTasks.Problem("应用状态已变化，请刷新后重新确认",false);
                 if(Arrays.asList("ENABLE","DISABLE","UNINSTALL","RESTORE").contains(action)){
-                    ManagementAdb management=ManagementAdb.existing();if(management==null||!management.adb.connected())throw new PhoneSettingsTasks.Problem("请先在电视连接应用管理",false);
+                    ManagementAdb management=ManagementAdb.existing();if(management==null||!management.adb.connected())throw new PhoneSettingsTasks.Problem("请先在电视的「应用与图标」页面连接 ADB",false);
                     String message;try{message=management.worker.submit(()->new AppOperations(context).perform(management.adb,selected,AppOperations.Action.valueOf(action),()->{requireUninstallParent(action,pkg,work::active);return work.active();})).get(60,TimeUnit.SECONDS);}catch(ExecutionException e){if(e.getCause() instanceof PhoneSettingsServer.Rejected||e.getCause() instanceof PhoneSettingsServer.Ended)throw new PhoneSettingsTasks.Problem(e.getCause().getMessage(),false);throw new PhoneSettingsTasks.Problem("应用操作结果待核对，请刷新列表核对，不要重复操作",true);}catch(Exception e){throw new PhoneSettingsTasks.Problem("应用操作结果待核对，请刷新列表核对，不要重复操作",true);}
                     load();work.stage(message,100);return new JSONObject().put("verified",true);
                 }

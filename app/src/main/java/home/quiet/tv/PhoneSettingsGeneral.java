@@ -178,7 +178,7 @@ final class PhoneSettingsGeneral {
         if(request.length()!=(verify?3:2)||!(request.opt("revision") instanceof String))throw new PhoneSettingsServer.BadInput();
         String action=verify?request.optString("scene"):request.optString("action"),revision=request.optString("revision");
         if(verify){if(!(request.opt("scene") instanceof String)||!(request.opt("result") instanceof String)||!Arrays.asList("home","reboot","coldBoot","wake").contains(action)||!Arrays.asList("通过","失败","待验证").contains(request.optString("result")))throw new PhoneSettingsServer.BadInput();}
-        else if(!(request.opt("action") instanceof String)||!(field.equals("switch")?Arrays.asList("stock","quiet","quiet-disable").contains(action):DesktopSwitchPlan.managementAction(action)))throw new PhoneSettingsServer.BadInput();
+        else if(!(request.opt("action") instanceof String)||!(field.equals("switch")?Arrays.asList("stock","quiet","quiet-disable").contains(action):(DesktopSwitchPlan.managementAction(action)||DesktopLock.action(action)||action.startsWith("setup-"))))throw new PhoneSettingsServer.BadInput();
         if(tasks.restoring())throw new PhoneSettingsServer.Rejected("桌面正在恢复，请稍后核对。");
         PhoneSettingsTasks.Job job=tasks.begin(scope+"/desktopSwitch",verify?"记录使用验证":"桌面管理",field+":"+request.toString(),active);
         tasks.start(job,work->{work.check();work.cancellable=false;work.stage(verify?"正在记录用户确认结果":"正在核对并处理电视桌面",-1);try{

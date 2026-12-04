@@ -40,11 +40,23 @@ public class QuietApplication extends Application {
         HomeGuardSync.refresh(this);HomeGuardAdb.watch(this);
         if(HomeGuardState.unlocked(this)){KeySounds.prepare(this);HomeStartupWarmup.schedule(this);ManagementAdb.get(this).request("process_start");PhoneSettingsSession.get(this).restore();}
         LegacyAdbHomeGuard.refresh(this);
+        DesktopSwitch desktop=DesktopSwitch.get(this);
+        desktop.checkLock();
+        BroadcastReceiver homeChange=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){desktop.checkLock();}
+        };
+        IntentFilter packages=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        packages.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        packages.addAction(Intent.ACTION_PACKAGE_CHANGED);
+        packages.addDataScheme("package");
+        androidx.core.content.ContextCompat.registerReceiver(this,homeChange,packages,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        androidx.core.content.ContextCompat.registerReceiver(this,homeChange,new IntentFilter("android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED"),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){
             boolean screenOn=Intent.ACTION_SCREEN_ON.equals(intent.getAction());
             boolean screenOff=Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
             String trigger=screenOn?"screen_on":screenOff?"screen_off":"user_unlocked";
             DiagnosticLog.info("screen",intent.getAction()+" uptimeMs="+android.os.SystemClock.uptimeMillis()+" evidence=broadcast_received_not_panel");
+            if(!screenOff)desktop.checkLock();
             if(screenOn)DiagnosticProbe.screenOn();
             if(screenOff)DiagnosticProbe.screenOff();
             HomeGuardAdb.observeSettings(context,trigger);
