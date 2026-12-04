@@ -133,29 +133,31 @@ final class UpdateRepository {
         UpdateTransfer transfer=newTransfer();checkTransfer=transfer;notifyChanged();
         evidence.mainPhase="waiting";
         worker.execute(()->{
-            final UpdateManifest[] found={null};final byte[][] envelope={null};final int[] source={-1};String error="",stage="key";
+            UpdateTransfer.VerifiedManifest verified=null;
+            String error="",stage="key";
             try{
                 if(key==null)throw new IOException("Update key unavailable");
                 stage="manifest";evidence.workerPhase=stage;
-                transfer.manifest(prefs.getInt("manifestSource",-1),(bytes,index)->{
-                    found[0]=UpdateManifest.verify(bytes,key,prefs.getLong("revision",0));envelope[0]=bytes;source[0]=index;
-                    return found[0].revision;
-                },evidence);
+                long minimumRevision=prefs.getLong("revision",0);
+                UpdateTransfer.VerifiedManifest selected=transfer.manifest(prefs.getInt("manifestSource",-1),
+                        bytes->UpdateManifest.verify(bytes,key,minimumRevision),evidence);
                 if(generation!=checkGeneration)return;
                 // Cache and its preference revision are written only after verification and cancellation checks.
                 stage="cache";evidence.workerPhase=stage;
-                synchronized(this){if(generation!=checkGeneration)return;try(FileOutputStream out=new FileOutputStream(cache)){out.write(envelope[0]);out.getFD().sync();}}
+                synchronized(this){if(generation!=checkGeneration)return;try(FileOutputStream out=new FileOutputStream(cache)){out.write(selected.envelope);out.getFD().sync();}}
+                verified=selected;
             }catch(IOException|RuntimeException e){
                 evidence.workerPhase="handle_failure";
                 error=UpdateFailure.message(stage,e);DiagnosticLog.info("update.check.failed",UpdateFailure.details(stage,e));
             }
             final String failure=error;
+            final UpdateTransfer.VerifiedManifest result=verified;
             evidence.workerPhase="post_result";
             main.post(()->{
                 if(generation!=checkGeneration)return;
                 evidence.mainPhase="apply_result";
                 checking=false;backgroundCheck=false;checkTransfer=null;checkError=failure;
-                if(failure.isEmpty()){manifest=found[0];checked=true;prefs.edit().putLong("revision",manifest.revision).putLong("success",now()).remove("failure").putInt("manifestSource",source[0]).apply();reconcile();}
+                if(result!=null){manifest=result.manifest;checked=true;prefs.edit().putLong("revision",manifest.revision).putLong("success",now()).remove("failure").putInt("manifestSource",result.source).apply();reconcile();}
                 else prefs.edit().putLong("failure",now()).apply();
                 evidence.mainPhase="notify_result";
                 notifyChanged();

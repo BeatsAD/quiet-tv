@@ -121,8 +121,16 @@ final class UpdateTransfer {
         }
         throw new IOException("Too many update redirects");
     }
-    interface ManifestConsumer {long verified(byte[] data,int source)throws IOException;}
-    void manifest(int preferred,ManifestConsumer consumer,DiagnosticLog.UpdateCheck check)throws IOException{
+    interface ManifestVerifier {UpdateManifest verify(byte[] data)throws IOException;}
+    static final class VerifiedManifest {
+        final UpdateManifest manifest;
+        final byte[] envelope;
+        final int source;
+        VerifiedManifest(UpdateManifest manifest,byte[] envelope,int source){
+            this.manifest=manifest;this.envelope=envelope;this.source=source;
+        }
+    }
+    VerifiedManifest manifest(int preferred,ManifestVerifier verifier,DiagnosticLog.UpdateCheck check)throws IOException{
         final String diagnosticRequest=NetworkEvidence.request();
         boolean diagnosticVerified=false;
         ScheduledFuture<?> deadline=WATCHDOG.schedule(this::expire,MANIFEST_BUDGET,TimeUnit.MILLISECONDS);
@@ -130,7 +138,7 @@ final class UpdateTransfer {
             long end=clock.now()+MANIFEST_BUDGET;List<Integer> order=sources(preferred);
             // Both GitHub-hosted fallbacks follow every mirror, with Raw last.
             order.add(order.size()-1,-1);
-            byte[] best=null;long revision=-1;int bestSource=-1;IOException last=null;boolean unpublished=false;
+            IOException last=null;boolean unpublished=false;
             String nonce="?quietCheck="+System.currentTimeMillis();
             int rounds=(android4&&!independent)?2:1;
             for(int round=0;round<rounds;round++){
@@ -138,28 +146,35 @@ final class UpdateTransfer {
                 boolean modern=android4&&round==0;
                 String feed=independent?"updates-independent.json":modern?"updates-v2.json":"updates.json";
                 String origin=RAW.replace("updates.json",feed);
-                RoundResult result=fetchManifestRound(order,feed,origin,nonce,modern,end,diagnosticRequest,check,consumer);
+                RoundResult result=fetchManifestRound(order,feed,origin,nonce,modern,end,diagnosticRequest,check,verifier);
+                alive();
                 if(result.best!=null){
-                    best=result.best;revision=result.revision;bestSource=result.bestSource;
-                    break;
+                    diagnosticVerified=true;
+                    DiagnosticLog.info("network.request.result","request="+diagnosticRequest+" kind=manifest selectedSource="+sourceName(result.best.source)+" outcome=verified revision="+result.best.manifest.revision);
+                    return result.best;
                 }
                 if(result.last!=null)last=result.last;
                 if(result.unpublished)unpublished=true;
             }
-            alive();if(best!=null){check.workerPhase="verify_selected";consumer.verified(best,bestSource);diagnosticVerified=true;DiagnosticLog.info("network.request.result","request="+diagnosticRequest+" kind=manifest selectedSource="+sourceName(bestSource)+" outcome=verified revision="+revision);return;}
+            alive();
             if(unpublished)throw new UpdateFailure.UnpublishedException();
             if(expired||clock.now()>=end){SocketTimeoutException timeout=new SocketTimeoutException("Update check timed out");timeout.initCause(last);throw timeout;}
             throw new IOException("All update manifest sources failed",last);
         }finally{deadline.cancel(false);disconnectAll();if(!diagnosticVerified)DiagnosticLog.info("network.request.result","request="+diagnosticRequest+" kind=manifest outcome=not_verified cancelled="+cancelled+" expired="+expired);}
     }
     private static final class RoundResult {
-        byte[] best;long revision=-1;int bestSource=-1;IOException last;boolean unpublished;
+        VerifiedManifest best;
+        IOException last;
+        boolean unpublished;
+        RoundResult(){}
+        RoundResult(RoundResult current){
+            best=current.best;last=current.last;unpublished=current.unpublished;
+        }
     }
     private RoundResult fetchManifestRound(List<Integer> order,String feed,String origin,String nonce,boolean modern,long end,
-            String diagnosticRequest,DiagnosticLog.UpdateCheck check,ManifestConsumer consumer)throws InterruptedIOException{
+            String diagnosticRequest,DiagnosticLog.UpdateCheck check,ManifestVerifier verifier)throws InterruptedIOException{
         RoundResult result=new RoundResult();
         Object lock=new Object();
-        Object consumerLock=new Object();
         ExecutorService pool=Executors.newFixedThreadPool(order.size(),daemonFactory("QuietTV-manifest"));
         final int[] completed={0};
         final long[] convergeAt={Long.MAX_VALUE};
@@ -178,15 +193,15 @@ final class UpdateTransfer {
                         ByteArrayOutputStream output=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int count;
                         while((count=response.input.read(buffer))!=-1){evidence.add(count);if(cancelled||expired||Thread.currentThread().isInterrupted()||clock.now()>=sourceEnd)throw new SocketTimeoutException();if(output.size()+count>UpdateManifest.MAX_BYTES)throw new IOException("Update manifest too large");output.write(buffer,0,count);}
                         if(cancelled||expired||Thread.currentThread().isInterrupted()||clock.now()>=sourceEnd)throw new SocketTimeoutException();
-                        stage="verify";evidence.phase(stage);byte[] bytes=output.toByteArray();long candidate;
-                        synchronized(consumerLock){
-                            try{candidate=consumer.verified(bytes,source);}catch(IOException e){throw new UpdateFailure.ManifestException(e);}
-                        }
-                        DiagnosticLog.info("update.source.verified","source="+sourceName(source)+" revision="+candidate);
+                        stage="verify";evidence.phase(stage);
+                        byte[] bytes=output.toByteArray();
+                        UpdateManifest candidate;
+                        try{candidate=verifier.verify(bytes);}catch(IOException e){throw new UpdateFailure.ManifestException(e);}
+                        DiagnosticLog.info("update.source.verified","source="+sourceName(source)+" revision="+candidate.revision);
                         complete=true;
                         evidence.verified=true;evidence.phase("close");
                         synchronized(lock){
-                            if(candidate>result.revision){result.best=bytes;result.revision=candidate;result.bestSource=source;}
+                            if(result.best==null||candidate.revision>result.best.manifest.revision)result.best=new VerifiedManifest(candidate,bytes,source);
                             if(convergeAt[0]==Long.MAX_VALUE)convergeAt[0]=monoNow()+MANIFEST_CONVERGE_MS;
                         }
                     }catch(IOException e){
@@ -220,12 +235,13 @@ final class UpdateTransfer {
                     }
                     try{lock.wait(waitMs);}catch(InterruptedException e){Thread.currentThread().interrupt();throw new InterruptedIOException("Update cancelled");}
                 }
+                // A verifier can finish after cancellation, so return a snapshot under the lock.
+                return new RoundResult(result);
             }
         }finally{
             disconnectAll();
             pool.shutdownNow();
         }
-        return result;
     }
     private static final class SourceProbe {
         final int source;final int orderIndex;
