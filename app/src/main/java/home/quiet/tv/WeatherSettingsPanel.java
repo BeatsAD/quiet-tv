@@ -11,15 +11,15 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private DesktopWeatherPanel weather;
     private DesktopSettingsRow hideHomeApps, bootAds;
     private android.app.Dialog systemSettingsSheet;
-    private boolean systemSettingsKeyHeld, destroyed;
-    private final SystemSettingsTrial systemSettingsTrial;
+    private boolean entryKeyHeld, destroyed;
+    private final SystemSettingsTrial systemSettingsTrial, networkSettingsTrial;
     private int scrollY;
     private String focusTag;
     private final boolean general;
     private final Runnable backupChanged=this::refreshBackup;
     private final Runnable guardChanged=this::refreshGuard;
     private final ManagementAdb.Listener adbChanged=()->{refreshAdb();refreshBootAds();};
-    WeatherSettingsPanel(AppManagementActivity activity,boolean general){super(activity);this.general=general;systemSettingsTrial=new SystemSettingsTrial(activity);}
+    WeatherSettingsPanel(AppManagementActivity activity,boolean general){super(activity);this.general=general;systemSettingsTrial=new SystemSettingsTrial(activity);networkSettingsTrial=new SystemSettingsTrial(activity,android.provider.Settings.ACTION_WIFI_SETTINGS);}
     @Override public void onCreate(Bundle state){
         pageRoot=column();weather=new DesktopWeatherPanel(activity);activity.addSettingsScroll(pageRoot,weather.view);activity.attachPanel(pageRoot);
         ArrayList<DesktopSettingsRow> rows=new ArrayList<>(Arrays.asList(weather.rows()));
@@ -36,24 +36,9 @@ final class WeatherSettingsPanel extends ManagementPanel {
             gap(weather.body,12);weather.body.addView(activity.section(activity.tr("连接与信号源","Connections and inputs")));LinearLayout inputs=activity.group();weather.body.addView(inputs);
             DesktopSettingsRow adb=activity.setting("ADB 管理","","adb-management");adb.tail("arrow");adb.setOnClickListener(v->activity.adbTool());activity.addSetting(inputs,adb);refreshAdb();
             DesktopSettingsRow source=activity.setting(activity.tr("信号源配置","Input configuration"),"tools","input-configuration");source.tail("arrow");source.setOnClickListener(v->activity.sourceTool());activity.addSetting(inputs,source);refreshSource();
-            DesktopSettingsRow system=activity.setting(activity.tr("原设置","TV system settings"),"tools","general-system-settings");system.tail("arrow");system.value(activity.tr("打不开时长按","Long-press if it does not open"));system.setOnClickListener(v->openSystemSettings(false));
-            system.setOnKeyListener((view,key,event)->{
-                if(KeyFeedback.confirmKey(key)){
-                    if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)systemSettingsKeyHeld=!event.isCanceled();
-                    else if(event.getAction()==KeyEvent.ACTION_UP)systemSettingsKeyHeld=false;
-                }
-                return false;
-            });
-            system.setOnFocusChangeListener((view,focused)->{if(!focused)systemSettingsKeyHeld=false;});
-            system.setOnLongClickListener(view->{
-                boolean confirm=systemSettingsKeyHeld&&systemSettingsSheet==null;
-                systemSettingsKeyHeld=false;
-                systemSettingsOptions();
-                if(confirm)KeySounds.play(activity,KeySoundPolicy.CONFIRM);
-                return true;
-            });
-            activity.addSetting(inputs,system);
-            Collections.addAll(rows,hideHomeApps,guard,backup,startup,bootAds,adb,source,system);
+            DesktopSettingsRow network=setupEntryRow(inputs,activity.tr("网络设置","Network settings"),"general-network-settings",networkSettingsTrial);
+            DesktopSettingsRow system=setupEntryRow(inputs,activity.tr("原设置","TV system settings"),"general-system-settings",systemSettingsTrial);
+            Collections.addAll(rows,hideHomeApps,guard,backup,startup,bootAds,adb,source,network,system);
         }
         activity.wireRows(rows.toArray(new DesktopSettingsRow[0]),managementTab());
         if(state!=null){scrollY=state.getInt("scroll");focusTag=state.getString("focus");weather.restore(state);}
@@ -71,28 +56,64 @@ final class WeatherSettingsPanel extends ManagementPanel {
     @Override void resetTabEntry(){focusTag=null;scrollY=0;}
     @Override void focusManagementContent(){View target=focusTag==null?null:pageRoot.findViewWithTag(focusTag);if(target==null||!target.isShown()||!target.isEnabled())target=weather.firstRow();target.requestFocus();}
     @Override protected void onSaveInstanceState(Bundle state){remember();state.putString("focus",focusTag);state.putInt("scroll",scrollY);weather.save(state);}
-    private void openSystemSettings(boolean next){
-        if(!systemSettingsTrial.open(next)){
-            boolean tried=systemSettingsTrial.hasTried();
-            message(activity.tr(tried?"没有其他可用入口，可长按后重新检测":"当前电视没有可用的系统设置入口",tried?"No further entry is available; long-press to detect again":"No system settings entry is available on this TV"));
+    private DesktopSettingsRow setupEntryRow(LinearLayout group,String title,String tag,SystemSettingsTrial trial){
+        DesktopSettingsRow row=activity.setting(title,"tools",tag);
+        row.tail("arrow");
+        row.value(activity.tr("打不开时长按","Long-press if it does not open"));
+        row.setOnClickListener(v->openEntry(tag,title,trial,false));
+        row.setOnKeyListener((view,key,event)->{
+            if(KeyFeedback.confirmKey(key)){
+                if(event.getAction()==KeyEvent.ACTION_DOWN&&event.getRepeatCount()==0)entryKeyHeld=!event.isCanceled();
+                else if(event.getAction()==KeyEvent.ACTION_UP)entryKeyHeld=false;
+            }
+            return false;
+        });
+        row.setOnFocusChangeListener((view,focused)->{if(!focused)entryKeyHeld=false;});
+        row.setOnLongClickListener(view->{
+            boolean confirm=entryKeyHeld&&systemSettingsSheet==null;
+            entryKeyHeld=false;
+            entryOptions(tag,title,trial);
+            if(confirm)KeySounds.play(activity,KeySoundPolicy.CONFIRM);
+            return true;
+        });
+        activity.addSetting(group,row);
+        return row;
+    }
+    private void openEntry(String tag,String title,SystemSettingsTrial trial,boolean next){
+        if(!trial.open(next)){
+            boolean tried=trial.hasTried();
+            if(!next&&!tried)entryOptions(tag,title,trial);
+            else message(activity.tr(tried?"没有其他可用入口，可长按后重新检测":"当前电视没有可用的"+title+"入口，请使用遥控器或导出诊断日志",tried?"No further entry is available; long-press to detect again":"No entry is available; use the TV remote or export logs"));
         }
     }
-    private void systemSettingsOptions(){
+    private void entryOptions(String tag,String title,SystemSettingsTrial trial){
         if(systemSettingsSheet!=null)return;
         ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
-        labels.add(activity.tr("尝试其他打开方式","Try another way"));actions.add(()->openSystemSettings(true));
-        String confirmation=systemSettingsTrial.confirmation();
+        String confirmation=trial.confirmation();
         if(!confirmation.isEmpty()){
             labels.add(activity.tr("已正常打开，记住此方式","It worked; remember this way"));actions.add(()->{
-                boolean saved=systemSettingsTrial.remember(confirmation);
+                boolean saved=trial.remember(confirmation);
                 if(saved)success(activity.tr("已记住当前电视的打开方式","Opening method saved for this TV"));else error(activity.tr("入口已变化或测试已过期，请重新打开设置","The entry changed or the test expired; open settings again"));
             });
         }
-        if(systemSettingsTrial.hasTried()){labels.add(activity.tr("重新检测入口","Detect entries again"));actions.add(()->openSystemSettings(false));}
+        List<SystemSettingsTrial.Candidate> candidates=trial.candidates(activity.chinese());
+        for(SystemSettingsTrial.Candidate candidate:candidates){
+            String label=candidate.preferred?candidate.label+"  "+activity.tr("当前默认","Default"):candidate.label;
+            labels.add(label);
+            actions.add(()->{if(!trial.openCandidate(candidate.id))message(activity.tr("此入口暂不可用，请尝试其他入口","Entry unavailable; try another"));});
+        }
+        if(!candidates.isEmpty()){
+            labels.add(activity.tr("尝试其他打开方式","Try another way"));actions.add(()->openEntry(tag,title,trial,true));
+            if(trial.hasTried()){labels.add(activity.tr("重新检测入口","Detect entries again"));actions.add(()->openEntry(tag,title,trial,false));}
+            if(trial.hasSaved()){labels.add(activity.tr("恢复默认顺序","Reset saved order"));actions.add(()->{trial.reset();success(activity.tr("已恢复默认入口顺序","Default order restored"));});}
+        }else{
+            labels.add(activity.tr("暂未识别到可用入口（请用遥控器或导出诊断日志）","No entry found (use remote or export diagnostic logs)"));
+            actions.add(()->activity.helpTool("logs"));
+        }
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(activity)
             .setItems(labels.toArray(new String[0]),(d,index)->actions.get(index).run()).create();
-        ControlStyle.dialogNavigation(dialog,activity.tr("原设置","TV system settings"),activity.tr("关闭","Close"),unit);
-        systemSettingsSheet=dialog;dialog.setOnDismissListener(d->{systemSettingsSheet=null;focusTag="general-system-settings";if(showing&&!isFinishing())pageRoot.findViewWithTag(focusTag).requestFocusFromTouch();});
+        ControlStyle.dialogNavigation(dialog,title,activity.tr("关闭","Close"),unit);
+        systemSettingsSheet=dialog;dialog.setOnDismissListener(d->{systemSettingsSheet=null;focusTag=tag;if(showing&&!isFinishing())pageRoot.findViewWithTag(focusTag).requestFocusFromTouch();});
         dialog.show();ControlStyle.dialog(dialog,unit,(canvas,paint)->activity.drawSheetBackdrop(canvas),activity::filterSheetBackdrop);
     }
     private void refreshDesktopSwitch(){if(general&&pageRoot!=null)hideHomeApps.checked(new DesktopSettingsStore(this).hideHomeAppsOnSecondScreen());}

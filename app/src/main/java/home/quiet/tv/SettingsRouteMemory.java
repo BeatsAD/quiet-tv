@@ -50,6 +50,21 @@ final class SettingsRouteMemory {
         try{JSONObject saved=new JSONObject(prefs.getString(slot,"{}"));return saved.optBoolean("confirmed")&&route.identity.equals(saved.optString("identity"))&&scope(context,route).equals(saved.optString("scope"));}
         catch(Exception stale){return false;}
     }
+    boolean hasPreferred(String action){
+        for(String slot:slotsForAction(action)){
+            try{if(new JSONObject(prefs.getString(slot,"{}")).optBoolean("confirmed"))return true;}catch(Exception ignored){}
+        }
+        return false;
+    }
+    void reset(String action){
+        SharedPreferences.Editor editor=prefs.edit();
+        for(String slot:slotsForAction(action))editor.remove(slot);
+        editor.apply();
+    }
+    private static String[] slotsForAction(String action){
+        if(android.provider.Settings.ACTION_WIFI_SETTINGS.equals(action))return new String[]{action+"|false",action+"|true"};
+        return new String[]{action+"|false"};
+    }
     boolean confirm(Attempt attempt,boolean successful){
         return confirm(attempt,successful,"user");
     }
@@ -59,18 +74,21 @@ final class SettingsRouteMemory {
         synchronized(attempt){
             Result state=attempt.result();if(state!=Result.DISPATCHED_UNVERIFIED&&state!=Result.WINDOW_OBSERVED)return false;
             if(!successful){attempt.result=Result.REJECTED;failed(attempt.slot,attempt.route);DiagnosticLog.info("settings.result","attempt="+attempt.diagnosticId+" result="+source+"_rejected");return true;}
-            if(attempt.fallback())return false;
             try{
                 if(!attempt.scope.equals(scope(context,attempt.route))||!new SystemSettingsRouter(context).callable(attempt.action,attempt.route))return false;
                 JSONObject record=new JSONObject().put("identity",attempt.identity).put("scope",attempt.scope).put("confirmed",true).put("source",source);
-                if(!prefs.edit().putString(attempt.slot,record.toString()).commit())return false;
+                SharedPreferences.Editor editor=prefs.edit();
+                for(String slot:slotsForAction(attempt.action))editor.putString(slot,record.toString());
+                if(!editor.commit())return false;
                 attempt.result=Result.CONFIRMED;DiagnosticLog.info("settings.result","attempt="+attempt.diagnosticId+" result="+source+"_confirmed");return true;
             }catch(Exception changed){return false;}
         }
     }
     void failed(String slot,SystemSettingsRouter.Route route){
-        try{JSONObject saved=new JSONObject(prefs.getString(slot,"{}"));
-            if(route.identity.equals(saved.optString("identity"))&&scope(context,route).equals(saved.optString("scope")))prefs.edit().putString(slot,saved.put("confirmed",false).toString()).apply();
-        }catch(Exception invalid){/* Preserve unrelated or stale records. */}
+        for(String targetSlot:slotsForAction(route.launch.getAction()!=null&&android.provider.Settings.ACTION_WIFI_SETTINGS.equals(slot.split("\\|",2)[0])?android.provider.Settings.ACTION_WIFI_SETTINGS:slot.split("\\|",2)[0])){
+            try{JSONObject saved=new JSONObject(prefs.getString(targetSlot,"{}"));
+                if(route.identity.equals(saved.optString("identity"))&&scope(context,route).equals(saved.optString("scope")))prefs.edit().putString(targetSlot,saved.put("confirmed",false).toString()).apply();
+            }catch(Exception invalid){/* Preserve unrelated or stale records. */}
+        }
     }
 }
