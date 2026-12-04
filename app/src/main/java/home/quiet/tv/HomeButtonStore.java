@@ -15,8 +15,9 @@ final class HomeButtonStore {
     static {ArrayList<String> ids=new ArrayList<>(ALL);ids.remove("settings");ids.remove("control");EDITABLE=Collections.unmodifiableList(ids);}
     static List<String> visibleIds(List<String> shortcuts){ArrayList<String> ids=new ArrayList<>(shortcuts);ids.remove("settings");ids.remove("control");ids.add("control");return ids;}
     static final Object LOCK=new Object();
+    private final Context context;
     private final SharedPreferences preferences;
-    HomeButtonStore(Context context){preferences=context.getSharedPreferences("desktop-settings",0);}
+    HomeButtonStore(Context context){this.context=context.getApplicationContext();preferences=context.getSharedPreferences("desktop-settings",0);}
     static final class Snapshot {
         final List<String> ids;final long revision;
         Snapshot(List<String> ids,long revision){this.ids=Collections.unmodifiableList(new ArrayList<>(ids));this.revision=revision;}
@@ -46,6 +47,7 @@ final class HomeButtonStore {
         validate(ids);if(ids.contains("settings")||ids.contains("control"))throw new IOException("快捷控制固定保留，桌面设置位于面板第九格");Snapshot current=load();if(current.ids.equals(ids))return current;
         if(current.revision!=expected)throw new IOException("首页按钮已在其他位置修改，请重新读取");
         if(current.revision==Long.MAX_VALUE)throw new IOException("首页按钮版本无法继续保存");
+        ShortcutFolder.checkBinding(context,current.ids,ids);
         Map<String,?> before=preferences.getAll();long revision=current.revision+1;
         if(!preferences.edit().putString("home-buttons",new JSONArray(ids).toString()).putLong("home-buttons-revision",revision).commit()){
             SharedPreferences.Editor rollback=preferences.edit();
@@ -55,7 +57,8 @@ final class HomeButtonStore {
         }
         return new Snapshot(ids,revision);
     }}
-    private static void validate(List<String> ids)throws IOException {if(ids==null||ids.size()>3||new HashSet<>(ids).size()!=ids.size()||!ALL.containsAll(ids))throw new IOException("首页按钮最多三个且不能重复");}
+    static void validate(List<String> ids)throws IOException {if(!ShortcutFolder.validSelection(ids,ALL,3))throw new IOException("首页按钮最多三个且不能重复");}
     static String title(String id,boolean chinese){if("settings".equals(id))return chinese?"桌面设置":"Desktop settings";if("control".equals(id))return chinese?"快捷控制":"Quick controls";if("systemSettings".equals(id))return chinese?"系统设置":"System settings";return QuickControlStore.title(id,chinese);}
+    static String title(Context context,String id,boolean chinese){return ShortcutFolder.bound(id)?ShortcutFolder.title(context,id,chinese):title(id,chinese);}
     static String glyph(String id){switch(id){case "settings":return "desktop-layout";case "control":return "header-control";default:return QuickControlPreviewView.glyph(id);}}
 }

@@ -185,6 +185,11 @@ def run_install(args, adb, tools, journal):
         if ("home.quiet.tv.HomeActivity" in special_dump
                 and re.search(r"(?m)^\s*User \d+:[^\n]*\binstalled=true\b", special_dump)):
             raise ValueError("发现已安装的专用 Quiet TV（" + special + "），请沿用同包名更新／配置路径；未另装普通包")
+    unresolved = args.goal == "takeover" and original == boot.CHOOSER
+    if unresolved:
+        if not state or "DeviceMaintenanceReceiver" not in package_before:
+            raise ValueError("系统尚未选定 HOME，请先试用安装支持确认原桌面的 Quiet TV，再确认原桌面")
+        original = boot.confirmed_stock(adb, args.user)
     stock_dump = adb.shell("dumpsys", "package", original.split("/")[0]) if original else ""
     journal.event("baseline", serial=args.serial, user=args.user, identity=identity, device=device,
                   home_before=home_before, original_package=stock_dump, package_before=package_before,
@@ -343,6 +348,9 @@ def run_install(args, adb, tools, journal):
         baseline = maintenance.inspect(adb, tcl.PACKAGE, args.user)
         if baseline.get("paused"):
             raise ValueError("守护已暂停，接管不覆盖暂停选择；明确恢复时使用维护 repair --resume")
+        if unresolved and (component(adb.shell(*resolver(adb, sdk, args.user))) != boot.CHOOSER
+                           or boot.confirmed_stock(adb, args.user) != original):
+            raise ValueError('系统 HOME 或已确认的原桌面发生变化，请重新预览')
         if baseline.get('systemHome') and baseline['systemHome'] != original:
             raise ValueError('系统 HOME 已变化，请重新核对，未继续接管')
         if baseline.get('routes', {}).get('relaySource') == 'PROXY':

@@ -15,6 +15,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class HomeGuardAdb {
     private static final ExecutorService worker=new ThreadPoolExecutor(0,1,5,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
     private static final AtomicBoolean pending=new AtomicBoolean(),again=new AtomicBoolean();
+    private static final AdbRestoreLimit limit=new AdbRestoreLimit();
+    private static final Handler main=new Handler(Looper.getMainLooper());
+    private static Runnable recheck;
     private static boolean watching,probed;
     private static String observedSettings;
     private static int observedSettingsEpoch=-1;
@@ -31,6 +34,7 @@ final class HomeGuardAdb {
     static boolean setEnabled(Context c,boolean enabled){
         if(enabled && (!supported(c) || legacy() && !HomeGuardRecovery.writeAllowed(c)))return false;
         boolean saved=new HomeGuardState(c).preferences.edit().putBoolean("keepAdb",enabled).commit();
+        if(saved && !enabled)synchronized(limit){limit.reset();schedule(c,0);notifyStatus();}
         if(saved){if(legacy())LegacyAdbHomeGuard.updateBootReceiver(c);HomeGuardSync.refresh(c);if(enabled){watch(c);ensure(c,"user_enable");}observeSettings(c,"guard_preference");}return saved;
     }
     static void watch(Context c){
@@ -84,21 +88,51 @@ final class HomeGuardAdb {
         Boolean actual=settingEnabled(c);
         return new org.json.JSONObject().put("supported",supported(c)).put("selected",enabled(c)).put("ready",ready(c))
             .put("permissionGranted",HomeGuardRecovery.writeAllowed(c))
-            .put("settingEnabled",actual==null?org.json.JSONObject.NULL:actual).put("rebootVerified",false);
+            .put("restoreLimited",limited(c)).put("settingEnabled",actual==null?org.json.JSONObject.NULL:actual).put("rebootVerified",false);
     }
-    static String summary(Context c){return !enabled(c)?"未开启":!supported(c)?"当前档位不支持":!HomeGuardRecovery.writeAllowed(c)?"缺少写安全设置权限":Boolean.TRUE.equals(settingEnabled(c))?"调试开关已开启，重启后连接待验证":"调试开关恢复未确认";}
+    static boolean limited(Context c){return limit.limited && enabled(c);}
+    static final String WARNING="系统调试开关反复关闭，已降低恢复频率。请检查电视的调试设置。";
+    private static void notifyStatus(){
+        ManagementAdb management=ManagementAdb.existing();
+        if(management!=null)management.refreshStatus();
+    }
+    private static void schedule(Context c,long delay){
+        if(recheck!=null)main.removeCallbacks(recheck);
+        recheck=null;
+        if(delay<=0)return;
+        Context app=c.getApplicationContext();
+        recheck=()->ensure(app,"restore_recheck");
+        main.postDelayed(recheck,delay);
+    }
+    static String summary(Context c){return !enabled(c)?"未开启":!supported(c)?"当前档位不支持":!HomeGuardRecovery.writeAllowed(c)?"缺少写安全设置权限":limited(c)?WARNING:Boolean.TRUE.equals(settingEnabled(c))?"调试开关已开启，重启后连接待验证":"调试开关恢复未确认";}
     // Run the bounded settings write before a boot broadcast or setup reply completes.
     // The preference is device-protected; HOME pause and user unlock do not gate ADB recovery.
     static boolean restoreSetting(Context c){return restoreSetting(c,"direct");}
     private static boolean restoreSetting(Context c,String trigger){
+        synchronized(limit){return restoreLocked(c,trigger);}
+    }
+    private static boolean restoreLocked(Context c,String trigger){
         if(!ready(c))return false;
         try{
             Boolean before=settingEnabled(c);
-            if(Boolean.TRUE.equals(before))return true;
             long started=SystemClock.elapsedRealtime();
+            boolean wasLimited=limit.limited;
+            if(Boolean.TRUE.equals(before)){
+                schedule(c,limit.enabled(started));
+                if(wasLimited && !limit.limited){DiagnosticLog.info("home_guard.adb.stable","restore_limit=cleared");notifyStatus();}
+                return true;
+            }
+            long delay=limit.delayBeforeWrite(started);
+            if(!wasLimited && limit.limited){
+                if(DiagnosticLog.recording())DiagnosticLog.info("home_guard.adb.limited","trigger="+trigger+" retryMs="+delay+" writer=unknown adbd="+DiagnosticDeviceSnapshot.adbService());
+                notifyStatus();
+            }
+            if(delay>0){schedule(c,delay);return false;}
             boolean written=writeSetting(c,1);
             Boolean after=settingEnabled(c);
             boolean confirmed=Boolean.TRUE.equals(after);
+            if(written || limit.limited)limit.wrote(started);
+            if(limit.limited)schedule(c,confirmed?limit.enabled(SystemClock.elapsedRealtime()):AdbRestoreLimit.RETRY_MS);
             DiagnosticLog.info("home_guard.adb.restore","written="+written+" readback="+confirmed+" trigger="+trigger
                 +" startedElapsedMs="+started+" before="+flag(before)+" requested=1 after="+flag(after));
             return written && confirmed;
@@ -115,7 +149,7 @@ final class HomeGuardAdb {
         try{
             if(!restoreSetting(c,trigger))return;
             // An observed/configured TCP port is required; USB-only and modern wireless ADB stay alone.
-            if(!portSupported(c) || !HomeGuardState.unlocked(c))return;
+            if(limit.limited || !portSupported(c) || !HomeGuardState.unlocked(c))return;
             int port=port(c);
             if(probed || Build.VERSION.SDK_INT>=30 || SystemClock.elapsedRealtime()>=HomeGuardPolicy.BOOT_WINDOW_MS || port<=0 || port>65535)return;
             probed=true;

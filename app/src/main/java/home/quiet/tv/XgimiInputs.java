@@ -1,17 +1,16 @@
 package home.quiet.tv;
 
 import android.content.*;
-import android.os.Build;
 import org.json.*;
 import java.util.*;
 import java.util.regex.*;
 
-/** Pre-Android-9 native player; ports come from product config, not MStar's generic enum.
+/** Native player across GMUI (including Android 9+); ports come from product config, not generic enum.
  * Protocol: Aerial 587a2849, XgimiMstarSources.kt (MIT; THIRD_PARTY_NOTICES.md). */
 final class XgimiInputs {
     static final ComponentName PLAYER=new ComponentName("com.xgimi.xhplayer","com.xgimi.xhplayer.InputActivity");
     static List<VendorTvInputs.Source> load(Context context) throws Exception {
-        if(Build.VERSION.SDK_INT>=28||!InputComponents.canOpen(context,PLAYER))return Collections.emptyList();
+        if(!InputComponents.canOpen(context,PLAYER))return Collections.emptyList();
         Class<?> type=Class.forName("com.xgimi.clients.GimiConfigManager");
         Object manager=type.getMethod("getInstance").invoke(null);
         Object config=type.getMethod("getXgimiConfig",String.class).invoke(manager,"global");

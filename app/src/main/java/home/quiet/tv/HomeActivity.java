@@ -174,7 +174,25 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         DiagnosticLog.info("home.update.foreground","elapsedMs="+(SystemClock.uptimeMillis()-started));
     };
     private static final long UPDATE_IDLE_MS=7000L;
+    private static final long FIRST_PROMPT_DELAY_MS=900L;
     private long lastUpdateIdleInput;
+    private boolean firstDesktopPromptChecked;
+    private final Runnable showFirstDesktopPrompt=()->{
+        if(firstDesktopPromptChecked||!resumed||isFinishing()||UiCompat.destroyed(this)||!updateReminderIdle())return;
+        firstDesktopPromptChecked=true;
+        loader.execute(()->{
+            if(!DesktopFirstSetup.shouldPromptOnHome(this))return;
+            main.post(()->{
+                if(!resumed||isFinishing()||UiCompat.destroyed(this)||!updateReminderIdle())return;
+                startActivity(addSettingsBackdrop(new Intent(this,DesktopSetupPromptActivity.class).putExtra("home-network-icon",networkIcon)));
+            });
+        });
+    };
+    private void scheduleFirstDesktopPrompt(){
+        main.removeCallbacks(showFirstDesktopPrompt);
+        if(!firstDesktopPromptChecked&&resumed&&!waitingForUnlock&&homeReadyDrawn)
+            main.postDelayed(showFirstDesktopPrompt,FIRST_PROMPT_DELAY_MS);
+    }
     private final UpdateRepository.Listener homeUpdateListener=this::scheduleUpdateReminder;
     private final Runnable showUpdateReminder=()->{
         if(!resumed||isFinishing()||UiCompat.destroyed(this))return;
@@ -238,7 +256,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     homeHeader.clockActive(resumed);homeResumeEvent("home.wake","evidence=screen_on_delivery_not_panel");
                     ChildMobileServer.restore(HomeActivity.this);
                 }
-                updateClock();if(screensaver!=null&&!Intent.ACTION_TIME_TICK.equals(i.getAction()))screensaver.timeChanged();if(wallpapers!=null)wallpapers.environmentChanged();
+                updateClock();if(screensaver!=null){if(Intent.ACTION_TIME_TICK.equals(i.getAction()))screensaver.clockTick();else screensaver.timeChanged();}if(wallpapers!=null)wallpapers.environmentChanged();
             }finally{if(watch!=null)watch.end();if(op!=null)op.finish();}
         }
     };
@@ -367,7 +385,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                     DiagnosticProbe.slowResource("home_slow_draw");
                 }
             }
-            if(ready && !homeReadyDrawn){homeReadyDrawn=true;scheduleHomeUpdate();scheduleUpdateReminder();finishHomeEvidence();checkBootApp();}
+            if(ready && !homeReadyDrawn){homeReadyDrawn=true;scheduleHomeUpdate();scheduleUpdateReminder();scheduleFirstDesktopPrompt();finishHomeEvidence();checkBootApp();}
         });
         setContentView(root);
         wallpapers = new WallpaperController(this, root, unit, chinese);
@@ -424,7 +442,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             @Override public boolean allowed(){return screensaverAllowed();}
             @Override public void captureFocus(){cancelConfirm();cancelFocusRestore("screensaver");if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();saverRow=row;saverColumn=column;saverTop=visiblePills.isEmpty()?null:visiblePills.get(topColumn);saverRestoreColumn=restoreColumn;saverPackage=activePackage;}
             @Override public void restoreFocus(){row=Math.min(saverRow,gridRows());if(row<0&&!rightButtonsVisible)row=0;column=Math.max(0,Math.min(saverColumn,maxColumn(row)));int index=visiblePills.indexOf(saverTop);if(index>=0)topColumn=index;restoreColumn=saverRestoreColumn;activePackage=saverPackage;focusCurrent(false);main.post(HomeActivity.this::returnToQuick);}
-            @Override public void desktopVisible(boolean visible){list.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible)refreshDailyQuote(true);else topShelf.show(null);}
+            @Override public void desktopVisible(boolean visible){list.setVisibility(visible?View.VISIBLE:View.INVISIBLE);if(visible){updateClock();homeHeader.clockActive(resumed);refreshDailyQuote(true);}else topShelf.show(null);}
             @Override public void weatherDemand(boolean enabled){weather.screensaverWeather(enabled);}
         });
     }
@@ -657,7 +675,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             super.onWindowFocusChanged(focused);if(!focused){cancelInputWork(true);clearBootAppSchedule(true);}if(wallpapers!=null)wallpapers.windowFocusChanged(focused);if(screensaver!=null){if(!focused)cancelConfirm();screensaver.availabilityChanged();}systemEntryLifecycle("window_focus="+focused);if(focused && resumed && systemEntryDispatched)systemEntryPending="";if(focused && resumed){runPendingHomeAction();new HomeProxy(this).visible(this);if(!isFinishing()){HomeGuardRecovery.visible(this);launchBootApp();}}
         }finally{homeResumeEvent("home.window_focus.end","focused="+focused+" callbackMs="+(SystemClock.uptimeMillis()-started));}
         updateTopShelf();
-        if(focused&&resumed){updateReminderInteraction();finishHomeEvidence();main.post(this::openMaintenanceInput);}main.post(this::runPendingHomeAction);main.post(this::returnToQuick);
+        if(focused&&resumed){updateClock();updateReminderInteraction();finishHomeEvidence();main.post(this::openMaintenanceInput);}main.post(this::runPendingHomeAction);main.post(this::returnToQuick);
     }
 
     private BootAppStore.Pending pendingBootApp;
@@ -771,7 +789,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         String attempt=DiagnosticOperation.nextId(SystemClock.elapsedRealtime());
         leaveHome(()->{try{
             Intent intent=store.launchIntent(pkg);
-            if(intent==null){Log.i(BootAppStore.TAG,"target unavailable");wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("自启应用不可用，请在应用管理中重新设置","Startup app unavailable"));return;}
+            if(intent==null){Log.i(BootAppStore.TAG,"target unavailable");wallpapers.resume();OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,tr("自启应用不可用，请在「应用与图标」中重新设置","Startup app unavailable"));return;}
             if(ChildBlockActivity.gate(this,pkg)){Log.i(BootAppStore.TAG,"blocked by child mode");return;}
             if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();
             String evidence="attempt="+attempt+" source=boot_app target="+pkg+" "+DiagnosticLog.intent(intent);
@@ -855,7 +873,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         finishTileDrag();
         cancelConfirm();screensaver.pause();topShelf.show(null);homeHeader.clockActive(false);
         cancelFocusRestore("pause");
-        root.removeCallbacks(checkHomeUpdates);main.removeCallbacks(homeTransitionWatch);main.removeCallbacks(showUpdateReminder);UpdateRepository.get(this).remove(homeUpdateListener);homeReadyDrawn=false;
+        root.removeCallbacks(checkHomeUpdates);main.removeCallbacks(homeTransitionWatch);main.removeCallbacks(showUpdateReminder);main.removeCallbacks(showFirstDesktopPrompt);UpdateRepository.get(this).remove(homeUpdateListener);homeReadyDrawn=false;
         if(!HomeGuardState.canShow(this))new HomeProxy(this).defer(getIntent());
         homePausedAt=SystemClock.uptimeMillis();homeResumeEvent("home.pause","");homeDrawPending=false;
         systemEntryLifecycle("pause");
@@ -901,6 +919,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         try{
             super.onNewIntent(intent);setIntent(intent);InputDiagnostics.home(this,home,"new_intent");
             handleNewIntent(intent,home);
+            if(home&&!waitingForUnlock&&homeHeader!=null)updateClock();
         }finally{if(watch!=null)watch.end();if(op!=null)op.finish();}
     }
 
@@ -911,6 +930,14 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         getWindow().getDecorView().post(()->{if(resumed && hasWindowFocus())new HomeProxy(this).visible(this);});
         homeResumeEvent("home.new_intent","home="+home);
         cancelConfirm();
+        if(home&&resumed&&screensaver.showing()){
+            screensaver.exit(()->{
+                if(folderOverlay!=null){folderOverlay.dispose();folderOverlayClosed();}
+                closeQuickControls(false);resetHomeFocus(true);
+            });
+            main.post(this::openMaintenanceInput);main.post(this::runPendingHomeAction);
+            return;
+        }
         // Activity resume already restores the ordinary HOME background. An active saver must still exit.
         if(!home||resumed&&screensaver.showing()){
             screensaver.pause();if(resumed)wallpapers.resume();screensaver.availabilityChanged();
@@ -944,6 +971,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
 
     private AppFolderOverlay folderOverlay;
+    private String folderShortcutReturn="";
     private Tile folderSourceTile;
     private boolean folderMenuOpen,folderMoveFocus;
     private int folderListAccessibility;
@@ -1102,7 +1130,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 HashMap<String,App> byId=new HashMap<>();for(App app:found)byId.put(app.pkg,app);
                 for(String id:HomeAppCatalog.gridIds(gridOrder,pinned,desktopSettings.appearance("dock-limit"),homeAppsVisible,desktopSettings.hideHomeAppsOnSecondScreen()))nextApps.add(byId.get(id));
                 if(folderOverlay!=null)folderOverlay.refresh(byId.get(folderOverlay.folderId()));
-                previewCatalog=Collections.unmodifiableMap(new HashMap<>(byId));previewCatalogRevision=packageRevision;
+                previewCatalog=Collections.unmodifiableMap(new HashMap<>(byId));previewCatalogRevision=packageRevision;homeHeader.refreshFolderShortcut();
                 // Keep an actionable empty state on HOME, without saving it as a pinned app.
                 if(homeAppsVisible&&nextDock.isEmpty()){
                     App add=new App();add.pkg=ADD_DOCK_ENTRY;add.label=tr("添加常用应用","Add favorite apps");
@@ -1228,7 +1256,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==HomeToolsActivity.REQUEST&&result==RESULT_OK&&data!=null){pendingHomeAction=data.getStringExtra("home-action");pendingButtonFocus=data.getStringExtra("focus-button");if(pendingButtonFocus==null)pendingButtonFocus="";pendingDockFocus=data.getBooleanExtra("focus-dock",false);if(data.getBooleanExtra("quick-origin",false)&&pendingHomeAction!=null)quickReturn=pendingHomeAction;main.post(this::runPendingHomeAction);main.post(this::returnToQuick);}
+        if(request==HomeToolsActivity.REQUEST&&result==RESULT_OK&&data!=null){pendingHomeAction=data.getStringExtra("home-action");pendingButtonFocus=data.getStringExtra("focus-button");if(pendingButtonFocus==null)pendingButtonFocus="";pendingDockFocus=data.getBooleanExtra("focus-dock",false);if(data.hasExtra("quick-return")){String target=data.getStringExtra("quick-return");quickReturn=target==null?"":target;}else if(data.getBooleanExtra("quick-origin",false)&&pendingHomeAction!=null)quickReturn=pendingHomeAction;main.post(this::runPendingHomeAction);main.post(this::returnToQuick);}
         if(request==HomeAppActionsActivity.REQUEST){
             if(folderMenuOpen){
                 folderMenuOpen=false;
@@ -1888,7 +1916,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 Tile current=currentAppTile();
                 if(current!=null&&current!=folderSourceTile)current.invalidate();
             }
-            @Override public void closed(){folderOverlayClosed();}
+            @Override public void closed(boolean returning){if(!returning)folderShortcutReturn="";folderOverlayClosed();}
         });
         root.addView(folderOverlay,new FrameLayout.LayoutParams(-1,-1));
         KeyFeedback.confirm(this);folderOverlay.open();
@@ -1897,18 +1925,38 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void clearFolderPresentation(){
         folderOverlay=null;
         folderSourceTile=null;
+        folderShortcutReturn="";
         if(Build.VERSION.SDK_INT>=19)list.setImportantForAccessibility(folderListAccessibility);
     }
 
     private void folderOverlayClosed(){
         Tile source=folderSourceTile;
+        String returnShortcut=folderShortcutReturn;
         boolean destinationChanged=source==null||source!=selected||source!=currentAppTile()
             ||source.app!=currentApp()||list.hasPendingAdapterUpdates()||list.isLayoutRequested();
         clearFolderPresentation();
         if(resumed){
             screensaver.availabilityChanged();
-            if(destinationChanged)focusCurrent(false);
+            if(!returnShortcut.isEmpty())showQuickControls(null,returnShortcut);
+            else if(destinationChanged)focusCurrent(false);
         }
+    }
+
+    private void openFolderShortcut(String id,boolean fromQuick){
+        if(!ShortcutFolder.available(this,id)){
+            if(fromQuick)leaveHome(()->startActivity(settingsIntent(AppManagementActivity.class)
+                .putExtra("management-page",SettingsPages.QUICK).putExtra("quick-selected",id)));
+            else openHomeTools(true,id);
+            return;
+        }
+        App folder=previewCatalog.get(id);
+        if(folder==null||folder.members==null){
+            OperationFeedback.info(this,"正在读取文件夹，请稍后重试");
+            if(fromQuick)showQuickControls(null,id);
+            return;
+        }
+        folderShortcutReturn=fromQuick?id:"";
+        openFolder(folder);
     }
 
     private void openFolderMemberActions(String id,App member){
@@ -1952,7 +2000,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private boolean hadLiquidLabels;
     private void invalidateDockBackdrop() {
         if(homeHeader!=null&&wallpapers!=null)homeHeader.movie(wallpapers.displayedMovie());
-        for(TextView pill:pills)pill.invalidate();
+        if(homeHeader!=null)homeHeader.invalidateButtonBackdrops();
+        else for(TextView pill:pills)pill.invalidate();
         if(dockBand!=null)dockBand.invalidate();
         boolean liquid=wallpapers!=null&&wallpapers.liquidDesktop();
         if(liquid||hadLiquidLabels){
@@ -2283,7 +2332,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         openHomeTools(buttons,id);
         KeySounds.play(this,KeySoundPolicy.CONFIRM);
     }
-    private void openHomeTools(boolean buttons,String id){if(!buttons&&id.isEmpty()){showQuickControls(null,"");return;}saveFocus();leaveHome(()->startActivityForResult(settingsIntent(HomeToolsActivity.class).putExtra("mode",buttons?"buttons":"control").putExtra("home-button",id).putExtra("chinese",chinese),HomeToolsActivity.REQUEST));}
+    private void openHomeTools(boolean buttons,String id){openHomeTools(buttons,id,false);}
+    private void openHomeTools(boolean buttons,String id,boolean fromQuick){if(!buttons&&id.isEmpty()){showQuickControls(null,"");return;}saveFocus();leaveHome(()->startActivityForResult(settingsIntent(HomeToolsActivity.class).putExtra("mode",buttons?"buttons":"control").putExtra("home-button",id).putExtra("chinese",chinese).putExtra("inline-quick-origin",fromQuick),HomeToolsActivity.REQUEST));}
     private void showQuickControls(Bundle saved,String focus){
         if(quickControls!=null)return;ManagementUi.performanceAction("quick_controls");cancelInputWork();cancelConfirm();cancelFocusRestore("quick_controls");screensaver.pause();
         if(scrollAnimation!=null)scrollAnimation.cancel();list.stopScroll();int control=homeButtonIndex("control");row=control>=0?-1:0;if(control>=0)topColumn=control;focusCurrent(false);saveFocus();
@@ -2299,7 +2349,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     void activateQuickHeader(String id){closeQuickControls(false);if(!"control".equals(id))executeHomeButton(id);}
     void executeQuickControl(String id){
-        if(quickControls==null||quickSettingsOpening||!QuickControlStore.PANEL_ITEMS.contains(id))return;
+        if(quickControls==null||quickSettingsOpening||(!QuickControlStore.PANEL_ITEMS.contains(id)&&!ShortcutFolder.bound(id)))return;
         if("original".equals(id)){switchQuickDesktop();return;}
         if("keySounds".equals(id)||"mute".equals(id)){
             try{if("keySounds".equals(id))desktopSettings.savePhoneValue("key-sounds",!desktopSettings.keySounds());else{WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();if(state.weather||state.rotating){OperationFeedback.get(this).show(OperationFeedback.Kind.INFO,state.weather?"天气联动保持静音":"轮换背景保持静音");return;}store.sound(!state.sound);}PhoneSettingsSession.get(this).configurationChanged();KeyFeedback.confirm(this);}catch(IOException error){OperationFeedback.get(this).show(OperationFeedback.Kind.ERROR,error.getMessage());}return;
@@ -2307,6 +2357,8 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(QuickControlStore.SETTINGS.equals(id)){quickSettingsOpening=true;leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));KeyFeedback.confirm(this);return;}
         closeQuickControls(false);
         KeyFeedback.confirm(this);
+        if(ShortcutFolder.bound(id)){openFolderShortcut(id,true);return;}
+        if(QuickControlStore.GUARD.equals(id)){openHomeTools(false,id,true);return;}
         if("source".equals(id)){showInputs();return;}
         if("screensaver".equals(id)){screensaver.enter();return;}
         if("child".equals(id)||"apps".equals(id)||"wallpaper".equals(id)){
@@ -2337,7 +2389,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!pendingFeedback.isEmpty()){String text=pendingFeedback;pendingFeedback="";operationFeedback.show(pendingFeedbackSuccess?OperationFeedback.Kind.SUCCESS:OperationFeedback.Kind.INFO,text);}
         if(pendingDockFocus){pendingDockFocus=false;pendingButtonFocus="";quickReturn="";applyDesktopSettings();row=0;column=Math.min(restoreColumn,maxColumn(0));activePackage="";focusCurrent(false);}
         else if(!pendingButtonFocus.isEmpty()){applyDesktopSettings();int index=homeButtonIndex(pendingButtonFocus);pendingButtonFocus="";if(index>=0){row=-1;topColumn=index;focusCurrent(false);}}
-        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("input:")){openPhoneInputCandidate(action.substring(6));return;}if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();ExternalActivityLauncher.open(this,"phone.app.open",launch);});return;}executeHomeButton(action);
+        if(pendingHomeAction==null||pendingHomeAction.isEmpty())return;String action=pendingHomeAction;pendingHomeAction="";PhoneSettingsServer.Active authority=phoneActionAuthority;phoneActionAuthority=null;if(authority!=null&&!authority.valid())return;if(action.startsWith("input:")){openPhoneInputCandidate(action.substring(6));return;}if(action.startsWith("app:")){String pkg=action.substring(4);Intent launch=new BootAppStore(this).launchIntent(pkg);if(launch==null||new HomeVisibilityStore(this).hidden(pkg))return;leaveHome(()->{if(authority==null||!authority.valid())return;if(ChildBlockActivity.gate(this,pkg))return;if(new HomeGuardState(this).protects(pkg))HomeGuardService.allowOriginal();ExternalActivityLauncher.open(this,"phone.app.open",launch);});return;}if(ShortcutFolder.bound(action)&&action.equals(quickReturn)){quickReturn="";openFolderShortcut(action,true);return;}executeHomeButton(action);
     }
     private void returnToQuick(){
         if(quickReturn.isEmpty()&&restoredQuickControls==null||pendingHomeAction!=null&&!pendingHomeAction.isEmpty()||!resumed||!ready||!hasWindowFocus()||inputDiscoveryPending||screensaver.showing()||wallpapers.pickerShowing()||inputPopup!=null&&inputPopup.isShowing())return;
@@ -2345,6 +2397,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     }
     private void executeHomeButton(String id){
         if(quickControls!=null){activateQuickHeader(id);return;}
+        if(ShortcutFolder.bound(id)){openFolderShortcut(id,false);return;}
         if("settings".equals(id))ManagementUi.performanceAction("desktop_settings");
         switch(id){case "settings":leaveHome(()->startActivity(settingsIntent(DesktopSettingsActivity.class)));break;case "systemSettings":openSettings(Settings.ACTION_SETTINGS);break;case "network":openSettings(Settings.ACTION_WIFI_SETTINGS);break;case "source":showInputs();break;case "screensaver":screensaver.enter();break;case "wallpaper":wallpapers.showPicker();break;
             case "keySounds":desktopSettings.keySounds(!desktopSettings.keySounds());break;

@@ -131,8 +131,10 @@ final class DiagnosticExportUi {
         transfer.addView(qr,new LinearLayout.LayoutParams(p(115.2f),p(115.2f)));
         LinearLayout details=ui.column();LinearLayout.LayoutParams dp=new LinearLayout.LayoutParams(0,-2,1);dp.leftMargin=p(25.6f);transfer.addView(details,dp);
         TextView title=text("手机扫码下载",19.2f,26.88f,UiPalette.TEXT);QuickControlPreviewView.weight(title,500);details.addView(title);
+        TextView address=text(server.shortAddress(),13.44f,19.2f,UiPalette.SECONDARY);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);
+        ap.topMargin=p(6.4f);details.addView(address,ap);
         TextView hint=text("手机与电视连接同一局域网",14.72f,25.024f,UiPalette.SECONDARY);LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
-        hp.topMargin=hp.bottomMargin=p(14.72f);details.addView(hint,hp);
+        hp.topMargin=p(10.24f);hp.bottomMargin=p(14.72f);details.addView(hint,hp);
         details.addView(text("离开此页、息屏或网络变化后链接失效",12.16f,17.024f,UiPalette.SECONDARY));
     }
     private void start(){

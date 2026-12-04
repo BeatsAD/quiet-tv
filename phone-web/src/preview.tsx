@@ -9,6 +9,8 @@ import type { PhoneClient, Value, App } from './api';
 import { DynamicBackground } from './DynamicBackground';
 import { AnalogClock } from './AnalogClock';
 import { Icon, quickGlyph, ResourceImage } from './widgets';
+import { isFolderShortcut, shortcutKind } from './quickRules';
+import { folderState } from './AppFolderSettings';
 import { QuickIcon, type QuickIcons, type QuickItem } from './QuickPreview';
 export function PreviewPagePicker({value,onChange}:{value:string;onChange:(value:string)=>void}){
   const [open,setOpen]=useState(false),root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement>(null),id=useId();
@@ -115,6 +117,7 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
       {(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}
     </div>;
   }
+  const shortcutFolders=folderState(client).folders;
   const buttonIds=[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),...(v.quickControlVisibility==='focus'?[]:['control'])];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
   return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${analog&&v.showTime?'analog-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset),'--gallery-dial':unit(galleryDial)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>
@@ -132,10 +135,10 @@ export function Preview({client,page,suspended=false}:{client:PhoneClient;page:s
         <div className="tv-time-row">{v.showTime&&(analog&&clockParts?<AnalogClock style={String(v.clockStyle)} {...clockParts} seconds={showSeconds} label={time}/>:<strong>{time}</strong>)}{v.showTime&&v.showDate&&<span className="tv-time-divider"/>}{v.showDate&&<span className="tv-calendar"><span className="tv-date">{date}</span>{lunar&&<span className="tv-lunar-date">{lunar}</span>}</span>}</div>
         {quote&&<Quote quote={quote}/>}
       </div>
-      <div className="tv-entries">{buttonIds.map(id=><span key={id} className="tv-entry" data-entry={id}>
+      <div className="tv-entries">{buttonIds.map(id=><span key={id} className="tv-entry" data-entry={id} aria-label={isFolderShortcut(id)?shortcutFolders.find(folder=>folder.id===id)?.name||'文件夹':undefined}>
         {glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness}
           blur={progressive?0:blur*.48} suspended={suspended} surface="control"/>}
-        <QuickIcon glyph={id==='control'?'header-control':quickCatalog.find(item=>item.id===id)?.glyph||id} icons={quickIcons} fallback={quickGlyph(id)}/>
+        <QuickIcon glyph={id==='control'?'header-control':quickCatalog.find(item=>item.id===shortcutKind(id))?.glyph||id} icons={quickIcons} fallback={isFolderShortcut(id)?'FolderIcon':quickGlyph(id)}/>
       </span>)}</div>
     </>}
     {!second&&v.homeApps&&v.appNames==='top-left'&&selected.length>0&&<div className="tv-app-title" style={{top:y(titleTop(geometry.top))}}>{selected[0].name}</div>}
@@ -217,7 +220,7 @@ export function SaverPreview({client,suspended=false}:{client:PhoneClient;suspen
         {!flipping&&(!layout.composed||!parts)&&(!!v.saverClock||clockOnly)&&(v.saverClockPosition||'center')===position&&
           <strong className={layout.seconds?'saver-time-seconds':undefined}>{timeLabel}</strong>}
         {!!v.saverWeather&&!!v.weatherText&&(v.saverWeatherPosition||'bottom-left')===position&&
-          <><span className="saver-weather">{String(v.weatherText)}</span>{!!v.weatherAttribution&&<small className="weather-attribution">{String(v.weatherAttribution)}</small>}</>}
+          <span className="saver-weather">{String(v.weatherText)}</span>}
       </div>)}
     </div>
     {quote&&<div className="tv-saver-quote"><Quote quote={quote}/></div>}

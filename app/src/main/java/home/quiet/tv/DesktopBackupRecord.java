@@ -88,7 +88,7 @@ final class DesktopBackupRecord {
         choice(desktop,"key-sound-theme",KeySoundTheme.ids());
         choice(desktop,GlassStyle.KEY,GlassStyle.IDS);
         for(String name:DESKTOP_INTEGER){int low=name.endsWith("brightness")?20:name.equals("dock-scale")?70:name.equals("dock-magnification")?100:0,high=name.endsWith("fade")?1200:name.endsWith("radius")?50:name.equals("dock-scale")?130:name.equals("dock-magnification")?160:name.equals("dock-limit")?12:100;integer(desktop,name,low,high);if(desktop.has(name)){int n=desktop.getInt(name);if(name.endsWith("fade"))require(n%100==0,"备份淡入时间无效");if(name.equals("dock-scale")||name.equals("dock-magnification"))require(n%5==0,"备份缩放数值无效");if(name.equals("dock-limit"))require(n==5||n==7||n==10||n==12,"备份 Dock 上限无效");}}
-        String avatar=desktop.optString("greeting-avatar-file","");require(avatar.isEmpty()||GreetingAvatarStore.validName(avatar),"备份头像名称无效");if(desktop.has("home-buttons"))strings(new JSONArray(desktop.getString("home-buttons")),3,HomeButtonStore.ALL,false);
+        String avatar=desktop.optString("greeting-avatar-file","");require(avatar.isEmpty()||GreetingAvatarStore.validName(avatar),"备份头像名称无效");if(desktop.has("home-buttons"))HomeButtonStore.validate(strings(new JSONArray(desktop.getString("home-buttons")),3,null,false));
         JSONObject weather=config.getJSONObject("weather");only(weather,WEATHER_KEYS);bool(weather,"enabled");bool(weather,"meteo-fallback");string(weather,"adcode",200);string(weather,"city",120);string(weather,"place",4096);choice(weather,"provider","auto","uapi","qweather","openweather","openmeteo");if(weather.has("place")&&!weather.getString("place").isEmpty())WeatherRegions.readPlace(new JSONObject(weather.getString("place")));
         JSONObject dock=config.getJSONObject("dock");only(dock,DOCK_KEYS);if(dock.has("packages"))strings(new JSONArray(dock.getString("packages")),DockStore.CAPACITY,null,true);if(dock.has("hidden-apps")){JSONObject hidden=new JSONObject(dock.getString("hidden-apps"));for(Iterator<String> keys=hidden.keys();keys.hasNext();){String pkg=keys.next();require(AppCoverStore.packageName(pkg),"备份隐藏应用无效");integer(hidden,pkg,-1,DockStore.CAPACITY);}}
         if(dock.has(AppNameStore.KEY)){require(dock.get(AppNameStore.KEY) instanceof String,"备份应用名称类型无效");AppNameStore.validate(dock.getString(AppNameStore.KEY));}
@@ -102,7 +102,7 @@ final class DesktopBackupRecord {
             }
         }
         JSONObject order=config.getJSONObject("order");only(order,ORDER_KEYS);if(order.has("packages"))strings(new JSONArray(order.getString("packages")),MAX_CONFIG_BYTES,null,true);
-        strings(config.getJSONArray("shortcuts"),QuickControlStore.ALL.size(),QuickControlStore.ALL,false);
+        QuickControlStore.validate(strings(config.getJSONArray("shortcuts"),QuickControlStore.ALL.size(),null,false),QuickControlStore.ALL);
         JSONObject walls=config.getJSONObject("wallpaper");WallpaperCatalog catalog=WallpaperCatalog.read(walls);JSONObject normalizedWalls=catalog.json();
         if(!walls.has("rotationSeconds")&&!walls.has("imageRotationSeconds")&&!walls.has("videoRotationSeconds")){
             for(String key:new String[]{"rotationSeconds","imageRotationSeconds","videoRotationSeconds"})normalizedWalls.remove(key);

@@ -75,7 +75,21 @@
 .tv-preview[data-glass-style=liquid] .tv-entry>.tv-glass-lens { opacity:1; mask-image:radial-gradient(circle closest-side,transparent 60%,#0008 80%,#000 calc(100% - min(.14cqw,1px)),transparent 100%); }
 .tv-preview[data-glass-style=liquid] .tv-entry>.glyph { position:relative; z-index:1; }
 .tv-glass-lens,.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card,.tv-entry)::after { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; border-radius:inherit; }
-.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card,.tv-entry)::after { content:""; padding:.065cqw; box-sizing:border-box; background:linear-gradient(135deg,#ffffffc9,#ffffff9c 12%,transparent 31% 69%,#ffffff8c 88%,#ffffffc9); mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; }
+.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card,.tv-entry)::after {
+  content:""; padding:.065cqw; box-sizing:border-box;
+  --band:min(50%,var(--rim-radius,2cqw));
+  background:linear-gradient(to bottom,
+    rgb(var(--rim-top,255 255 255) / 53%),
+    rgb(var(--rim-top,255 255 255) / 16.5%) calc(.3 * var(--band)),
+    #ffffff07 var(--band) calc(100% - var(--band)),
+    rgb(var(--rim-bottom,255 255 255) / 15%) calc(100% - .3 * var(--band)),
+    rgb(var(--rim-bottom,255 255 255) / 47%));
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+.tv-preview[data-glass-style=liquid] .tv-entry { --rim-radius:50%; }
+.tv-preview[data-glass-style=liquid] .with-dock-background { --rim-radius:2.083333cqw; }
+.tv-preview[data-glass-style=liquid] :is(.with-dock-background,.tv-empty-card)::after { opacity:.62; }
 .tv-preview[data-glass-style=liquid] .tv-dock-cell { z-index:1; }
 .tv-preview[data-glass-style=liquid] .with-dock-background .tv-app-name { text-shadow:none; }
 .tv-dock-cell { position:absolute; }.tv-app { position:relative; width:100%; height:100%; color:#fff; }
@@ -387,7 +401,6 @@ html[data-settings-navigation=push]::view-transition-new(settings-page) {
 
 .saver-preview .saver-information .saver-weather{position:static;max-width:100%;font-size:3.5cqw;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .weather-attribution{white-space:pre-line;overflow-wrap:anywhere}
-.saver-preview .weather-attribution{font-size:2.4cqw;line-height:1.25}
 .section-heading .text-action{min-height:44px}
 
 /* Compact choices keep their dimensions while the selected label gains an inline mark. */
@@ -946,3 +959,8 @@ html:has(.quiet-app[data-theme=light]),body:has(.quiet-app[data-theme=light]),#r
 .update-channel[data-channel=stable] { border-color:#4b98645c; background:#4b986424; }
 .update-transfer { margin:12px 0; }
 .update-transfer .section-note { margin:4px 0; }
+.boot-fallback,.boot-noscript { min-height:100dvh; margin:0; padding:24px; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; text-align:center; font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Noto Sans SC','Microsoft YaHei',sans-serif; font-size:15px; line-height:1.6; color:#3c3c43; }
+.boot-loading,.boot-error { margin:0; max-width:20rem; }
+.boot-error { opacity:0; max-height:0; overflow:hidden; color:#636366; font-size:14px; animation:boot-error-reveal 5s forwards; }
+@keyframes boot-error-reveal { 0%,99% { opacity:0; max-height:0; } 100% { opacity:1; max-height:8rem; } }
+@media (prefers-color-scheme:dark) { .boot-fallback,.boot-noscript { color:#ebebf5; } .boot-error { color:#98989e; } }

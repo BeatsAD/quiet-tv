@@ -22,7 +22,7 @@ final class AppFolderOverlay extends FrameLayout {
         void launch(HomeActivity.App app);
         void menu(HomeActivity.App app);
         void sourceArtworkChanged();
-        void closed();
+        void closed(boolean returning);
     }
     private final RectF origin=new RectF(),target=new RectF(),current=new RectF();
     private final RectF thumbnail=new RectF(),animatedCover=new RectF(),coverArtwork=new RectF();
@@ -140,7 +140,7 @@ final class AppFolderOverlay extends FrameLayout {
     void refresh(HomeActivity.App updated){
         if(closing)return;
         if(updated==null){close(null);return;}
-        if(updated.folderShape!=shape){dispose();actions.closed();return;}
+        if(updated.folderShape!=shape){dispose();actions.closed(true);return;}
         if(Objects.equals(updated.artworkKey,folder.artworkKey)&&updated.label.equals(folder.label))return;
         View focus=findFocus();
         String focused=focus instanceof FolderTile?((FolderTile)focus).app.pkg:"";
@@ -277,7 +277,7 @@ final class AppFolderOverlay extends FrameLayout {
         if(progress==0&&closing){
             Runnable then=afterClose;
             dispose();
-            actions.closed();
+            actions.closed(then==null);
             if(then!=null)then.run();
         }else invalidate();
     }

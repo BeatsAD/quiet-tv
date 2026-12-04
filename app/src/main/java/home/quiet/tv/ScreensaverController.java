@@ -54,8 +54,7 @@ final class ScreensaverController {
     }
     private void scheduleTick(long now){
         main.removeCallbacks(tick);
-        long period=settings.tickMillis();
-        main.postDelayed(tick,period-now%period);
+        main.postDelayed(tick,HomeHeaderView.nextTickDelayMs(now,settings.tickMillis()==1000));
     }
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
         screenOff=Intent.ACTION_SCREEN_OFF.equals(i.getAction());
@@ -163,15 +162,27 @@ final class ScreensaverController {
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
             if(!wallBackground)wallpapers.temporarySound(settings.sound&&(settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):settings.video(catalog)));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
     }
-    private void exit(){
-        if(state==State.OFF||state==State.EXITING)return;
+    private Runnable pendingExit;
+    void exit(){exit(null);}
+    void exit(Runnable after){
+        if(state==State.OFF){if(after!=null)after.run();return;}
+        if(state==State.EXITING){
+            if(after!=null){
+                Runnable prev=pendingExit;
+                pendingExit=prev==null?after:()->{prev.run();after.run();};
+            }
+            return;
+        }
+        pendingExit=after;
         DiagnosticLog.info("screensaver.transition","state=exiting");wall.active(false);information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);state=State.EXITING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(false);
         wallpapers.restoreDesktop(()->{
             if(version!=generation||state!=State.EXITING)return;
             hideWall();information.setVisibility(View.GONE);host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
+            Runnable done=pendingExit;pendingExit=null;if(done!=null)done.run();
         });
     }
     void pause(){
+        pendingExit=null;
         hideWall();information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
         if(state!=State.OFF){state=State.OFF;information.setVisibility(View.GONE);host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
         // Retain held wake gestures across focus/lifecycle transitions until their releases arrive.
@@ -198,6 +209,13 @@ final class ScreensaverController {
     }
     boolean showing(){return state!=State.OFF;}
     void weatherChanged(WeatherData value){weatherData=value;if(state==State.ACTIVE)render(System.currentTimeMillis());}
+    void clockTick(){
+        if(state!=State.ACTIVE)return;
+        long now=System.currentTimeMillis();
+        if(now/60000!=renderedMinute)render(now);
+        else information.updateTime(now);
+        scheduleTick(now);
+    }
     void timeChanged(){
         information.resetTime();
         if(flipSound!=null)flipSound.stop();
@@ -220,7 +238,7 @@ final class ScreensaverController {
         information.setBackgroundColor(displayed.clockOnly()?0xff000000:Color.TRANSPARENT);
         boolean visible=weatherData!=null&&weatherData.usable(now);
         refreshQuote(false);
-        information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"",visible?weatherData.attribution(chinese):"");
+        information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"");
     }
     void destroy(){pause();movieWall.removeListener(movieWallChanged);wall.destroy();destroyed=true;if(flipSound!=null)flipSound.destroy();activity.unregisterReceiver(screen);main.removeCallbacksAndMessages(null);}
 }

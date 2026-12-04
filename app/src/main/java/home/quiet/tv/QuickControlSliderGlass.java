@@ -143,7 +143,7 @@ final class QuickControlSliderGlass {
                 float bend = 1 - .86f * rim * rim * side;
                 int glass = track(x + dx * (.85f + .3f * rim), dy * bend, x, r, blue, empty, 1 + rim);
                 pixels[i] = LiquidSwitchLens.shade(base, glass, dx / unit, dy / unit, half / unit,
-                        12, cap / unit, depth / unit, rim, coverage, progress, size, 1 / unit, enabled);
+                        12, depth / unit, rim, coverage, progress, size, 1 / unit, enabled);
             }
         }
     }

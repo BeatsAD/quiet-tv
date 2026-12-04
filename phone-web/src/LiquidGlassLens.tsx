@@ -19,6 +19,8 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
     const resetShade=()=>{
       host.style.removeProperty('--glass-filter');
       host.style.removeProperty('--glass-edge');
+      host.style.removeProperty('--rim-top');
+      host.style.removeProperty('--rim-bottom');
     };
     const draw=()=>{
       pending=0;
@@ -67,6 +69,15 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
         const inset=control?.25:0;
         meter.drawImage(sample,w*inset,h*inset,w*(1-2*inset),h*(1-2*inset),0,0,5,5);
         const colors=meter.getImageData(0,0,5,5).data;
+        // Reuse the top and bottom rows of the exposure sample for the reflected hue.
+        const rimColor=(row:number)=>{
+          const rgb=[0,0,0];
+          for(let x=0;x<5;x++)for(let c=0;c<3;c++)rgb[c]+=colors[(row*5+x)*4+c]/5;
+          const peak=Math.max(40,...rgb);
+          return rgb.map(channel=>Math.round(255*(.8+.2*channel/peak))).join(' ');
+        };
+        host.style.setProperty('--rim-top',rimColor(0));
+        host.style.setProperty('--rim-bottom',rimColor(4));
         let luma=0;
         for(let i=0;i<colors.length;i+=4)
           luma+=brightness*(.2126*colors[i]+.7152*colors[i+1]+.0722*colors[i+2]);

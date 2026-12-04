@@ -13,14 +13,14 @@ import java.util.concurrent.*;
 final class HomeButtonEditor {
     private final ManagementUi ui;private final HomeButtonStore store;private final Runnable changed,closed;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Handler main=new Handler(Looper.getMainLooper());
-    private ManagementUi.Sheet sheet;private Button close;private HomeButtonStore.Snapshot saved;private String selected="",lastSelected="",replace="",error="",target="",notice="";private boolean catalog,busy,destroyed,closeAfter,rendering;
+    private ManagementUi.Sheet sheet;private AppFolderSheets folderPicker;private Button close;private HomeButtonStore.Snapshot saved;private String selected="",lastSelected="",replace="",error="",target="",notice="";private boolean catalog,busy,destroyed,closeAfter,rendering;
     private ArrayList<String> pending,moving;private long expected;private Bundle restored;private String restoredFocusTag="";private int restoredScrollY,generation,focusRequest,catalogOrigin;
     private TextView count;private LinearLayout contextActions;
     private final ArrayList<View> positions=new ArrayList<>(),operations=new ArrayList<>();
     private final Map<String,View> controls=new LinkedHashMap<>();
     HomeButtonEditor(ManagementUi ui,Runnable changed,Runnable closed){this.ui=ui;this.changed=changed;this.closed=closed;store=new HomeButtonStore(ui);}
     private int p(float n){return ui.px(n*.75f);}
-    private String title(String id){return HomeButtonStore.title(id,ui.chinese());}
+    private String title(String id){return HomeButtonStore.title(ui,id,ui.chinese());}
     void show(String initial){
         if(sheet!=null)return;++generation;busy=false;catalog=false;replace="";error="";pending=null;moving=null;saved=null;selected=initial==null?"":initial;lastSelected=selected;catalogOrigin=0;sheet=ui.new Sheet("首页按钮");close=sheet.settingsLayout("关闭",this::back);sheet.settingsActions(false);
         LinearLayout header=(LinearLayout)sheet.heading.getParent();LinearLayout.LayoutParams heading=(LinearLayout.LayoutParams)sheet.heading.getLayoutParams();heading.width=-2;heading.weight=0;sheet.heading.setLayoutParams(heading);
@@ -62,12 +62,13 @@ final class HomeButtonEditor {
         if(moving!=null){TextView hint=text("左右移动  确定保存  返回取消",13.44f,23.04f,UiPalette.SECONDARY);contextActions.addView(hint);}
         else if(!selected.isEmpty()){
             action("替换","replace",()->openCatalog(selected,saved.ids.indexOf(selected)));if(saved.ids.size()>1)action("移动","move",this::beginMove);
+            if(ShortcutFolder.bound(selected))action("更换文件夹","change-folder",()->chooseFolder(selected,"change-folder"));
             action("移除","remove",()->{ArrayList<String> next=new ArrayList<>(saved.ids);int index=next.indexOf(selected);next.remove(selected);String neighbor=next.isEmpty()?"":next.get(Math.min(index,next.size()-1));submit(next,neighbor,false,"已移除首页按钮");});
         }
         for(View position:positions)position.setActivated(!selected.isEmpty()&&("slot-"+selected).equals(position.getTag()));wireEditor();
     }
     private void action(String name,String tag,Runnable action){
-        Button b=button(name,tag,action,false);b.setPadding(p(13.8f),0,p(13.8f),0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(p(82),p(38.4f));if(!operations.isEmpty())lp.leftMargin=p(12);contextActions.addView(b,lp);operations.add(b);
+        Button b=button(name,tag,action,false);b.setPadding(p(13.8f),0,p(13.8f),0);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(p("change-folder".equals(tag)?112:82),p(38.4f));if(!operations.isEmpty())lp.leftMargin=p(12);contextActions.addView(b,lp);operations.add(b);
     }
     private GradientDrawable circle(boolean add,boolean focused,boolean enabled){
         GradientDrawable shape=new GradientDrawable();shape.setShape(GradientDrawable.OVAL);shape.setColor(focused?UiPalette.TEXT:Color.TRANSPARENT);
@@ -98,11 +99,22 @@ final class HomeButtonEditor {
         if(key==KeyEvent.KEYCODE_DPAD_CENTER||key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER){if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled()){confirmMove();KeyFeedback.confirm(ui);}return true;}
         return key==KeyEvent.KEYCODE_DPAD_UP||key==KeyEvent.KEYCODE_DPAD_DOWN;
     }
-    private String firstCatalog(){for(String id:HomeButtonStore.EDITABLE)if(!saved.ids.contains(id))return "catalog-"+id;return "sheet-close";}
+    private boolean added(String id){return ShortcutFolder.alreadyAdded(saved.ids,id,replace);}
+    private String firstCatalog(){for(String id:HomeButtonStore.EDITABLE)if(!added(id))return "catalog-"+id;return "sheet-close";}
     private void openCatalog(String id,int origin){replace=id;catalogOrigin=Math.max(0,origin);catalog=true;render();focus(firstCatalog());}
+    private void chooseFolder(String replacing,String returnFocus){
+        if(folderPicker!=null)return;
+        folderPicker=new AppFolderSheets(ui,()->{folderPicker=null;if(!destroyed)focus(returnFocus);});
+        folderPicker.chooseShortcut(replacing,id->applyChoice(id,replacing));
+    }
+    private void applyChoice(String id,String replacing){
+        ArrayList<String> next=new ArrayList<>(saved.ids);
+        if(replacing.isEmpty())next.add(id);else next.set(next.indexOf(replacing),id);
+        submit(next,id,false,replacing.isEmpty()?"已添加首页按钮":"首页按钮已替换");
+    }
     private void renderCatalog(){
         LinearLayout grid=ui.column();grid.setPadding(p(3.84f),p(3.84f),p(3.84f),p(3.84f));sheet.body.addView(grid);LinearLayout row=null;
-        for(int i=0;i<HomeButtonStore.EDITABLE.size();i++){if(i%3==0){row=ui.row();row.setClipChildren(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);if(i>0)rp.topMargin=p(9.6f);grid.addView(row,rp);}String id=HomeButtonStore.EDITABLE.get(i);LinearLayout item=ui.column();item.setGravity(Gravity.CENTER);item.setPadding(p(7.4f),p(11.24f),p(7.4f),p(11.24f));item.setTag("catalog-"+id);item.setId(androidx.core.view.ViewCompat.generateViewId());item.setContentDescription(title(id));item.setFocusable(true);item.setFocusableInTouchMode(true);item.setClickable(true);SettingsTouchClick.attach(item);item.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);item.setEnabled(!busy&&pending==null&&!saved.ids.contains(id)&&(!replace.isEmpty()||saved.ids.size()<3));item.setAlpha(1f);item.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,7.68f,UiPalette.CONTROL,false,UiPalette.EDGE));controls.put("catalog-"+id,item);ImageView image=new ImageView(ui);image.setDuplicateParentStateEnabled(true);image.setImageDrawable(new QuickControlIcon(HomeButtonStore.glyph(id)));item.addView(image,new LinearLayout.LayoutParams(p(24),p(24)));TextView label=text(title(id),14.72f,20.608f,UiPalette.TEXT);label.setDuplicateParentStateEnabled(true);label.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.topMargin=p(7.04f);item.addView(label,tp);if(saved.ids.contains(id)){LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,p(15.232f));ap.topMargin=p(7.04f);item.addView(text("已添加",10.88f,15.232f,UiPalette.SECONDARY),ap);}boolean addedRow=false;for(int j=i/3*3;j<Math.min(i/3*3+3,HomeButtonStore.EDITABLE.size());j++)addedRow|=saved.ids.contains(HomeButtonStore.EDITABLE.get(j));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,p(addedRow?95.187f:80.64f),1);if(i%3>0)lp.leftMargin=p(9.6f);row.addView(item,lp);item.setOnClickListener(v->{ArrayList<String> next=new ArrayList<>(saved.ids);if(replace.isEmpty())next.add(id);else next.set(next.indexOf(replace),id);submit(next,id,false,replace.isEmpty()?"已添加首页按钮":"首页按钮已替换");});}
+        for(int i=0;i<HomeButtonStore.EDITABLE.size();i++){if(i%3==0){row=ui.row();row.setClipChildren(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);if(i>0)rp.topMargin=p(9.6f);grid.addView(row,rp);}String id=HomeButtonStore.EDITABLE.get(i);LinearLayout item=ui.column();item.setGravity(Gravity.CENTER);item.setPadding(p(7.4f),p(11.24f),p(7.4f),p(11.24f));item.setTag("catalog-"+id);item.setId(androidx.core.view.ViewCompat.generateViewId());item.setContentDescription(title(id));item.setFocusable(true);item.setFocusableInTouchMode(true);item.setClickable(true);SettingsTouchClick.attach(item);item.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);item.setEnabled(!busy&&pending==null&&!added(id)&&(!replace.isEmpty()||saved.ids.size()<3));item.setAlpha(1f);item.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,7.68f,UiPalette.CONTROL,false,UiPalette.EDGE));controls.put("catalog-"+id,item);ImageView image=new ImageView(ui);image.setDuplicateParentStateEnabled(true);image.setImageDrawable(new QuickControlIcon(HomeButtonStore.glyph(id)));item.addView(image,new LinearLayout.LayoutParams(p(24),p(24)));TextView label=text(title(id),14.72f,20.608f,UiPalette.TEXT);label.setDuplicateParentStateEnabled(true);label.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,-2);tp.topMargin=p(7.04f);item.addView(label,tp);if(added(id)){LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,p(15.232f));ap.topMargin=p(7.04f);item.addView(text("已添加",10.88f,15.232f,UiPalette.SECONDARY),ap);}boolean addedRow=false;for(int j=i/3*3;j<Math.min(i/3*3+3,HomeButtonStore.EDITABLE.size());j++)addedRow|=added(HomeButtonStore.EDITABLE.get(j));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,p(addedRow?95.187f:80.64f),1);if(i%3>0)lp.leftMargin=p(9.6f);row.addView(item,lp);item.setOnClickListener(v->{if(ShortcutFolder.PICKER.equals(id))chooseFolder(replace,"catalog-"+id);else applyChoice(id,replace);});}
         int remainder=HomeButtonStore.EDITABLE.size()%3;if(remainder>0)for(int i=remainder;i<3;i++){View spacer=new View(ui);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,1,1);lp.leftMargin=p(9.6f);row.addView(spacer,lp);}
     }
     private void beginMove(){if(busy||pending!=null||saved.ids.size()<2||selected.isEmpty())return;moving=new ArrayList<>(saved.ids);render();focus("slot-"+selected);}
@@ -136,5 +148,5 @@ final class HomeButtonEditor {
     String focusId(){return selected;}
     void saveState(Bundle state){if(sheet==null)return;View active=sheet.dialog.getCurrentFocus();state.putString("home-button-focus",active!=null&&active.getTag() instanceof String?(String)active.getTag():"");state.putInt("home-button-scroll",sheet.scroll.getScrollY());state.putBoolean("home-button-open",true);state.putString("home-button-selected",selected);state.putString("home-button-last-selected",lastSelected);state.putInt("home-button-catalog-origin",catalogOrigin);state.putBoolean("home-button-catalog",catalog);state.putStringArrayList("home-button-moving",moving);if(moving!=null&&saved!=null)state.putLong("home-button-move-revision",saved.revision);state.putString("home-button-replace",replace);state.putStringArrayList("home-button-pending",pending);state.putLong("home-button-expected",expected);state.putString("home-button-target",target);state.putString("home-button-notice",notice);state.putBoolean("home-button-close",closeAfter);}
     void restore(Bundle state){if(state!=null&&state.getBoolean("home-button-open")){restored=state;restoredFocusTag=state.getString("home-button-focus","");restoredScrollY=state.getInt("home-button-scroll");show(state.getString("home-button-selected"));}}
-    void destroy(){destroyed=true;worker.shutdown();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}
+    void destroy(){destroyed=true;worker.shutdown();if(folderPicker!=null)folderPicker.dismiss();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}
 }

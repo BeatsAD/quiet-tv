@@ -26,8 +26,7 @@ final class QuickControlIcon extends Drawable {
 
     private final Path focusedPath;
     private final String soundOffPathData;
-    private final Path soundOffPath;
-    private boolean focused, soundOff;
+    private boolean focused;
     private final String pathData;private final Path path;private final float viewport;private final boolean stroke;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private int color=UiPalette.TEXT;private int alpha=255;private Integer fixedColor;private ColorStateList tint;private boolean solidSun;
     // AndroidX 1.12 retains this public parser for the API14 profile with a library-only annotation.
     @android.annotation.SuppressLint("RestrictedApi")
@@ -102,7 +101,6 @@ final class QuickControlIcon extends Drawable {
         pathData=data;path=PathParser.createPathFromPathData(data);solidSun=false;viewport=size;stroke=outlined;
         focusedPath = DESKTOP_SETTINGS.equals(name) ? PathParser.createPathFromPathData(QUIET_TV_FOCUSED) : null;
         soundOffPathData = soundOffPathData(name);
-        soundOffPath = soundOffPathData == null ? null : PathParser.createPathFromPathData(soundOffPathData);
     }
 
     // Break the underlying outline on both sides of the slash so it stays readable at 24 units.
@@ -136,11 +134,6 @@ final class QuickControlIcon extends Drawable {
         focused = value;
         invalidateSelf();
     }
-    void setSoundOn(boolean on) {
-        if (soundOffPath == null || soundOff == !on) return;
-        soundOff = !on;
-        invalidateSelf();
-    }
     // DrawableCompat calls the drawable's tint API directly on newer Android versions.
     @Override public void setTintList(ColorStateList value){tint=value;invalidateSelf();}
     @Override public boolean isStateful(){return true;}
@@ -154,7 +147,7 @@ final class QuickControlIcon extends Drawable {
                 bounds.top + (bounds.height() - viewport * scale) / 2);
         canvas.scale(scale, scale);
         int ink = tint == null ? color : tint.getColorForState(getState(), tint.getDefaultColor());
-        Path currentPath = soundOff ? soundOffPath : focused ? focusedPath : path;
+        Path currentPath = focused ? focusedPath : path;
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         if(headerControl!=null&&headerControl.getBackground() instanceof DockBackdropDrawable){

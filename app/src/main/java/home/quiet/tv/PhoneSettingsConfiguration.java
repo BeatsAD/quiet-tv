@@ -68,7 +68,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             desktopFields(fields);
             choice(fields,"keySoundTheme","feedback","按键音色",KeySoundTheme.ids(),KeySoundTheme.titles(true));
             JSONArray quickCatalog=new JSONArray(),buttonCatalog=new JSONArray();JSONObject quickIcons=new JSONObject();java.util.Set<String> glyphs=new java.util.LinkedHashSet<>();
-            for(String id:QuickControlStore.PANEL_ITEMS){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(id,true)).put("glyph",glyph));}
+            for(String id:QuickControlStore.PANEL_ITEMS){String glyph=QuickControlPreviewView.glyph(id);glyphs.add(glyph);quickCatalog.put(new JSONObject().put("id",id).put("title",QuickControlStore.title(id,true)).put("shortTitle",QuickControlStore.shortTitle(context,id,true)).put("glyph",glyph));}
             for(String id:HomeButtonStore.EDITABLE){glyphs.add(HomeButtonStore.glyph(id));buttonCatalog.put(new JSONObject().put("id",id).put("title",HomeButtonStore.title(id,true)));}
             java.util.Collections.addAll(glyphs,"range-sun-low","range-sun-high","range-speaker-low","range-speaker-high","speaker-off","device-mobile","header-control");for(String glyph:glyphs)quickIcons.put(glyph,QuickControlIcon.description(glyph));
             mediaFields(fields);childFields(fields);generalFields(fields);JSONObject audio=actions.audio();range(fields,"volume","audio","音量",0,audio.getInt("maximum"),1,"",1);if(!audio.getBoolean("available"))fields.getJSONObject("volume").put("disabledReason","此电视音量由外部设备或系统控制");
@@ -350,15 +350,15 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         else if("weather".equals(domain)&&"weatherEnabled".equals(field))new WeatherStore(context).savePhoneEnabled((Boolean)value);
         else if("dock".equals(domain))writeDock(field,value,active);
         else if("buttons".equals(domain)&&"quickControlVisibility".equals(field))desktop.saveAppearance("quick-control-visibility",value);
-        else if("buttons".equals(domain)&&"homeButtons".equals(field)){HomeButtonStore store=new HomeButtonStore(context);store.save(store.read().revision,ids(value,HomeButtonStore.EDITABLE,3));}
+        else if("buttons".equals(domain)&&"homeButtons".equals(field)){HomeButtonStore store=new HomeButtonStore(context);store.save(store.read().revision,shortcutIds(value,HomeButtonStore.EDITABLE,3));}
         else if("quick".equals(domain)){
             QuickControlStore store=quick();QuickControlStore.Snapshot before=store.read();List<String> next=new ArrayList<>(before.ids);
-            if("quickControls".equals(field))next=ids(value,QuickControlStore.PANEL_ITEMS,QuickControlStore.PANEL_ITEMS.size());
+            if("quickControls".equals(field))next=shortcutIds(value,QuickControlStore.PANEL_ITEMS,QuickControlStore.PANEL_ITEMS.size());
             else if("reset".equals(field)&&Boolean.TRUE.equals(value))next=new ArrayList<>(QuickControlStore.DEFAULT);
-            else if("add".equals(field)&&value instanceof String){if(!QuickControlStore.PANEL_ITEMS.contains(value)||next.contains(value))throw new IllegalArgumentException();next.add((String)value);}
+            else if("add".equals(field)&&value instanceof String){String id=(String)value;if(!ShortcutFolder.validSelection(Collections.singletonList(id),QuickControlStore.PANEL_ITEMS,1)||ShortcutFolder.alreadyAdded(next,id,""))throw new IllegalArgumentException();next.add(id);}
             else if("remove".equals(field)&&value instanceof String){if(QuickControlStore.SETTINGS.equals(value))throw new PhoneSettingsServer.Rejected("桌面设置必须保留，可调整位置");if(!next.remove(value))throw new IllegalArgumentException();}
             else throw new IllegalArgumentException();
-            try{QuickControlStore.validateLimit(before.ids,next);}catch(IOException invalid){throw new PhoneSettingsServer.Rejected(invalid.getMessage());}store.save(before.revision,next);
+            try{QuickControlStore.validateLimit(before.ids,next);ShortcutFolder.checkBinding(context,before.ids,next);}catch(IOException invalid){throw new PhoneSettingsServer.Rejected(invalid.getMessage());}store.save(before.revision,next);
         }else throw new IllegalArgumentException();
         changed.run();return new PhoneSettingsState.Result(read(domain));
     }
@@ -465,7 +465,12 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     }
     static List<String> ids(Object value,List<String> allowed,int maximum){
         if(!(value instanceof JSONArray))throw new IllegalArgumentException();JSONArray array=(JSONArray)value;if(array.length()>maximum)throw new IllegalArgumentException();List<String> out=new ArrayList<>();
-        for(int i=0;i<array.length();i++){Object item=array.opt(i);if(!(item instanceof String)||!allowed.contains(item)||out.contains(item))throw new IllegalArgumentException();out.add((String)item);}return out;
+        for(int i=0;i<array.length();i++){Object item=array.opt(i);if(!(item instanceof String)||allowed!=null&&!allowed.contains(item)||out.contains(item))throw new IllegalArgumentException();out.add((String)item);}return out;
+    }
+    private static List<String> shortcutIds(Object value,List<String> allowed,int maximum){
+        List<String> result=ids(value,null,maximum);
+        if(!ShortcutFolder.validSelection(result,allowed,maximum))throw new IllegalArgumentException();
+        return result;
     }
     static int integer(Object value,int min,int max){if(!(value instanceof Number))throw new IllegalArgumentException();double n=((Number)value).doubleValue();int result=((Number)value).intValue();if(n!=result||result<min||result>max)throw new IllegalArgumentException();return result;}
     static String greeting(Object value){

@@ -38,24 +38,24 @@
       "component": "com.sdt.app.skysettings/.entry.activity.QuickSourceActivity",
       "type": "activity",
       "preferPanel": true,
-      "labelZh": "系统信号源",
-      "labelEn": "System inputs",
+      "labelZh": "创维快捷信号源",
+      "labelEn": "Skyworth quick inputs",
       "source": "https://github.com/Gathin23/cleanyourtv/blob/3e996739ce0b470b51c1c438bf5d0559d1c9e7eb/examples/byintek-u4/README.md",
       "validation": "upstream-reported incorrect standard inputs; Quiet TV hardware acceptance pending"
     },
     {
       "type": "activity",
       "action": "coocaa.intent.aigc.home.tvsource",
-      "labelZh": "系统信号源",
-      "labelEn": "System inputs",
+      "labelZh": "酷开主页信号源",
+      "labelEn": "Coocaa home inputs",
       "source": "https://github.com/pengchujin/aerial-tv/blob/fb0154ee1af96a7e4d54ad63d9c6ba579fda02ac/app/src/main/java/app/orchard/tv/system/SystemState.kt",
       "validation": "upstream-reported; Quiet TV hardware acceptance pending"
     },
     {
       "type": "activity",
       "action": "coocaa.intent.action.SOURCE_DIALOG",
-      "labelZh": "系统信号源",
-      "labelEn": "System inputs",
+      "labelZh": "酷开信号源弹窗",
+      "labelEn": "Coocaa input dialog",
       "source": "https://github.com/pengchujin/aerial-tv/blob/fb0154ee1af96a7e4d54ad63d9c6ba579fda02ac/app/src/main/java/app/orchard/tv/system/SystemState.kt",
       "validation": "upstream-reported; Quiet TV hardware acceptance pending"
     },
@@ -63,8 +63,8 @@
       "type": "receiver",
       "component": "com.tianci.movieplatform/com.ccos.cooui.homepage.receiver.LaunchSourceReceiver",
       "action": "com.coocaa.action.SOURCE",
-      "labelZh": "系统信号源",
-      "labelEn": "System inputs",
+      "labelZh": "酷开广播信号源",
+      "labelEn": "Coocaa broadcast inputs",
       "source": "https://github.com/pengchujin/aerial-tv/blob/fb0154ee1af96a7e4d54ad63d9c6ba579fda02ac/app/src/main/java/app/orchard/tv/system/SystemState.kt",
       "validation": "upstream-reported; Quiet TV hardware acceptance pending"
     },
@@ -78,8 +78,8 @@
         "unlocked": false
       },
       "preferPanel": true,
-      "labelZh": "系统信号源",
-      "labelEn": "System inputs",
+      "labelZh": "极米系统信号源",
+      "labelEn": "Xgimi system inputs",
       "source": "https://github.com/pengchujin/aerial-tv/blob/fb0154ee1af96a7e4d54ad63d9c6ba579fda02ac/app/src/main/java/app/orchard/tv/system/SystemState.kt",
       "validation": "upstream-reported; Quiet TV hardware acceptance pending"
     },
@@ -99,6 +99,14 @@
       "labelEn": "Xiaomi external inputs",
       "source": "user-reported:MiTV2-40/hancock/7.7.21.1653",
       "validation": "User-reported component opens; HDMI port selection, video and audio acceptance pending"
+    },
+    {
+      "type": "activity",
+      "action": "com.android.tv.action.VIEW_INPUTS",
+      "labelZh": "Android TV 信号源菜单",
+      "labelEn": "Android TV inputs",
+      "source": "https://github.com/Gathin23/cleanyourtv/blob/4e395ca17f27ccec0ee58f91228221fdd7c618e4/launcher/app/src/main/java/com/gathin/tvhome/MainActivity.java#L109-L110",
+      "validation": "upstream-reported standard TV input picker; Quiet TV hardware acceptance pending"
     }
   ]
 }

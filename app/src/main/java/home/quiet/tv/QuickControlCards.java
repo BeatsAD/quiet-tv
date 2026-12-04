@@ -20,7 +20,7 @@ import java.util.Map;
 
 /** Draws one moving focus surface between the card backgrounds and their content. */
 final class QuickControlCards extends LinearLayout implements GlassStyle.Listener {
-    private static final int OFF_FILL = 0x24ffffff;
+    private static final int CARD_FILL = 0x24ffffff;
     private static final LinearInterpolator LINEAR_TIME = new LinearInterpolator();
     private final Map<View, Card> cards = new LinkedHashMap<>();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -51,17 +51,17 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     private ValueAnimator animator;
     private TabSlideCurve left, top, right, bottom;
 
-    interface Ink { void update(int color, boolean focused, boolean on); }
+    interface Ink { void update(int color, boolean focused); }
 
-    static int trackTint(int ink) { return ink == UiPalette.INK || ink == Color.BLACK ? 0x33000000 : 0x55ffffff; }
+    static int trackTint(int ink) {
+        return ink == UiPalette.INK || ink == Color.BLACK ? 0x33000000 : 0x55ffffff;
+    }
 
     private static final class Card {
         final View view;
         final Ink ink;
         final RectF bounds = new RectF();
-        boolean on;
         boolean focused;
-        boolean appearanceDirty = true;
         int color = UiPalette.TEXT;
         LiquidGlassMaterial film;
         LiquidGlassLens edge;
@@ -91,15 +91,6 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     void cardLostFocus(View focusView) {
         // Moving to the HOME header can bypass clearChildFocus() on this subtree.
         if (cards.containsKey(focusView)) invalidate();
-    }
-
-    void setOn(View focusView, boolean on) {
-        Card card = cards.get(focusView);
-        if (card != null && card.on != on) {
-            card.on = on;
-            card.appearanceDirty = true;
-            invalidate();
-        }
     }
 
     void preview(View view) {
@@ -145,7 +136,6 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
     }
 
     @Override public void glassChanged(boolean samplingChanged) {
-        for(Card card:cards.values())card.appearanceDirty=true;
         invalidate();
     }
 
@@ -238,15 +228,15 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         boolean film = glassStyle.mode() == GlassStyle.Mode.LIQUID;
         // The plate uses content coordinates and scrolls and clips with the cards.
         boolean sampled = film && glass != null && glass.align(this);
+        Card selected = selectedCard();
         for (Card card : cards.values()) {
             readBounds(card);
             if (sampled) {
                 if (card.edge == null) card.edge = new LiquidGlassLens(LiquidGlassLens.Surface.QUICK_CARD);
                 glass.drawCard(canvas, card.bounds, corner, unit, card.edge);
             }
-            // In liquid glass the sound glyph conveys on/off. The moving plate alone shows focus.
             if(!sampled){
-                paint.setColor(film ? 0x55121b25 : card.on ? UiPalette.TEXT : OFF_FILL);
+                paint.setColor(film ? 0x55121b25 : CARD_FILL);
                 SurfaceCorners.draw(canvas, card.bounds, corner, corner, paint);
             }
             if(film){
@@ -255,11 +245,10 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
             }
         }
 
-        Card selected = selectedCard();
         if (selected == null || selected.bounds.isEmpty()) clearPlate();
         if (!plate.isEmpty()) {
             paint.setColor(Color.WHITE);
-            if (film) paint.setShadowLayer(3*unit,0,unit,0x55313b49);
+            if (film) paint.setShadowLayer(3 * unit, 0, unit, 0x55313b49);
             SurfaceCorners.draw(canvas, plate, corner, corner, paint);
             if (film) paint.clearShadowLayer();
         }
@@ -267,20 +256,22 @@ final class QuickControlCards extends LinearLayout implements GlassStyle.Listene
         boolean sliding = !plate.equals(destination);
         for (Card card : cards.values()) {
             boolean focused = card == selected;
-            int color = !film && card.on ? UiPalette.INK : UiPalette.TEXT;
-            if (focused && !sliding) color = film ? Color.BLACK : UiPalette.INK;
-            if (card.appearanceDirty || card.color != color || card.focused != focused) {
-                card.appearanceDirty = false;
+            int color = focused && !sliding ? (film ? Color.BLACK : UiPalette.INK) : UiPalette.TEXT;
+            if (card.color != color || card.focused != focused) {
                 card.color = color;
                 card.focused = focused;
-                card.ink.update(color, focused, card.on);
+                card.ink.update(color, focused);
             }
         }
         if (sliding && getLocalVisibleRect(scratch)) {
-            // Tint only the parts of glyphs and tracks that are over the moving white surface.
             int layer = canvas.saveLayer(scratch.left, scratch.top, scratch.right, scratch.bottom,
                     null, Canvas.ALL_SAVE_FLAG);
             super.dispatchDraw(canvas);
+            for (Card card : cards.values()) {
+                if (card.view instanceof QuickControlTile && RectF.intersects(plate, card.bounds)) {
+                    ((QuickControlTile) card.view).excludeSwitchFromInkMask(canvas, this, scratch);
+                }
+            }
             inkMask.setColor(film ? Color.BLACK : 0xff191919);
             SurfaceCorners.draw(canvas, plate, corner, corner, inkMask);
             canvas.restoreToCount(layer);

@@ -33,7 +33,7 @@ import { QuickSort } from './QuickSort';
 import { ManagedAppList } from './ManagedAppList';
 import { ManagedAppDetail } from './ManagedAppDetail';
 import { AppFilterMenu } from './AppFilterMenu';
-import { canAddQuick, QUICK_BUTTON_LIMIT, QUICK_RANGE_LIMIT, quickChangeAllowed, QUICK_SETTINGS, quickButtonCount, quickButtons, quickOverflow, quickRanges, quickOrder, isQuickRange, quickDraftConflict, type QuickDraft } from './quickRules';
+import { canAddQuick, FOLDER_SHORTCUT, isFolderShortcut, shortcutAlreadyAdded, shortcutKind, QUICK_BUTTON_LIMIT, QUICK_RANGE_LIMIT, quickChangeAllowed, QUICK_SETTINGS, quickButtonCount, quickButtons, quickOverflow, quickRanges, quickOrder, isQuickRange, quickDraftConflict, type QuickDraft } from './quickRules';
 import { QuickIcon, quickSoundOn, type QuickIcons, type QuickItem } from './QuickPreview';
 import { DailyWallpaperDetails } from './DailyWallpaperDetails';
 import { DailyWallpaperSource } from './DailyWallpaperSource';
@@ -43,11 +43,11 @@ import { FILE_TRANSFER_TITLE, FileDetail, FileTransfer, fileSource, type FileSou
 import { visibleTasks, taskHasAction, taskNeedsAttention, timerSummary, missingSettings, fieldPresentation, desktopFieldIcons, hasSavedSourceMenu } from './presentation';
 import { useContentMotion, usePageMotion, type PageDirection } from './motion';
 import { AboutSettings, type AboutTab } from './AboutSettings';
-const tabs=['桌面显示','快捷控制','管理应用','儿童模式','常用工具','通用设置','更新与帮助'];
+const tabs=['桌面显示','快捷控制','应用与图标','儿童模式','常用工具','通用设置','更新与帮助'];
 const childTab=3,toolsTab=4,generalTab=5,helpTab=6;
 const desktopCategories=[
-  ['home','首屏'],['wallpaper','壁纸'],['apps','菜单栏'],
-  ['second','第二屏'],['saver','屏保'],['feedback','操作反馈'],
+  ['home','首屏'],['saver','屏保'],['wallpaper','壁纸'],
+  ['apps','菜单栏'],['second','第二屏'],['feedback','操作反馈'],
 ] as const;
 type DesktopCategory=typeof desktopCategories[number][0];
 const defaultDesktopCategory=desktopCategories[0][0];
@@ -127,6 +127,7 @@ export function App(){
   const [wallpaperFiles,setWallpaperFiles]=useState<File[]>([]),[uploadSelection,setUploadSelection]=useState(0), wallpaperTarget=useRef(''),operationTasks=useRef<Record<string,string[]>>({});
   const [renameLink,setRenameLink]=useState(()=>mediaRenameTarget(connectionRoute()));
   const view=trail.at(-1),sync=client.sync,metadata=client.metadata,v=client.values();
+  const appFolders=folderState(client);
   const desktopTabs=desktopCategories.filter(([id])=>id==='second'?!!metadata?.fields.secondBlur:
     id==='saver'?!!metadata?.fields.idle:id==='feedback'?!!(metadata?.fields.keySounds||metadata?.fields.keySoundTheme):true);
   const desktopCategory=desktopTabs.some(([id])=>id===desktopSelection)?desktopSelection:defaultDesktopCategory;
@@ -370,7 +371,7 @@ export function App(){
     if(scroll.current)scroll.current.scrollTop=0;
   }
   function open(next:View,nested=false){
-    if(next.kind==='tool'&&(next.id==='guard'||next.id==='desktop-switch'))next={...next,title:'桌面管理'};
+    if(next.kind==='tool'&&(next.id==='guard'||next.id==='desktop-switch')&&!next.keys?.length)next={...next,title:'桌面管理'};
     if(next.kind==='media'){const item=metadata?.wallpapers.find(item=>item.id===client.value(next.id==='screensaver'?'saverMedia':'wallpaper'));next={...next,mediaType:item?.video||item?.kind==='video'?'video':'image'};}
     if(next.kind==='sync')void client.refresh();
     if(next.kind==='fields'||next.kind==='desktop-fields'){if(next.keys?.some(key=>second.includes(key)))setPage('second');else if(next.keys?.some(key=>key==='homeApps'||key==='appNames'||home.includes(key)||dockFields.includes(key)))setPage('home');}
@@ -437,7 +438,7 @@ export function App(){
     if(await perform(rotationField.domain,rotationKey,change)&&epoch===viewEpoch.current)back();
   }
   function label(key:string){const field=metadata?.fields[key],value=client.value(key);return field?.options?.find(option=>option.value===value)?.title??String(value??'');}
-  function settingText(key:string,value:unknown){const field=metadata?.fields[key];if(Array.isArray(value)){const catalog=[...((metadata?.quickCatalog||[]) as {id:string;title:string}[]),...((metadata?.homeButtonCatalog||[]) as {id:string;title:string}[])];return value.map(id=>catalog.find(item=>item.id===id)?.title||homeApps.find(app=>app.id===id)?.name||String(id)).join('、')||'空';}if(typeof value==='boolean')return value?'开启':'关闭';if(value===undefined||value===null)return '未读取';return field?.options?.find(option=>option.value===value)?.title||`${typeof value==='number'?Number((value/(field?.divisor||1)).toFixed(2)):String(value)}${field?.unit||''}`;}
+  function settingText(key:string,value:unknown){const field=metadata?.fields[key];if(Array.isArray(value)){const catalog=[...((metadata?.quickCatalog||[]) as {id:string;title:string}[]),...((metadata?.homeButtonCatalog||[]) as {id:string;title:string}[])];return value.map(id=>appFolders.folders.find(folder=>folder.id===id)?.name||catalog.find(item=>item.id===shortcutKind(String(id)))?.title||homeApps.find(app=>app.id===id)?.name||String(id)).join('、')||'空';}if(typeof value==='boolean')return value?'开启':'关闭';if(value===undefined||value===null)return '未读取';return field?.options?.find(option=>option.value===value)?.title||`${typeof value==='number'?Number((value/(field?.divisor||1)).toFixed(2)):String(value)}${field?.unit||''}`;}
   function actionExists(id:string){return !!(metadata?.actions as Record<string,unknown>|undefined)?.[id];}
   const performing=useRef(false);
   async function perform(domain:string,field:string,value:Value=true,announce=true){if(performing.current||!canWrite)return false;performing.current=true;const epoch=viewEpoch.current;
@@ -801,7 +802,8 @@ export function App(){
     open({kind:replace?'quick-replace':'quick-picker',title,id,quickRange:range,keys:[quickRevision,quickGeneration]},!!id);
   }
   function quick(){
-    const ids=quickIds(),buttons=quickButtons(ids),ranges=quickRanges(ids),catalog=(metadata?.quickCatalog||[]) as QuickItem[],icons=metadata?.quickIcons as QuickIcons|undefined;
+    const ids=quickIds(),buttons=quickButtons(ids),ranges=quickRanges(ids),options=(metadata?.quickCatalog||[]) as QuickItem[],icons=metadata?.quickIcons as QuickIcons|undefined;
+    const catalog=options.concat(ids.filter(isFolderShortcut).map(id=>({id,title:shortcutTitle(id,options),glyph:'folder'})));
     const buttonCount=quickButtonCount(ids),remainingButtons=QUICK_BUTTON_LIMIT-buttonCount,remainingRanges=QUICK_RANGE_LIMIT-ranges.length;
     const actions=(id:string)=>open({kind:'quick-actions',title:catalog.find(item=>item.id===id)?.title||id,id});
     const sound=metadata?.fields.saverSound;
@@ -843,7 +845,6 @@ export function App(){
       {client.frame?.domains.systemSettings&&<Row title="原设置" icon="GearIcon" navigate
         onClick={()=>open({kind:'tool',title:'原设置',id:'system-settings'})}/>}
     </Group></>;}
-  const appFolders=folderState(client);
   function tools(){return <Group>{client.frame?.domains.power && <Row title="电源与睡眠定时" icon="ClockIcon" navigate onClick={()=>open({kind:'tool',title:'电源与睡眠定时',id:'power'})}/>}<Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="备忘录" icon="FileTextIcon" value={`${((v.notes||[]) as {done:boolean}[]).filter(note=>!note.done).length}条未完成`} navigate onClick={()=>open({kind:'tool',title:'备忘录',id:'memos'})}/><Row title="Tailscale 组网" icon="Link2Icon" value="在手机助手中使用" navigate onClick={()=>open({kind:'remote-assistant',title:'Tailscale 组网'})}/></Group>;}
   function help(){
     const automaticUpdate=client.frame?.domains.update?.automaticUpdate;
@@ -862,8 +863,24 @@ export function App(){
   }
   function homeButtonIcon(id:string){
     const catalog=(metadata?.quickCatalog||[]) as QuickItem[];
-    const glyph=catalog.find(item=>item.id===id)?.glyph||id;
-    return <QuickIcon glyph={glyph} icons={metadata?.quickIcons as QuickIcons|undefined} fallback={quickGlyph(id)} className="row-icon"/>;
+    const glyph=catalog.find(item=>item.id===shortcutKind(id))?.glyph||id;
+    return <QuickIcon glyph={glyph} icons={metadata?.quickIcons as QuickIcons|undefined} fallback={isFolderShortcut(id)?'FolderIcon':quickGlyph(id)} className="row-icon"/>;
+  }
+  function shortcutTitle(id:string,catalog:QuickItem[]){
+    return (isFolderShortcut(id)?appFolders.folders.find(folder=>folder.id===id)?.name:undefined)
+      ||catalog.find(item=>item.id===shortcutKind(id))?.title||id;
+  }
+  function shortcutFolders(replacing:string|undefined,choose:(id:string)=>void,disabled:boolean){
+    const folders=appFolders.enabled?appFolders.folders.filter(folder=>folder.id!==replacing):[];
+    return folders.length
+      ?<Group>{folders.map(folder=><Row key={folder.id} title={folder.name} icon="FolderIcon"
+        value={folder.apps.length+' 个应用'} disabled={disabled} onClick={()=>choose(folder.id)}/>)}</Group>
+      :<EmptyState icon="FolderIcon" title={appFolders.enabled?'暂无其他可选文件夹':'应用文件夹已关闭'}
+        action={<button className="secondary-button" onClick={()=>open({kind:'tool',id:'app-folders',title:'应用文件夹'},true)}>管理应用文件夹</button>}/>;
+  }
+  function openHomeFolder(id?:string){
+    open({kind:'button-folder-picker',title:'选择文件夹',id,
+      keys:[client.frame?.revisions.buttons||'',client.frame?.generation||'']},true);
   }
   function sheet(view:View){switch(view.kind){
     case 'tool':
@@ -901,7 +918,7 @@ export function App(){
           {bytes>0?`清除缓存（${label}）`:'清除缓存'}
         </button></>;
       }
-      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} newMemo={()=>{if(!memoDraftId.current)memoDraftId.current=newId();open({kind:'memo-edit',title:'新建备忘录',id:memoDraftId.current,message:''},true);}} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
+      if(view.id==='boot-ads')return <BootAds client={client} run={perform} busy={busy}/>;if(view.id==='desktop-switch'||view.id==='guard')return <DesktopSwitch client={client} open={open} run={perform} busy={busy} section={view.keys?.[0]} back={back}/>;return <ToolBody client={client} view={view} open={open} run={perform} busy={busy} drafts={drafts.current} newMemo={()=>{if(!memoDraftId.current)memoDraftId.current=newId();open({kind:'memo-edit',title:'新建备忘录',id:memoDraftId.current,message:''},true);}} pickFile={pickFile} controls={inlineControls} back={back} uploading={!!upload}/>;
     case 'memo-edit':
     case 'text':return textEditor(view);
     case 'desktop-fields':return <div className="desktop-background-controls">
@@ -1006,13 +1023,23 @@ export function App(){
         onClick={()=>{client.update('dockApps',[...ids,app.id]);back();}}/>)}</Group>
         :<EmptyState icon="PanelBottomIcon" title="暂无可添加的 Dock 应用"/>;
     }
-    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={catalog.find(item=>item.id===id)?.title||id} icon={homeButtonIcon(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button><button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}{ids.length<3&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}</Group>;}
+    case 'buttons':{const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];return <Group>{ids.map((id,index)=><Row key={id} title={shortcutTitle(id,catalog)} icon={homeButtonIcon(id)}><button className="icon-button" aria-label="上移" disabled={index===0} onClick={()=>moveList('homeButtons',id,-1)}><Icon name="ArrowUpIcon"/></button><button className="icon-button" aria-label="替换" onClick={()=>open({kind:'button-picker',title:'替换首页按钮',id},true)}><Icon name="DotsHorizontalIcon"/></button>{isFolderShortcut(id)&&<button className="icon-button" aria-label="更换文件夹" onClick={()=>openHomeFolder(id)}><Icon name="FolderIcon"/></button>}<button className="icon-button danger" aria-label="移除" onClick={()=>client.update('homeButtons',ids.filter(item=>item!==id))}><Icon name="Cross2Icon"/></button></Row>)}{ids.length<3&&<Row title="添加首页按钮" icon="PlusIcon" navigate onClick={()=>open({kind:'button-picker',title:'添加首页按钮'},true)}/>}</Group>;}
     case 'button-picker':{
       const ids=(v.homeButtons||[]) as string[],catalog=(metadata?.homeButtonCatalog||[]) as {id:string;title:string}[];
-      const available=catalog.filter(item=>!ids.includes(item.id));
+      const available=catalog.filter(item=>!shortcutAlreadyAdded(ids,item.id,view.id));
       return available.length?<Group>{available.map(item=><Row key={item.id} title={item.title} icon={homeButtonIcon(item.id)}
-        onClick={()=>{client.update('homeButtons',view.id?ids.map(id=>id===view.id?item.id:id):[...ids,item.id]);back();}}/>)}</Group>
+        onClick={()=>{if(item.id===FOLDER_SHORTCUT){openHomeFolder(view.id);return;}client.update('homeButtons',view.id?ids.map(id=>id===view.id?item.id:id):[...ids,item.id]);back();}}/>)}</Group>
         :<EmptyState icon="SquareMousePointerIcon" title={view.id?'暂无可替换的首页按钮':'暂无可添加的首页按钮'}/>;
+    }
+    case 'button-folder-picker':{
+      const ids=(v.homeButtons||[]) as string[],revision=client.frame?.revisions.buttons||'',generation=client.frame?.generation||'';
+      if(view.keys?.[0]!==revision||view.keys?.[1]!==generation||(view.id?!ids.includes(view.id):ids.length>=3))
+        return <EmptyState icon="FolderIcon" title="首页按钮已变化" description="请返回后重新选择。"/>;
+      return shortcutFolders(view.id,id=>{
+        if(!canWrite||shortcutAlreadyAdded(ids,id,view.id))return;
+        client.update('homeButtons',view.id?ids.map(item=>item===view.id?id:item):[...ids,id],0,revision);
+        back();
+      },!canWrite);
     }
     case 'quick-actions':{
       const ids=quickIds(),id=view.id!;
@@ -1026,26 +1053,33 @@ export function App(){
         {hasCandidate()&&<Row title={range?'在此后添加调节项':'在此后添加按钮'} navigate onClick={()=>openQuickPicker(range,id)}/>}
         {id!==QUICK_SETTINGS&&<>
           <Row title={range?'替换调节项':'替换快捷按钮'} disabled={!hasCandidate(id)} navigate onClick={()=>openQuickPicker(range,id,true)}/>
+          {isFolderShortcut(id)&&<Row title="更换文件夹" navigate onClick={()=>open({kind:'quick-folder-replace',title:'选择文件夹',id,quickRange:false,keys:[quickRevision,quickGeneration]},true)}/>}
           <Row title="移除" danger onClick={()=>{updateQuick(ids.filter(item=>item!==id));close();}}/>
         </>}
       </Group></fieldset>;
     }
-    case 'quick-picker':case 'quick-replace':{
-      const ids=quickIds(),anchor=view.id,replace=view.kind==='quick-replace'?anchor:'';
+    case 'quick-picker':case 'quick-replace':case 'quick-folder-picker':case 'quick-folder-replace':{
+      const ids=quickIds(),anchor=view.id,replace=view.kind.endsWith('-replace')?anchor:'';
+      const folderPicker=view.kind.startsWith('quick-folder-');
       const catalog=(metadata?.quickCatalog||[]) as QuickItem[],icons=metadata?.quickIcons as QuickIcons|undefined;
       if((anchor&&!ids.includes(anchor))||view.keys?.[0]!==quickRevision||view.keys?.[1]!==quickGeneration)
         return <EmptyState icon="DashboardIcon" title="快捷控制已变化" description="请返回后重新选择。"/>;
       const available=catalog.filter(item=>isQuickRange(item.id)===view.quickRange&&canAddQuick(ids,item.id,replace));
-      const choose=(item:QuickItem)=>{
-        if(quickWaiting)return;
+      const choose=(id:string)=>{
+        if(quickWaiting||!canAddQuick(ids,id,replace))return;
+        if(id===FOLDER_SHORTCUT){
+          open({...view,kind:replace?'quick-folder-replace':'quick-folder-picker',title:'选择文件夹'},true);
+          return;
+        }
         const next=[...ids],index=anchor?next.indexOf(anchor):next.length-1;
-        if(replace)next[index]=item.id;
-        else next.splice(index+1,0,item.id);
+        if(replace)next[index]=id;
+        else next.splice(index+1,0,id);
         updateQuick(next,view.keys?.[0]);
         close();
       };
+      if(folderPicker)return shortcutFolders(replace,choose,quickWaiting||!canWrite);
       return <fieldset className="connection-controls" disabled={quickWaiting}>
-        {available.length>0?<Group>{available.map(item=><button className="setting-row" key={item.id} onClick={()=>choose(item)}>
+        {available.length>0?<Group>{available.map(item=><button className="setting-row" key={item.id} onClick={()=>choose(item.id)}>
           <QuickIcon glyph={item.glyph||item.id} icons={icons} fallback={quickGlyph(item.id)} className="row-icon"/>
           <span className="row-title">{item.title}</span>
         </button>)}</Group>:<EmptyState icon={view.quickRange?'MixerHorizontalIcon':'DashboardIcon'}
@@ -1168,6 +1202,7 @@ export function App(){
     default:return <p className="section-note">正在读取电视提供的可用操作</p>;
   }}
   function viewTitle(item:View){
+    if(item.kind==='quick-actions'&&item.id&&isFolderShortcut(item.id))return shortcutTitle(item.id,(metadata?.quickCatalog||[]) as QuickItem[]);
     if(item.kind==='tool'&&(item.id==='files'||item.id==='file-browser'))return FILE_TRANSFER_TITLE;
     if(item.kind==='tool'&&item.id==='file-detail'){
       const entries=(item.keys?.[1]==='received'?v.receivedFiles:v.sourceFiles) as {id:string;name:string}[]|undefined;

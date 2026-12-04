@@ -3,31 +3,49 @@ package home.quiet.tv;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Read-only help discovery. A command is usable only with an explicit user option. */
+/** Read-only help discovery, including enable-state commands on verified legacy single-user devices. */
 final class ShellCapabilities {
     static final ShellCapabilities NONE=new ShellCapabilities("","");
     final boolean enable,disable,uninstall,defaultState;
     final String resolve,home,roleHome,homeSingleUser,restore,enableCommand,disableCommand,uninstallCommand,defaultStateCommand;
     private final String disableExactCommand,untilUsedCommand;
+    private final java.util.Set<String> scopedCommands=new java.util.HashSet<>();
     ShellCapabilities(String pm,String cmd){this(pm,cmd,"");}
-    ShellCapabilities(String pm,String cmd,String role){
-        disableExactCommand=command(pm,cmd,"disable");untilUsedCommand=command(pm,cmd,"disable-until-used");
-        enableCommand=command(pm,cmd,"enable");disableCommand=command(pm,cmd,"disable-user");
-        uninstallCommand=command(pm,cmd,"uninstall");defaultStateCommand=command(pm,cmd,"default-state");
+    ShellCapabilities(String pm,String cmd,String role){this(pm,cmd,role,false);}
+    ShellCapabilities(String pm,String cmd,String role,boolean singleUser){
+        disableExactCommand=command(pm,cmd,"disable",singleUser);untilUsedCommand=command(pm,cmd,"disable-until-used",singleUser);
+        enableCommand=command(pm,cmd,"enable",singleUser);disableCommand=command(pm,cmd,"disable-user",singleUser);
+        uninstallCommand=command(pm,cmd,"uninstall",false);defaultStateCommand=command(pm,cmd,"default-state",singleUser);
         enable=!enableCommand.isEmpty();disable=!disableCommand.isEmpty();
         uninstall=!uninstallCommand.isEmpty();defaultState=!defaultStateCommand.isEmpty();
-        resolve=command(pm,cmd,"resolve-activity");home=command(pm,cmd,"set-home-activity");
+        resolve=command(pm,cmd,"resolve-activity",false);home=command(pm,cmd,"set-home-activity",false);
         roleHome=scopedRole(role,"add-role-holder")?"cmd role add-role-holder":"";
         homeSingleUser=home.isEmpty()?unscopedCommand(pm,cmd,"set-home-activity"):"";
-        restore=command(pm,cmd,"install-existing");
+        restore=command(pm,cmd,"install-existing",false);
     }
     boolean canSetHome(){return !home.isEmpty() || !roleHome.isEmpty() || !homeSingleUser.isEmpty();}
     String enabledCommand(int state){switch(state){case 0:return defaultStateCommand;case 1:return enableCommand;case 2:return disableExactCommand;case 3:return disableCommand;case 4:return untilUsedCommand;default:return "";}}
+    static boolean onlySystemUser(String output){
+        String[] lines=output.trim().split("\\r?\\n");
+        return lines.length==2 && "Users:".equals(lines[0].trim())
+            && lines[1].trim().matches("UserInfo\\{0:[^\\r\\n]*\\}(?:[ \\t]+running)?");
+    }
+    boolean hasUserOption(String command){return scopedCommands.contains(command);}
+    String formatUserCommand(String command,int user,String target){
+        if(command==null || command.isEmpty())return "";
+        return hasUserOption(command)?command+" --user "+user+" "+target:command+" "+target;
+    }
     boolean supports(AppOperations.Action action){
         switch(action){case ENABLE:return enable;case DISABLE:return disable && enable;case UNINSTALL:return uninstall;case RESTORE:return !restore.isEmpty();default:return false;}
     }
-    private static String command(String pm,String cmd,String name){
-        return scoped(cmd,name)?"cmd package "+name:scoped(pm,name)?"pm "+name:"";
+    private String command(String pm,String cmd,String name,boolean allowSingleUser){
+        if(scoped(cmd,name)){String value="cmd package "+name;scopedCommands.add(value);return value;}
+        if(scoped(pm,name)){String value="pm "+name;scopedCommands.add(value);return value;}
+        if(allowSingleUser){
+            if(!signature(cmd,name).isEmpty())return "cmd package "+name;
+            if(!signature(pm,name).isEmpty())return "pm "+name;
+        }
+        return "";
     }
     private static String unscopedCommand(String pm,String cmd,String name){
         return !signature(cmd,name).isEmpty()?"cmd package "+name:!signature(pm,name).isEmpty()?"pm "+name:"";

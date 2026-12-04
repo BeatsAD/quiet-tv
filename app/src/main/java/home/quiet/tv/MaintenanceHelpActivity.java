@@ -11,25 +11,42 @@ public final class MaintenanceHelpActivity extends ManagementUi {
     private Button choose;
     private android.graphics.Bitmap qrBitmap;
     private Button[] actions;
-    static Intent homeSettingsIntent(Context context){
-        if(!BuildConfig.DECLARES_HOME)return null;
+    private static java.util.List<Intent> openableHomeIntents(Context context){
+        java.util.ArrayList<Intent> list=new java.util.ArrayList<>();
+        if(!BuildConfig.DECLARES_HOME)return list;
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
         try{
             for(Intent intent:new HomeController(context).requestIntents()){
                 android.content.pm.ResolveInfo resolved=context.getPackageManager().resolveActivity(intent,0);
-                if(resolved!=null && resolved.activityInfo!=null && TvInputController.canOpen(context,new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name)))return intent;
+                if(resolved==null || resolved.activityInfo==null)continue;
+                ComponentName target=new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name);
+                if(TvInputController.canOpen(context,target) && seen.add(target.flattenToString()))list.add(intent);
             }
-        }catch(RuntimeException unavailable){}return null;
+        }catch(RuntimeException unavailable){}
+        return list;
+    }
+    static Intent homeSettingsIntent(Context context){
+        java.util.List<Intent> intents=openableHomeIntents(context);
+        return intents.isEmpty()?null:intents.get(0);
+    }
+    static boolean hasFallbackHomeSettings(Context context){
+        return openableHomeIntents(context).size()>1;
     }
     static boolean openHomeSettings(Context context,String route){
-        if(!BuildConfig.DECLARES_HOME)return false;
-        try{
-            for(Intent intent:new HomeController(context).requestIntents()){
-                android.content.pm.ResolveInfo resolved=context.getPackageManager().resolveActivity(intent,0);
-                if(resolved==null || resolved.activityInfo==null || !TvInputController.canOpen(context,new ComponentName(resolved.activityInfo.packageName,resolved.activityInfo.name)))continue;
-                if(!(context instanceof android.app.Activity))intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if(ExternalActivityLauncher.open(context,route,intent))return true;
-            }
-        }catch(RuntimeException unavailable){}return false;
+        for(Intent intent:openableHomeIntents(context)){
+            if(!(context instanceof android.app.Activity))intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if(ExternalActivityLauncher.open(context,route,intent))return true;
+        }
+        return false;
+    }
+    static boolean openFallbackHomeSettings(Context context,String route){
+        java.util.List<Intent> intents=openableHomeIntents(context);
+        for(int i=1;i<intents.size();i++){
+            Intent intent=intents.get(i);
+            if(!(context instanceof android.app.Activity))intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if(ExternalActivityLauncher.open(context,route,intent))return true;
+        }
+        return false;
     }
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);((TextView)header.getChildAt(1)).setText("设为桌面与恢复");

@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "corrections": [
+    {
+      "models": ["MiTV-ANTL0", "MiTV_ANTL0"],
+      "provider": "com.droidlogic.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW6",
+      "label": "HDMI 1",
+      "source": 23
+    },
+    {
+      "models": ["MiTV-MFFU1", "MiTV_MFFU1"],
+      "provider": "com.mediatek.tvinput",
+      "type": "display_port",
+      "idSuffix": "/HW9",
+      "label": "DP",
+      "source": 29
+    },
+    {
+      "models": ["MiTV-MFFU1", "MiTV_MFFU1"],
+      "provider": "com.mediatek.tvinput",
+      "type": "display_port",
+      "idSuffix": "/HW10",
+      "label": "USB-C",
+      "source": 30
+    },
+    {
+      "models": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW4",
+      "label": "HDMI 1",
+      "source": 23
+    },
+    {
+      "models": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW5",
+      "label": "HDMI 2",
+      "source": 24
+    },
+    {
+      "models": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW6",
+      "label": "HDMI 3",
+      "source": 25
+    },
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0"],
+      "provider": "com.droidlogic.tvinput",
+      "firmware": "22.11.18.3386",
+      "type": "hdmi",
+      "idSuffix": "/HW7",
+      "label": "HDMI 1",
+      "source": 23
+    }
+  ],
+  "routes": [
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0", "MiTV4A"],
+      "provider": "com.droidlogic.tvinput",
+      "maxMajorExclusive": 22,
+      "type": "hdmi",
+      "idSuffix": "/HW7",
+      "source": 23
+    },
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0", "MiTV4A"],
+      "provider": "com.droidlogic.tvinput",
+      "minMajor": 22,
+      "type": "hdmi",
+      "idSuffix": "/HW5",
+      "source": 23
+    },
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0", "MiTV4A"],
+      "provider": "com.droidlogic.tvinput",
+      "minMajor": 22,
+      "type": "hdmi",
+      "idSuffix": "/HW6",
+      "source": 24
+    },
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0", "MiTV4A"],
+      "provider": "com.droidlogic.tvinput",
+      "minMajor": 22,
+      "type": "hdmi",
+      "idSuffix": "/HW7",
+      "source": 25
+    },
+    {
+      "excludeModels": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW5",
+      "source": 23
+    },
+    {
+      "excludeModels": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW6",
+      "source": 24
+    },
+    {
+      "excludeModels": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "type": "hdmi",
+      "idSuffix": "/HW7",
+      "source": 25
+    },
+    {
+      "provider": "com.mediatek.tvinput",
+      "type": "composite",
+      "idSuffix": "/HW2",
+      "source": 2
+    },
+    {
+      "provider": "com.mediatek.tvinput",
+      "type": "tuner",
+      "idSuffix": "/HW0",
+      "activity": "dtmb.DTMBActivity",
+      "action": "DTMB_PLAY"
+    },
+    {
+      "provider": "com.mediatek.tvinput",
+      "type": "tuner",
+      "idSuffix": "/HW1",
+      "activity": "AtvActivity",
+      "action": "ATV_PLAY"
+    }
+  ],
+  "hidden": [
+    {
+      "models": ["MiTV4-ANSM0", "MiTV4_ANSM0"],
+      "provider": "com.droidlogic.tvinput",
+      "firmware": "22.11.18.3386",
+      "idSuffix": "/HDMI300004"
+    },
+    {
+      "models": ["MiTV-MFTR0", "MiTV_MFTR0"],
+      "provider": "com.mediatek.tvinput",
+      "idSuffix": "/HW8"
+    },
+    {
+      "models": ["MiTV-MFZP0", "MiTV_MFZP0"],
+      "provider": "com.mediatek.tvinput",
+      "idSuffix": "/HW7"
+    }
+  ]
+}

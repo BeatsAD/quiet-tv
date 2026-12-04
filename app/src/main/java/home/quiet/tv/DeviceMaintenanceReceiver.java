@@ -56,6 +56,10 @@ public final class DeviceMaintenanceReceiver extends BroadcastReceiver {
         value.getJSONArray("capabilities").put("input-profile-v2");
         value.getJSONArray("capabilities").put("system-entry-test-v1").put("source-pairing-v1").put("source-observation-v1");
         value.put("adaptation",new DeviceAdaptation(context).snapshot());
+        if(DesktopFirstSetup.chooser(home)){
+            JSONObject settings=DesktopSwitch.get(context).state().optJSONObject("settings");
+            if(settings!=null)value.put("firstSetup",settings.optJSONObject("firstSetup"));
+        }
         value.put("desktopStatus",DesktopTakeoverStatus.read(context).snapshot());
         value.getJSONArray("capabilities").put("home-status-v1");
         value.getJSONArray("capabilities").put("daily-app-management-v1");
@@ -152,6 +156,17 @@ public final class DeviceMaintenanceReceiver extends BroadcastReceiver {
                         || home.actual.startsWith(HomeTakeoverPlan.SETUP+"/") && expected.startsWith(HomeTakeoverPlan.GOOGLE+"/")))throw new IllegalStateException("专项原桌面与当前 HOME 不符");
                 if(wizard)store.put("baseline",store.get().getJSONObject("baseline").put("originalHome",expected).put("resolvedSetupWizard",true));
                 else store.baseline(home.actual,expected);
+            }else if("confirm_original".equals(operation)){
+                DesktopSwitch engine=DesktopSwitch.get(context);
+                JSONObject first=engine.state().getJSONObject("settings").getJSONObject("firstSetup");
+                String expected=intent.getStringExtra("home"),id="";
+                org.json.JSONArray actions=first.getJSONArray("actions");
+                for(int i=0;i<actions.length();i++){
+                    JSONObject action=actions.getJSONObject(i);
+                    if(action.getString("id").startsWith("setup-original-")&&action.getString("original").equals(expected))id=action.getString("id");
+                }
+                if(!first.getBoolean("chooser")||id.isEmpty())throw new IllegalStateException("请重新核对原桌面候选");
+                engine.manage(id,intent.getStringExtra("revision"),()->true);
             }else if("remember_home".equals(operation)){
                 HomeController controller=new HomeController(context);HomeController.State home=controller.inspect();
                 String expected=intent.getStringExtra("home");

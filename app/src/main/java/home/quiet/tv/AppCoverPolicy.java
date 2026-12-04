@@ -20,6 +20,6 @@ final class AppCoverPolicy {
         if(!new DesktopSettingsStore(context).iconShape().equals(shape))throw new ShapeChanged();
     }
     static void require(Context context,String pkg) throws java.io.IOException {
-        if(!allowed(context,pkg))throw new java.io.IOException("应用状态已改变，请返回应用管理重新选择 / App is no longer available");
+        if(!allowed(context,pkg))throw new java.io.IOException("应用状态已改变，请返回「应用与图标」重新选择 / App is no longer available");
     }
 }

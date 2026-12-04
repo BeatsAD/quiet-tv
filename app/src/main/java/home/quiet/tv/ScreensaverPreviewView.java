@@ -111,7 +111,7 @@ final class ScreensaverPreviewView extends FrameLayout {
     }
     private void renderInformation(long now){
         if(settings==null)return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=new WeatherStore(ui).cached(ui.chinese());boolean available=data!=null&&data.usable(now);
-        information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"",available?data.attribution(ui.chinese()):"");
+        information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"");
     }
     private void load(){
         if(!active||settings==null||destroyed)return;

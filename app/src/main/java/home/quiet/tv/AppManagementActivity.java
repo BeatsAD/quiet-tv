@@ -11,6 +11,7 @@ import androidx.core.view.ViewCompat;
 public class AppManagementActivity extends ManagementUi {
     static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
     static final float FILTER_TAB_LABEL_INSET=9;
+    static final String OPEN_DESKTOP_GUARD="open-desktop-guard";
 
     private final ManagementPanel[] panels=new ManagementPanel[SettingsPages.COUNT];
     private final Bundle[] savedPanels=new Bundle[SettingsPages.COUNT];
@@ -86,6 +87,10 @@ public class AppManagementActivity extends ManagementUi {
         if(saved!=null)adbManagement.restore(saved);
         if(saved!=null)sources.restore(saved);
         if(saved!=null)help.restore(saved);
+        if(saved==null&&getIntent().getBooleanExtra(OPEN_DESKTOP_GUARD,false)){
+            getIntent().removeExtra(OPEN_DESKTOP_GUARD);
+            panelHost.post(()->{if(!isFinishing()&&!UiCompat.destroyed(this))guardTool();});
+        }
     }
     private BootAdSheet bootAds;
     void bootAdTool(){if(bootAds==null)bootAds=new BootAdSheet(this);bootAds.show();}

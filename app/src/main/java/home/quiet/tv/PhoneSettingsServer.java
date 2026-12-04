@@ -54,13 +54,16 @@ final class PhoneSettingsServer extends NanoHTTPD {
     private int failedPairings;
     private volatile boolean closed;
     PhoneSettingsServer(String host,int port,PhonePairing pairing,Assets assets,Backend backend,Runnable changed){
-        this(host,port,pairing,assets,()->backend,changed);
+        this(host,port,pairing,assets,()->backend,changed,null);
     }
     PhoneSettingsServer(String host,int port,PhonePairing pairing,Assets assets,BackendFactory backends,Runnable changed){
+        this(host,port,pairing,assets,backends,changed,null);
+    }
+    PhoneSettingsServer(String host,int port,PhonePairing pairing,Assets assets,BackendFactory backends,Runnable changed,Runnable onBroken){
         super(null,port);this.host=host;this.pairing=pairing;this.assets=assets;this.backends=backends;this.changed=changed;
-        setServerSocketFactory(LocalServerSocketFactory.plain("phone_settings",null));
+        setServerSocketFactory(LocalServerSocketFactory.plain("phone_settings",onBroken));
         diagnosticState();
-        setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(closed||clients.size()>=4){handler.close();return;}clients.add(handler);}Thread thread=new Thread(handler,"phone-settings-http");thread.setDaemon(true);thread.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
+        setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(closed||clients.size()>=12){handler.close();return;}clients.add(handler);}Thread thread=new Thread(handler,"phone-settings-http");thread.setDaemon(true);thread.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
     }
     void listen()throws IOException {start(15000,true);}
     String address(){return origin()+"/";}
@@ -69,7 +72,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
         return pairing.paired()?address():address()+"#pair="+pairingCode();
     }
     String host(){return host;}
-    boolean isClosed(){return closed;}
+    boolean isClosed(){return closed||(wasStarted()&&!isAlive());}
     synchronized String openAdbSession(){
         if(closed)throw new IllegalStateException("手机设置服务已关闭");
         expire();
@@ -114,8 +117,8 @@ final class PhoneSettingsServer extends NanoHTTPD {
     private String browser(IHTTPSession session){String cookie=session.getHeaders().get("cookie");if(cookie!=null)for(String item:cookie.split(";")){String value=item.trim();if(value.startsWith("quiet_phone="))return value.substring(12);}return "";}
     @Override public Response serve(IHTTPSession session){
         if(closed)return error(Response.Status.GONE,"连接已结束，请重新扫码");
-        String requestOrigin=session.getHeaders().get("origin"),authority=host+":"+getListeningPort();
-        if(!authority.equalsIgnoreCase(session.getHeaders().get("host"))||requestOrigin!=null&&!requestOrigin.equals(origin()))return error(Response.Status.FORBIDDEN,"请求来源无效");
+        String requestOrigin=session.getHeaders().get("origin");
+        if(!LocalServerSocketFactory.allowedRequest(host,getListeningPort(),session.getHeaders().get("host"),requestOrigin))return error(Response.Status.FORBIDDEN,"请求来源无效");
         String uri=session.getUri(),browser=browser(session);
         if(session.getMethod()==Method.GET&&uri.startsWith("/pair/"))return landing();
         if(session.getMethod()==Method.POST&&uri.equals("/pair"))return pair(session,browser);

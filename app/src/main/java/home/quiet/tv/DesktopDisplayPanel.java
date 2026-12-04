@@ -41,8 +41,8 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     private String previewFocus="",saveError="";
     private boolean previewSecond;
     private enum Section {
-        HOME(2,"首屏","Home"), WALLPAPER(1,"壁纸","Wallpaper"),
-        APPS(3,"菜单栏","Menu bar"), SECOND(4,"第二屏","Second screen"), SAVER(5,"屏保","Screensaver"),
+        HOME(2,"首屏","Home"), SAVER(5,"屏保","Screensaver"), WALLPAPER(1,"壁纸","Wallpaper"),
+        APPS(3,"菜单栏","Menu bar"), SECOND(4,"第二屏","Second screen"),
         FEEDBACK(6,"操作反馈","Feedback");
 
         // Saved IDs follow the original order, independently of the tab order.
