@@ -73,6 +73,10 @@ final class WeatherStore {
         save(chinese,data);return true;
     }
     String key(boolean chinese){return (automatic()?"auto":preferences.getString("place",adcode()))+(chinese?":zh":":en")+("auto".equals(provider())&&!meteoFallback()?"":":"+provider()+":"+meteoFallback());}
+    WeatherData cachedForDesktop(){
+        WeatherData data=cached(true);
+        return data!=null?data:cached(false);
+    }
     WeatherData cached(boolean chinese){
         if(!key(chinese).equals(preferences.getString("cache-key","")))return null;
         try{return WeatherData.read(new JSONObject(preferences.getString("cache","")));}catch(JSONException e){return null;}

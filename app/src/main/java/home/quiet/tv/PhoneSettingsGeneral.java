@@ -16,18 +16,18 @@ final class PhoneSettingsGeneral {
         WeatherStore store=new WeatherStore(context);WeatherData data=store.cached(true);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
     }
     JSONObject weatherInfo()throws JSONException{
-        WeatherData data=new WeatherStore(context).cached(true);long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
+        WeatherData data=new WeatherStore(context).cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
         JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
         value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
-        value.put("weatherSceneLabel",WeatherWallpaperScene.name(WeatherWallpaperScene.key(data==null?"":data.description,data==null?"999":data.icon,false,12),true))
+        value.put("weatherSceneLabel",WeatherWallpaperScene.name((data==null?"cloudy":WeatherWallpaperScene.key(data)),true))
             .put("weatherPeriod",WallpaperStore.get(context).snapshot().weatherDayNight?illumination.period(true):"白天效果")
             .put("weatherBackgroundState",!usable?"暂用静态背景，天气可用后自动恢复":connection==null||!connection.isConnected()?"天气更新暂停，沿用上次天气":"跟随当前城市天气")
             .put("weatherObservedAt",data==null?0:data.observedAt).put("weatherWebsite",WeatherClient.website(provider)).put("weatherTerms",WeatherClient.terms(provider)).put("weatherUsesMeteo",data!=null&&"openmeteo".equals(data.provider));
-        if(usable){WeatherIllumination light=illumination;value.put("weatherScene",WeatherWallpaperScene.key(data.description,data.icon,false,12)).put("weatherNight",Math.round(light.night*100)/100d).put("weatherWarm",Math.round(light.warm*100)/100d);double wind=data.atmosphere.windSpeed;if(!Double.isNaN(wind))value.put("weatherWind",wind);}
+        if(usable){WeatherIllumination light=illumination;value.put("weatherScene",WeatherWallpaperScene.key(data)).put("weatherNight",Math.round(light.night*100)/100d).put("weatherWarm",Math.round(light.warm*100)/100d);double wind=data.atmosphere.windSpeed;if(!Double.isNaN(wind))value.put("weatherWind",wind);}
         return value;
     }
     JSONObject places(String query)throws IOException{if(query==null||query.length()>60)throw new PhoneSettingsServer.BadInput();try{return new JSONObject().put("places",WeatherRegions.load(context).items(WeatherRegions.load(context).search(query,50)));}catch(JSONException e){throw new IOException(e);}}

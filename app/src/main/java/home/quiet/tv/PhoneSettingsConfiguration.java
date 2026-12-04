@@ -35,7 +35,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "greeting":return new JSONObject().put("greeting",desktop.greetingText(fallback)).put("automaticGreeting",DesktopSettingsStore.automaticGreeting(chinese,Calendar.getInstance().get(Calendar.HOUR_OF_DAY))).put("showGreeting",desktop.greetingEnabled()).put("showAvatar",desktop.avatarEnabled()).put("avatar",desktop.avatarFile().isEmpty()?"":"api/resources/avatar/"+desktop.avatarFile());
                 case "wallpaper":{
                     WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WallpaperGpuSupport.available(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
-                    return new JSONObject().put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",store.imageKey(catalog.current));
+                    return new JSONObject().put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",store.imageKey(catalog.current));
                 }
                 case "dock":
                     GlassStyle.Mode glass=desktop.glassStyle();
@@ -178,7 +178,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             intervals.put(new JSONObject().put("value",seconds).put("title",WallpaperRotation.label(seconds,minutes,true)));
         fields.put("rotationSeconds",field("wallpaper","轮换间隔","select").put("options",intervals)
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
-        WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
+        WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));
+        if(weather)choice(fields,"weatherQuality","wallpaper","天气画质上限",WeatherPerformance.MODES,WeatherPerformance.LABELS);
+        fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
         if(catalog.dynamic()){fields.put("wallSound",field("wallpaper","背景声音","toggle"));if(catalog.rotating||catalog.weather)fields.getJSONObject("wallSound").put("disabledReason","当前方式保持静音");}
         int[] idleSeconds=ScreensaverSettings.IDLE_SECONDS;
         Object[] waits=new Object[idleSeconds.length];String[] labels=new String[waits.length];
@@ -393,6 +395,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 if(!catalog.rotating||catalog.rotationSeconds!=expected||catalog.dynamic()!=(Boolean)video)throw new PhoneSettingsServer.Conflict();
                 store.rotationInterval(seconds);break;
             }
+            case "weatherQuality":
+                if(!catalog.weather||!WallpaperGpuSupport.available(context)||!(value instanceof String))throw new IllegalArgumentException();
+                store.weatherQuality((String)value);break;
             case "dayNight":if(!catalog.weather||!WallpaperGpuSupport.available(context))throw new IllegalArgumentException();store.background("weather",catalog.current,catalog.rotationSeconds,(Boolean)value);break;
             case "wallSound":if(!catalog.dynamic()||(catalog.rotating||catalog.weather)&&Boolean.TRUE.equals(value))throw new PhoneSettingsServer.Rejected("当前背景方式保持静音");store.sound((Boolean)value);break;
             case "dailySource":if(!(value instanceof String))throw new PhoneSettingsServer.BadInput();return new PhoneSettingsState.Result(read("wallpaper"),media.dailySource((String)value,active));

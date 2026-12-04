@@ -46,7 +46,7 @@ float mergeCloud(float a,float b){float h=sat(.5+.5*(a-b)/.25);return mix(b,a,h)
 float ellipsoid(vec3 p,vec3 center,vec3 radius){vec3 d=(p-center)/radius;return 1.-dot(d,d);}
 float cirrusDensity(vec3 p){
  if(p.y<5.8||p.y>7.2)return 0.;
- vec3 world=p+translation+shear*.5;world.xz+=origin.xz;
+ vec3 world=p+translation+shear*.5;world.xz=world.xz*1.65+origin.xz;
  vec2 bend=vec2(noiseWorld(world*.12+evolution*.012),noiseWorld(world*.12+evolution*.012+vec3(17.,8.,3.)))*2.-1.;
  vec2 flow=world.xz+bend*1.3+evolution.xz*.4;ivec2 cell=ivec2(floor(flow/12.));float field=0.;
  float contrast=1.-smoothstep(.035,.12,footprint);
@@ -68,10 +68,11 @@ float cirrusDensity(vec3 p){
 }
 float density(vec3 p,bool detail){
  if(p.y<1.1||p.y>4.95)return 0.;
- vec3 world=p+cloudOffset(p,translation,shear);world.xz+=origin.xz;
+ vec3 world=p+cloudOffset(p,translation,shear);world.xz=world.xz*1.65+origin.xz;
  vec4 weather=textureLod(shapeTex,vec3(world.x*.038,.271,world.z*.038),2.);
  float coverage=sat((weather.r-.58)*2.2+.18+cloudParameters.x);
- float bottom=1.15+(weather.g-.7)*.32,top=2.7+coverage*2.1;
+ // Keep the eye (1.7) below the cloud base even in a dense cell.
+ float bottom=2.42+(weather.g-.7)*.42,top=3.22+coverage*1.68;
  float h=sat((p.y-bottom)/(top-bottom));
  float profile=smoothstep(0.,.10,h)*(1.-smoothstep(.45,1.,h));
  if(profile<.001)return 0.;
@@ -196,6 +197,6 @@ void main(){
   L+=w*source;mean+=t*w;weight+=w;T*=a;t+=ds;
  }
  float distance=weight>.001?mean/weight:80.;vec3 radiance=L+background*T;
- if(mist>0.){float cloudTransmission=exp(-mist*max(distance-1.5,0.)),skyTransmission=exp(-mist*78.5);radiance=L*cloudTransmission+background*T*skyTransmission+fogParameters.rgb*((1.-T)*(1.-cloudTransmission)+T*(1.-skyTransmission));T*=skyTransmission;}
+ if(mist>0.){float cloudTransmission=exp(-mist*(46.+max(distance-1.5,0.))),skyTransmission=exp(-mist*78.5);radiance=L*cloudTransmission+background*T*skyTransmission+fogParameters.rgb*((1.-T)*(1.-cloudTransmission)+T*(1.-skyTransmission));T*=skyTransmission;}
  T*=horizonT;color=vec4(radiance,T);depth=vec4(distance,T,0.,1.);
 }

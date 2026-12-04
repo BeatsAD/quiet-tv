@@ -10,13 +10,15 @@ QuietTV 2.0 基础 APK 保留天气渲染代码及必要的组件入口，不包
 
 桌面显示选择“随天气变化”而资源缺失时，在当前页打开下载管理；关闭后返回壁纸切换项，保留当前选择与背景。下载后仍需主动选择天气。旧版本已选天气但资源不存在时保留偏好并显示静态背景，下载后按原偏好恢复。天气沿用 API21、GLES3 和内存条件；组网要求电视和手机均为 ARM64 应用进程、Android 8/API26 及以上。
 
+Quiet TV 2.2.2 使用天气组件 2.0.0，新增月面纹理。已有 1.0.0 资源仍可使用，电视和扫码页均可更新。旧主程序继续读取 1.0.0 的历史目录。雨雪、月食和 Dock 动画由主程序绘制，需要升级主程序。
+
 ## 构建
 
 基础 APK 沿用现有构建命令，无需 Go/NDK。手机仓库独立构建和签名。以下命令在电视仓库执行，SDK 需包含 NDK 30.0.16248370，Go 固定 1.27.3，依赖由 `remote-core/go.mod` 和 `go.sum` 固定。
 
 ```sh
 ANDROID_SDK_ROOT=<SDK路径> sh scripts/build_remote_core.sh
-python3 scripts/build_components.py pack --kind weather --target tv --version 1.0.0 --release-tag weather-v1.0.0 --output <本地输出目录>
+python3 scripts/build_components.py pack --kind weather --target tv --version 2.0.0 --release-tag weather-v2.0.0 --output <本地输出目录>
 python3 scripts/build_components.py pack --kind tailscale --target tv --version <组件版本> --core output/components-core/arm64-v8a/libquietremote.so --output <本地输出目录>
 python3 scripts/build_components.py index --artifact <电视天气.json> --revision <天气递增修订号> --key <外部签名私钥路径> --output <天气输出目录>/QuietTV_components.json
 python3 scripts/build_components.py index --artifact <电视核心.json> --artifact <手机仓库生成的手机核心.json> --revision <组网递增修订号> --key <外部签名私钥路径> --output <组网输出目录>/QuietTV_components.json
@@ -24,7 +26,7 @@ python3 scripts/build_components.py index --artifact <电视核心.json> --artif
 
 `pack` 独占创建 ZIP、逐文件清单和 SHA-256，保留历史产物。手机核心由手机仓库自身脚本生成，这里只把公开清单汇入目录，不建立源码或构建依赖。组件版本独立于 APK 软件版本。
 
-天气目录地址在电视端 `ComponentRepository.WEATHER_INDEX`，目标为独立仓库 [quiet-tv-components](https://github.com/BeatsAD/quiet-tv-components) 的 `weather-v1.0.0` Release 中的 `QuietTV_components.json`，仅含电视天气资源。主程序仓库继续管理 APK；组网仍使用 `ComponentRepository.INDEX` 指定的原仓库 `v2.0.0` 地址，两者分别记录清单修订号。
+天气目录地址在电视端 `ComponentRepository.WEATHER_INDEX`，目标为独立仓库 [quiet-tv-components](https://github.com/BeatsAD/quiet-tv-components) 的 `weather-v2.0.0` Release 中的 `QuietTV_components.json`，仅含电视天气资源。主程序仓库继续管理 APK；组网仍使用 `ComponentRepository.INDEX` 指定的原仓库 `v2.0.0` 地址，两者分别记录清单修订号。
 
 首次发布必须先完成 Release 审核与授权，工具不会自行上传。未发布时界面提示尚未发布。迁移后的电视测试包读取新仓库；原仓库的历史天气 Release 保留，旧包继续使用原地址。客户端同时允许两个明确仓库地址，恢复旧签名回执和已有资源；沿用原信任根，天气清单修订号递增为 5。手机通过电视 Provider 发起天气下载，无需改动手机端组网地址。后续组件内容升级使用新的组件版本和标签，并同步调整电视下载入口。
 

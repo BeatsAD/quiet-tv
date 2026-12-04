@@ -134,6 +134,7 @@ final class WeatherClient {
         JSONObject response=get("qweather",String.format(Locale.US,"/weather/v1/current/%.2f/%.2f?lang=%s",point.latitude,point.longitude,chinese?"zh":"en"));
         JSONObject temperature=response.getJSONObject("temperature");if(!"°C".equals(temperature.getString("unit")))throw new JSONException("Unexpected temperature unit");
         JSONObject data=normalized(place,"qweather").put("weather",response.getJSONObject("condition").getString("text")).put("weather_icon",response.getJSONObject("condition").getString("code")).put("temperature",temperature.getDouble("value"));
+        WeatherAtmosphere.qweather(response).write(data);
         if (response.has("observedAt")) data.put("observedAt", response.getLong("observedAt"));
         JSONObject metadata = response.optJSONObject("metadata");
         if (metadata != null) data.put("attributions", metadata.optJSONArray("attributions"));
@@ -153,21 +154,42 @@ final class WeatherClient {
         WeatherAtmosphere.uapi(response).write(response);return new WeatherData(response,System.currentTimeMillis(),source);
     }
     private WeatherData openMeteo(WeatherRegions.Region place,String source,boolean chinese)throws IOException,JSONException{
-        JSONObject response=get("openmeteo","/v1/forecast?latitude="+decimal(place.latitude)+"&longitude="+decimal(place.longitude)+"&current=temperature_2m,weather_code,is_day,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation&temperature_unit=celsius&wind_speed_unit=ms&precipitation_unit=mm&timeformat=unixtime&forecast_days=1&cell_selection=nearest");
+        JSONObject response=get("openmeteo","/v1/forecast?latitude="+decimal(place.latitude)+"&longitude="+decimal(place.longitude)+"&current=temperature_2m,weather_code,is_day,cloud_cover,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation&temperature_unit=celsius&wind_speed_unit=ms&precipitation_unit=mm&timeformat=unixtime&forecast_days=1&cell_selection=nearest");
         checkPosition(response,"latitude","longitude",place);
         JSONObject current=response.getJSONObject("current"),units=response.getJSONObject("current_units");if(!"°C".equals(units.getString("temperature_2m")))throw new JSONException("Unexpected temperature unit");
         String[] condition=meteoCondition(current.getInt("weather_code"),current.getInt("is_day")==1,chinese);
-        JSONObject data=normalized(place,"openmeteo").put("weather",condition[0]).put("weather_icon",condition[1]).put("temperature",current.getDouble("temperature_2m")).put("observedAt",current.getLong("time")*1000L);WeatherAtmosphere.openMeteo(current,units).write(data);
+        JSONObject data=normalized(place,"openmeteo").put("providerCondition",current.getInt("weather_code")).put("weather",condition[0]).put("weather_icon",condition[1]).put("temperature",current.getDouble("temperature_2m")).put("observedAt",current.getLong("time")*1000L);WeatherAtmosphere.openMeteo(current,units).write(data);
         return new WeatherData(data,System.currentTimeMillis(),source);
     }
     private WeatherData openWeather(WeatherRegions.Region place,String source,boolean chinese)throws IOException,JSONException{
         JSONObject response=get("openweather","/data/2.5/weather?lat="+decimal(place.latitude)+"&lon="+decimal(place.longitude)+"&units=metric&lang="+(chinese?"zh_cn":"en"));
         checkPosition(response.getJSONObject("coord"),"lat","lon",place);
         JSONObject condition=response.getJSONArray("weather").getJSONObject(0);int id=condition.getInt("id");String icon=openWeatherIcon(id,condition.optString("icon").endsWith("n"));
-        JSONObject data=normalized(place,"openweather").put("weather",condition.getString("description")).put("weather_icon",icon).put("temperature",response.getJSONObject("main").getDouble("temp")).put("observedAt",response.getLong("dt")*1000L);WeatherAtmosphere.openWeather(response).write(data);
+        JSONObject data=normalized(place,"openweather").put("providerCondition",id).put("weather",condition.getString("description")).put("weather_icon",icon).put("temperature",response.getJSONObject("main").getDouble("temp")).put("observedAt",response.getLong("dt")*1000L);WeatherAtmosphere.openWeather(response).write(data);
         return new WeatherData(data,System.currentTimeMillis(),source);
     }
-    static String openWeatherIcon(int id,boolean night){return id>=200&&id<300?"302":id>=300&&id<600?"305":id>=600&&id<700?"400":id>=700&&id<800?"501":id==800?(night?"150":"100"):id==804?"104":id>800&&id<804?"101":"999";}
+    static String openWeatherIcon(int id,boolean night){switch(id){
+        case 202:case 212:case 232:return "303";
+        case 500:return "305";
+        case 501:return "306";
+        case 502:return "307";
+        case 503:case 504:return "310";
+        case 511:return "313";
+        case 520:case 521:case 522:case 531:return "300";
+        case 600:return "400";
+        case 601:return "401";
+        case 602:case 622:return "402";
+        case 611:case 612:case 613:case 615:case 616:return "404";
+        case 620:case 621:return "407";
+        case 721:return "502";
+        case 731:case 751:case 761:return "503";
+        case 801:return "102";
+        case 802:case 803:return "101";
+        case 804:return "104";
+        case 800:return night?"150":"100";
+        default:return id>=200&&id<300?"302":id>=300&&id<400?"309":id>=500&&id<600?"399":id>=700&&id<800?"501":"999";
+        }
+    }
     private static void checkPosition(JSONObject point,String latKey,String lonKey,WeatherRegions.Region selected)throws JSONException{
         double lat=point.getDouble(latKey),lon=point.getDouble(lonKey);
         if(!WeatherRegions.coordinates(lat,lon)||Math.abs(lat-selected.latitude)>.25||Math.abs(lon-selected.longitude)*Math.cos(Math.toRadians(selected.latitude))>.25)throw new JSONException("Weather coordinate mismatch");
@@ -176,16 +198,25 @@ final class WeatherClient {
         String zh,en,icon;
         switch(code){
             case 0:zh="晴";en="Clear";icon=day?"100":"150";break;
-            case 1:case 2:zh="多云";en="Partly cloudy";icon="101";break;
+            case 1:zh="少云";en="Mostly clear";icon="102";break;
+            case 2:zh="多云";en="Partly cloudy";icon="101";break;
             case 3:zh="阴";en="Overcast";icon="104";break;
             case 45:case 48:zh="雾";en="Fog";icon="501";break;
             case 51:case 53:case 55:zh="毛毛雨";en="Drizzle";icon="309";break;
-            case 56:case 57:case 66:case 67:zh="冻雨";en="Freezing rain";icon="313";break;
-            case 61:case 63:case 65:zh="雨";en="Rain";icon="305";break;
-            case 71:case 73:case 75:case 77:zh="雪";en="Snow";icon="400";break;
-            case 80:case 81:case 82:zh="阵雨";en="Rain showers";icon="300";break;
+            case 56:case 57:zh="冻毛毛雨";en="Freezing drizzle";icon="313";break;
+            case 66:case 67:zh="冻雨";en="Freezing rain";icon="313";break;
+            case 65:zh="大雨";en="Heavy rain";icon="307";break;
+            case 61:zh="小雨";en="Light rain";icon="305";break;
+            case 63:zh="中雨";en="Moderate rain";icon="306";break;
+            case 71:zh="小雪";en="Light snow";icon="400";break;
+            case 75:zh="大雪";en="Heavy snow";icon="402";break;
+            case 77:zh="雪粒";en="Snow grains";icon="401";break;
+            case 73:zh="雪";en="Snow";icon="401";break;
+            case 82:zh="强阵雨";en="Heavy rain showers";icon="301";break;
+            case 80:case 81:zh="阵雨";en="Rain showers";icon="300";break;
             case 85:case 86:zh="阵雪";en="Snow showers";icon="407";break;
-            case 95:case 96:case 99:zh="雷雨";en="Thunderstorm";icon="302";break;
+            case 96:case 99:zh="雷雨伴冰雹";en="Thunderstorm with hail";icon="304";break;
+            case 95:zh="雷雨";en="Thunderstorm";icon="302";break;
             default:zh="天气状况未知";en="Unknown conditions";icon="999";
         }
         return new String[]{chinese?zh:en,icon};

@@ -13,7 +13,7 @@ final class OptionalComponentsUi {
         if(s.optString("state").equals("removing"))return "正在卸载";if(s.optString("state").equals("remove_failed"))return "卸载未完成";
         if(!s.optBoolean("supported"))return s.optString("reason");
         if(s.optBoolean("updatePending"))return "重启应用后生效";
-        switch(s.optString("state")){case "checking":return "读取组件信息";case "downloading":return "正在下载";case "verifying":return "正在校验";case "ready":return "已下载";case "failed":return "下载未完成";case "cancelled":return "已取消";default:return s.optString("message").isEmpty()?"未下载":"下载未完成";}
+        switch(s.optString("state")){case "checking":return "读取组件信息";case "downloading":return "正在下载";case "verifying":return "正在校验";case "ready":return s.optBoolean("updateAvailable")?"可更新至 "+s.optString("version"):"已下载";case "failed":return "下载未完成";case "cancelled":return "已取消";default:return s.optString("message").isEmpty()?"未下载":"下载未完成";}
     }
     static String detail(ManagementUi ui,String id,JSONObject s){
         if(s.optString("state").equals("removing")||s.optString("state").equals("remove_failed"))return s.optString("message");
@@ -50,7 +50,7 @@ final class OptionalComponentsUi {
             OperationFeedback.status(state,busy||s.optString("state").equals("removing")?OperationFeedback.Kind.PROGRESS:s.optBoolean("ready")?OperationFeedback.Kind.SUCCESS:s.optString("state").equals("failed")||s.optString("state").equals("remove_failed")?OperationFeedback.Kind.ERROR:OperationFeedback.Kind.INFO);message.setText(detail(ui,id,s));message.setVisibility(message.length()==0?View.GONE:View.VISIBLE);
             boolean removing=s.optString("state").equals("removing");progress.setVisibility(busy||removing?android.view.View.VISIBLE:android.view.View.GONE);progress.setIndeterminate(removing||total==0);if(total>0)progress.setProgress((int)(100*done/total));
             boolean retry=s.optString("state").equals("failed")||s.optString("state").equals("cancelled")||s.optString("state").equals("missing")&&!s.optString("message").isEmpty();
-            action.setEnabled(s.optBoolean("supported")&&!removing&&!s.optString("state").equals("remove_failed"));action.setText(busy?ui.tr("取消下载","Cancel download"):s.optBoolean("ready")?ui.tr("检查更新","Check for updates"):retry?ui.tr("重试下载","Retry download"):id.equals("weather")?ui.tr("下载天气资源","Download weather"):ui.tr("下载组网组件","Download component"));
+            action.setEnabled(s.optBoolean("supported")&&!removing&&!s.optString("state").equals("remove_failed"));action.setText(busy?ui.tr("取消下载","Cancel download"):s.optBoolean("updateAvailable")?ui.tr("更新天气资源","Update weather"):s.optBoolean("ready")?ui.tr("检查更新","Check for updates"):retry?ui.tr("重试下载","Retry download"):id.equals("weather")?ui.tr("下载天气资源","Download weather"):ui.tr("下载组网组件","Download component"));
             use.setEnabled(id.equals("weather")?s.optBoolean("canUninstall")&&!busy&&!removing:s.optBoolean("ready")&&!s.optBoolean("updatePending"));
             use.setNextFocusRightId(action.isEnabled()?action.getId():close.getId());action.setNextFocusLeftId(use.isEnabled()?use.getId():action.getId());close.setNextFocusDownId(action.isEnabled()?action.getId():use.isEnabled()?use.getId():close.getId());
             if(use.hasFocus()&&!use.isEnabled())(action.isEnabled()?action:close).requestFocus();

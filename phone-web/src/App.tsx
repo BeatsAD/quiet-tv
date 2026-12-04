@@ -986,6 +986,7 @@ export function App(){
       {v.wallMode==='weather'&&<Group>
         <WeatherSummary client={client}/>
         {inlineControls(['dayNight'])}
+        {controls(['weatherQuality'])}
         <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
           navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},true)}/>
         <Row title="来源与服务" icon="LayersIcon" navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},true)}/>
