@@ -28,7 +28,7 @@ final class SourceToolsSheet {
     private TextView progress;
     private JSONObject snapshot=new JSONObject();
     private String screen="home",focus="source-target",error="",candidateId="",groupKey="",request="",port="",lastKey="",expectedTarget="",expectedStartup="",pendingWrite="",dismissedPending="",searchParent="home",logsParent="diagnostics";
-    private String defaultSearchId="";
+    private String defaultSearchId="",resultParent="test";
     private boolean active,destroyed,busy,raw,defaults,enableAfterTest,calibratingSaved,focusFirstSearchResult,diagnosticTest;
     private final Runnable poll=new Runnable(){public void run(){if(!open()||!active)return;refresh();main.postDelayed(this,400);}};
     SourceToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;pairing=SourcePairing.get(ui);boot=new BootAppStore(ui);desktop=new DesktopSettingsStore(ui);diagnostics=new DiagnosticExportUi(ui);}
@@ -47,7 +47,7 @@ final class SourceToolsSheet {
     private DesktopSettingsRow row(LinearLayout group,String title,String value,String tag,Runnable operation,boolean enabled){DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);row.hideIcon();row.setTag(tag);row.value(value);row.tail("arrow");row.available(enabled&&!busy);row.setAlpha(1f);row.textSizes(13.92f,11.52f);identify(row,tag);row.setOnClickListener(v->{if(!busy)operation.run();});group.addView(row,new LinearLayout.LayoutParams(-1,p(screen.equals("more")?50:59.629f)));return row;}
     private void save(Write write){try{write.run();error="";render();}catch(Exception failure){fail(failure.getMessage());}}
     private void fail(String value){error=value==null||value.isEmpty()?"信号源操作未完成，请重试":value;busy=false;render();ui.error("信号源操作未完成");}
-    void show(){if(open())return;screen=searchParent="home";focus="source-target";error=port=request=candidateId=groupKey=lastKey=pendingWrite=dismissedPending=defaultSearchId="";raw=enableAfterTest=busy=calibratingSaved=focusFirstSearchResult=diagnosticTest=false;active=true;create();}
+    void show(){if(open())return;screen=searchParent="home";resultParent="test";focus="source-target";error=port=request=candidateId=groupKey=lastKey=pendingWrite=dismissedPending=defaultSearchId="";raw=enableAfterTest=busy=calibratingSaved=focusFirstSearchResult=diagnosticTest=false;active=true;create();}
     private void create(){
         origin=ui.getCurrentFocus();sheet=ui.new Sheet("信号源配置");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::back);identify(close,"sheet-close");sheet.settingsActions(false);
         sheet.dialog.setOnKeyListener((dialog,key,event)->{
@@ -64,22 +64,28 @@ final class SourceToolsSheet {
         OperationFeedback.get(ui).hide();if(next.equals("logs"))logsParent=screen;if(next.equals("home"))calibratingSaved=false;diagnostics.hide();screen=next;focus=target;error="";render();
     }
     private void render(){
-        if(!open())return;String navigation=screen.equals("home")?"关闭":"返回";close.setText(navigation);close.setContentDescription(navigation);close.setNextFocusDownId(View.NO_ID);sheet.actions.removeAllViews();sheet.contentSize(448,screen.equals("home")?284:screen.equals("more")?228:screen.equals("search")?340:440);if(screen.equals("logs")){sheet.prompt(false);diagnostics.show(sheet,DiagnosticExportUi.Page.INPUTS);return;}
+        if(!open())return;String navigation=screen.equals("home")?"关闭":"返回";close.setText(navigation);close.setContentDescription(navigation);close.setNextFocusDownId(View.NO_ID);sheet.actions.removeAllViews();
+        boolean compactHome=screen.equals("home")&&!testResultReady()&&!savedTestReady();
+        sheet.contentSize(448,compactHome?284:screen.equals("more")?228:screen.equals("search")?340:440);if(screen.equals("logs")){sheet.prompt(false);diagnostics.show(sheet,DiagnosticExportUi.Page.INPUTS);return;}
         String target=focus;sheet.heading.setText(screen.equals("more")?"更多设置":screen.equals("search")?"选择默认信号源":screen.equals("restore-options")?"恢复信号源配置":screen.equals("diagnostics")?"诊断与反馈":screen.equals("methods")?"测试方式":screen.equals("calibrate")&&calibratingSaved?"校正端口名称":"信号源配置");sheet.body.removeAllViews();progress=null;sheet.settingsActions(false);
-        if(screen.equals("home"))home();else if(screen.equals("more"))more();else if(screen.equals("restore-options"))restoreOptions();else if(screen.equals("search"))target=searchBody(target);else if(screen.equals("methods"))methods();else if(screen.equals("test"))testBody();else if(screen.equals("confirm"))confirmation();else if(screen.equals("calibrate"))calibration(false);else if(screen.equals("diagnostics"))diagnosticsBody();else if(screen.equals("observe"))observationStart();else if(screen.equals("observing"))observing();else if(screen.equals("observed"))observed();else if(screen.equals("observe-port"))calibration(true);else if(screen.equals("finishing"))copy("正在保存记录…",true);else if(screen.equals("restore"))restoreBody();else if(screen.equals("boot"))bootConfirmation();else if(screen.equals("saved-confirm"))savedConfirmation();
+        if(screen.equals("home"))home();else if(screen.equals("more"))more();else if(screen.equals("restore-options"))restoreOptions();else if(screen.equals("search"))target=searchBody(target);else if(screen.equals("methods"))methods();else if(screen.equals("test"))testBody();else if(screen.equals("calibrate"))calibration(false);else if(screen.equals("diagnostics"))diagnosticsBody();else if(screen.equals("observe"))observationStart();else if(screen.equals("observing"))observing();else if(screen.equals("observed"))observed();else if(screen.equals("observe-port"))calibration(true);else if(screen.equals("finishing"))copy("正在保存记录…",true);else if(screen.equals("restore"))restoreBody();
         if(busy)copy("正在处理…",true);if(!error.isEmpty()){TextView problem=text(error,15.36f,23.04f,UiPalette.TEXT);problem.setPadding(p(17.92f),p(12.8f),p(17.92f),p(12.8f));problem.setBackgroundDrawable(ui.surface(0x1affffff,0x1affffff,UiPalette.EDGE_STRONG,6.72f));block(problem,16,0);}if(!defaultSearchId.isEmpty())showDefaultSearchProgress();
-        sheet.prompt(screen.equals("restore")||screen.equals("boot")||screen.equals("confirm")||screen.equals("saved-confirm"));
+        sheet.prompt(screen.equals("restore"));
         focus=target;restoreFocus();
     }
     private void home(){
         SourcePairingStore sources=new SourcePairingStore(ui);LinearLayout group=group("");
-        row(group,"默认信号源",boot.watchTarget().isEmpty()?(sources.entry()==null?"请选择":"原厂信号源菜单"):boot.watchLabel(),"source-target",()->searchFrom("home"),true);
+        boolean idle=!pairing.blocksExternalInput(),hasTarget=!boot.watchTarget().isEmpty();
+        row(group,"默认信号源",hasTarget?boot.watchLabel():sources.entry()==null?"请选择":"原厂信号源菜单","source-target",()->searchFrom("home"),idle);
         DesktopSettingsRow visible=row(group,"在桌面显示「看电视」","","source-visible",()->save(()->{
             desktop.showWatchTv(!desktop.showWatchTv());
             PhoneSettingsSession.get(ui).configurationChanged();
         }),true);
         visible.checked(desktop.showWatchTv());
-        DesktopSettingsRow auto=row(group,"开机自动进入","","source-boot",this::toggleBoot,!boot.watchTarget().isEmpty());auto.checked(boot.hdmiBoot());
+        DesktopSettingsRow auto=row(group,"开机自动进入","","source-boot",this::toggleBoot,hasTarget&&idle);auto.checked(boot.hdmiBoot());
+        if(hasTarget&&!boot.hdmiBoot()&&!boot.target().isEmpty())auto.description("开启后将替换当前应用自启");
+        if(testResultReady())testResult();
+        else if(savedTestReady())savedTestResult(idle);
         Button more=button("更多设置","source-more",()->go("more","source-research"),false);more.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);more.setPadding(p(6.4f),0,p(6.4f),0);more.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,6.72f,android.graphics.Color.TRANSPARENT,false,android.graphics.Color.TRANSPARENT));block(more,0,0);more.getLayoutParams().height=p(36);
     }
     private void more(){
@@ -268,20 +274,45 @@ final class SourceToolsSheet {
     }
     private SourceSearch.Candidate candidate(){return pairing.candidate(candidateId);}
     private void returnFromTest(){if(diagnosticTest)go("methods","source-method-"+candidateId);else go("search",CANDIDATE_TAG+groupKey);}
-    private void testBody(){SourceSearch.Candidate item=candidate();if(item==null){copy("入口已变化，请返回选择信号源。",true);action(actions(),"返回","source-test-back",this::back,false);return;}heading(item.label);copy("试切后按 HOME 返回确认。",false);LinearLayout actions=actions();action(actions,"返回","source-test-back",this::back,false);action(actions,diagnosticTest?"开始测试":"试切","source-test-start",()->requestTest(""),true);}
+    private boolean testResultReady(){
+        JSONObject test=snapshot.optJSONObject("test");
+        return test!=null&&"tv".equals(snapshot.optString("owner"))&&request.equals(test.optString("request"))
+            &&"DISPATCHED_UNVERIFIED".equals(test.optString("state"));
+    }
+    private void testBody(){
+        if(testResultReady()){testResult();return;}
+        SourceSearch.Candidate item=candidate();
+        if(item==null){copy("入口已变化，请返回选择信号源。",true);return;}
+        heading(item.label);copy("试切后按 HOME 返回确认。",false);
+        LinearLayout actions=actions();
+        action(actions,"返回","source-test-back",this::back,false);
+        Button start=action(actions,diagnosticTest?"开始测试":"试切","source-test-start",()->requestTest(""),true);
+        start.setEnabled(!busy&&!pairing.blocksExternalInput());
+    }
     private void requestTest(String label){SourceSearch.Candidate item=candidate();if(item==null){fail("入口已变化，请重新搜索");return;}try{request=pairing.request("tv",item.id,item.scope,pairing.snapshot().getString("revision"),label);calibratingSaved=false;screen="test";error="";ui.feedback("观看后按 HOME 返回，再进入信号源配置确认实际端口、画面和声音");}catch(Exception failure){fail(failure.getMessage());}}
-    private void confirmation(){SourceSearch.Candidate item=candidate();if(item==null){copy("测试入口已变化，请返回选择信号源。",true);action(actions(),"返回","source-test-back",this::back,false);return;}sheet.heading.setText(item.panel!=null?"信号源菜单正常打开了吗？":"端口、画面和声音正常吗？");copy(item.panel!=null?"确认后保存首页信号源入口，端口仍在原厂菜单中选择。":item.label+"  请核对电视实际接线端口。",false);if(enableAfterTest)copy("确认后开启开机自动看电视，并替换当前应用自启。",true);
-        option(item.panel!=null?"正常，保存入口":item.target!=null?"正常，设为默认":"正常，记录结果","source-confirm",()->accept(true),true);if(item.target!=null)option("进入了其他端口","source-calibrate",()->{port="";go("calibrate","source-port");},false);option("没有打开或画面声音异常","source-reject",()->accept(false),false);option("暂不确定","source-uncertain",()->{cancelOwn();enableAfterTest=false;go("home","source-target");},false);
+    private void testResult(){
+        SourceSearch.Candidate item=candidate();
+        if(item==null){copy("测试入口已变化，请重新检测信号源。",true);return;}
+        LinearLayout result=group("试切结果  "+item.label);
+        String normal=item.panel!=null?"正常打开原厂菜单":"端口、画面和声音正常";
+        String saved=item.panel!=null?"保存入口":item.target!=null?"设为默认":"记录结果";
+        row(result,normal,saved,"source-confirm",()->accept(true),true).tail("");
+        if(item.target!=null)row(result,"进入了其他端口","","source-calibrate",()->{
+            resultParent=screen;port="";go("calibrate","source-port");
+        },true);
+        row(result,item.panel!=null?"未打开菜单":"未打开或画面声音异常","","source-reject",()->accept(false),true).tail("");
+        row(result,"暂不确定","","source-uncertain",()->{cancelOwn();request="";go("home","source-target");},true).tail("");
     }
     private void accept(boolean worked){if(busy)return;try{pairing.confirm("tv",request,worked,candidate()!=null&&candidate().panel==null,"user",worked?"用户确认实际端口、画面和声音正常":"用户报告入口或画面声音异常");if(!worked)trialFailed("试切未通过，原有配置已保留");else{pendingWrite="confirm";busy=true;render();}}catch(Exception failure){fail(failure.getMessage());}}
     private void trialFailed(String message){
         enableAfterTest=false;request="";
+        if(screen.equals("home")){focus="source-target";fail(message);return;}
         SourceSearch.Candidate next=diagnosticTest?null:pairing.trialCandidate(groupKey,candidateId);
         if(next==null)returnFromTest();
         else{candidateId=next.id;go("test","source-test-start");}
         fail(message);
     }
-    private void calibration(boolean observation){copy(observation?"按电视插口标识填写实际编号。记录结果后仍需测试 Quiet TV 的调用方式。":"按电视插口标识填写实际编号，再次测试。",false);TextView label=text("实际 HDMI 编号",16.64f,24.96f,UiPalette.SECONDARY);block(label,12.8f,6.4f);EditText input=ui.input(port,"实际 HDMI 编号");identify(input,"source-port");input.setInputType(InputType.TYPE_CLASS_NUMBER);input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){port=s.toString();}public void afterTextChanged(android.text.Editable value){}});block(input,0,0);LinearLayout actions=actions();action(actions,"返回","source-port-back",()->go(observation?"observed":calibratingSaved?"more":"confirm",observation?"source-observed-hdmi":calibratingSaved?"source-calibration":"source-calibrate"),false);Button confirm=action(actions,observation?"确认并结束记录":"重新测试","source-port-confirm",()->{try{int number=Integer.parseInt(port.trim());if(number<1||number>32)throw new NumberFormatException();if(observation)finishObservation("hdmi",number,true);else{cancelOwn();requestTest("HDMI "+number);}}catch(NumberFormatException invalid){fail("请输入 1–32 的实际 HDMI 编号");}},true);if(observation&&!observationActive()){confirm.setEnabled(false);confirm.setAlpha(.32f);copy("记录已结束，编号已保留，请返回配对重新记录。",true);}}
+    private void calibration(boolean observation){copy(observation?"按电视插口标识填写实际编号。记录结果后仍需测试 Quiet TV 的调用方式。":"按电视插口标识填写实际编号，再次测试。",false);TextView label=text("实际 HDMI 编号",16.64f,24.96f,UiPalette.SECONDARY);block(label,12.8f,6.4f);EditText input=ui.input(port,"实际 HDMI 编号");identify(input,"source-port");input.setInputType(InputType.TYPE_CLASS_NUMBER);input.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){port=s.toString();}public void afterTextChanged(android.text.Editable value){}});block(input,0,0);LinearLayout actions=actions();action(actions,"返回","source-port-back",this::back,false);Button confirm=action(actions,observation?"确认并结束记录":"重新测试","source-port-confirm",()->{try{int number=Integer.parseInt(port.trim());if(number<1||number>32)throw new NumberFormatException();if(observation)finishObservation("hdmi",number,true);else{cancelOwn();requestTest("HDMI "+number);}}catch(NumberFormatException invalid){fail("请输入 1–32 的实际 HDMI 编号");}},true);if(observation&&!observationActive()){confirm.setEnabled(false);confirm.setAlpha(.32f);copy("记录已结束，编号已保留，请返回配对重新记录。",true);}}
     private void diagnosticsBody(){LinearLayout group=group("检测结果");JSONObject channels=snapshot.optJSONObject("channels");for(String key:new String[]{"standard","vendor","panels","adb"}){JSONObject value=channels==null?null:channels.optJSONObject(key);String state=value==null?"":value.optString("state");String reason=value==null?"本次尚未完成":state.equals("READ")||state.equals("READY")?"已读取":state.equals("EMPTY")?"没有返回输入":state.equals("FILTERED")?"输入已隐藏或合并":state.equals("RESTRICTED")?"系统限制访问":state.equals("UNSUPPORTED")||state.equals("UNAVAILABLE")?"当前系统未提供此接口":state.equals("ADB_UNAVAILABLE")?"本机调试连接不可用":state.equals("TIMEOUT")?"读取超时":state.equals("DISABLED")?"相关组件已停用":"读取未完成";if(key.equals("vendor")&&value!=null&&value.optBoolean("sdkUnavailable")&&value.optInt("count")==0)reason="未找到可读取的厂商端口协议";row(group,key.equals("standard")?"标准输入":key.equals("vendor")?"厂商端口":key.equals("panels")?"原厂菜单":"调试读取",reason,"source-quality-"+key,()->{},false);}
         LinearLayout tools=group("");
         row(tools,"测试方式","","source-methods",this::searchMethods,true);
@@ -294,17 +325,68 @@ final class SourceToolsSheet {
     private void observed(){heading("原厂操作结果");copy("记录原厂操作结果后，仍需测试 Quiet TV 的调用方式。",true);boolean running=observationActive();if(!running)copy("记录已结束。可返回重新记录，或导出已有结果。",true);Button menu=option("正常打开信号源菜单","source-observed-menu",()->finishObservation("menu",0,false),false);Button hdmi=option("已进入 HDMI，画面声音正常","source-observed-hdmi",()->{port="";go("observe-port","source-port");},false);Button failed=option("未打开或画面声音异常","source-observed-failed",()->finishObservation("failed",0,false),false);for(Button button:new Button[]{menu,hdmi,failed}){button.setEnabled(running&&!busy);button.setAlpha(1f);}if(InputSourceObservation.hasEvidence(ui))option("信号源诊断包","source-diagnostics",()->go("logs","diagnostic-retry"),false);action(actions(),"返回","source-observe-back",this::back,false);}
     private void finishObservation(String outcome,int number,boolean physical){try{InputSourceObservation.stopWithResult("user",outcome,number,physical);go("finishing","sheet-close");}catch(Exception failure){fail(failure.getMessage());}}
     private void restoreBody(){sheet.heading.setText(defaults?"恢复配对默认设置？":"恢复上次配对前配置？");copy("将恢复入口、端口和配对名称。\n开机不再自动进入 HDMI，其他桌面设置不变。",false);sheet.settingsActions(true);LinearLayout actions=sheet.actions;action(actions,"取消","source-restore-cancel",()->go("restore-options",defaults?"source-defaults":"source-previous"),false);Button confirm=button("恢复","source-restore-confirm",()->{try{pairing.restore("tv",pairing.snapshot().getString("revision"),defaults);pendingWrite="restore";busy=true;lastKey="";render();}catch(Exception failure){fail(failure.getMessage());}},true);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-2,-1);cp.leftMargin=p(8);actions.addView(confirm,cp);}
-    private void toggleBoot(){if(boot.hdmiBoot()){save(()->boot.hdmiBoot(false));return;}if(!boot.tested()){watch(true);return;}expectedTarget=boot.watchTarget();expectedStartup=boot.target();go("boot","source-boot-cancel");}
-    private void bootConfirmation(){sheet.heading.setText("开启开机自动看电视？");copy("完整开机后自动进入 "+boot.watchLabel()+"，待机唤醒不切换。",false);if(boot.enabled())copy("将替换当前开机目标："+boot.label(),false);sheet.settingsActions(true);LinearLayout actions=sheet.actions;action(actions,"取消","source-boot-cancel",()->go("home","source-boot"),false);action(actions,"开启","source-boot-confirm",()->prepareSaved(()->{if(!expectedTarget.equals(boot.watchTarget())||!expectedStartup.equals(boot.target()))throw new IOException("开机目标已变化，请重新选择");boot.hdmiBoot(true);go("home","source-boot");}),true);}
-    private void savedConfirmation(){String pending=boot.pendingTest();sheet.heading.setText("电视画面和声音正常吗？");copy("请核对实际端口是否为 "+boot.watchLabel()+"。",false);option(enableAfterTest?"正常，开启自动进入":"画面和声音正常","source-saved-confirm",()->prepareSaved(()->{synchronized(BootAppStore.class){if(pending.isEmpty()||!pending.equals(boot.pendingTest())||!pending.equals(boot.watchTarget()))throw new IOException("测试目标已变化，请重新测试");if(enableAfterTest&&!expectedStartup.equals(boot.target()))throw new IOException("开机目标已变化，请重新设置");boot.confirmTest(true);if(enableAfterTest)boot.hdmiBoot(true);}enableAfterTest=false;go("home","source-target");}),true);option("画面或声音异常","source-saved-reject",()->save(()->{boot.confirmTest(false);enableAfterTest=false;go("home","source-target");}),false);option("稍后确认","source-saved-later",()->{dismissedPending=pending;go("home","source-target");},false);}
+    private void toggleBoot(){
+        if(boot.hdmiBoot()){save(()->boot.hdmiBoot(false));return;}
+        if(!boot.tested()){
+            if(savedTestReady()){
+                expectedStartup=boot.target();enableAfterTest=true;
+                focus="source-saved-later";render();
+            }else testBootInput();
+            return;
+        }
+        String target=boot.watchTarget(),startup=boot.target();
+        prepareSaved(()->{
+            synchronized(BootAppStore.class){
+                if(!target.equals(boot.watchTarget())||!startup.equals(boot.target()))
+                    throw new IOException("开机目标已变化，请重新选择");
+                boot.hdmiBoot(true);
+            }
+            go("home","source-boot");
+        });
+    }
+    private boolean savedTestReady(){
+        String pending=boot.pendingTest();
+        return !pending.isEmpty()&&pending.equals(boot.watchTarget())&&!pending.equals(dismissedPending);
+    }
+    private void checkSavedTest(String pending)throws IOException{
+        if(!pending.equals(boot.pendingTest())||!pending.equals(boot.watchTarget()))
+            throw new IOException("测试目标已变化，请重新测试");
+    }
+    private void savedTestResult(boolean enabled){
+        String pending=boot.pendingTest();
+        LinearLayout result=group("开机信号源试切  "+boot.watchLabel());
+        row(result,"端口、画面和声音正常",enableAfterTest?"开启自动进入":"","source-saved-confirm",()->prepareSaved(()->{
+            synchronized(BootAppStore.class){
+                checkSavedTest(pending);
+                if(enableAfterTest&&!expectedStartup.equals(boot.target()))throw new IOException("开机目标已变化，请重新设置");
+                boot.confirmTest(true);
+                if(enableAfterTest)boot.hdmiBoot(true);
+            }
+            enableAfterTest=false;go("home","source-boot");
+        }),enabled).tail("");
+        row(result,"画面或声音异常","","source-saved-reject",()->save(()->{
+            synchronized(BootAppStore.class){checkSavedTest(pending);boot.confirmTest(false);}
+            enableAfterTest=false;go("home","source-boot");
+        }),enabled).tail("");
+        row(result,"稍后确认","","source-saved-later",()->{
+            dismissedPending=pending;enableAfterTest=false;go("home","source-boot");
+        },enabled).tail("");
+    }
     private void prepareSaved(Write ready){if(busy)return;String target=boot.watchTarget();busy=true;render();inputWork.submit(()->{HdmiTarget input=HdmiTarget.decode(target);return input==null?null:input.prepare(ui.getApplicationContext());},(launch,failure)->{busy=false;if(!open()||!active)return;if(failure!=null||launch==null||!target.equals(boot.watchTarget())||!launch.current(ui)){fail("信号源或固件已变化，请重新配对");return;}try{prepared=launch;ready.run();}catch(Exception unavailable){fail(unavailable.getMessage());}finally{prepared=null;}});}
     private SavedInputLaunch prepared;
-    private void watch(boolean enable){
-        if(boot.watchTarget().isEmpty()){if(busy)return;busy=true;render();inputWork.submit(()->{SourceSearch.Candidate item=SourcePairing.preferred(ui,new SourcePairingStore(ui).entry());return item==null?null:item.prepare(ui.getApplicationContext(),null);},(launch,failure)->{busy=false;if(!open()||!active)return;if(launch==null||!launch.current(ui)){fail("入口已变化，请重新配对");return;}dispatch(launch);});return;}
-        expectedTarget=boot.watchTarget();expectedStartup=boot.target();prepareSaved(()->{enableAfterTest=enable;if(!boot.tested())boot.testDispatched(expectedTarget);HomeGuardService.bootSourceUserAction(ui,"saved_hdmi");dispatch(prepared);});
+    private void testBootInput(){
+        expectedTarget=boot.watchTarget();expectedStartup=boot.target();
+        prepareSaved(()->{
+            synchronized(BootAppStore.class){
+                if(!expectedStartup.equals(boot.target())||boot.tested())throw new IOException("开机设置已变化，请重新设置");
+                boot.testDispatched(expectedTarget);
+            }
+            enableAfterTest=true;dismissedPending="";
+            HomeGuardService.bootSourceUserAction(ui,"saved_hdmi");dispatch(prepared);
+        });
     }
     private void dispatch(SavedInputLaunch launch){HomeGuardService.savedInputSelected(ui);if(launch.blocking()){busy=true;inputWork.submit(()->launch.dispatch(ui.getApplicationContext()),(opened,failure)->{busy=false;if(open()&&active)finishLaunch(Boolean.TRUE.equals(opened));});}else finishLaunch(launch.dispatch(ui));}
-    private void finishLaunch(boolean opened){if(!opened){HomeGuardService.cancelInputTransition();enableAfterTest=false;dismissedPending=boot.pendingTest();try{boot.testDispatched("");}catch(IOException unavailable){fail("信号源未打开，测试记录未清除，请重新核对");return;}fail("信号源暂时无法打开，请使用遥控器信号源键");return;}HomeGuardService.savedInputSelected(ui);if(!boot.pendingTest().isEmpty())ui.feedback("观看后按 HOME 返回，再进入信号源配置确认画面和声音");}
+    private void finishLaunch(boolean opened){if(!opened){HomeGuardService.cancelInputTransition();enableAfterTest=false;dismissedPending=boot.pendingTest();try{boot.testDispatched("");}catch(IOException unavailable){fail("信号源未打开，测试记录未清除，请重新核对");return;}fail("信号源暂时无法打开，请使用遥控器信号源键");return;}HomeGuardService.savedInputSelected(ui);if(!boot.pendingTest().isEmpty())ui.feedback("观看后按 HOME 返回，在「信号源配置」核对试切结果");}
     private void refresh(){
         if(!open()||screen.equals("logs"))return;
         if(screen.equals("home")){
@@ -316,7 +398,7 @@ final class SourceToolsSheet {
             JSONObject value=pairing.snapshot();if(defaultSearchId.isEmpty())snapshot=value;
             JSONObject test=value.optJSONObject("test"),observation=value.optJSONObject("observation");
             String state=test==null?"":test.optString("state"),observed=observation==null?"":observation.optString("state");
-            String key=value.optString("searchId")+value.optString("searchState")+value.optString("stage")+value.optString("error")+value.optBoolean("saving")+state+observed+":"+value.optString("revision")+":"+boot.target()+":"+boot.hdmiBoot();
+            String key=value.optString("searchId")+value.optString("searchState")+value.optString("stage")+value.optString("error")+value.optBoolean("saving")+state+observed+":"+value.optString("revision")+":"+boot.target()+":"+boot.hdmiBoot()+":"+boot.pendingTest();
             if(updateDefaultSearch(value)){lastKey=key;return;}
             if(calibratingSaved&&screen.equals("search")&&!value.optString("searchState").equals("SEARCHING")){
                 HdmiTarget saved=HdmiTarget.decode(expectedTarget);SourceSearch.Candidate selected=null;
@@ -343,14 +425,20 @@ final class SourceToolsSheet {
                     if(!same){enableAfterTest=false;go("home","source-target");fail("上次任务已结束或发生变化，请核对当前信号源配置");}
                     else if(!value.optString("error").isEmpty())fail(value.optString("error"));
                     else if(operation.equals("confirm")&&!state.equals("SAVED"))fail("测试结果未保存，请重新核对");
-                    else{boolean conflict=enableAfterTest&&!expectedStartup.equals(boot.target());if(enableAfterTest&&!conflict&&boot.tested())boot.hdmiBoot(true);enableAfterTest=false;go("home","source-target");if(conflict)fail("信号源已保存，开机目标已变化，请重新设置");else ui.success(test!=null&&"observed_input".equals(test.optString("savedKind"))?"已记录试切结果":"信号源配置已保存");}
+                    else{enableAfterTest=false;go("home","source-target");ui.success(test!=null&&"observed_input".equals(test.optString("savedKind"))?"已记录试切结果":"信号源配置已保存");}
                 }
             }
-            else if("tv".equals(value.optString("owner"))&&test!=null&&state.equals("DISPATCHED_UNVERIFIED")&&(!request.equals(test.optString("request"))||screen.equals("test"))){request=test.optString("request");candidateId=test.optString("candidate");SourceSearch.Candidate item=candidate();if(item!=null)groupKey=item.key;screen="confirm";focus="source-uncertain";busy=false;render();}
-            else if(test!=null&&state.equals("SAVED")&&request.equals(test.optString("request"))&&(screen.equals("confirm")||screen.equals("test"))){busy=false;enableAfterTest=false;go("home","source-target");}
-            else if(test!=null&&request.equals(test.optString("request"))&&(state.equals("FAILED")||state.equals("CANCELLED")||state.equals("EXPIRED"))&&(screen.equals("test")||screen.equals("confirm"))){String failure=value.optString("error");trialFailed(failure.isEmpty()?"试切已结束，请重试":failure);}
-            else if(!boot.pendingTest().isEmpty()&&!boot.pendingTest().equals(dismissedPending)&&screen.equals("home")){screen="saved-confirm";focus="source-saved-later";render();}
-            else if(!key.equals(lastKey)&&(screen.equals("home")||screen.equals("more")||screen.equals("search")||screen.equals("methods")||screen.equals("observing")||screen.equals("observed")||screen.equals("observe-port")))render();
+            else if((screen.equals("home")||screen.equals("test"))&&"tv".equals(value.optString("owner"))&&test!=null&&state.equals("DISPATCHED_UNVERIFIED")
+                &&(!request.equals(test.optString("request"))||!key.equals(lastKey))){
+                request=test.optString("request");candidateId=test.optString("candidate");SourceSearch.Candidate item=candidate();if(item!=null)groupKey=item.key;
+                if(focus.equals("source-test-start")||focus.equals("source-target")||focus.equals("source-boot"))focus="source-uncertain";
+                render();
+            }
+            else if(test!=null&&request.equals(test.optString("request"))&&(screen.equals("home")||screen.equals("test"))
+                &&(state.equals("FAILED")||state.equals("CANCELLED")||state.equals("CANCELLED_UNVERIFIED")||state.equals("EXPIRED"))){
+                String failure=value.optString("error");trialFailed(failure.isEmpty()?"试切已结束，请重试":failure);
+            }
+            else if(!key.equals(lastKey)&&(screen.equals("home")||screen.equals("test")||screen.equals("more")||screen.equals("search")||screen.equals("methods")||screen.equals("observing")||screen.equals("observed")||screen.equals("observe-port")))render();
             if(progress!=null&&observation!=null&&screen.equals("observing"))progress.setText((observed.equals("PREPARING")?"正在读取操作前的信息":"剩余 "+((observation.optLong("remainingMs")+999)/1000)+" 秒  已记录 "+observation.optInt("samples")+" 次")+(!observed.equals("RUNNING")&&!observed.equals("PREPARING")?"  记录已结束":""));lastKey=key;
         }catch(Exception failure){cancelDefaultSearch();if(error.isEmpty())fail("读取信号源状态失败，请重新进入");}
     }
@@ -363,11 +451,10 @@ final class SourceToolsSheet {
         switch(screen){
             case "home":cancelOwn();sheet.dialog.dismiss();return;
             case "more":go("home","source-more");return;
-            case "saved-confirm":dismissedPending=boot.pendingTest();enableAfterTest=false;go("home","source-boot");return;
             case "search":pairing.cancelSearchFromUi();defaultSearchId="";calibratingSaved=false;go(searchParent,searchParent.equals("more")?"source-research":"source-target");return;
             case "methods":pairing.cancelSearchFromUi();go("diagnostics","source-methods");return;
-            case "test":case "confirm":cancelOwn();enableAfterTest=false;returnFromTest();return;
-            case "calibrate":go(calibratingSaved?"more":"confirm",calibratingSaved?"source-calibration":"source-calibrate");return;
+            case "test":cancelOwn();request="";enableAfterTest=false;returnFromTest();return;
+            case "calibrate":go(calibratingSaved?"more":resultParent,calibratingSaved?"source-calibration":"source-calibrate");return;
             case "diagnostics":go("more","source-diagnostics");return;
             case "logs":go(logsParent,"source-diagnostics");return;
             case "restore-options":go("more","source-restore");return;
@@ -377,20 +464,22 @@ final class SourceToolsSheet {
             default:cancelOwn();enableAfterTest=false;go("home","source-target");
         }
     }
-    void resume(){if(!active)dismissedPending="";active=true;if(!open())return;diagnostics.resume();main.removeCallbacks(poll);main.post(poll);}
+    void resume(){if(!active)dismissedPending=lastKey="";active=true;if(!open())return;diagnostics.resume();main.removeCallbacks(poll);main.post(poll);}
     void pause(){active=false;inputWork.cancel();busy=false;defaultSearchId="";pairing.cancelSearchFromUi();main.removeCallbacks(poll);diagnostics.pause();}
     private void stopUi(){pause();diagnostics.hide();}
-    void save(Bundle state){if(!open())return;Bundle value=new Bundle();value.putString("screen",screen);value.putString("focus",focus);value.putString("error",error);value.putString("candidate",candidateId);value.putString("group",groupKey);value.putString("request",request);value.putString("port",port);value.putString("target",expectedTarget);value.putString("startup",expectedStartup);value.putString("write",pendingWrite);value.putString("dismissed",dismissedPending);value.putString("search-parent",searchParent);value.putString("logs-parent",logsParent);value.putBoolean("calibrating-saved",calibratingSaved);value.putBoolean("diagnostic-test",diagnosticTest);value.putBoolean("focus-first-search-result",focusFirstSearchResult);value.putBoolean("raw",raw);value.putBoolean("defaults",defaults);value.putBoolean("enable",enableAfterTest);state.putBundle("source-tools",value);}
+    void save(Bundle state){if(!open())return;Bundle value=new Bundle();value.putString("screen",screen);value.putString("focus",focus);value.putString("error",error);value.putString("candidate",candidateId);value.putString("group",groupKey);value.putString("request",request);value.putString("port",port);value.putString("target",expectedTarget);value.putString("startup",expectedStartup);value.putString("write",pendingWrite);value.putString("dismissed",dismissedPending);value.putString("search-parent",searchParent);value.putString("logs-parent",logsParent);value.putString("result-parent",resultParent);value.putBoolean("calibrating-saved",calibratingSaved);value.putBoolean("diagnostic-test",diagnosticTest);value.putBoolean("focus-first-search-result",focusFirstSearchResult);value.putBoolean("raw",raw);value.putBoolean("defaults",defaults);value.putBoolean("enable",enableAfterTest);state.putBundle("source-tools",value);}
     void restore(Bundle state){
         Bundle value=state==null?null:state.getBundle("source-tools");if(value==null)return;
         screen=value.getString("screen","home");focus=value.getString("focus","source-target");error=value.getString("error","");
         candidateId=value.getString("candidate","");groupKey=value.getString("group","");request=value.getString("request","");port=value.getString("port","");
         expectedTarget=value.getString("target","");expectedStartup=value.getString("startup","");pendingWrite=value.getString("write","");dismissedPending=value.getString("dismissed","");
-        searchParent=value.getString("search-parent","home");logsParent=value.getString("logs-parent","diagnostics");
+        searchParent=value.getString("search-parent","home");logsParent=value.getString("logs-parent","diagnostics");resultParent=value.getString("result-parent","test");
         if(screen.equals("quality")){screen="diagnostics";focus="source-observe";}
         if(logsParent.equals("quality"))logsParent="diagnostics";
         calibratingSaved=value.getBoolean("calibrating-saved");diagnosticTest=value.getBoolean("diagnostic-test");focusFirstSearchResult=value.getBoolean("focus-first-search-result");
         raw=value.getBoolean("raw");defaults=value.getBoolean("defaults");enableAfterTest=value.getBoolean("enable");
+        if(screen.equals("confirm"))screen=diagnosticTest?"test":"home";
+        if(screen.equals("boot")||screen.equals("saved-confirm")){screen="home";focus="source-boot";}
         busy=!pendingWrite.isEmpty();active=true;create();
     }
     void destroy(){destroyed=true;stopUi();diagnostics.destroy();inputWork.close();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}

@@ -48,7 +48,7 @@
     "src/RotationInterval.tsx": "ec178fa4a0e69e33309079640ed7b0654d154ad7e5dc193ac2d4ba177100ba39",
     "src/RowSort.tsx": "389744437905d4e14db10a65d152b7aa4e26ac9e1d40e12a6a5640c6af9cdd63",
     "src/SaverClock.tsx": "fc672ff4521480ec377a325330cfc467e4e978f3d29a90deaf46ac82818b0bba",
-    "src/SourceSettings.tsx": "d62ef672570427359100ad6f1e9062a2ecbc71c889b5055258184e0f1fd66040",
+    "src/SourceSettings.tsx": "89a7fe0048e1a56104a947a5336a47890433452652550e3c28b177cf95e43345",
     "src/TaskResult.tsx": "e9cbc4d885d381af1814dc8b72955caed28f4893e0edcf6772a804eab917d84f",
     "src/Tools.tsx": "855d67bb675cf9f42016f2c0caf927efc40a5a51074fceca8e8e7c9ab0e89f48",
     "src/TopShelfSupport.tsx": "589670181f46a708ae8b78baa0430d00d15ae315e09719689379af698f3b2249",
@@ -82,7 +82,7 @@
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
-    "app.js": "63f287da15ac55a7729fcdb0c65941ec2ae8e5de61b6c3b7e63eea69d93173cf",
+    "app.js": "7fb93e4d557a8b2870a3090b8aae8cb07dabacfed6d76a76c86f564a8c1e750d",
     "assets/flip_clock.wav": "712c85fe9eddafc4ba9edbc211705bbc4f40f2e8239688b9fac355e3d852e4d0",
     "assets/qq-group.webp": "97ba852c69c1695d172cc8e69ba6c81445e9a79905afd924cc705583f04cc5ef",
     "assets/quiettv-assistant-launcher.png": "02f0acd31cd292c1522a2d8abe3fbbd54d1a9c3cfe37ebb2ced6f96c706b9b3b",
