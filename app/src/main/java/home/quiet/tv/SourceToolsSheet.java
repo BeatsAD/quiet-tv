@@ -332,7 +332,6 @@ final class SourceToolsSheet {
                 JSONObject selection=value.optJSONObject("defaultSelection");
                 if(selection==null||!"tv".equals(value.optString("owner"))||!groupKey.equals(selection.optString("group")))fail("信号源选择已变化，请重新选择");
                 else if("SAVED".equals(selection.optString("state"))){go("home","source-target");ui.success("已设为默认信号源");}
-                else if("TRIAL".equals(selection.optString("state"))){candidateId=selection.optString("candidate");go("test","source-test-start");}
                 else fail(value.optString("error"));
                 lastKey=key;return;
             }
