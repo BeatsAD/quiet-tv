@@ -79,9 +79,16 @@ h3 + p, h2 + p, details p { margin-top: 10px; }
 .mirrors a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
 #packages code { display: block; margin-top: 6px; color: var(--ink); user-select: all; }
 code { overflow-wrap: anywhere; }
-.tabs, .brands { gap: 4px; border-radius: 14px; background: #eff3f8; padding: 4px; }
-.tabs { display: flex; }
-.brands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 12px; }
+.tabs, .brands { display: flex; gap: 4px; border-radius: 14px; background: #eff3f8; padding: 4px; }
+.brands {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: .5rem;
+  margin-top: .75rem;
+  scroll-padding-inline: 4px;
+}
+.brands [role=tab] { flex: 1 0 auto; min-width: 2.75rem; padding-inline: .875rem; white-space: nowrap; }
+.brands [role=tab]:focus-visible { outline-offset: -3px; }
 [role=tab] { flex: 1; min-height: 44px; border-radius: 10px; padding: 6px; }
 [role=tab]:hover { color: var(--blue); }
 [aria-selected=true] { color: var(--blue); background: white; font-weight: 600; box-shadow: 0 1px 5px #13213921; }
@@ -137,8 +144,7 @@ footer a { color: var(--muted); }
   .features img { margin-bottom: 14px; }
   #packages article { padding: 18px; grid-template-columns: minmax(0,1fr); }
   #packages .primary { margin-top: 16px; }
-  .brands { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .brands button { font-size: 14px; }
+  .brands button { font-size: .875rem; }
   .adb-devices { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .adb-devices dd + dt { margin-top: 12px; }
   footer { gap: 14px; }
