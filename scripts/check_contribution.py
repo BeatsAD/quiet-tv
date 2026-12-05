@@ -65,7 +65,7 @@ def main():
     install_files = ({f'scripts/{name}' for name in TOOLS}
                      | set(GUIDES.values())
                      | {'docs/AGENT_INSTALL.zh-CN.md', 'scripts/build_install_guide.py',
-                        '.github/workflows/pages.yml'})
+                        '.github/workflows/pages.yml', 'prototypes/about/assets/qq-group.webp'})
     flags = {
         'install': any(name.startswith(('prototypes/install-guide/', 'docs/agent/', 'updates/'))
                        or name in install_files
