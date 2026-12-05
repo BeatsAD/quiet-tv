@@ -56,6 +56,10 @@ final class DesktopFirstSetup {
         return !home.known && isChooser(home.resolved);
     }
 
+    static boolean systemAction(String id){
+        return "setup-system".equals(id)||"setup-system-settings".equals(id);
+    }
+
     static List<HomeGuardState.Candidate> candidates(Context context,HomeGuardState guard,HomeController.State home){
         List<HomeGuardState.Candidate> result=new ArrayList<>();
         HomeController controller=new HomeController(context);
@@ -108,11 +112,11 @@ final class DesktopFirstSetup {
         boolean choose=selected.isEmpty()&&choices.length()>0;
         if(!own&&declaresHome&&(!choose||choices.length()==1)){
             String target=choose?choices.getJSONObject(0).getString("component"):selected;
-            String note=choose?"确认 "+choices.getJSONObject(0).getString("label")+"（"+target+"）是电视原桌面并保留它。":
+            String note=choose?"记录 "+choices.getJSONObject(0).getString("label")+" 为电视原桌面。":
                     target.isEmpty()?(stockDisabled?"检测到电视原桌面已被禁用，请保留现状或先恢复原桌面。":"未识别到可恢复的原桌面，请保留现有桌面。"):"保留电视原桌面。";
             system=system||isChooser(resolved);
             if(system)add(actions,"system","设为默认桌面",note+"在电视系统中选择 Quiet TV，返回后核对结果。",target);
-            if(systemFallback)add(actions,"system-settings","打开系统默认应用设置",note+"在系统设置页中将主屏幕应用改为 Quiet TV，返回后核对结果。",target);
+            if(systemFallback)add(actions,"system-settings","打开系统默认应用设置",note+"在电视的默认应用设置中选择 Quiet TV。返回后自动核对结果。",target);
             if(!target.isEmpty()&&(!connected||writable)){
                 add(actions,connected?"adb":"connect",system?"通过 ADB 设置默认桌面":"设为默认桌面",
                         note+(connected?"通过已授权的本机 ADB 设置 Quiet TV，并读回系统默认桌面。":
@@ -124,7 +128,7 @@ final class DesktopFirstSetup {
                 JSONObject c=choices.getJSONObject(i);
                 String name=c.getString("component"),title=c.getString("label");
                 add(actions,"original-"+i,"确认原桌面  "+title+(choices.length()>1?"  "+name:""),
-                        "将 "+title+"（"+name+"）记录为电视原桌面。保留应用和数据，不更改系统默认桌面。",name);
+                        "将 "+title+" 记录为电视原桌面，供守护和恢复使用。",name);
             }
         }
         JSONObject result=new JSONObject().put("resolved",resolved).put("chooser",isChooser(resolved))

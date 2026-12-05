@@ -55,7 +55,8 @@ export function visibleTasks(tasks:Task[],domains:string[],dismissed:string[],up
   return [...latest.values()].filter(task=>{
     if(dismissed.includes(task.id)||task.state==='cancelled'||uploading&&task.kind==='upload')return false;
     // These controls already show their own progress and outcome.
-    if(task.domain==='wallpaper'&&task.kind==='dailyRefresh'||task.domain==='apps'&&task.kind==='refresh')return false;
+    if(task.domain==='wallpaper'&&task.kind==='dailyRefresh'||task.domain==='apps'&&task.kind==='refresh'||
+      task.domain==='desktopSwitch'&&task.kind==='default-selection')return false;
     const applyingDaily=task.domain==='wallpaper'&&task.kind==='dailyApply'&&['queued','running'].includes(task.state);
     const retained=taskHasAction(task)||task.result?.requiresReview===true||task.result?.waitingTelevision===true||applyingDaily;
     if(!originating.includes(task.id)&&!(retained&&domains.includes(task.domain)))return false;

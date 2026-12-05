@@ -206,10 +206,10 @@ final class WeatherSettingsPanel extends ManagementPanel {
     }
     void backupToolReturned(){if(general){refreshBackup();((DesktopSettingsRow)pageRoot.findViewWithTag("desktop-backups")).requestFocusFromTouch();}}
     private void refreshGuard(){
-        JSONObject state=DesktopSwitch.get(activity).state(),guard=state.optJSONObject("guard");
+        JSONObject current=DesktopSwitch.get(activity).state().optJSONObject("systemDefault");
         DesktopSettingsRow row=(DesktopSettingsRow)pageRoot.findViewWithTag("desktop-guard");
-        String code=guard==null?"review":guard.optString("state","review");
-        String label="direct".equals(code)?state.optString("summary"):guard==null?"无法确认桌面状态":guard.optString("label");
+        String code=current==null?"review":current.optString("status","review");
+        String label=current==null?"默认桌面未确认":current.optString("summary");
         DesktopGuardSheet.guardStatus(row,label,code);
     }
     void guardToolReturned(){if(general){refreshGuard();pageRoot.findViewWithTag("desktop-guard").requestFocusFromTouch();}}

@@ -229,9 +229,14 @@ final class PhoneSettingsGeneral {
         if(verify){if(!(request.opt("scene") instanceof String)||!(request.opt("result") instanceof String)||!Arrays.asList("home","reboot","coldBoot","wake").contains(action)||!Arrays.asList("通过","失败","待验证").contains(request.optString("result")))throw new PhoneSettingsServer.BadInput();}
         else if(!(request.opt("action") instanceof String)||!(field.equals("switch")?Arrays.asList("stock","quiet","quiet-disable").contains(action):(DesktopSwitchPlan.managementAction(action)||DesktopLock.action(action)||action.startsWith("setup-"))))throw new PhoneSettingsServer.BadInput();
         if(tasks.restoring())throw new PhoneSettingsServer.Rejected("桌面正在恢复，请稍后核对。");
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/desktopSwitch",verify?"记录使用验证":"桌面管理",field+":"+request.toString(),active);
+        boolean systemSelection=field.equals("manage")&&DesktopFirstSetup.systemAction(action);
+        String title=verify?"记录使用验证":systemSelection?"打开系统默认桌面设置":"桌面管理";
+        PhoneSettingsTasks.Job job=systemSelection
+                ?tasks.begin(scope+"/desktopSwitch",title,field+":"+request.toString(),active,"desktopSwitch","default-selection")
+                :tasks.begin(scope+"/desktopSwitch",title,field+":"+request.toString(),active);
         tasks.start(job,work->{work.check();work.cancellable=false;work.stage(verify?"正在记录用户确认结果":"正在核对并处理电视桌面",-1);try{
             DesktopSwitch engine=DesktopSwitch.get(context);JSONObject result=verify?engine.verify(action,request.optString("result"),revision,work::active):field.equals("manage")?engine.manage(action,revision,work::active):engine.execute(action,revision,work::active);
+            if(systemSelection)result.put("waitingTelevision",true);
             work.stage(verify?"已记录用户确认的实际结果":result.optString("message","请核对电视画面和 HOME 行为"),100);changed.run();return result;
         }catch(Exception failure){throw new PhoneSettingsTasks.Problem(DesktopSwitch.message(failure),true);}});return tasks.receipt(job);
     }

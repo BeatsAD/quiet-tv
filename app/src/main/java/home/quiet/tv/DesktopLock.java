@@ -84,7 +84,7 @@ final class DesktopLock {
         return false;
     }
     static boolean action(String id){return "lock-on".equals(id)||"lock-off".equals(id)||"lock-check".equals(id)
-            ||"lock-verify".equals(id)||"lock-reapply".equals(id);}
+            ||"lock-verify".equals(id)||"lock-reapply".equals(id)||"lock-default".equals(id);}
     static boolean allowed(boolean declaresHome,boolean guardConfigured,boolean guardPaused,
                            boolean proxyPausePending,boolean proxySelected,boolean legacyGuard){
         return declaresHome&&!proxyPausePending&&!proxySelected&&!legacyGuard&&!(guardConfigured&&guardPaused);
@@ -121,9 +121,9 @@ final class DesktopLock {
             else if(!own&&!DesktopFirstSetup.chooser(home))reason="已选择其他桌面，不会覆盖。请解除锁定后重新设置。";
             else if(!writable)reason="请连接本机 ADB 后重新检查。";
             else if(!own)reason="默认桌面已清除，请重新检查。";
-            else if("等待验证".equals(value))reason=manual?"请重启并按 HOME 键，返回后在「Quiet TV 桌面」中确认结果。":"请重启后核对锁定状态。";
+            else if("等待验证".equals(value))reason=manual?"请重启并按 HOME 键，返回后在「管理桌面锁定」中确认结果。":"请重启后按 HOME 键核对锁定状态。";
         }
-        if(reapply)reason="当前默认是电视原桌面，已暂停自动恢复。可在「Quiet TV 桌面」中重新锁定；若每次重启都会自动变回原桌面，请改用「桌面守护」。";
+        if(reapply)reason="当前默认是电视原桌面，已暂停自动恢复。如果每次重启都会切回原桌面，可改用桌面守护。";
         if(unsupported&&(on||options!=null)){
             reason="此系统不支持自动锁定，可通过系统选择默认桌面或设置桌面守护。";
         }else if(!on&&target.isEmpty()&&options!=null&&options.optBoolean("stockDisabled")&&reason.isEmpty()){
@@ -140,8 +140,11 @@ final class DesktopLock {
                 "将默认桌面从电视原桌面切回 Quiet TV 并重新开启自动恢复。若希望保留原桌面，请取消。","lock").put("revision",revision));
         if(on||!target.isEmpty()&&!unsupported){
             String note=on?"停止自动恢复。保留当前系统默认桌面和独立的桌面守护设置。":
-                    "确认原桌面为 "+target+"。保留原桌面，通过本机 ADB 设置 Quiet TV。默认选择被清除时自动恢复，已选其他桌面时停止。首次连接请在电视上授权。";
-            result.put("toggle",DesktopManagementState.action(on?"lock-off":"lock-on",on?"解除桌面锁定":"锁定为默认桌面","",note,"lock").put("revision",revision));
+                    (own?"":"将系统默认桌面设为 Quiet TV。")
+                    +"电视清除默认选择时尝试恢复 Quiet TV。首次连接可能需要在电视上允许调试。";
+            result.put("toggle",DesktopManagementState.action(on?"lock-off":"lock-on",on?"解除桌面锁定":own?"开启桌面锁定":"设为默认并锁定","",note,"lock").put("revision",revision));
+            if(!on&&!own)result.put("default",DesktopManagementState.action("lock-default","通过 ADB 设置默认桌面","",
+                    "通过本机 ADB 设置 Quiet TV，并核对系统默认桌面。首次连接可能需要在电视上允许调试。","lock").put("revision",revision));
         }
         result.put("check",DesktopManagementState.action("lock-check","重新检查桌面状态","",
                 on?"重新读取系统默认桌面。默认选择已清除时，通过本机 ADB 恢复 Quiet TV。需要授权时请在电视上确认。":"读取系统默认桌面和守护状态。","lock").put("revision",revision));
