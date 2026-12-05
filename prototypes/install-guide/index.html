@@ -65,19 +65,101 @@
           <ol><li>下载适合电视的 <a href="#download">APK</a>，核对 SHA-256，将文件复制到 U 盘。</li><li>将 U 盘接入电视，用文件管理器打开 APK。仅在需要时允许该来源安装应用。</li><li>按电视提示完成安装并打开 Quiet TV。部分固件限制 U 盘安装，请按厂商说明操作。</li></ol>
         </div>
         <details id="adb"><summary>在哪里开启电视 ADB 调试？</summary>
-          <div class="brands" role="tablist" aria-label="电视品牌">
-            <button role="tab" id="brand-sony" aria-selected="true" aria-controls="brand-panel" data-brand="sony">索尼</button>
-            <button role="tab" id="brand-xiaomi" aria-selected="false" aria-controls="brand-panel" data-brand="xiaomi" tabindex="-1">小米/红米</button>
-            <button role="tab" id="brand-tcl" aria-selected="false" aria-controls="brand-panel" data-brand="tcl" tabindex="-1">TCL/雷鸟</button>
-            <button role="tab" id="brand-coocaa" aria-selected="false" aria-controls="brand-panel" data-brand="coocaa" tabindex="-1">创维/酷开</button>
-            <button role="tab" id="brand-other" aria-selected="false" aria-controls="brand-panel" data-brand="other" tabindex="-1">其他</button>
+          <p class="guide-note"><strong>工厂菜单</strong>先记下原值，再按对应步骤只改 ADB 或 <code>To Fac</code>。误改画质、面板、刷机或重置选项可能影响显示和开机。</p>
+          <div class="brands" role="tablist" aria-label="电视和盒子品牌">
+            <button type="button" role="tab" id="brand-general" aria-selected="true" aria-controls="adb-general" data-brand>通用</button>
+            <button type="button" role="tab" id="brand-sony" aria-selected="false" aria-controls="adb-sony" data-brand tabindex="-1">索尼</button>
+            <button type="button" role="tab" id="brand-xiaomi" aria-selected="false" aria-controls="adb-xiaomi" data-brand tabindex="-1">小米/红米</button>
+            <button type="button" role="tab" id="brand-tcl" aria-selected="false" aria-controls="adb-tcl" data-brand tabindex="-1">TCL/雷鸟</button>
+            <button type="button" role="tab" id="brand-coocaa" aria-selected="false" aria-controls="adb-coocaa" data-brand tabindex="-1">创维/酷开</button>
+            <button type="button" role="tab" id="brand-hisense" aria-selected="false" aria-controls="adb-hisense" data-brand tabindex="-1">海信/Vidda</button>
+            <button type="button" role="tab" id="brand-huawei" aria-selected="false" aria-controls="adb-huawei" data-brand tabindex="-1">华为智慧屏</button>
+            <button type="button" role="tab" id="brand-other" aria-selected="false" aria-controls="adb-other" data-brand tabindex="-1">其他设备</button>
           </div>
-          <div class="brand-guide" id="brand-panel" role="tabpanel" aria-labelledby="brand-sony" tabindex="0">
-            <p class="guide-route" id="brand-route">设置 → 设备偏好设置 → 关于 → 内部版本号</p>
-            <p id="brand-detail">连续按确定约 7 次，在开发者选项中打开 USB / ADB 调试。</p>
-            <p class="guide-note" id="brand-note">通用入口参考，菜单以实际型号和固件为准。</p>
+
+          <div class="brand-guide" id="adb-general" role="tabpanel" aria-labelledby="brand-general" tabindex="0">
+            <p class="guide-route">设置 → 关于（或「系统 / 设备偏好设置 → 关于」）</p>
+            <ol class="guide-steps">
+              <li>选中「构建号」「内部版本号」或「版本号」，连按遥控器确认键 7 次，直到提示进入开发者模式。</li>
+              <li>返回「开发者选项」，打开「USB 调试」或「ADB 调试」。用手机或电脑走网络连接时，如有独立的「网络调试」或「无线调试」，也按需开启。</li>
+            </ol>
+            <p class="guide-note">适用于提供 Android 开发者选项的电视和盒子。菜单名称随固件变化。<a href="https://developer.android.com/studio/debug/dev-options">Android 开发者选项说明</a></p>
           </div>
-          <p class="note">菜单随固件变化。USB 调试开启后，部分电视还需单独开启网络调试。只在可信网络连接，完成后如无功能依赖，可关闭调试。</p>
+
+          <div class="brand-guide" id="adb-sony" role="tabpanel" aria-labelledby="brand-sony" tabindex="0" hidden>
+            <p class="guide-route">设置 → 设备偏好设置（或「系统」）→ 关于 → 内部版本号</p>
+            <p>连按确认键 7 次。返回「开发者选项」，开启「USB 调试」或「ADB 调试」。如果电视提供「无线调试」配对页，先配对，再按连接页显示的端口连接。</p>
+            <p class="guide-note">若用电视本地安装 APK，可在「安全和限制」或应用权限中按需允许相应安装来源。</p>
+          </div>
+
+          <div class="brand-guide" id="adb-xiaomi" role="tabpanel" aria-labelledby="brand-xiaomi" tabindex="0" hidden>
+            <ul class="guide-steps">
+              <li><strong>电视 / 红米</strong>　设置 → 关于 → 产品型号。连按确认直到出现开发者提示，通常是 7 次。返回「账号与安全」，把「ADB 调试」设为允许。旧版若已显示这个开关，可直接开启。</li>
+              <li><strong>部分小米盒子</strong>　我的应用 → 设置 → 关于电视。连按版本号 7 次，再到「更多设置 → 开发者选项」打开 USB 调试和可用的网络调试。</li>
+            </ul>
+            <p class="guide-note">待机唤醒后连不上时，先看 ADB 开关是否仍打开。本地安装 APK 时，再按需允许未知来源。<a href="https://www.mi.com/sg/support/article/KA-06513/">小米电视与盒子官方说明</a></p>
+          </div>
+
+          <div class="brand-guide" id="adb-tcl" role="tabpanel" aria-labelledby="brand-tcl" tabindex="0" hidden>
+            <ul class="guide-steps">
+              <li><strong>部分新款</strong>　设置（或「我的应用 → 系统设置」）→ 关于本机 → 本机信息。停在该页快速依次按 <kbd>上 → 下 → 左 → 右</kbd>，部分固件要在约 1 秒内按完。出现「更多」或「ADB 开关」后开启 ADB。</li>
+              <li><strong>部分老款</strong>　在信源中选「模拟接收」。按菜单进入「设置 → 显示 → 专业设定」，停在「对比度」上输入 <kbd>1950</kbd>。若进入工厂菜单，可在「Other → ADB」用左右键开启。</li>
+            </ul>
+          </div>
+
+          <div class="brand-guide" id="adb-coocaa" role="tabpanel" aria-labelledby="brand-coocaa" tabindex="0" hidden>
+            <ul class="guide-steps">
+              <li><strong>标准入口</strong>　设置 → 关于电视 → 软件版本号。连按确认 7 次，到「开发者选项」开启「USB 调试」。</li>
+              <li><strong>工厂入口</strong>　系统设置 → 本机信息，部分酷开可长按菜单键寻找入口。在信息页缓慢按 <kbd>上、上、下、下、左、右、左、右</kbd>。进入工厂菜单后，到「通用设置」或「其他设置」找 ADB 开关。若显示 <code>Adbd Enable</code>，用对应开关设为 1。</li>
+            </ul>
+            <p class="guide-note">部分机型要完全关机后重启才会生效。如该型号说明要求断电重启，按说明操作。</p>
+          </div>
+
+          <div class="brand-guide" id="adb-hisense" role="tabpanel" aria-labelledby="brand-hisense" tabindex="0" hidden>
+            <ul class="guide-steps">
+              <li><strong>可直接开启的固件</strong>　在「设置」连按菜单键 4 次，或到「设置 → 关于」连按构建号 7 次，再找「开发者选项 → USB 调试」。部分旧款走「我的应用 → VIDAA 助手 → 设置 → 电视调试授权」。</li>
+              <li><strong>带数字键的部分旧款</strong>　在「设置 → 声音 → 声音平衡」输入该型号适用的 <kbd>1969</kbd> 或 <kbd>0532</kbd>，进入工厂菜单后查找「ADB 调试」。</li>
+            </ul>
+            <details class="adb-factory">
+              <summary>部分海信 / Vidda 的 To Fac 入口</summary>
+              <ol class="guide-steps">
+                <li>进入「设置 → 声音 → 专业音响设置 / 高级设置 → 声音平衡」。如果选项置灰，先关闭该页关联的杜比全景声或杜比音效。</li>
+                <li>进入平衡滑块，快速交替按确认键和菜单键 2–3 轮。出现雪花屏或绿色 <code>M</code> 后，按菜单进入工厂菜单的「选项」。</li>
+                <li>仅在该固件资料和屏幕项目都匹配时，记录 <code>To Fac</code> 原值，把 <code>U</code> 改为 <code>M</code>，然后关机重启。</li>
+                <li>重启后在「设置 → 全部设置」或版本信息页按型号连按菜单键进入原生设置，再从「开发者选项」开启「USB 调试」。若开发者选项未出现，先在原生「关于」里连按构建号。</li>
+              </ol>
+              <p class="guide-note">重启进入搜台时，可回到主页，在菜单里把「开机进入的信号源」选回「主页」。调试完成后按该型号的恢复步骤处理 <code>To Fac</code> 原值，并复查 ADB。<a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/agent/adb-devices.md#hisense">海信机型资料</a></p>
+            </details>
+          </div>
+
+          <div class="brand-guide" id="adb-huawei" role="tabpanel" aria-labelledby="brand-huawei" tabindex="0" hidden>
+            <p class="guide-route">设置 → 关于本机 → 版本号</p>
+            <p>连按确认键 7 次，返回「设置 → 系统和更新 → 开发人员选项」。有「USB 调试」和「启用 ADB」两个开关时，分别打开。</p>
+            <p class="guide-note">部分华为和荣耀智慧屏固件未提供这组开关，按具体型号核对。<a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/agent/adb-devices.md#huawei">华为机型资料</a></p>
+          </div>
+
+          <div class="brand-guide" id="adb-other" role="tabpanel" aria-labelledby="brand-other" tabindex="0" hidden>
+            <dl class="adb-devices">
+              <dt>长虹电视</dt><dd>设置 → 关于电视，连按构建号约 7 次找开发者选项。部分旧款选中信号源后，可按菜单并输入 <kbd>0816</kbd> 打开工程菜单，再查看是否有 ADB 项。</dd>
+              <dt>康佳电视</dt><dd>电视界面按菜单后输入 <kbd>2008</kbd>。部分旧款有连按 5 次回看键的入口。进入工厂菜单后，在「其他设置」「高级设置」或「远程调试」开启 ADB，或将 <code>Adbd Enable</code> 设为 1。旧款高级设置有 <kbd>123456</kbd> 的口令线索，按具体型号核对。</dd>
+              <dt>海尔 / 模卡</dt><dd>部分机型在信源浮窗按 <kbd>左、左、右、右</kbd>。另有机型从机身信源键进入后，用遥控器按 <kbd>左、左、上、右</kbd>，在工厂菜单中找 ADB 调试。<a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/agent/adb-devices.md#haier">海尔机型资料</a></dd>
+              <dt>乐视电视</dt><dd>按信号源键，停在选源浮窗输入 <kbd>2580</kbd>。到工程菜单「其他选项」底部开启 ADB 调试，再重启。</dd>
+              <dt>微鲸电视</dt><dd>部分系统在「设置 → 安全 → ADB 调试」提供开关。</dd>
+              <dt>天猫魔盒</dt><dd>我的 → 设置 → 通用设置，向右找到「开发者模式」并开启。</dd>
+              <dt>当贝盒子 / 投影</dt><dd>原生入口被隐藏时，可用可信的「安卓设置」工具打开原生设置。进入「关于 → 内部版本号」连按确认，再到「开发者选项」开启 USB 调试。</dd>
+              <dt>坚果投影</dt><dd>设置 → 系统设置 → 关于设备 → 系统版本。连续按确认直到出现 ADB 提示，按电视提示重启。</dd>
+              <dt>极米投影</dt><dd>不同代际入口不同，部分固件隐藏了标准开关。按型号和系统版本查阅。<a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/agent/adb-devices.md#projectors">投影仪机型资料</a></dd>
+            </dl>
+          </div>
+
+          <div class="adb-check">
+            <h3>开启后如何确认连通</h3>
+            <ol class="guide-steps">
+              <li><strong>查地址和端口</strong>　在电视「设置 → 网络」打开已连接的 Wi-Fi 或有线网络详情，记下「IP 地址」。有无线调试时，查看连接页显示的端口。</li>
+              <li><strong>连上并授权</strong>　手机或电脑与电视接入同一局域网。在甲壳虫输入电视 IP 和连接端口，电脑可用 <code>adb connect 电视IP:连接端口</code>。普通网络 ADB 常见端口是 <code>5555</code>。无线调试先用配对端口配对，再用连接端口连接。首次弹出授权时确认请求来自自己的设备，再选择允许。常用的可信设备可勾选「始终允许」。甲壳虫显示「已连接」，或电脑上 <code>adb devices</code> 显示目标为 <code>device</code>，表示已连通。</li>
+            </ol>
+            <p class="guide-note">连不上时，先核对电视 IP、实际端口、访客网络或 AP 隔离。电视提示重启时，重启后再连。若未看到授权弹窗，可先退回电视主页再连接。找不到入口时，带上品牌、型号和系统版本查阅。<a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/agent/adb-devices.md">查看机型资料与验证状态</a></p>
+          </div>
         </details>
       </div>
     </section>
