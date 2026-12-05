@@ -8,7 +8,8 @@ async function refreshRelease() {
     const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
     const next = doc.querySelector('#packages');
     const current = $('#packages');
-    if (!next || !(Date.parse(next.dataset.checked) > Date.parse(current.dataset.checked))) return;
+    if (!next || current.querySelector('[aria-busy=true]') ||
+        !(Date.parse(next.dataset.checked) > Date.parse(current.dataset.checked))) return;
     current.replaceWith(next);
     $('#version').textContent = next.dataset.title + ' ↗';
     $('#release-name').textContent = next.dataset.title;
@@ -17,6 +18,66 @@ async function refreshRelease() {
     // The installed page already contains the release published with this build.
   }
 }
+
+const MIRROR_TIMEOUT_MS = 30000;
+
+async function fetchMirror(url, integrity) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), MIRROR_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      integrity,
+      signal: controller.signal,
+    });
+    return response.ok ? await response.blob() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function savePackage(file, filename) {
+  const url = URL.createObjectURL(file);
+  const save = document.createElement('a');
+  save.href = url;
+  save.download = filename;
+  document.body.append(save);
+  save.click();
+  save.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+$('#download').addEventListener('click', async event => {
+  const link = event.target.closest('a[data-integrity]');
+  if (!link || event.defaultPrevented || event.button !== 0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (typeof AbortController !== 'function' || typeof Request !== 'function' ||
+      !('integrity' in Request.prototype) || !('download' in link) ||
+      typeof URL.createObjectURL !== 'function') return;
+
+  event.preventDefault();
+  if (link.getAttribute('aria-busy') === 'true') return;
+  link.setAttribute('aria-busy', 'true');
+  link.textContent = '下载中…';
+  try {
+    const mirrors = link.closest('#packages').dataset.mirrors.split(' ');
+    for (const host of mirrors) {
+      const file = await fetchMirror(`https://${host}/${link.href}`, link.dataset.integrity);
+      if (file) {
+        savePackage(file, link.dataset.filename);
+        return;
+      }
+      link.textContent = '切换线路中…';
+    }
+    window.location.assign(link.href);
+  } finally {
+    link.textContent = '下载';
+    link.removeAttribute('aria-busy');
+  }
+});
 
 function wireTabs(selector) {
   const tabs = [...document.querySelectorAll(selector)];

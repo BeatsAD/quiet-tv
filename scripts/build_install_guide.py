@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build the installation site and its release index from public GitHub releases."""
 import argparse
+from base64 import b64encode
 from datetime import datetime, timezone
 import hashlib
 from html import escape
@@ -84,7 +85,7 @@ EDITIONS = {
     'legacy14': ('Android 4.0–4.4', '兼容版'),
     'legacy19': ('Android 4.4', '仅适用于 4.4'),
 }
-MIRRORS = ('ghfast.top', 'gh-proxy.com', 'v4.gh-proxy.org')
+MIRRORS = ('gh-proxy.com', 'v4.gh-proxy.org', 'ghfast.top')
 
 
 def package_cards(release):
@@ -101,20 +102,13 @@ def package_cards(release):
                 continue
             info = '  '.join(filter(None, (label, ' / '.join(asset['abis']),
                                           f"构建 {asset['versionCode']}", f"{asset['bytes'] / 1048576:.1f} MB")))
-            url = escape(url)
-            mirrors = ''.join(f'<a href="https://{host}/{url}" rel="noreferrer" '
-                              f'aria-label="从 {host} 下载 {system} {escape(info)}">{host} ↓</a>'
-                              for host in MIRRORS)
+            integrity = 'sha256-' + b64encode(bytes.fromhex(digest)).decode('ascii')
             cards.append(f'''<article>
   <div><h3>{system}</h3><p>{escape(info)}</p></div>
-  <a class="primary" href="{url}" aria-label="从 GitHub 下载 APK {system} {escape(info)}">GitHub 下载</a>
-  <details><summary>镜像下载与 SHA-256</summary>
-    <div class="mirrors">{mirrors}</div>
-    <p>镜像由第三方提供。安装前请核对文件的 SHA-256，不一致时请勿安装。</p>
-    <code>{digest}</code>
-  </details>
+  <a class="primary" href="{escape(url)}" data-integrity="{integrity}" data-filename="{escape(asset['name'])}"
+     aria-label="下载 {system} 安装包">下载</a>
 </article>''')
-    return '\n'.join(cards) or '<p>请从 GitHub 发布页查看安装包和校验值。</p>'
+    return '\n'.join(cards) or '<p>请在发行说明中查看安装包。</p>'
 
 
 def render_downloads(html, index, output):
@@ -127,8 +121,9 @@ def render_downloads(html, index, output):
         title = release['title'] or 'Quiet TV ' + release['versionName']
         cards = package_cards(release)
     # Both the initial page and the background refresh use the same verified links.
+    mirrors = ' '.join(MIRRORS)
     panel = (f'<div id="packages" data-checked="{index["checkedAt"]}" '
-             f'data-title="{escape(title)}" data-url="{url}">{cards}</div>')
+             f'data-title="{escape(title)}" data-url="{url}" data-mirrors="{mirrors}">{cards}</div>')
     (output / 'downloads.html').write_text('<meta charset="utf-8">' + panel)
     return (html.replace('<!-- packages -->', panel)
             .replace('RELEASE_URL', url).replace('RELEASE_TITLE', escape(title)))
