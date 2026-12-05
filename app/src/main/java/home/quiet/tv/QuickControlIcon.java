@@ -71,6 +71,7 @@ final class QuickControlIcon extends Drawable {
         case "check":size=24;outlined=true;data="M 20 6 9 17 l -5 -5";break; // Lucide: check
         case "check-circle":case "circle-check":size=24;outlined=true;data="M 22 12 A 10 10 0 1 0 2 12 A 10 10 0 1 0 22 12 Z M 0 0 m 16 9 -5.5 5.5 L 8 12";break; // Lucide: circle-check
         case "arrow-left":size=24;outlined=true;data="M 0 0 m 12 19 -7 -7 7 -7 M 19 12 H 5";break; // Lucide: arrow-left
+        case "more":size=24;outlined=true;data="M 5.5 12 h .01 M 12 12 h .01 M 18.5 12 h .01";break;
         case "chevron-up":size=24;outlined=true;data="M 0 0 m 18 15 -6 -6 -6 6";break; // Lucide: chevron-up
         case "move":size=24;outlined=true;data="M 12 2 v 20 M 0 0 m 15 19 -3 3 -3 -3 M 0 0 m 19 9 3 3 -3 3 M 2 12 h 20 M 0 0 m 5 9 -3 3 3 3 M 0 0 m 9 5 3 -3 3 3";break; // Lucide: move
         case "folder":size=24;outlined=true;data="M 3 6 Q 3 4 5 4 H 9 L 12 7 H 19 Q 21 7 21 9 V 18 Q 21 20 19 20 H 5 Q 3 20 3 18 Z";break;

@@ -1327,8 +1327,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             appMenuReturned=true;
             if(result==RESULT_OK&&data!=null){
                 pendingFeedback=data.getStringExtra("feedback");if(pendingFeedback==null)pendingFeedback="";pendingFeedbackSuccess=data.getBooleanExtra("feedback-success",true);
-                if("move".equals(data.getStringExtra("action"))){pendingMove=data.getStringExtra("package");pendingMoveDock=data.getBooleanExtra("dock",false);}
-                else{folderMoveFocus="folder-moved".equals(data.getStringExtra("action"));activePackage=data.getStringExtra("package");if(activePackage==null)activePackage="";pendingAppFocus=activePackage;keepAppActionPositionUntilRefresh=activePackage.isEmpty();++packageRevision;}
+                String action=data.getStringExtra("action");
+                if("move".equals(action)){
+                    pendingMove=data.getStringExtra("package");pendingMoveDock=data.getBooleanExtra("dock",false);
+                }else{
+                    if(HomeAppActionsActivity.DOCK_REPLACED.equals(action))row=0;
+                    folderMoveFocus="folder-moved".equals(action);
+                    activePackage=data.getStringExtra("package");if(activePackage==null)activePackage="";
+                    pendingAppFocus=activePackage;keepAppActionPositionUntilRefresh=activePackage.isEmpty();++packageRevision;
+                }
             }
         }
         if(request==WallpaperFilesActivity.REQUEST&&result==Activity.RESULT_OK&&data!=null&&wallpapers!=null)getWindow().getDecorView().post(()->{if(!isFinishing()&&!UiCompat.destroyed(this))wallpapers.imported(data.getStringExtra("wallpaper"));});
