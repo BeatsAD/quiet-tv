@@ -73,11 +73,8 @@ h3 + p, h2 + p, details p { margin-top: 10px; }
 }
 #packages p, .note, .guide-note, #toast { font-size: 14px; }
 #packages p { white-space: pre-wrap; margin-top: 4px; }
-#packages details { grid-column: 1/-1; border: 0; font-size: 13px; color: var(--muted); }
-#packages summary { padding: 10px 0 4px; color: var(--blue); font-weight: 500; font-size: 15px; }
-.mirrors { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 8px 0 12px; }
-.mirrors a { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 15px; }
-#packages code { display: block; margin-top: 6px; color: var(--ink); user-select: all; }
+#packages .primary { min-inline-size: 5.5rem; }
+#packages .primary[aria-busy=true] { cursor: progress; }
 code { overflow-wrap: anywhere; }
 .tabs, .brands { display: flex; gap: 4px; border-radius: 14px; background: #eff3f8; padding: 4px; }
 .brands {
@@ -119,10 +116,7 @@ summary { list-style: none; display: flex; align-items: center; justify-content:
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; font: 22px/1 sans-serif; color: var(--blue); }
 details[open] > summary::after { content: "−"; }
-#packages summary { justify-content: flex-start; gap: 8px; width: fit-content; }
-#packages summary::after { font-size: 16px; }
 details[open] { padding-bottom: 20px; }
-#packages details[open] { padding-bottom: 0; }
 footer { border-top: 1px solid var(--line); gap: 24px; padding: 32px 0; font-size: 14px; flex-wrap: wrap; }
 footer strong { margin-right: auto; font-size: 18px; }
 footer a { color: var(--muted); }
