@@ -913,7 +913,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         if(!saved.isEmpty()&&saved.equals(new BootAppStore(this).watchTarget())){
             SourcePairing.get(this).defaultFailed(saved);
             showInputIssue(tr("默认信号源切换失败","Default input failed"),
-                tr("请重新选择该信号源并试切。","Select the input again to try switching."),tr("去试切","Try switching"));
+                tr("请重新选择可用的信号源，或在「诊断与反馈」中测试。","Choose an available input or test it in Diagnostics."),tr("信号源配置","Input settings"));
             return;
         }
         showInputIssue(tr("信号源切换未完成","Input switch incomplete"),inputAdvice(tr("信号源暂不可用。","Input unavailable.")));
@@ -1327,8 +1327,15 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
             appMenuReturned=true;
             if(result==RESULT_OK&&data!=null){
                 pendingFeedback=data.getStringExtra("feedback");if(pendingFeedback==null)pendingFeedback="";pendingFeedbackSuccess=data.getBooleanExtra("feedback-success",true);
-                if("move".equals(data.getStringExtra("action"))){pendingMove=data.getStringExtra("package");pendingMoveDock=data.getBooleanExtra("dock",false);}
-                else{folderMoveFocus="folder-moved".equals(data.getStringExtra("action"));activePackage=data.getStringExtra("package");if(activePackage==null)activePackage="";pendingAppFocus=activePackage;keepAppActionPositionUntilRefresh=activePackage.isEmpty();++packageRevision;}
+                String action=data.getStringExtra("action");
+                if("move".equals(action)){
+                    pendingMove=data.getStringExtra("package");pendingMoveDock=data.getBooleanExtra("dock",false);
+                }else{
+                    if(HomeAppActionsActivity.DOCK_REPLACED.equals(action))row=0;
+                    folderMoveFocus="folder-moved".equals(action);
+                    activePackage=data.getStringExtra("package");if(activePackage==null)activePackage="";
+                    pendingAppFocus=activePackage;keepAppActionPositionUntilRefresh=activePackage.isEmpty();++packageRevision;
+                }
             }
         }
         if(request==WallpaperFilesActivity.REQUEST&&result==Activity.RESULT_OK&&data!=null&&wallpapers!=null)getWindow().getDecorView().post(()->{if(!isFinishing()&&!UiCompat.destroyed(this))wallpapers.imported(data.getStringExtra("wallpaper"));});

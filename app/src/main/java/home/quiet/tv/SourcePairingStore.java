@@ -40,6 +40,14 @@ final class SourcePairingStore {
         return routes!=null&&target.scope.equals(routes.optString(routeKey(target)));
     }
     void saveEntry(JSONObject entry,String expected)throws Exception{commit(entry,null,null,"","",expected,false);}
+    void verifyDefault(HdmiTarget target,String expected)throws Exception{
+        synchronized(BootAppStore.class){
+            String saved=prefs.getString("watch-hdmi","");
+            if(!revision().equals(expected)||!target.matches(HdmiTarget.decode(saved)))
+                throw new IllegalStateException("默认信号源已变化，请重新测试");
+            BootAppStore.commit(prefs,prefs.edit().putString("tested-hdmi",saved).remove("test-hdmi"));
+        }
+    }
     void commit(JSONObject entry,HdmiTarget target,String label,String sourceId,String owner,String expected,boolean verified)throws Exception{
         synchronized(BootAppStore.class){
             if(!revision().equals(expected))throw new IllegalStateException("配置已变化，请重新读取");

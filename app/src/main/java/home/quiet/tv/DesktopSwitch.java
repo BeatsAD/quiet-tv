@@ -157,7 +157,7 @@ final class DesktopSwitch {
             for(String scene:new String[]{"home","reboot","coldBoot","wake"})verification.put(scene,routes.test(scene));
             String homeLabel="其他桌面";if(actual.known&&!actual.actual.isEmpty())try{homeLabel=context.getPackageManager().getActivityInfo(ComponentName.unflattenFromString(actual.actual),0).loadLabel(context.getPackageManager()).toString();}catch(PackageManager.NameNotFoundException|SecurityException ignored){}
             return r.put("homeOwn",actual.isOwn(context)).put("homeKnown",actual.known).put("chooser",DesktopFirstSetup.chooser(actual)).put("lock",new DesktopLock(context).view(actual,lockOptions(actual,first),writable(),unsupported())).put("systemHomeLabel",homeLabel).put("systemHome",actual.actual).put("quietUsable",actual.ownUsable)
-                .put("paused",paused).put("configured",configured).put("guardNeeded",needed).put("guardReady",ready)
+                .put("paused",paused).put("configured",configured).put("guardNeeded",needed).put("guardReady",ready).put("guardSupported",guard.supported())
                 .put("authorized",authorized).put("routeValid",window||localAdb||routes.current()).put("needsReview",review).put("problem",problem)
                 .put("externalHelper",guard.helperActive()).put("proxyPausePending",guard.preferences.getBoolean("proxyPausePending",false))
                 .put("verification",verification).put("canVerify",routes.current()&&!window&&!localAdb)
@@ -259,10 +259,11 @@ final class DesktopSwitch {
                 check();
                 lock.verified();
                 result="已记录手动验证结果。";
-            }else if("lock-on".equals(id)||"lock-reapply".equals(id)){
+            }else if("lock-on".equals(id)||"lock-reapply".equals(id)||"lock-default".equals(id)){
+                boolean enableLock=!"lock-default".equals(id);
                 DevicePort active=adb!=null&&adb.connected()?this:authorize();
-                active.enableLock(lock,revision);
-                result="已核对系统默认桌面为 Quiet TV，请重启后验证。";
+                active.setDefault(lock,revision,enableLock);
+                result=enableLock?"桌面锁定已开启。请重启后按 HOME 键验证。":"Quiet TV 已设为默认桌面。可以从其他应用按 HOME 键试一下。";
             }else{
                 if(lock.enabled()){
                     DevicePort active=!writable()&&DesktopFirstSetup.chooser(home)&&lock.hold().isEmpty()?authorize():this;
@@ -272,7 +273,7 @@ final class DesktopSwitch {
             }
             return state().put("message",result);
         }
-        private void enableLock(DesktopLock lock,String revision)throws Exception{
+        private void setDefault(DesktopLock lock,String revision,boolean enableLock)throws Exception{
             AdbController client=shell();
             HomeController.State home=new HomeController(context).inspect();
             JSONObject options=lockOptions(home,null);
@@ -285,7 +286,7 @@ final class DesktopSwitch {
             if(!stock.equals(store.originalHome()))throw new IOException("原桌面记录不一致，未切换。");
             if(!home.isOwn(context))setAndVerify(client,home.resolved);
             check();
-            lock.enable(stock);
+            if(enableLock)lock.enable(stock);
         }
         private void recover(DesktopLock lock,boolean manual)throws Exception{
             HomeController.State home=new HomeController(context).inspect();
@@ -332,7 +333,7 @@ final class DesktopSwitch {
                 JSONObject setup=settings.optJSONObject("guardSetup");
                 if(setup==null)throw new IOException("当前无法设置守护。");
                 ui(()->{new DesktopGuardSetup(context).enable(setup.getString("original"));return null;});
-                return state().put("message","守护已连接，请验证遥控器 HOME、开机和唤醒。");
+                return state().put("message","桌面守护设置已保存。守护运行后，可从其他应用按 HOME 键试一下。");
             }
             JSONArray actions=first.getJSONArray("actions");JSONObject action=null;
             for(int i=0;i<actions.length();i++)if(id.equals(actions.getJSONObject(i).getString("id")))action=actions.getJSONObject(i);
@@ -345,15 +346,15 @@ final class DesktopSwitch {
                 boolean opened=ui(()->MaintenanceHelpActivity.openHomeSettings(context,"desktop.first")
                         ||DesktopFirstSetup.isChooser(before)&&ExternalActivityLauncher.open(context,"desktop.chooser",HomeController.homeIntent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
                 if(!opened)throw new IOException("系统选择入口不可用，请通过 ADB 设置或使用桌面守护。");
-                result="请在电视上选择 Quiet TV 和“始终”，返回后核对当前桌面。";
+                result="请在电视上选择 Quiet TV。若有「始终」选项，请选「始终」。";
             }else if("setup-system-settings".equals(id)){
                 boolean opened=ui(()->MaintenanceHelpActivity.openFallbackHomeSettings(context,"desktop.first.fallback"));
                 if(!opened)throw new IOException("系统默认应用设置入口不可用，请通过 ADB 设置或使用桌面守护。");
-                result="请在电视系统设置里将主屏幕应用改为 Quiet TV，返回后核对当前桌面。";
+                result="请在电视系统设置中将主屏幕应用改为 Quiet TV，返回后核对。";
             }else if("setup-connect".equals(id)||"setup-adb".equals(id)){
                 DevicePort active="setup-connect".equals(id)?authorize():this;
                 active.setFirstHome(first,stock);
-                result="已读回 Quiet TV 为默认桌面，请验证遥控器 HOME、开机和唤醒。";
+                result="Quiet TV 已设为默认桌面。可以从其他应用按 HOME 键试一下。";
             }
             return state().put("message",result);
         }

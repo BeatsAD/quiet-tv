@@ -107,6 +107,8 @@ final class DesktopBackupRecord {
         if(!walls.has("rotationSeconds")&&!walls.has("imageRotationSeconds")&&!walls.has("videoRotationSeconds")){
             for(String key:new String[]{"rotationSeconds","imageRotationSeconds","videoRotationSeconds"})normalizedWalls.remove(key);
         }
+        // Older backups omit the default weather quality.
+        if (!walls.has("weatherQuality")) normalizedWalls.remove("weatherQuality");
         // Diagnostics were added without changing wallpaper identities in older backups.
         JSONArray savedMedia=walls.getJSONArray("custom"),normalizedMedia=normalizedWalls.getJSONArray("custom");for(int i=0;i<savedMedia.length()&&i<normalizedMedia.length();i++)for(String key:new String[]{"diagnosticFingerprint","diagnosticTransfer"})if(!savedMedia.getJSONObject(i).has(key))normalizedMedia.getJSONObject(i).remove(key);
         require(canonical(normalizedWalls).equals(canonical(walls)),"备份壁纸清单无效");require(catalog.dailyImages.isEmpty(),"备份不接受动态缓存");for(WallpaperCatalog.Entry entry:catalog.custom)require(entry.width>0&&entry.height>0&&entry.bytes>0&&entry.name.length()<=256,"备份素材信息无效");

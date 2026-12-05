@@ -26,7 +26,7 @@ final class SourceSearch {
                 .put("sourceId",sourceId).put("transport",transport).put("method",methodLabel())
                 .put("directHdmi",target!=null).put("connection",connection);
         }
-        boolean canSetDefault(boolean hasHdmiDefault){return hdmi||panel!=null&&!hasHdmiDefault;}
+        boolean canSetDefault(boolean hasHdmiDefault){return hdmi&&target!=null||panel!=null&&!hasHdmiDefault;}
         String methodLabel(){
             if("adb".equals(transport))return "ADB 调用";
             if(panel!=null)return "原厂菜单";
@@ -79,6 +79,7 @@ final class SourceSearch {
     static boolean confirmed(Context context,Candidate candidate){
         if(candidate.panel!=null){
             JSONObject saved=new SourcePairingStore(context).entry();
+            if(saved!=null&&"selection".equals(saved.optString("source")))return false;
             return candidate.panel.confirmedPreference&&"native".equals(candidate.transport)||saved!=null
                 &&saved.optString("id").equals(SystemEntryMaintenance.panelId(candidate.panel))&&saved.optString("scope").equals(candidate.scope)
                 &&saved.optString("transport","native").equals(candidate.transport);

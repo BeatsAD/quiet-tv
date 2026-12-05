@@ -23,7 +23,7 @@ public final class DesktopSetupPromptActivity extends ManagementUi {
         if(!DesktopFirstSetup.shouldPromptOnHome(this)){finish();return;}
         promptSheet=new Sheet("设为默认桌面");
         promptSheet.settingsLayout("关闭",this::dismissAndClose);
-        promptSheet.text("当前尚未将 Quiet TV 设为默认桌面。前往桌面管理可设置默认桌面、开启桌面锁定或桌面守护。");
+        promptSheet.text("当前尚未将 Quiet TV 设为默认桌面。");
         promptSheet.settingsActions(true);
         promptSheet.action("暂不设置",this::dismissAndClose);
         Button open=promptSheet.action("前往桌面管理",this::openDesktopManagement);

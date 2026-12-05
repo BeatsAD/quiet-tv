@@ -37,6 +37,7 @@ final class DesktopGuardSetup {
         if (!recorded.isEmpty() && !original.component.equals(ComponentName.unflattenFromString(recorded))) return null;
         boolean notification = HomeGuardRecovery.notificationSupported(context);
         return accessibility(guard).put("original", original.component.flattenToString()).put("label", original.label)
+                .put("accessibilityPrompt",permissionPrompt(context,"accessibility"))
                 .put("preferGuard", HomeGuardPolicy.xiaomi(Build.MANUFACTURER, Build.BRAND)
                         && "com.mitv.tvhome".equals(original.component.getPackageName()))
                 .put("notificationSupported", notification)
@@ -105,7 +106,7 @@ final class DesktopGuardSetup {
             new DesktopRoutes(context).nativeObserver();
             problem = guard.enableProblem();
         } else problem = guard.enable();
-        if (!problem.isEmpty() || !guard.observationReady())
-            throw new IOException(problem.isEmpty() ? "守护已配置，等待无障碍连接。" : problem);
+        if (!problem.isEmpty()) throw new IOException(problem);
+        if (!guard.enabled()) throw new IOException("守护设置未保存，请重新核对。");
     }
 }

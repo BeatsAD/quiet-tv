@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import type { ToolView } from './Tools';
-import { ConfirmDialog, EmptyState, Group, Row, Switch } from './widgets';
+import { EmptyState, Group, Row, Switch } from './widgets';
 import { hasSavedSourceMenu } from './presentation';
 
 type Candidate={id:string;group:string;label:string;kind:string;connection:number;directHdmi:boolean;isDefault?:boolean;defaultEligible?:boolean;method?:string};
-type DefaultSelection={group:string;label:string;candidate:string;state:string};
+type DefaultSelection={label:string;state:string};
 type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value)=>Promise<boolean>;busy:boolean;drafts:Record<string,string>;controls:(keys:string[])=>React.ReactNode};
 const testLabels:Record<string,string>={PENDING:'等待电视打开',PREPARING:'正在准备',DISPATCHING:'正在试切',DISPATCHED_UNVERIFIED:'等待确认实际画面',CONFIRMED:'正在保存',SAVED:'已保存',CANCELLED:'已结束，未确认',CANCELLED_UNVERIFIED:'已结束，未确认',FAILED:'试切未完成',REJECTED:'已保留原配置',EXPIRED:'试切已过期'};
 function emptySourceDescription(channels:Record<string,{state?:string}>){
@@ -16,23 +16,81 @@ function emptySourceDescription(channels:Record<string,{state?:string}>){
 
 export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props){
   const state=client.frame?.domains.inputs||{},watch=(state.watch||{}) as Record<string,Value>;
-  const candidates=(state.candidates||[]) as Candidate[],test=state.test as Record<string,string>|undefined,revision=String(state.revision||'');
+  const candidates=(state.candidates||[]) as Candidate[],revision=String(state.revision||'');
+  const [name,setName]=useState(''),[verifyingBoot,setVerifyingBoot]=useState(false);
+  const bootVerification=view.id==='input-boot'||view.id==='inputs'&&verifyingBoot&&!watch.boot;
+  const saved=candidates.find(item=>item.isDefault);
+  const latestTest=state.test as Record<string,string>|undefined;
+  const test=bootVerification&&latestTest?.candidate!==saved?.id?undefined:latestTest;
   const channels=(state.channels||{}) as Record<string,{state?:string;count?:number}>;
   const inputs=new Map<string,Candidate>();
   for(const item of candidates){const key=item.group||item.id;if(!inputs.has(key)||item.isDefault)inputs.set(key,item);}
   const selection=state.owned?state.defaultSelection as DefaultSelection|undefined:undefined;
   const tested=candidates.find(item=>item.id===test?.candidate);
-  const [name,setName]=useState(''),[bootRequest,setBootRequest]=useState<{revision:string;startup:string;label:string}|null>(null),[submitting,setSubmitting]=useState(false);
   const draftKey=`input-test/${view.keys?.[0]||''}`,calibrating=view.keys?.includes('calibrate')||false;
   useEffect(()=>{setName(drafts[draftKey]??view.message??'');},[draftKey,view.message]);
   const taskRunning=client.tasks().some(task=>task.domain==='inputs'&&['queued','running','ready'].includes(task.state));
-  const locked=busy||submitting||taskRunning||!!state.saving||client.status!=='connected',searching=state.searchState==='SEARCHING',foreign=!!state.busy&&!state.owned;
+  const locked=busy||taskRunning||!!state.saving||client.status!=='connected',searching=state.searchState==='SEARCHING',foreign=!!state.busy&&!state.owned;
   const present=!!watch.targetPresent,label=present?String(watch.label||'HDMI'):hasSavedSourceMenu(state.configuration)?'原厂信号源菜单':'请选择';
+  const startup=String(state.startupTarget||'');
+  const startupNotice=startup&&!watch.boot?'开启后将替换当前应用自启':undefined;
+  const bootHint=present&&!bootVerification
+    ?startupNotice??(!watch.confirmed?'首次开启前需核对实际端口、画面和声音':undefined)
+    :undefined;
   function search(calibrate=false){open({kind:'tool',id:'input-search',title:calibrate?'校正端口名称':'选择默认信号源',keys:calibrate?['calibrate']:[]},true);void run('inputs','search');}
   const confirm=(title:string,field:string,value:Value,message:string)=>open({kind:'tool-confirm',title,id:'inputs',keys:[field],message:JSON.stringify({value,message})},true);
-  const currentTest=test&&test.state!=='SAVED'&&<Group title="当前测试"><Row title="状态" value={testLabels[test.state]||'状态待核对'}/><Row title="端口名称" value={test.label||tested?.label}/>{test.failure&&<p className="form-error">{test.failure}</p>}{test.state==='DISPATCHED_UNVERIFIED'&&<><Row title={tested?.kind==='panel'?'原厂菜单已正常打开，保存入口':tested?.directHdmi?'端口、画面和声音均正常，设为默认':'端口、画面和声音均正常，记录结果'} disabled={locked||!state.owned} onClick={()=>confirm('保存试切结果？','confirm',{request:test.request,worked:true,physical:true},'请按电视实际端口、画面和声音确认。原厂菜单正常打开只保存菜单入口。')}/><Row title="不正常，保留原配置" disabled={locked||!state.owned} onClick={()=>void run('inputs','confirm',{request:test.request,worked:false,physical:false})}/></>}{state.owned&&['PENDING','PREPARING','DISPATCHING','DISPATCHED_UNVERIFIED','CONFIRMED'].includes(test.state)&&<Row title="结束当前测试" disabled={locked} onClick={()=>void run('inputs','cancel')}/>}</Group>;
+  async function enableBoot(){
+    if(await run('inputs','autoEnter',{enabled:true,revision,startup}))setVerifyingBoot(false);
+  }
+  function toggleBoot(){
+    if(watch.boot)void run('inputs','autoEnter',{enabled:false,revision,startup});
+    else if(watch.confirmed)void enableBoot();
+    else if(verifyingBoot)setVerifyingBoot(false);
+    else {
+      setVerifyingBoot(true);
+      void run('inputs','search');
+    }
+  }
+  const panelTest=tested?.kind==='panel';
+  const resultTitle=bootVerification?'端口、画面和声音正常':panelTest?'原厂菜单已正常打开，保存入口'
+    :tested?.directHdmi?'端口、画面和声音均正常，设为默认':'端口、画面和声音均正常，记录结果';
+  const currentTest=test&&test.state!=='SAVED'&&<Group title="当前测试">
+    <Row title="状态" value={testLabels[test.state]||'状态待核对'}/>
+    <Row title="端口名称" value={test.label||tested?.label}/>
+    {test.failure&&<p className="form-error">{test.failure}</p>}
+    {test.state==='DISPATCHED_UNVERIFIED'&&<>
+      <Row title={resultTitle} disabled={locked||!state.owned}
+        onClick={()=>void run('inputs','confirm',{request:test.request,worked:true,physical:true})}/>
+      <Row title="不正常，保留原配置" disabled={locked||!state.owned} onClick={()=>void run('inputs','confirm',{request:test.request,worked:false,physical:false})}/>
+    </>}
+    {state.owned&&['PENDING','PREPARING','DISPATCHING','DISPATCHED_UNVERIFIED','CONFIRMED'].includes(test.state)&&
+      <Row title="结束当前测试" disabled={locked} onClick={()=>void run('inputs','cancel')}/>}
+  </Group>;
 
-  if(view.id==='inputs')return <><Group><Row title="切换信号源" navigate disabled={locked||foreign||searching} onClick={()=>{open({kind:'tool',id:'input-switch',title:'切换信号源'},true);void run('inputs','search');}}/><Row title="默认信号源" value={label} navigate disabled={locked||foreign||searching} onClick={()=>search()}/>{controls(['showWatchTv'])}<Row title="开机自动进入" hint={!watch.confirmed?'请先测试当前信号源并确认画面和声音':undefined}><Switch title="开机自动进入" checked={!!watch.boot} disabled={locked||!!state.busy||!watch.boot&&!watch.confirmed} onChange={()=>{if(watch.boot)void run('inputs','autoEnter',{enabled:false,revision,startup:String(state.startupTarget||'')});else setBootRequest({revision,startup:String(state.startupTarget||''),label});}}/></Row></Group><Group><Row title="更多设置" navigate onClick={()=>open({kind:'tool',id:'input-more',title:'更多设置'},true)}/></Group>{currentTest}{foreign&&<p className="section-note">电视或其他手机正在配置信号源，请等待该任务结束。</p>}{bootRequest&&<ConfirmDialog title="开启开机自动进入？" confirmLabel="开启" destructive={false} busy={submitting} disabled={locked||!!state.busy||!watch.confirmed||bootRequest.revision!==revision||bootRequest.startup!==state.startupTarget} onCancel={()=>setBootRequest(null)} onConfirm={async()=>{setSubmitting(true);try{if(await run('inputs','autoEnter',{enabled:true,revision:bootRequest.revision,startup:bootRequest.startup}))setBootRequest(null);}finally{setSubmitting(false);}}}><p>下次完整开机进入 QuietTV 后自动打开 {bootRequest.label}。待机唤醒不主动切源；将替换当前应用自启。</p>{(bootRequest.revision!==revision||bootRequest.startup!==state.startupTarget)&&<p className="form-error">信号源或开机设置已变化，请取消后重新核对。</p>}</ConfirmDialog>}</>;
+  const bootControls=bootVerification&&<Group title="开机信号源试切">
+    {watch.confirmed?
+      <Row title="开启开机自动进入" hint={startupNotice} disabled={locked||!!state.busy} onClick={()=>void enableBoot()}/>
+      :searching?<p className="section-note" role="status">{String(state.stage||'正在核对默认信号源')}</p>
+      :saved?<Row title="在电视试切" value={label} disabled={locked||!!state.busy} onClick={()=>void run('inputs','test',{id:saved.id,revision,label:''})}/>
+      :<Row title="重新检测" hint="当前默认信号源不可用" disabled={locked||!!state.busy} onClick={()=>void run('inputs','search')}/>}
+  </Group>;
+
+  if(view.id==='inputs')return <>
+    <Group>
+      <Row title="切换信号源" navigate disabled={locked||foreign||searching} onClick={()=>{open({kind:'tool',id:'input-switch',title:'切换信号源'},true);void run('inputs','search');}}/>
+      <Row title="默认信号源" value={label} navigate disabled={locked||foreign||searching} onClick={()=>search()}/>
+      {controls(['showWatchTv'])}
+      <Row title="开机自动进入" hint={bootHint}>
+        <Switch title="开机自动进入" checked={!!watch.boot} disabled={locked||!!state.busy||!watch.boot&&!present} onChange={toggleBoot}/>
+      </Row>
+    </Group>
+    {bootControls}
+    {bootVerification&&currentTest}
+    <Group><Row title="更多设置" navigate onClick={()=>open({kind:'tool',id:'input-more',title:'更多设置'},true)}/></Group>
+    {!bootVerification&&currentTest}
+    {foreign&&<p className="section-note">电视或其他手机正在配置信号源，请等待该任务结束。</p>}
+  </>;
+  if(view.id==='input-boot')return watch.boot?<p className="section-note" role="status">已开启开机自动进入</p>:<>{bootControls}{currentTest}</>;
   if(view.id==='input-switch')return <>{!!state.stage&&<p className="section-note">{String(state.stage)}</p>}<button className="primary-button" disabled={locked||foreign||searching} onClick={()=>void run('inputs','search')}>{searching?'正在搜索…':'重新检测信号源'}</button>{searching&&state.owned&&<button className="secondary-button" disabled={locked} onClick={()=>void run('inputs','cancel')}>停止搜索</button>}{inputs.size?<Group title="可用信号源">{[...inputs.values()].map(candidate=><Row key={candidate.id} title={candidate.label} hint={candidate.kind==='panel'?'原厂信号源菜单':candidate.isDefault?'当前默认':candidate.connection===0?'已连接':undefined} disabled={locked||foreign||searching} onClick={()=>void run('inputs','open',candidate.id)}/>)}</Group>:!searching&&<><EmptyState icon="HdmiIcon" title="暂未找到可切换的信号源" description={emptySourceDescription(channels)}/><button className="secondary-button" onClick={()=>open({kind:'tool',id:'input-diagnostics',title:'诊断与反馈'},true)}>诊断与反馈</button></>}</>;
   if(view.id==='input-more')return <Group><Row title="重新检测信号源" navigate disabled={locked||foreign||searching} onClick={()=>search()}/><Row title="校正端口名称" value={present?label:''} navigate disabled={locked||foreign||searching||!present} onClick={()=>search(true)}/><Row title="诊断与反馈" navigate onClick={()=>open({kind:'tool',id:'input-diagnostics',title:'诊断与反馈'},true)}/><Row title="恢复信号源配置" navigate disabled={locked||foreign} onClick={()=>open({kind:'tool',id:'input-restore',title:'恢复信号源配置'},true)}/></Group>;
   if(view.id==='input-restore')return <Group><Row title="恢复上次配对前配置" disabled={locked||foreign||!Object.keys((state.previousConfiguration||{}) as object).length} onClick={()=>confirm('恢复上次配对前配置？','restore',revision,'恢复本功能入口、端口与名称，关闭 HDMI 开机自动进入，保留其他桌面设置。')}/><Row title="恢复配对默认设置" disabled={locked||foreign} onClick={()=>confirm('恢复配对默认设置？','defaults',revision,'调整入口与配对名称，关闭 HDMI 开机自动进入，保留其他桌面设置。')}/></Group>;
@@ -50,7 +108,6 @@ export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props
     const visible=calibrating?candidates.filter(item=>item.isDefault):[...inputs.values()].filter(item=>item.defaultEligible??(item.directHdmi||item.kind==='panel'&&!present));
     const noResults=!visible.length&&(failed||state.searchState==='COMPLETE'||state.searchState==='CANCELLED');
     const notice=String((failed&&state.error)||(state.searchState!=='COMPLETE'&&state.stage)||(calibrating?'选择当前保存的信号源，测试后校正名称。':''));
-    const trial=!calibrating&&selection?.state==='TRIAL'&&!state.busy?candidates.find(item=>item.id===selection.candidate):undefined;
     return <>
       {notice&&<p className="section-note">{notice}</p>}
       {searching&&state.owned&&<button className="secondary-button" disabled={locked} onClick={()=>void run('inputs','cancel')}>停止搜索</button>}
@@ -60,11 +117,9 @@ export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props
       }}/>)}</Group>:noResults&&<EmptyState icon="HdmiIcon" title="暂未找到可配置的信号源" description={emptySourceDescription(channels)}/>}
       {!calibrating&&selection?.state==='CHECKING'&&<p className="section-note" role="status">正在核对 {selection.label}</p>}
       {!calibrating&&selection?.state==='SAVED'&&<p className="section-note" role="status">已设为默认  {String(watch.label||selection.label)}</p>}
-      {!calibrating&&selection?.state==='RECORDED'&&<p className="section-note" role="status">已记录试切结果</p>}
-      {trial&&<button className="primary-button" disabled={locked||foreign} onClick={()=>void run('inputs','test',{id:trial.id,revision,label:''})}>试切 {trial.label}</button>}
       {(failed||noResults)&&<button className={visible.length?'secondary-button':'primary-button'} disabled={locked||foreign} onClick={()=>void run('inputs','search')}>重新检测</button>}
       {noResults&&<button className="secondary-button" onClick={()=>open({kind:'tool',id:'input-diagnostics',title:'诊断与反馈'},true)}>诊断与反馈</button>}
-      {currentTest}
+      {calibrating&&currentTest}
     </>;
   }
   if(view.id==='input-test')return <><form onSubmit={event=>{event.preventDefault();void run('inputs',calibrating?'calibrate':'test',{id:view.keys![0],revision:view.keys![1],label:name});}}><label>{calibrating?'端口名称':'配对名称（可留空）'}<input className="text-input" aria-label="配对名称" maxLength={40} value={name} onChange={event=>{drafts[draftKey]=event.target.value;setName(event.target.value);}}/></label><p className="section-note">电视将打开此入口。观看后返回手机，确认实际端口、画面和声音。</p><button className="primary-button" disabled={locked||foreign||searching}>在电视测试此入口</button></form>{currentTest}</>;
