@@ -130,3 +130,44 @@ footer a { color: var(--muted); }
   footer { gap: 14px; }
   footer strong { width: 100%; }
 }
+
+.tutorial { width: min(830px, 89%); }
+.tutorial-intro { padding-block: clamp(38px, 6vw, 72px) 26px; }
+.tutorial h1 { margin: 0 0 14px; font-size: clamp(31px, 5vw, 58px); text-indent: 0; }
+.tutorial h1 span { white-space: nowrap; }
+.tutorial-intro .primary { margin-top: 20px; }
+.tutorial-nav {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 20px;
+  border-block: 1px solid var(--line);
+  padding-block: 5px;
+}
+.tutorial-nav a { display: inline-flex; align-items: center; min-height: 40px; }
+.tutorial > section { padding-block: clamp(30px, 5vw, 52px); scroll-margin-top: 16px; }
+.tutorial > section + section { border-top: 1px solid var(--line); }
+.tutorial ol { margin-block: 16px 20px; }
+.tutorial-path { font-weight: 600; color: var(--blue); }
+.tutorial-gallery, .tutorial-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.tutorial-install { grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); }
+.tutorial-stack { display: grid; gap: 14px; }
+.tutorial figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.tutorial figure figcaption { margin-top: 6px; color: var(--muted); font-size: 14px; }
+.tutorial .tutorial-phone { width: min(100%, 280px); }
+.tutorial .tutorial-result img { width: min(100%, 148px); border-radius: 8px; }
+.tutorial .tutorial-visual { max-width: 710px; }
+.tutorial-choices { margin-top: 16px; align-items: stretch; }
+.tutorial-choices > div { padding: 16px 18px; background: #f3f7fc; border: 1px solid var(--line); border-radius: 12px; }
+.tutorial-choices a { display: inline-block; margin-bottom: 6px; font-weight: 600; }
+.tutorial-commands { margin-top: 14px; border-top: 1px solid var(--line); }
+.tutorial-commands h3 { margin-top: 24px; }
+.tutorial-commands pre { padding: 14px 16px; }
+@media (max-width: 600px) {
+  .tutorial-gallery:not(.tutorial-remote), .tutorial-choices { grid-template-columns: minmax(0, 1fr); }
+  .tutorial-nav, .tutorial-remote { gap: 4px 12px; }
+}

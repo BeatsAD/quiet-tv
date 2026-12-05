@@ -51,6 +51,7 @@
           <button id="method-manual" role="tab" aria-selected="false" aria-controls="manual-panel" data-method="manual" tabindex="-1">手动安装</button>
         </div>
         <div id="phone-panel" role="tabpanel" aria-labelledby="method-phone">
+          <a class="secondary" href="beetle.html">查看甲壳虫助手图文教程 <span aria-hidden="true">↗</span></a>
           <ol><li>用安卓手机下载适合电视的 <a href="#download">Quiet TV 安装包</a>，将手机和电视连到同一局域网。</li><li>在电视上开启网络 ADB 或无线调试，记下电视显示的地址和端口。可在下方查询品牌入口。</li><li>打开甲壳虫 ADB 助手，连接电视。按提示配对，只在电视上授权自己的手机。</li><li>在助手的应用安装功能中选择下载的 APK。安装完成后，在电视应用列表打开 Quiet TV。</li></ol>
           <p class="note">甲壳虫 ADB 助手是第三方工具。若电视不支持网络调试，可尝试手动安装。</p>
         </div>
@@ -81,14 +82,16 @@
       </div>
     </section>
     <section class="wrap section split" id="desktop">
-      <div><h2>设置默认桌面</h2><p>安装完成后，按主页键仍可能回到原桌面。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/SETUP.md">桌面设置与恢复说明 ↗</a>
+      <div><h2>选择桌面方案</h2><p>安装后，根据电视的 HOME 实际表现选择默认桌面或桌面守护。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/SETUP.md">桌面设置与恢复说明 ↗</a>
         <figure class="example"><a href="assets/management.png" aria-label="放大桌面管理示例"><img src="assets/management.png" loading="lazy" alt="桌面管理中当前桌面为 Quiet TV，原桌面为 Launcher3，桌面守护正在运行"></a><figcaption>桌面管理示例，具体选项随版本和机型变化。</figcaption></figure>
       </div>
       <div>
         <h3>先试用，再切换</h3>
         <p>在电视上打开 Quiet TV，进入「设置 → 通用设置 → 桌面管理」。记下原桌面，确认常用应用、网络和系统设置都能打开。</p>
-        <h3>选择 Quiet TV</h3>
-        <p>从 2.2.1 起，可从首次引导进入桌面管理，或手动打开「Quiet TV 桌面」，按设备提供的选项设置默认桌面或开启锁定。也可在系统的默认主屏幕应用中选择 Quiet TV。出现桌面选择器时选「始终」。若只看到「通过电脑设置与恢复」，请按页面提示使用电脑配置。</p>
+        <h3>方案一｜设为默认桌面</h3>
+        <p>电视支持更换默认桌面时，先在「Quiet TV 桌面」按提示设为默认。出现桌面选择器时选 Quiet TV 和「始终」。有锁定选项时可按需开启自动恢复。<a href="beetle.html#default-home">查看默认桌面步骤</a></p>
+        <h3>方案二｜启用桌面守护</h3>
+        <p>电视无法更换默认桌面，或按 HOME 仍进原桌面时，可使用桌面守护，让系统打开原桌面后跳回 Quiet TV。若设置页提供「通过电脑设置与恢复」，按页面提示操作。<a href="beetle.html#guard">查看桌面守护步骤</a></p>
         <h3>检查主页键和开机表现</h3>
         <p>从其他应用按遥控器主页键，再分别测试重启和待机唤醒。即使守护显示「运行中」，也要确认实际回到哪个桌面。请保留恢复入口，避免自行停用系统桌面。</p>
       </div>
@@ -97,7 +100,7 @@
       <div><h2>常见问题</h2><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/COMPATIBILITY.md">查看机型兼容记录 ↗</a></div>
       <div>
         <details><summary>我的电视或平板可以用吗？</summary><p>Android 5 及以上可用标准版，Android 4.0–4.4 可用兼容版。支持安卓电视、盒子和横屏安卓平板。Tizen、webOS 等非 Android 系统不适用。能安装不代表固件允许更换桌面。旧系统兼容版的配对、守护和信号源功能有差异。</p></details>
-        <details><summary>用手机装好了，为什么主页键还回到原桌面？</summary><p>手机助手完成的是应用安装。请先按<a href="#desktop">默认桌面设置</a>检查系统选择。如果系统已选 Quiet TV，实体按键仍回原桌面，可能是厂商单独处理了按键。记录机型、固件和实际表现，再按电脑指引排查。</p></details>
+        <details><summary>用手机装好了，为什么主页键还回到原桌面？</summary><p>手机助手完成的是应用安装。请先按<a href="#desktop">桌面方案</a>检查系统选择。如果系统已选 Quiet TV，实体按键仍回原桌面，可能是厂商单独处理了按键。记录机型、固件和实际表现，再按电脑指引排查。</p></details>
         <details><summary>默认桌面、桌面锁定和桌面守护有什么区别？</summary><p>默认桌面决定系统通常把主页请求交给谁。支持锁定的版本可在默认选择失效时尝试恢复。桌面守护在适配机型上帮助返回 Quiet TV，可能有延迟。可用入口取决于安装版本、授权和固件。</p></details>
         <details><summary>重启后又要选择桌面怎么办？</summary><p>先检查默认桌面是否被系统重置，再检查桌面管理中的状态。若依赖本机 ADB，确认重启后仍能连接。若固件不允许稳定切换，可以保留原桌面，从应用列表打开 Quiet TV。</p></details>
         <details><summary>如何恢复电视原桌面？</summary><p>优先使用桌面管理里的恢复入口，或在系统默认应用中选回原桌面。若曾经通过电脑配置或停用过原桌面，请按保存的恢复记录操作，也可请电脑 AI「只恢复原桌面」。确认主页键和重启都正常后，再决定是否卸载。</p></details>

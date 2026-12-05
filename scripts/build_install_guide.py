@@ -175,6 +175,7 @@ def build_site(output, releases):
                  'assets/management.png', 'assets/desktop-lock.png', 'assets/children.png', 'assets/tools.png'):
         (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, output / name)
+    shutil.copytree(source / 'assets/beetle', output / 'assets/beetle', dirs_exist_ok=True)
     logo = 'assets/quiettv_launcher.png'
     shutil.copyfile(ROOT / 'app/src/main/res/drawable-nodpi/quiettv_launcher.png', output / logo)
     for name in ('desktop-settings.png', 'phone-web.png', 'media-wall.png'):
@@ -190,10 +191,12 @@ def build_site(output, releases):
     html = html.replace('<!-- install-request -->', escape(prompt))
     html = responsive_images(html, output)
     html = render_downloads(html, index, output)
-    for name in ('app.js', 'styles.css'):
-        digest = hashlib.sha256((output / name).read_bytes()).hexdigest()[:12]
-        html = html.replace('"' + name + '"', f'"{name}?v={digest}"')
-    (output / 'index.html').write_text(html)
+    guide = (source / 'beetle.html').read_text()
+    for page, content in (('index.html', html), ('beetle.html', guide)):
+        for name in ('app.js', 'styles.css'):
+            digest = hashlib.sha256((output / name).read_bytes()).hexdigest()[:12]
+            content = content.replace(f'"{name}"', f'"{name}?v={digest}"')
+        (output / page).write_text(content)
     shutil.copyfile(ROOT / 'updates/updates.json', output / 'updates.json')
     if modern_feed.is_file():
         shutil.copyfile(modern_feed, output / 'updates-v2.json')
