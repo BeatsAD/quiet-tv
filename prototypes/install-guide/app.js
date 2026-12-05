@@ -29,6 +29,9 @@ function wireTabs(selector) {
         item.tabIndex = selected ? 0 : -1;
         panels[itemIndex].hidden = !selected;
       });
+      if (tab.hasAttribute('data-brand')) {
+        tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      }
     });
     tab.addEventListener('keydown', event => {
       let next;
