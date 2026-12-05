@@ -117,6 +117,40 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; font: 22px/1 sans-serif; color: var(--blue); }
 details[open] > summary::after { content: "−"; }
 details[open] { padding-bottom: 20px; }
+#faq { padding-bottom: 2.75rem; }
+.qq-community {
+  display: grid; gap: 1.5rem; align-items: center;
+  padding: 1.5rem; margin-bottom: 2.75rem;
+  border: 1px solid var(--line); border-radius: 1.25rem;
+}
+.qq-community h2 { font-size: clamp(1.5rem, 2.5vw, 1.8125rem); }
+.qq-community h2 + p { margin-top: .375rem; }
+.qq-code-label, .qq-copy-status, .qq-qr figcaption { color: var(--muted); font-size: .875rem; }
+.qq-code-label { margin: 1.1875rem 0 .4375rem; font-weight: 600; }
+.qq-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.qq-code-row code, .qq-copy {
+  display: inline-flex; align-items: center;
+  min-height: 2.75rem; padding: .375rem .9375rem;
+  border: 1px solid var(--line); border-radius: .5625rem; background: white;
+}
+.qq-code-row code { min-width: min(100%, 8.25rem); max-width: 100%; font-size: 1rem; font-weight: 600; }
+.qq-copy { gap: .5rem; border-color: #c8d8ec; color: var(--blue); font-size: .875rem; font-weight: 650; }
+.qq-copy:hover { background: #eaf2fd; }
+.qq-copy-icon { position: relative; width: .875rem; height: .9375rem; }
+.qq-copy-icon::before, .qq-copy-icon::after {
+  content: ""; position: absolute; width: .5rem; height: .625rem;
+  border: 1px solid currentColor; border-radius: 2px; background: white;
+}
+.qq-copy-icon::before { top: 0; left: .25rem; }
+.qq-copy-icon::after { top: .1875rem; left: .0625rem; }
+.qq-qr { width: min(100%, 9rem); text-align: center; }
+.qq-qr a { display: block; cursor: zoom-in; }
+.qq-qr img { padding: .4375rem; border: 1px solid var(--line); border-radius: .875rem; background: white; height: auto; }
+.qq-qr figcaption { margin-top: .375rem; }
+@media (min-width: 601px) {
+  .qq-community { grid-template-columns: minmax(0, 1fr) minmax(11rem, 24%); gap: 1.75rem; padding: 1.875rem 2.25rem; }
+  .qq-qr { margin-inline: auto; }
+}
 footer { border-top: 1px solid var(--line); gap: 24px; padding: 32px 0; font-size: 14px; flex-wrap: wrap; }
 footer strong { margin-right: auto; font-size: 18px; }
 footer a { color: var(--muted); }

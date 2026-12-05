@@ -119,19 +119,30 @@ function toast(message) {
   $('#toast').hidden = false;
   toastTimer = setTimeout(() => $('#toast').hidden = true, 3500);
 }
-document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
-  const pre = $('#' + button.dataset.copy + '-prompt');
+async function copyText(target) {
   try {
-    await navigator.clipboard.writeText(pre.textContent);
-    toast('已复制，发送给电脑端 AI 助手即可。');
+    await navigator.clipboard.writeText(target.textContent);
+    return true;
   } catch {
     const selection = window.getSelection();
     const range = document.createRange();
-    range.selectNodeContents(pre);
-    pre.focus();
+    range.selectNodeContents(target);
+    target.focus();
     selection.removeAllRanges();
     selection.addRange(range);
-    toast('已选中文字，请手动复制。');
+    return false;
   }
+}
+
+const copyFallback = '已选中文字，请手动复制。';
+document.querySelectorAll('[data-copy]').forEach(button => button.addEventListener('click', async () => {
+  const target = $('#' + button.dataset.copy + '-prompt');
+  const copied = await copyText(target);
+  toast(copied ? '已复制，发送给电脑端 AI 助手即可。' : copyFallback);
 }));
+
+$('#qq-copy').addEventListener('click', async () => {
+  const copied = await copyText($('#qq-join-code'));
+  $('#qq-copy-status').textContent = copied ? '已复制' : copyFallback;
+});
 window.addEventListener('load', refreshRelease, {once: true});

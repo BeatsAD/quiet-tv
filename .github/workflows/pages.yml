@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - prototypes/install-guide/**
+      - prototypes/about/assets/qq-group.webp
       - app/src/main/res/drawable-nodpi/quiettv_launcher.png
       - docs/assets/desktop-settings.png
       - docs/assets/phone-web.png

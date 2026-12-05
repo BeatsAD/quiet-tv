@@ -171,6 +171,10 @@ def build_site(output, releases):
         (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, output / name)
     shutil.copytree(source / 'assets/beetle', output / 'assets/beetle', dirs_exist_ok=True)
+    qr_source = '../about/assets/qq-group.webp'
+    qr_asset = 'assets/qq-group.webp'
+    qr_data = (source / qr_source).read_bytes()
+    (output / qr_asset).write_bytes(qr_data)
     logo = 'assets/quiettv_launcher.png'
     shutil.copyfile(ROOT / 'app/src/main/res/drawable-nodpi/quiettv_launcher.png', output / logo)
     for name in ('desktop-settings.png', 'phone-web.png', 'media-wall.png'):
@@ -182,6 +186,8 @@ def build_site(output, releases):
         (output / 'tools' / name).write_bytes(data)
         index['tools'][name] = {'url': SITE + 'tools/' + name, 'sha256': hashlib.sha256(data).hexdigest()}
     html = (source / 'index.html').read_text()
+    qr_version = hashlib.sha256(qr_data).hexdigest()[:12]
+    html = html.replace(f'"{qr_source}"', f'"{qr_asset}?v={qr_version}"')
     prompt = (ROOT / 'docs/AGENT.md').read_text().split('```text\n', 1)[1].split('\n```', 1)[0]
     html = html.replace('<!-- install-request -->', escape(prompt))
     html = responsive_images(html, output)
