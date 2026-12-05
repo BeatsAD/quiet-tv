@@ -88,6 +88,7 @@ __pycache__/
 !/prototypes/install-guide/
 /prototypes/install-guide/*
 !/prototypes/install-guide/index.html
+!/prototypes/install-guide/beetle.html
 !/prototypes/install-guide/styles.css
 !/prototypes/install-guide/app.js
 !/prototypes/install-guide/agent.md
@@ -100,6 +101,10 @@ __pycache__/
 !/prototypes/install-guide/assets/desktop-lock.png
 !/prototypes/install-guide/assets/children.png
 !/prototypes/install-guide/assets/tools.png
+!/prototypes/install-guide/assets/beetle/
+/prototypes/install-guide/assets/beetle/*
+!/prototypes/install-guide/assets/beetle/*.webp
+!/prototypes/install-guide/assets/beetle/quiet-tv-beetle-guide.pdf
 !/prototypes/about/
 /prototypes/about/*
 !/prototypes/about/index.html
