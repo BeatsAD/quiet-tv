@@ -16,19 +16,78 @@ import java.util.concurrent.*;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A user-scoped alarm is claimed once before sending a local standby request. */
+/** One user-scoped alarm shared by the TV and phone timer editors. */
 public final class PhonePowerReceiver extends BroadcastReceiver {
     private static final String FIRE = "home.quiet.tv.SCHEDULED_SLEEP";
-    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("phone-sleep", 0); }
-    private static boolean available() {
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("phone-sleep", 0); }
+    static boolean available() {
         ManagementAdb manager = ManagementAdb.existing();
         return manager != null && !manager.paused() && manager.adb.connected();
     }
+    static Boolean shutdownAvailable() {
+        return available() ? ManagementAdb.existing().shutdownAvailable() : Boolean.FALSE;
+    }
+    static boolean supportsShutdown(AdbController adb) {
+        try {
+            return hasShutdownCommand(adb.shell("svc help power 2>&1 || true"));
+        } catch (Exception unavailable) { return false; }
+    }
+    static boolean hasShutdownCommand(String help) {
+        for (String line : help.split("\n")) if ("svc power shutdown".equals(line.trim())) return true;
+        return false;
+    }
+    static synchronized PowerTimer read(Context c) { return new PowerTimer(prefs(c)); }
+
+    static boolean exact(Context c) {
+        return Build.VERSION.SDK_INT < 31 || ((AlarmManager)c.getSystemService(Context.ALARM_SERVICE)).canScheduleExactAlarms();
+    }
     static JSONObject state(Context c) throws JSONException {
-        SharedPreferences p = prefs(c);
+        PowerTimer timer = read(c);
+        Boolean shutdown = shutdownAvailable();
         return new JSONObject().put("timerAvailable", available()).put("clipboardAvailable", true)
-            .put("sleepAt", p.getLong("once", 0)).put("dailySleepMinute", p.getInt("daily", -1))
-            .put("lastSleepResult", p.getString("result", ""));
+            .put("shutdownAvailable", Boolean.TRUE.equals(shutdown)).put("checkingShutdown", shutdown == null)
+            .put("sleepAt", timer.once).put("dailySleepMinute", timer.daily).put("sleepMinutes", timer.delay)
+            .put("onceShutdown", timer.onceShutdown).put("dailyShutdown", timer.dailyShutdown)
+            .put("timerRevision", timer.revision).put("timerLabel", timer.summary(true))
+            .put("exactTimer", exact(c)).put("nextDaily", timer.isDaily()).put("lastSleepResult", timer.result);
+    }
+
+    static boolean timerField(String field) {
+        return "timer".equals(field) || "sleepMinutes".equals(field) || "dailySleepMinute".equals(field);
+    }
+    static synchronized String save(Context c, boolean daily, int minutes, boolean shutdown, long expected) throws IOException {
+        if (!PowerTimer.valid(daily, minutes)) throw new PhoneSettingsServer.BadInput();
+        PowerTimer current = read(c);
+        if (expected >= 0 && current.revision != expected) throw new PhoneSettingsServer.Rejected("定时已变化，请重新打开设置");
+        boolean cancel = minutes == (daily ? -1 : 0);
+        if (!cancel && !available()) throw new PhoneSettingsServer.Rejected("请先在电视上连接本机 ADB");
+        if (!cancel && shutdown && !Boolean.TRUE.equals(shutdownAvailable()))
+            throw new PhoneSettingsServer.Rejected("当前电视无法确认支持彻底关机");
+        SharedPreferences.Editor edit = prefs(c).edit().putString("result", "").putLong("revision", current.revision + 1);
+        if (daily) {
+            edit.putInt("daily", minutes).putBoolean("dailyShutdown", !cancel && shutdown).remove("skipDaily");
+        } else {
+            long now = System.currentTimeMillis();
+            // Editing only the action keeps the original deadline. Old phone clients start a new timer.
+            long at = expected < 0 ? now + minutes * 60000L : current.deadline(minutes, now);
+            if (!cancel && at <= now) throw new PhoneSettingsServer.Rejected("定时已到期，请重新设置");
+            edit.putLong("once", cancel ? 0 : at).putInt("delay", minutes).putBoolean("onceShutdown", !cancel && shutdown);
+        }
+        if (!edit.commit()) throw new IOException("定时未保存");
+        schedule(c);
+        return cancel ? "定时已取消" : "定时已保存到电视";
+    }
+
+    static synchronized boolean skip(Context c, PowerTimer shown) {
+        PowerTimer current = read(c);
+        if (current.armed == 0 || current.armed != shown.armed || current.revision != shown.revision) return false;
+        SharedPreferences.Editor edit = prefs(c).edit().putLong("revision", current.revision + 1).putString("result", "");
+        if (!current.isDaily()) edit.remove("once");
+        // A one-off timer at the same minute takes precedence over the daily plan.
+        edit.putLong("skipDaily", current.armed / 60000L * 60000L);
+        if (!edit.commit()) return false;
+        schedule(c);
+        return true;
     }
     static JSONObject command(Context c, String field, Object value, PhoneSettingsServer.Active active) throws IOException {
         if (!active.valid()) throw new PhoneSettingsServer.Ended();
@@ -38,23 +97,16 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
                 if (!(value instanceof String) || ((String)value).isEmpty() || ((String)value).length() > 200) throw new PhoneSettingsServer.BadInput();
                 ((ClipboardManager)c.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("QuietTV", (String)value));
                 message = "已写入电视剪贴板";
-            } else if ("sleepMinutes".equals(field) || "dailySleepMinute".equals(field)) {
+            } else if ("timer".equals(field)) {
+                if (!(value instanceof JSONObject)) throw new PhoneSettingsServer.BadInput();
+                JSONObject plan = (JSONObject)value;
+                if (!(plan.opt("daily") instanceof Boolean) || !(plan.opt("shutdown") instanceof Boolean)
+                        || !(plan.opt("minutes") instanceof Integer) || !(plan.opt("revision") instanceof Integer)
+                        || plan.getInt("revision") < 0) throw new PhoneSettingsServer.BadInput();
+                message = save(c, plan.getBoolean("daily"), plan.getInt("minutes"), plan.getBoolean("shutdown"), plan.getInt("revision"));
+            } else if (timerField(field)) {
                 if (!(value instanceof Integer)) throw new PhoneSettingsServer.BadInput();
-                int n = (Integer)value;
-                if ("sleepMinutes".equals(field) ? n != 0 && n != 15 && n != 30 && n != 60 : n < -1 || n > 1439)
-                    throw new PhoneSettingsServer.BadInput();
-                boolean cancel = "sleepMinutes".equals(field) ? n == 0 : n == -1;
-                if (!cancel && !available()) throw new PhoneSettingsServer.Rejected("请先在电视上连接本机 ADB");
-                synchronized (PhonePowerReceiver.class) {
-                    SharedPreferences settings = prefs(c);
-                    SharedPreferences.Editor edit = settings.edit().putString("result", "")
-                        .putLong("revision", settings.getLong("revision", 0) + 1);
-                    if ("sleepMinutes".equals(field)) edit.putLong("once", n == 0 ? 0 : System.currentTimeMillis() + n * 60000L);
-                    else edit.putInt("daily", n);
-                    if (!edit.commit()) throw new IOException("定时未保存");
-                    schedule(c);
-                }
-                message = cancel ? "定时已取消" : "定时已保存到电视";
+                message = save(c, "dailySleepMinute".equals(field), (Integer)value, false, -1);
             } else {
                 if (!Boolean.TRUE.equals(value) || !("standby".equals(field) || "restart".equals(field))) throw new PhoneSettingsServer.BadInput();
                 if (!available()) throw new PhoneSettingsServer.Rejected("请先在电视上连接本机 ADB");
@@ -84,6 +136,10 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         intent.setData(android.net.Uri.parse("quiettv-sleep://alarm/" + at));
         return PendingIntent.getBroadcast(c, 0, intent, flags);
     }
+    // Foreground delivery avoids inexact idle alarm delays. Both paths claim the same timestamp once.
+    static void deliver(Context c, long at) {
+        try { alarm(c, at).send(); } catch (PendingIntent.CanceledException ignored) { /* The system alarm remains. */ }
+    }
     static long nextDaily(Calendar now, int minute) {
         Calendar next = (Calendar)now.clone();
         next.set(Calendar.HOUR_OF_DAY, minute / 60);
@@ -100,16 +156,11 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         if (previous > 0) alarms.cancel(alarm(c, previous));
         Calendar now = Calendar.getInstance();
         if (once > 0 && once <= now.getTimeInMillis()) { once = 0; p.edit().remove("once").apply(); }
-        long at = once;
-        int minute = p.getInt("daily", -1);
-        if (minute >= 0) {
-            long daily = nextDaily(now, minute);
-            at = once == 0 ? daily : Math.min(once, daily);
-        }
-        p.edit().putLong("armed", at).commit();
+        long at = PowerTimer.next(now, once, p.getInt("daily", -1), p.getLong("skipDaily", 0));
+        if (at != previous) p.edit().putLong("armed", at).apply();
         if (at == 0) return;
         PendingIntent alarm = alarm(c, at);
-        if (Build.VERSION.SDK_INT >= 31 && !alarms.canScheduleExactAlarms()) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm);
+        if (Build.VERSION.SDK_INT >= 31 && !exact(c)) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm);
         else if (Build.VERSION.SDK_INT >= 23) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm);
         else if (Build.VERSION.SDK_INT >= 19) alarms.setExact(AlarmManager.RTC_WAKEUP, at, alarm);
         else alarms.set(AlarmManager.RTC_WAKEUP, at, alarm);
@@ -118,13 +169,16 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         Context c = context.getApplicationContext();
         if (!FIRE.equals(intent.getAction())) { schedule(c); return; }
         final long revision;
+        final boolean shutdown;
         synchronized (PhonePowerReceiver.class) {
             long armed = prefs(c).getLong("armed", 0);
             if (armed == 0 || intent.getData() == null || !String.valueOf(armed).equals(intent.getData().getLastPathSegment())) return;
             if (System.currentTimeMillis() < armed) { schedule(c); return; }
-            revision = prefs(c).getLong("revision", 0);
+            PowerTimer timer = read(c);
+            shutdown = timer.shutdown();
+            revision = timer.revision + 1;
             boolean late = System.currentTimeMillis() - armed > TimeUnit.MINUTES.toMillis(15);
-            if (!prefs(c).edit().putLong("armed", 0).putString("result", late ? "定时已过期" : "本次定时结果待核对").commit()) return;
+            if (!prefs(c).edit().putLong("armed", 0).putLong("revision", revision).putString("result", late ? "定时已过期" : "本次定时结果待核对").commit()) return;
             schedule(c);
             if (late) return;
         }
@@ -138,9 +192,17 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
                 SharedPreferences management = c.getSharedPreferences("adb", 0);
                 if (!management.getBoolean("managementPaused", false)) {
                     adb.connect(management.getInt("port", 5555), adb.prepare(), false);
+                    if (shutdown && !supportsShutdown(adb)) {
+                        result = "无法确认支持彻底关机，本次未执行";
+                        return;
+                    }
                     adb.validateUser();
-                    synchronized (PhonePowerReceiver.class) {
-                        if (management.getBoolean("managementPaused", false) || prefs(c).getLong("revision", 0) != revision) return;
+                    if (management.getBoolean("managementPaused", false) || prefs(c).getLong("revision", 0) != revision) return;
+                    if (shutdown) {
+                        result = "关机指令结果待核对";
+                        String output = adb.shell("svc power shutdown");
+                        result = output.trim().isEmpty() ? "已发送关机指令" : "关机未完成，请检查系统权限";
+                    } else {
                         result = "待机指令结果待核对";
                         standby(c, adb);
                         result = "已执行定时待机";

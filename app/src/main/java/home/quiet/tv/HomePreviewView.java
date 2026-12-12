@@ -33,7 +33,11 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     private final TextView title;
     private final boolean chinese,fixedGreeting;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-home-preview");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final HomePreviewCache cache;
     final PreviewSyncState sync=new PreviewSyncState();
     private HomePreviewCache.Scene applied;
@@ -56,7 +60,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         scene=new FrameLayout(context);scene.setPivotX(0);scene.setPivotY(0);scene.setBackgroundColor(Color.BLACK);addView(scene,new FrameLayout.LayoutParams(SCENE_WIDTH,SCENE_HEIGHT));
         startupCover=new View(context);startupCover.setBackgroundColor(Color.BLACK);addView(startupCover,new FrameLayout.LayoutParams(-1,-1));
         backgrounds=new WallpaperController(owner,scene,1,chinese,true);backgrounds.observeDock(this::invalidateDock);
-        typeface=!chinese&&Build.VERSION.SDK_INT>=26?Typeface.createFromAsset(context.getAssets(),"fonts/outfit.ttf"):Typeface.create("sans-serif",Typeface.NORMAL);
+        typeface=!chinese?HomeHeaderView.outfitTypeface(context):Typeface.create("sans-serif",Typeface.NORMAL);
         header=new HomeHeaderView(context,1,chinese,typeface);scene.addView(header,new FrameLayout.LayoutParams(-1,-1));header.buttonBackdrop(backgrounds,scene);
         backgrounds.observeBackdrop(()->header.movie(backgrounds.displayedMovie()));
         title=new TextView(context);title.setTextColor(UiPalette.TEXT);title.setShadowLayer(3,0,1,UiPalette.INK);title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,40);title.setIncludeFontPadding(false);title.setGravity(Gravity.BOTTOM|Gravity.START);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);place(title,820,DockLayout.FEATURED_TITLE_HEIGHT,50,0);
@@ -87,6 +91,11 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
     private void refreshQuote(boolean retry){if(header!=null)header.refreshQuote(active&&!secondScreen&&isShown()&&hasWindowFocus(),retry);}
     void observeMessages(WallpaperController.Message listener){backgrounds.observeMessages(listener);}
     void observePoster(Runnable listener){backgrounds.observePoster(listener);}
+    HolidayOverlay holidayLayer(){
+        HolidayOverlay layer=new HolidayOverlay(getContext(),header);
+        scene.addView(layer,new FrameLayout.LayoutParams(-1,-1));
+        return layer;
+    }
     void observeDockLayout(Runnable listener){dockLayoutChanged=listener;listener.run();}
     int availablePinnedCount(){return applied==null?-1:applied.ids.size();}
     int maximumDockScale(){
@@ -115,6 +124,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         band.setVisibility(!secondScreen&&settings.showHomeApps()?VISIBLE:GONE);
         updateTopShelfDemo(settings);
         if(applied!=null)renderAppearance(applied);
+        header.previewWeather(mediaPreview==null?media.weather:previewWeather);
         header.previewControlVisibility((String)appearancePreview.get("quick-control-visibility"));header.previewClockStyle((String)appearancePreview.get("clock-style"));header.updateClock(fixedGreeting);WeatherStore weather=new WeatherStore(getContext());WeatherData data=weather.enabled()?weather.cached(chinese):null;header.weather(data!=null&&data.usable(System.currentTimeMillis())?data:null);header.movie(backgrounds.displayedMovie());refreshQuote(false);
         android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getContext().getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo network=manager==null?null:manager.getActiveNetworkInfo();
         TextView pill=null;for(int i=0;i<header.buttonIds.size();i++)if("network".equals(header.buttonIds.get(i)))pill=header.pills.get(i);if(pill!=null){boolean connected=network!=null&&network.isConnected();int icon=R.drawable.ic_wifi_off;String label=chinese?"Wi-Fi 未连接":"Wi-Fi offline";
@@ -234,7 +244,7 @@ final class HomePreviewView extends FrameLayout implements SharedPreferences.OnS
         glassPreview=draft;
         backgrounds.previewGlass(draft);
         if(dockSurface!=null)dockSurface.previewGlass(draft);
-        for(TextView pill:header.pills)previewGlass(pill,draft);
+        header.previewGlass(draft);
         for(int i=0;i<band.getChildCount();i++){
             View child=band.getChildAt(i);
             previewGlass(child,draft);

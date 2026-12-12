@@ -68,6 +68,15 @@ final class DesktopFirstSetup {
             if(controller.component(name,true) && !ProxyContract.isPackage(candidate.component.getPackageName())
                     && (chooser(home)||home.isOwn(context)||name.equals(home.actual)))result.add(candidate);
         }
+        String preferred=guard.preferredPrivateHome();
+        if(!preferred.isEmpty()){
+            for(int i=0;i<result.size();i++){
+                if(preferred.equals(result.get(i).component.flattenToString())){
+                    if(i>0)result.add(0,result.remove(i));
+                    break;
+                }
+            }
+        }
         return result;
     }
 
@@ -89,21 +98,29 @@ final class DesktopFirstSetup {
         }
         boolean systemFallback=MaintenanceHelpActivity.hasFallbackHomeSettings(context);
         boolean stockDisabled=choices.length()==0 && guard.hasDisabledSystemHome();
-        return plan(home.resolved,own,recorded,choices,BuildConfig.DECLARES_HOME,system,systemFallback,connected,writable,stockDisabled);
+        return plan(home.resolved,own,recorded,choices,BuildConfig.DECLARES_HOME,system,systemFallback,connected,writable,stockDisabled,guard.preferredPrivateHome());
     }
 
     static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
                            boolean system,boolean connected,boolean writable)throws Exception{
-        return plan(resolved,own,recorded,choices,declaresHome,system,false,connected,writable,false);
+        return plan(resolved,own,recorded,choices,declaresHome,system,false,connected,writable,false,"");
     }
 
     static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
                            boolean system,boolean systemFallback,boolean connected,boolean writable,boolean stockDisabled)throws Exception{
+        return plan(resolved,own,recorded,choices,declaresHome,system,systemFallback,connected,writable,stockDisabled,"");
+    }
+
+    static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
+                           boolean system,boolean systemFallback,boolean connected,boolean writable,boolean stockDisabled,
+                           String preferredPrivateHome)throws Exception{
         JSONArray actions=new JSONArray();
         String selected="",label="";
+        boolean preferredInChoices=false;
         for(int i=0;i<choices.length();i++){
             JSONObject choice=choices.getJSONObject(i);
             String name=choice.getString("component");
+            if(name.equals(preferredPrivateHome))preferredInChoices=true;
             if(name.equals(recorded)||recorded.isEmpty()&&name.equals(resolved)){
                 selected=name;label=choice.getString("label");
             }
@@ -134,6 +151,7 @@ final class DesktopFirstSetup {
         JSONObject result=new JSONObject().put("resolved",resolved).put("chooser",isChooser(resolved))
                 .put("recorded",recorded).put("original",selected).put("label",label).put("choices",choices)
                 .put("actions",actions).put("connected",connected).put("writable",writable).put("stockDisabled",stockDisabled);
+        if(preferredInChoices)result.put("preferredOriginal",preferredPrivateHome);
         return result.put("revision",PhoneSettingsState.revision(result));
     }
 }

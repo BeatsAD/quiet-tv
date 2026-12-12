@@ -109,6 +109,8 @@ final class SetupOperations {
             if(!app.installed){ticket.check();progress.changed("正在恢复原桌面安装");operations.perform(adb,app,AppOperations.Action.RESTORE,id,ticket,true);store.result(id,pkg,"RESTORE","已核对安装");app=repository.find(adb,pkg);}
             if(app==null || !app.installed)throw new IOException("原桌面安装未恢复");
             if(!app.enabled){ticket.check();progress.changed("正在启用原桌面");operations.perform(adb,app,AppOperations.Action.ENABLE,id,ticket,true);store.result(id,pkg,"ENABLE","已核对启用");}
+            ticket.check();progress.changed("正在还原开机进入设置");
+            if(HomeController.restoreTclBootLauncher(adb,store))store.result(id,pkg,"TCL_BOOT","已还原开机进入设置并回读确认");
             ticket.check();progress.changed("正在切回原桌面");home.switchToOriginal(adb,original);store.result(id,pkg,"HOME","已核对默认桌面");store.end(id,"complete");
         }catch(Exception e){if(begun)store.end(id,"incomplete");throw e;}
         finally{AppOperations.end();}

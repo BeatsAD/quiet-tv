@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
 
 /** Refract the preview's existing wallpaper frame below the foreground. */
-export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brightness:number;blur:number;suspended:boolean;surface?:'dock'|'control'|'empty'}){
+export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brightness:number;blur:number;suspended:boolean;surface?:'dock'|'control'|'card'}){
   const ref=useRef<HTMLCanvasElement>(null);
   useEffect(()=>{
     const control=surface==='control';
@@ -85,7 +85,7 @@ export function LiquidGlassLens({brightness,blur,suspended,surface='dock'}:{brig
         const x=Math.max(0,Math.min(1,(y-55)/90)),t=x*x*(3-2*x);
         const knee=control?81:135;
         const target=y-excess*excess/(excess+knee);
-        const gain=y<1 ? 1 : (surface==='empty' ? .76*target+10 : target)/y;
+        const gain=y<1 ? 1 : (surface==='card' ? .76*target+10 : target)/y;
         const edge=1-excess*excess/(excess+(control ? 120 : 175))/Math.max(1,y);
         host.style.setProperty('--glass-edge',`brightness(${edge}) saturate(${1/edge})`);
         host.style.setProperty('--glass-filter',

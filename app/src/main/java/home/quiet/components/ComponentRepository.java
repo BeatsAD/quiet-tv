@@ -33,7 +33,11 @@ public final class ComponentRepository {
     private static ComponentRepository instance;
     public static synchronized ComponentRepository get(Context context){if(instance==null)instance=new ComponentRepository(context);return instance;}
     private final Context context;private final String target;private final File root;private final SharedPreferences preferences;
-    private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-components");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final Set<Listener> listeners=new CopyOnWriteArraySet<>();private final Map<String,State> states=new HashMap<>();
     private final Map<String,File> ready=new HashMap<>();private final Map<String,ComponentManifest.Artifact> installed=new HashMap<>();
     private final Map<File,Integer> resourceUsers=new HashMap<>();

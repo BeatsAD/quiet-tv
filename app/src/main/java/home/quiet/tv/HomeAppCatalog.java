@@ -39,19 +39,29 @@ final class HomeAppCatalog {
         }
         return result;
     }
+    private static volatile JSONObject cachedLauncherConfig;
+    private static JSONObject launcherConfig(Context context){
+        JSONObject current=cachedLauncherConfig;
+        if(current!=null)return current;
+        synchronized(HomeAppCatalog.class){
+            if(cachedLauncherConfig!=null)return cachedLauncherConfig;
+            try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
+                cachedLauncherConfig=new JSONObject(out.toString("UTF-8"));
+                return cachedLauncherConfig;
+            }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+        }
+    }
     ArrayList<Entry> load(List<String> pinned,boolean hiddenApps){
-        JSONObject config;
-        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
-            config=new JSONObject(out.toString("UTF-8"));
-        }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+        JSONObject config=launcherConfig(context);
         HashSet<String> hidden=new HashSet<>();JSONArray values=config.optJSONArray("hidden");
         if(values!=null)for(int i=0;i<values.length();i++)hidden.add(values.optString(i));
         PackageManager pm=context.getPackageManager();LinkedHashMap<String,ResolveInfo> choices=launchable();
         Set<String> childHidden=new ChildModeStore(context).hiddenPackages(choices.keySet()),ordinaryHidden=new HomeVisibilityStore(context).hiddenPackages();
         for(Iterator<String> ids=choices.keySet().iterator();ids.hasNext();){String id=ids.next();if(childHidden.contains(id) || ordinaryHidden.contains(id)!=hiddenApps || !hiddenApps&&hidden.contains(id)&&!pinned.contains(id))ids.remove();}
         ArrayList<Entry> result=new ArrayList<>();
-        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),new AppNameStore(context).display(choice.getKey(),choice.getValue().loadLabel(pm).toString()),choice.getValue()));
+        AppNameStore names=new AppNameStore(context);
+        for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),names.display(choice.getKey(),choice.getValue().loadLabel(pm).toString()),choice.getValue()));
         Collator collator=Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
         Collections.sort(result,(a,b)->{int compared=collator.compare(a.label,b.label);return compared!=0?compared:a.id.compareTo(b.id);});
         boolean chinese=!"en".equals(config.optString("language","zh"));

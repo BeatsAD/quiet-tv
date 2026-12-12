@@ -223,6 +223,7 @@ final class AppListPanel extends ManagementPanel {
         if(reading)busy=false;
         reading=false;
         updateRefresh();
+        artworkCache.evictAll();
         super.onStop();
     }
     private void closeAppDialogs(){
@@ -578,15 +579,21 @@ final class AppListPanel extends ManagementPanel {
         String title=action==AppOperations.Action.UNINSTALL?"卸载应用":action.label;
         addAction(actions,title,glyph,()->confirmOperation(app,action));
     }
-    private boolean canHide(AppRepository.App app){return operations.hidingProtection(app).isEmpty()&&new ChildModeStore(this).eligible(app.pkg)&&AppCoverPolicy.allowed(this,app.pkg);}
+    private boolean canHide(AppRepository.App app){
+        return new HomeVisibilityStore(this).canHide(app.pkg,app.installed,app.enabled,new HomeAppCatalog(this).find(app.pkg)!=null,new ChildModeStore(this).hidden(app.pkg));
+    }
+    private String hideProblem(AppRepository.App app){
+        return new HomeVisibilityStore(this).hideProblem(app.pkg,app.installed,app.enabled,new HomeAppCatalog(this).find(app.pkg)!=null,new ChildModeStore(this).hidden(app.pkg));
+    }
     private void confirmHideApp(AppRepository.App app){
         if(busy)return;
-        if(!canHide(app)||new ChildModeStore(this).hidden(app.pkg)){error("此应用必须保留或已不可用");return;}
+        String problem=hideProblem(app);
+        if(!problem.isEmpty()){error(problem);return;}
         Sheet sheet=settingsSheet("隐藏应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,AppActionConfirmationUi.HIDE,false);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         Button confirm=sheet.action("确认隐藏",()->{
             if(!active||busy)return;busy=true;sheetBusy(sheet,true);
             worker.execute(()->{
-                String failure=null;try{if(!active||!canHide(app)||new ChildModeStore(this).hidden(app.pkg))throw new java.io.IOException("应用状态已变化，请刷新后重试");if(!new HomeVisibilityStore(this).hide(app.pkg))throw new java.io.IOException("保存失败，请重试");}catch(Exception error){failure=error.getMessage()==null?"隐藏未完成，请重试":error.getMessage();}
+                String failure=null;try{String currentProblem=hideProblem(app);if(!active||!currentProblem.isEmpty())throw new java.io.IOException("应用状态已变化，请刷新后重试");if(!new HomeVisibilityStore(this).hide(app.pkg))throw new java.io.IOException("保存失败，请重试");}catch(Exception error){failure=error.getMessage()==null?"隐藏未完成，请重试":error.getMessage();}
                 String error=failure;ui(()->{busy=false;if(!active)return;sheetBusy(sheet,false);if(error==null){sheet.dialog.dismiss();applyFilter();focusList(true);success("已隐藏，可在隐藏应用中恢复");}else inlineFailure(sheet,new java.io.IOException(error));});
             });
         });AppActionConfirmationUi.actions(activity,sheet.delegate,cancel,confirm,false);sheet.show(cancel);
@@ -714,7 +721,7 @@ final class AppListPanel extends ManagementPanel {
             String pkg=value.pkg;
             Runnable decode=()->{
                 Bitmap ready=null;
-                try{ready=AppArtwork.thumbnail(activity,pkg,value.icon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
+                try{Drawable sourceIcon=value.icon!=null?value.icon:repository.loadIcon(value);ready=AppArtwork.thumbnail(activity,pkg,sourceIcon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
                 catch(RuntimeException|OutOfMemoryError unavailable){}
                 Bitmap bitmap=ready;
                 activity.runOnUiThread(()->{

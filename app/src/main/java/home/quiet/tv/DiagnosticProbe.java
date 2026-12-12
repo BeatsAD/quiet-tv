@@ -122,9 +122,9 @@ final class DiagnosticProbe {
     static void failure(String event){if(allow("resource.failure",30000))sample("failure_"+event);}
     static void trim(int level){observed("diagnostic.memory","trimLevel="+level);if(allow("resource.trim",30000))sample("trim");}
 
-    static synchronized void startPreviewMemory(){startMemoryWindow(false,-1);}
+    static synchronized void startPreviewMemory(){if(active())startMemoryWindow(false,-1);}
     private static void startMemoryWindow(boolean wake,long standby){
-        if(context==null||!DiagnosticLog.recording())return;
+        if(context==null||!DiagnosticLog.recording()||(!wake&&!active()))return;
         int epoch=DiagnosticLog.recordingEpoch();
         long now=SystemClock.elapsedRealtime();
         MemoryWindow previous=memoryWindow;

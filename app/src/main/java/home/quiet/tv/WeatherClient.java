@@ -140,9 +140,13 @@ final class WeatherClient {
         if (metadata != null) data.put("attributions", metadata.optJSONArray("attributions"));
         return new WeatherData(data,System.currentTimeMillis(),source);
     }
-    private WeatherData uapiCoordinates(WeatherRegions.Region point,String source,boolean chinese)throws IOException,JSONException{
-        for(WeatherRegions.Region candidate:districts("lat="+decimal(point.latitude)+"&lng="+decimal(point.longitude)+"&country=CN&limit=5"))if(!candidate.adcode.isEmpty())return uapiWeather(candidate,source,chinese);
+    private WeatherRegions.Region uapiDistrict(double latitude,double longitude)throws IOException,JSONException{
+        for(WeatherRegions.Region candidate:districts("lat="+decimal(latitude)+"&lng="+decimal(longitude)+"&country=CN&limit=5"))
+            if(!candidate.adcode.isEmpty())return candidate;
         throw new ApiException(404,0);
+    }
+    private WeatherData uapiCoordinates(WeatherRegions.Region point,String source,boolean chinese)throws IOException,JSONException{
+        return uapiWeather(uapiDistrict(point.latitude,point.longitude),source,chinese);
     }
     private WeatherData uapiWeather(WeatherRegions.Region place,String source,boolean chinese)throws IOException,JSONException{
         String adcode=place==null?"":place.adcode;
@@ -152,6 +156,27 @@ final class WeatherClient {
         response.put("provider","uapi");String district=response.optString("district","");if(!district.isEmpty())response.put("city",district);
         if(place!=null){response.put("city",place.name).put("placeCode",place.code);if(place.located())response.put("latitude",place.latitude).put("longitude",place.longitude);}
         WeatherAtmosphere.uapi(response).write(response);return new WeatherData(response,System.currentTimeMillis(),source);
+    }
+    WeatherForecast forecast(WeatherData current,String provider,boolean chinese)throws IOException,JSONException{
+        checkInterrupted();
+        boolean meteo="openmeteo".equals(provider);
+        JSONObject response;
+        if(meteo){
+            if(!WeatherRegions.coordinates(current.latitude,current.longitude))throw new ApiException(404,0);
+            response=get("openmeteo","/v1/forecast?latitude="+decimal(current.latitude)+"&longitude="+decimal(current.longitude)
+                +"&daily=weather_code,temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=auto&forecast_days=2&cell_selection=nearest");
+            WeatherRegions.Region point=new WeatherRegions.Region(current.placeCode,current.city,current.province,"","",2,
+                current.latitude,current.longitude,current.adcode,"");
+            checkPosition(response,"latitude","longitude",point);
+        }else{
+            String code=current.adcode;
+            if(code.isEmpty()&&WeatherRegions.coordinates(current.latitude,current.longitude))
+                code=uapiDistrict(current.latitude,current.longitude).adcode;
+            if(!code.matches("[0-9]{6}"))throw new ApiException(404,0);
+            response=get("uapi","/misc/weather?lang="+(chinese?"zh":"en")+"&adcode="+code+"&forecast=true");
+            if(!code.equals(response.optString("adcode")))throw new JSONException("Forecast region mismatch");
+        }
+        return WeatherForecast.parse(response,meteo,chinese,System.currentTimeMillis());
     }
     private WeatherData openMeteo(WeatherRegions.Region place,String source,boolean chinese)throws IOException,JSONException{
         JSONObject response=get("openmeteo","/v1/forecast?latitude="+decimal(place.latitude)+"&longitude="+decimal(place.longitude)+"&current=temperature_2m,weather_code,is_day,cloud_cover,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,precipitation&temperature_unit=celsius&wind_speed_unit=ms&precipitation_unit=mm&timeformat=unixtime&forecast_days=1&cell_selection=nearest");

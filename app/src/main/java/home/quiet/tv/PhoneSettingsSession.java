@@ -13,7 +13,11 @@ final class PhoneSettingsSession {
     private static final int PORT=8766;
     private static PhoneSettingsSession instance;
     static synchronized PhoneSettingsSession get(Context context){if(instance==null)instance=new PhoneSettingsSession(context.getApplicationContext());return instance;}
-    private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-phone-session"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final PhonePairing pairing;
     private final Set<BrowserBackend> browserBackends=new CopyOnWriteArraySet<>();private volatile String offeredFile="";
     private final PhoneSettingsTasks tasks=new PhoneSettingsTasks();
@@ -222,7 +226,7 @@ final class PhoneSettingsSession {
             if(current==null)return;
             if(current.isClosed()||!current.host().equals(lanOrLoopbackAddress())){start();return;}
             current.state();
-            main.post(()->{main.removeCallbacks(check);if(server==current)main.postDelayed(check,5000);});
+            main.post(()->{main.removeCallbacks(check);if(server==current)main.postDelayed(check,60000);});
         }finally{checkPending.set(false);}
     }
     private <T>T onMain(Callable<T> operation)throws IOException {
@@ -239,12 +243,18 @@ final class PhoneSettingsSession {
             return new JSONObject().put("revision",revision.toString()).put("keySounds",desktop.keySounds()).put("brightness",desktop.homeWallpaperBrightness()).put("greeting",desktop.greetingText(fallback)).put("wallpaper",catalog.current).put("wallpapers",library);
         }catch(JSONException|java.security.NoSuchAlgorithmException error){throw new IOException("设置读取失败",error);}
     }}}
-    private byte[] currentBackground()throws IOException{
+    private byte[] cachedBgBytes;
+    private String cachedBgKey="";
+    private long cachedBgAt;
+    private synchronized byte[] currentBackground()throws IOException{
+        long now=SystemClock.uptimeMillis();
+        String key=HomeActivity.staticWeatherPreviewKey();
+        if(cachedBgBytes!=null&&now-cachedBgAt<10000L&&key.equals(cachedBgKey))return cachedBgBytes;
         CountDownLatch done=new CountDownLatch(1);java.util.concurrent.atomic.AtomicReference<Bitmap> captured=new java.util.concurrent.atomic.AtomicReference<>();java.util.concurrent.atomic.AtomicBoolean waiting=new java.util.concurrent.atomic.AtomicBoolean(true);
         main.post(()->{try{HomeActivity.capturePhoneBackground(image->{synchronized(waiting){if(waiting.get())captured.set(image);else if(image!=null)image.recycle();done.countDown();}});}catch(RuntimeException|OutOfMemoryError unavailable){done.countDown();}});
         try{done.await(3,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}finally{synchronized(waiting){waiting.set(false);}}
         Bitmap image=captured.get();if(Thread.currentThread().isInterrupted()){if(image!=null)image.recycle();throw new IOException("背景预览已中断");}if(image==null)throw new IOException("电视当前背景暂不可用，请返回 QuietTV 桌面后重试");
-        try{ByteArrayOutputStream output=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");return output.toByteArray();}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
+        try{ByteArrayOutputStream output=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");cachedBgBytes=output.toByteArray();cachedBgAt=SystemClock.uptimeMillis();cachedBgKey=key;return cachedBgBytes;}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
     }
     private final class BrowserBackend implements PhoneSettingsServer.Backend {
         private final PhoneSettingsConfiguration configuration;private final PhoneSettingsState protocol;
@@ -259,6 +269,7 @@ final class PhoneSettingsSession {
         public PhoneSettingsServer.Download download(String route)throws IOException{return configuration.download(route);}
         public JSONObject about(boolean runtime)throws IOException{return configuration.about(runtime);}
         public JSONObject places(String query)throws IOException{return configuration.places(query);}
+        public JSONObject holidayDate(JSONObject form)throws IOException{return configuration.holidayDate(form);}
         public JSONObject parent(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.parent(value,active);}
         public JSONObject connectMovieWall(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.connectMovieWall(value,active);}
         public JSONObject task(String id)throws IOException{return configuration.task(id);}

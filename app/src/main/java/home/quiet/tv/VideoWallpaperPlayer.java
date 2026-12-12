@@ -19,8 +19,9 @@ import java.util.concurrent.Executors;
 /** One playback Looper owns the decoder; each output acknowledges detachment separately. */
 final class VideoWallpaperPlayer {
     interface Snapshot {void ready(Bitmap image);}
-    interface Listener {void ready();void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
+    interface Listener {void ready();default void looped(){}void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
     interface PlaybackEvents {
+        default void looped(){}
         void ready();void failed(Failure reason);void size(int width,int height,float pixelRatio);
         default void softwareDecoderAvailable(boolean available){}
         default void retrySoftware(){failed(Failure.DECODE);}
@@ -50,12 +51,16 @@ final class VideoWallpaperPlayer {
     private static final String TAG="QuietTVWallpaper";
     private final Activity activity;
     private final String diagnosticScope;
-    private boolean compositeOutput,progressiveBlur,focusPaused;
+    private boolean compositeOutput,progressiveBlur,focusPaused,overlayPaused,pauseOnFocusLoss=true;
     private int progressiveStrength;
     private File sourceFile;
     private final FrameLayout host,frame;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService copies=Executors.newSingleThreadExecutor();
+    private final ExecutorService copies=createCopyWorker();
+    private static ExecutorService createCopyWorker(){
+        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-video-copy");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private static final Handler worker=playbackWorker();
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){screenChanged(Intent.ACTION_SCREEN_OFF.equals(i.getAction()));}};
     private Runnable stopDisplayObserver;
@@ -154,7 +159,20 @@ final class VideoWallpaperPlayer {
         screenOff=!interactive();start();if(target!=null)firstFrame(target);
         if(target!=null&&!rendered&&outputAllowed()){main.removeCallbacks(timeout);main.postDelayed(timeout,8000);}
     }
-    private void windowFocusChanged(boolean focused){if(progressiveBlur){if(!focused&&enabled&&!paused){focusPaused=true;setPaused(true);}else if(focused&&focusPaused){focusPaused=false;setPaused(false);}}if(focused)resumeOutput();if(enabled)diagnosticState(focused?"focus_gain":"focus_loss");}
+    void setPauseOnFocusLoss(boolean enabled){pauseOnFocusLoss=enabled;}
+    void setOverlayPaused(boolean value){
+        if(overlayPaused==value)return;
+        overlayPaused=value;
+        setPaused(value);
+    }
+    private void windowFocusChanged(boolean focused){
+        if(pauseOnFocusLoss){
+            if(!focused&&enabled&&!paused){focusPaused=true;setPaused(true);}
+            else if(focused&&focusPaused&&!overlayPaused){focusPaused=false;setPaused(false);}
+        }
+        if(focused&&!overlayPaused)resumeOutput();
+        if(enabled)diagnosticState(focused?"focus_gain":"focus_loss");
+    }
     @android.annotation.TargetApi(20) private static final class Api20 {
         static int state(Activity activity){return activity.getWindowManager().getDefaultDisplay().getState();}
         static Runnable observe(Activity activity,Handler handler,Runnable changed){
@@ -210,6 +228,15 @@ final class VideoWallpaperPlayer {
     boolean requested(String id){return enabled&&!releaseBlocked()&&entry!=null&&entry.id.equals(id);}
     boolean ready(){return rendered;}
     boolean visible(){return enabled&&frame.getVisibility()==View.VISIBLE;}
+    private volatile boolean reportLoop;
+    void reportLoop(boolean enabled){
+        if(!BuildConfig.LEGACY_19||reportLoop==enabled)return;
+        reportLoop=enabled;
+        final int request=generation;
+        worker.post(()->{
+            if(request==generation&&decoder!=null&&decoder.owner==owner)decoder.player.reportLoop(enabled);
+        });
+    }
     void setPaused(boolean value){
         paused=value;final int request=generation;final String diagnosticContext=context(request);
         if(!value)screenOff=!interactive();
@@ -383,7 +410,7 @@ final class VideoWallpaperPlayer {
             detached();
             // Wait only for this output's detachment, not the global decoder retirement queue.
             try{
-                if(!outputId.retire().await(3,TimeUnit.SECONDS))DiagnosticLog.info("wallpaper.video.detach_timeout","surface destroyed before detachment confirmed");
+                if(!outputId.retire().await(400,TimeUnit.MILLISECONDS))DiagnosticLog.info("wallpaper.video.detach_timeout","surface destroyed before detachment confirmed");
             }catch(InterruptedException e){Thread.currentThread().interrupt();}
         }
         private void surfaceEvent(String phase){DiagnosticLog.info("wallpaper.video.surface",context(request)+outputEvidence+" epoch="+epoch+" phase="+phase+" view="+view.getWidth()+"x"+view.getHeight()+" holder="+surfaceWidth+"x"+surfaceHeight+" evidence=holder_callback_not_buffer_or_presentation");}
@@ -457,6 +484,9 @@ final class VideoWallpaperPlayer {
                     if(next.textureOutput)surfaceLifecycle("surface_created",next.outputEvidence);
                     if(output==null||!output.isValid()){DiagnosticLog.info("wallpaper.video.output_failed",diagnosticContext+" reason=invalid_surface");main.post(()->fail(request,Failure.OUTPUT));return;}
                     WallpaperPlayback player=new WallpaperPlayback(activity.getApplicationContext(),worker,output,file,selected,diagnosticContext,new PlaybackEvents(){
+                        @Override public void looped(){main.post(()->{
+                            if(current(next,request)&&listener!=null)listener.looped();
+                        });}
                         @Override public void ready(){main.post(()->{if(current(next,request)){next.started=true;firstFrame(next);}});}
                         @Override public void failed(Failure reason){main.post(()->fail(request,reason));}
                         @Override public void retrying(){main.post(()->{
@@ -469,7 +499,7 @@ final class VideoWallpaperPlayer {
                     });
                     decoder=new Decoder(owner,next.outputId,detached,player,output,next.textureOutput,diagnosticContext,next.outputEvidence);
                     main.post(()->{if(current(next,request)&&!paused){main.removeCallbacks(timeout);main.postDelayed(timeout,8000);}});
-                    player.setVolume(volume);player.setPaused(paused);player.prepare();
+                    player.setVolume(volume);player.setPaused(paused);player.reportLoop(reportLoop);player.prepare();
                 }catch(IOException|RuntimeException e){DiagnosticLog.error("wallpaper.video.prepare_failed",diagnosticContext+" "+VideoDiagnostics.failureDetails(e),e);main.post(()->fail(request,e instanceof IOException?Failure.FILE:Failure.DECODE));}
                 finally{if(decoder==null){detached.countDown();if(next.textureOutput&&output!=null)releaseSurface(output,next.outputEvidence);}done.run();}
             });
@@ -529,10 +559,16 @@ final class VideoWallpaperPlayer {
         Decoder old=decoder;decoder=null;
         if(old==null){completed.run();return;}
         releasingSince=SystemClock.elapsedRealtime();
-        Runnable retired=()->{old.detached.countDown();try{if(old.ownsOutput)releaseSurface(old.output,old.outputEvidence);}finally{DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=release_complete");releasingSince=-1;completed.run();}};
+        final java.util.concurrent.atomic.AtomicBoolean finished=new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable retired=()->{
+            if(!finished.compareAndSet(false,true))return;
+            old.detached.countDown();
+            try{if(old.ownsOutput)releaseSurface(old.output,old.outputEvidence);}
+            finally{DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=release_complete");releasingSince=-1;completed.run();}
+        };
         // A failed release must not be treated as acknowledgement of Surface ownership.
         try{boolean acknowledged=old.player.detachOutput();if(acknowledged)old.detached.countDown();DiagnosticLog.info("wallpaper.video.detach",old.context+" phase=detach_result acknowledged="+acknowledged);old.player.release(retired);}
-        catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.release_failed",old.context+" "+VideoDiagnostics.failureDetails(e),e);}
+        catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.release_failed",old.context+" "+VideoDiagnostics.failureDetails(e),e);retired.run();}
     }
     private static void releaseSurface(Surface surface,String outputEvidence){
         surface.release();

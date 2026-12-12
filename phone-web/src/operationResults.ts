@@ -5,12 +5,14 @@ export const resultFields=new Set(['wallpaper','saverMedia','greeting','cityCode
 const labels:Record<string,Record<string,string>>={
   appFolders:{enable:'应用文件夹',create:'新建文件夹',createMove:'移到文件夹',rename:'重命名',move:'移到文件夹',remove:'移出文件夹',earlier:'前移',later:'后移',pin:'显示在首页',unpin:'移除首页位置',delete:'删除文件夹'},
   catalog:{renameMedia:'重命名'},apps:{renameApp:'重命名',refresh:'刷新应用列表',open:'打开应用',restoreCover:'恢复默认封面',boot:'设置开机应用',hide:'隐藏应用',show:'恢复应用显示',dockAdd:'添加到首页',dockRemove:'移除首页位置',UNINSTALL:'卸载应用',systemUninstall:'卸载应用',DISABLE:'停用应用',ENABLE:'启用应用',RESTORE:'恢复应用'},
-  wallpaper:{weatherComponent:'应用天气壁纸',removeMedia:'删除素材',builtinMediaVisible:'更新默认素材',dailyRefresh:'刷新壁纸',dailySource:'切换壁纸来源',wallpaper:'应用壁纸'},screensaver:{saverMedia:'应用屏保素材',builtinMediaVisible:'更新默认素材'},greeting:{greeting:'保存问候语'},
+  wallpaper:{weatherComponent:'应用天气壁纸',wallRotationIds:'应用壁纸',removeMedia:'删除素材',builtinMediaVisible:'更新默认素材',dailyRefresh:'刷新壁纸',dailySource:'切换壁纸来源',wallpaper:'应用壁纸'},screensaver:{saverRotationIds:'应用屏保',saverImageSeconds:'设置图片轮换间隔',saverMedia:'应用屏保素材',builtinMediaVisible:'更新默认素材'},greeting:{greeting:'保存问候语'},
   quick:{quickControls:'保存快捷控制',reset:'恢复默认快捷控制',run:'发送电视操作'},buttons:{homeButtons:'保存首页按钮'},dock:{dockApps:'保存 Dock 应用',gridOrder:'保存应用顺序'},
-  child:{rule:'保存儿童设置',grant:'追加使用时间',permission:'打开计时授权',quizNow:'发送答题请求'},quiz:{quizSettings:'保存答题设置',quizAppSettings:'保存答题设置',selectedCustomIds:'保存所选题目',question:'保存题目',deleteQuestion:'删除题目'},
+  child:{rule:'保存儿童设置',restartSingle:'重新开始单次观看',grant:'追加使用时间',permission:'打开计时授权',quizNow:'发送答题请求'},quiz:{quizSettings:'保存答题设置',quizAppSettings:'保存答题设置',selectedCustomIds:'保存所选题目',question:'保存题目',deleteQuestion:'删除题目'},
+  holiday:{enabled:'更新节日祝福',simple:'更新简洁效果',minute:'保存播放时间',builtin:'更新内置节日',save:'保存节日',delete:'删除节日',preview:'节日预览'},
   memos:{save:'保存备忘录',remove:'删除备忘录',toggle:'更新备忘录'},files:{receive:'保存文件',remove:'删除文件',wallpaper:'应用壁纸',install:'安装应用',permission:'打开目录授权'},
   backup:{remove:'删除备份',create:'创建备份',export:'导出备份',prepareFromFile:'校验备份',admit:'导入备份',restore:'恢复备份',retry:'重新读取恢复记录'},
-  weather:{refresh:'刷新天气',cityCode:'保存天气城市'},diagnostics:{recording:'记录诊断日志',export:'下载日志',exportInputs:'下载信号源诊断包'},management:{connect:'连接 ADB',disconnect:'断开 ADB',check:'检查 ADB 状态'},
+  weather:{refresh:'刷新天气',cityCode:'保存天气城市'},diagnostics:{recording:'记录诊断日志',export:'下载日志',exportInputs:'下载信号源诊断包'},management:{connect:'连接 ADB',disconnect:'断开 ADB',check:'检查 ADB 状态',developerSettings:'打开开发者选项'},
+  power:{timer:'设置定时',standby:'电视待机',restart:'重启电视'},
   bootAds:{check:'检查广告设置',apply:'应用广告设置',restore:'恢复广告设置'},
   systemSettings:{open:'打开电视系统设置',next:'尝试其他打开方式',detect:'重新检测入口',remember:'保存电视系统设置入口',tryEntry:'测试电视入口',openCandidate:'试开所选入口',confirmEntry:'保存当前入口',resetEntry:'恢复默认入口顺序'},
   cache:{clear:'清除缓存'},
@@ -20,7 +22,7 @@ const labels:Record<string,Record<string,string>>={
 };
 export function operationLabel(domain:string,field:string,metadata:Metadata|null){return labels[domain]?.[field]||metadata?.fields[field]?.title||'保存设置';}
 export function quietResult(domain:string,field:string,value:Value){return domain==='icons'||domain==='uploads'||domain==='files'&&field==='browse'||domain==='memos'&&field==='toggle'||domain==='backup'&&field==='automatic'||domain==='quiz'&&field==='quizApp'||domain==='inputs'&&field==='setDefault'||domain==='child'&&field==='rule'&&['enabled','locked'].includes(String((value as Record<string,unknown>)?.field));}
-export function requiresTask(domain:string,field:string){return domain==='inputs'&&field==='autoEnter'||domain==='desktopSwitch'||domain==='bootAds'||domain==='guard'&&['pause','restore'].includes(field)||domain==='apps'&&field!=='renameApp'||domain==='wallpaper'&&['dailyRefresh','dailySource'].includes(field)||domain==='weather'&&field==='refresh'||domain==='backup'&&['create','export','prepareFromFile','admit','remove'].includes(field)||domain==='diagnostics'&&['export','exportInputs'].includes(field)||domain==='files'&&['receive','wallpaper','install'].includes(field);}
+export function requiresTask(domain:string,field:string){return domain==='holiday'&&field==='preview'||domain==='inputs'&&field==='autoEnter'||domain==='desktopSwitch'||domain==='bootAds'||domain==='guard'&&['pause','restore'].includes(field)||domain==='apps'&&field!=='renameApp'||domain==='wallpaper'&&['dailyRefresh','dailySource'].includes(field)||domain==='weather'&&field==='refresh'||domain==='backup'&&['create','export','prepareFromFile','admit','remove'].includes(field)||domain==='diagnostics'&&['export','exportInputs'].includes(field)||domain==='files'&&['receive','wallpaper','install'].includes(field);}
 export function completedNotice(label:string,operation?:Record<string,unknown>,domain='',field=''):OperationNotice{
   const detail=typeof operation?.message==='string'?operation.message:undefined;
   if(domain==='apps'&&field==='renameApp'&&operation?.persisted!==true||domain==='catalog'&&field==='renameMedia'&&operation?.renamed!==true)return {kind:'info',title:'名称保存结果待核对'};
@@ -37,6 +39,7 @@ export function taskNotice(label:string,task:Task):OperationNotice|null{
   if(task.state==='cancelled')return {kind:'info',title:'操作已取消',detail:task.message};
   if(task.state!=='completed')return null;
   if(task.domain==='bootAds')return {kind:'success',title:task.kind==='apply'?'广告设置已应用':task.kind==='restore'?'已恢复原设置':'已检查广告设置',detail:task.message};
+  if(task.domain==='holiday'&&task.kind==='open')return {kind:'info',title:'电视已接受预览'};
   if(task.domain==='apps'&&task.kind==='open')return {kind:'info',title:'打开请求已发送',detail:task.message};
   if(task.result?.download)return {kind:'success',title:'文件已生成',detail:'可下载到手机'};
   if(task.result?.draftId)return {kind:'success',title:'备份检查通过',detail:'打开详情即可查看并保存'};

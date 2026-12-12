@@ -44,6 +44,19 @@ final class DesktopMediaLibrary {
     };
     private ManagementUi.Sheet removeSheet;
     private LinearLayout libraryHeading;
+    private ScrollView pickerViewport;
+    private final List<Thumbnail> pickerThumbnails=new ArrayList<>();
+    private Runnable openPicker;
+    private Button multi;
+    void onMulti(Runnable open){openPicker=open;}
+    void focusMulti(){if(multi!=null)multi.requestFocusFromTouch();}
+    String filter(){return type;}
+    void pickerViewport(ScrollView scroll){
+        if(scroll!=null)for(Thumbnail thumbnail:thumbnails)thumbnail.keep(false);
+        for(Thumbnail thumbnail:pickerThumbnails)thumbnail.keep(false);
+        pickerThumbnails.clear();pickerViewport=scroll;scheduleThumbnailWindow();
+    }
+    void pickerThumbnail(WallpaperCatalog.Entry entry,ImageView art){pickerThumbnails.add(new Thumbnail(entry,art));}
     private SettingsTabBar typeTabs;
     DesktopMediaLibrary(ManagementUi ui,String target,DesktopMediaImportPanel importer,Actions actions,Runnable rewired){this.ui=ui;this.target=target;context=target.equals("screensaver")?"屏保":"壁纸";prefix=target.equals("screensaver")?"saver-media-":"wall-media-";this.importer=importer;this.actions=actions;this.rewired=rewired;media=WallpaperStore.get(ui);library=ui.column();
         library.setClipToPadding(false);
@@ -89,7 +102,7 @@ final class DesktopMediaLibrary {
         library.removeCallbacks(append);
         if(resumed&&firstDrawReady&&nextBatch!=null&&library.isShown())androidx.core.view.ViewCompat.postOnAnimation(library,append);
     }
-    void destroy(){destroyed=true;++generation;nextBatch=null;pause();stopWatchingThumbnails();for(Thumbnail thumbnail:thumbnails)thumbnail.keep(false);thumbnails.clear();if(removeSheet!=null){removeSheet.dialog.setOnDismissListener(null);removeSheet.dialog.dismiss();removeSheet=null;}worker.shutdown();}
+    void destroy(){destroyed=true;pickerViewport(null);++generation;nextBatch=null;pause();stopWatchingThumbnails();for(Thumbnail thumbnail:thumbnails)thumbnail.keep(false);thumbnails.clear();if(removeSheet!=null){removeSheet.dialog.setOnDismissListener(null);removeSheet.dialog.dismiss();removeSheet=null;}worker.shutdown();}
     private Button smallButton(String text,Runnable action){Button b=ui.button(text,action);b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,p(13.44f));b.setPadding(p(10.24f),p(5.12f),p(10.24f),p(5.12f));b.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,11.52f,UiPalette.CONTROL,false,UiPalette.EDGE));return b;}
     private void changeType(String kind){if(type.equals(kind))return;type=kind;render();View selected=library.findViewWithTag(target+"-library-type-"+kind);if(selected!=null)selected.requestFocusFromTouch();}
     void render(){render(quick);}
@@ -112,7 +125,10 @@ final class DesktopMediaLibrary {
         }
         libraryHeading.addView(typeTabs,new LinearLayout.LayoutParams(-2,-1));
         libraryHeading.addView(new View(ui),new LinearLayout.LayoutParams(0,1,1));
-        libraryHeading.addView(smallButton(target.equals("wallpaper")?tr("上传壁纸","Upload wallpaper"):tr("导入素材","Import media"),
+        multi=smallButton(tr("多选轮播","Multi-select"),()->openPicker.run());
+        multi.setTag(target+"-multi");
+        libraryHeading.addView(multi,new LinearLayout.LayoutParams(-2,p(33.28f)));
+        libraryHeading.addView(smallButton(target.equals("wallpaper")?tr("上传壁纸","Upload"):tr("导入素材","Import"),
                 ()->importer.show(target,type,(target,id,apply)->actions.imported(id,apply))),new LinearLayout.LayoutParams(-2,p(33.28f)));
         library.addView(libraryHeading,new LinearLayout.LayoutParams(-1,p(33.28f)));
     }
@@ -214,12 +230,14 @@ final class DesktopMediaLibrary {
     private void updateThumbnailWindow(){
         if(destroyed)return;
         int first=-1,last=-1;
-        boolean shown=library.isShown()&&library.getWindowVisibility()==View.VISIBLE;
-        if(shown&&(viewport==null||viewport.getGlobalVisibleRect(viewportBounds))){
-            for(int i=0;i<thumbnails.size();i++){
-                ImageView art=thumbnails.get(i).art;
+        List<Thumbnail> visibleItems=pickerViewport==null?thumbnails:pickerThumbnails;
+        ScrollView bounds=pickerViewport==null?viewport:pickerViewport;
+        boolean shown=pickerViewport==null?library.isShown()&&library.getWindowVisibility()==View.VISIBLE:pickerViewport.isShown();
+        if(shown&&(bounds==null||bounds.getGlobalVisibleRect(viewportBounds))){
+            for(int i=0;i<visibleItems.size();i++){
+                ImageView art=visibleItems.get(i).art;
                 if(!art.getGlobalVisibleRect(thumbnailBounds)
-                        ||(viewport!=null&&!Rect.intersects(viewportBounds,thumbnailBounds)))continue;
+                        ||(bounds!=null&&!Rect.intersects(viewportBounds,thumbnailBounds)))continue;
                 if(first<0)first=i;
                 last=i;
             }
@@ -227,8 +245,8 @@ final class DesktopMediaLibrary {
         // Keep one row on each side without removing focusable cards.
         int start=first<0?0:Math.max(0,first/COLUMNS*COLUMNS-COLUMNS);
         int end=last<0?0:(last/COLUMNS+2)*COLUMNS;
-        for(int i=0;i<thumbnails.size();i++){
-            Thumbnail thumbnail=thumbnails.get(i);
+        for(int i=0;i<visibleItems.size();i++){
+            Thumbnail thumbnail=visibleItems.get(i);
             thumbnail.keep(shown&&(i>=start&&i<end||thumbnail.focused()));
         }
         loadNextThumbnail();
@@ -236,7 +254,7 @@ final class DesktopMediaLibrary {
     private void loadNextThumbnail(){
         if(destroyed||thumbnailLoading)return;
         Thumbnail next=null;
-        for(Thumbnail thumbnail:thumbnails){
+        for(Thumbnail thumbnail:pickerViewport==null?thumbnails:pickerThumbnails){
             if(!thumbnail.wanted||thumbnail.requested)continue;
             if(thumbnail.focused()){
                 next=thumbnail;

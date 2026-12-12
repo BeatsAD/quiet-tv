@@ -174,12 +174,19 @@ final class DiagnosticLog {
         }
         if(buffer.offer(level,event,detail,wall,elapsed))scheduleDrain();
     }
+    private final ScheduledExecutorService drainScheduler=createDrainScheduler();
+    private static ScheduledExecutorService createDrainScheduler(){
+        ScheduledThreadPoolExecutor pool=new ScheduledThreadPoolExecutor(1,r->{Thread t=new Thread(r,"quiet-diagnostic-drain");t.setDaemon(true);return t;});
+        pool.setKeepAliveTime(15,TimeUnit.SECONDS);pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private synchronized void scheduleDrain(){
         if(drainScheduled)return;drainScheduled=true;
-        try{worker.execute(()->{
-            try{flushBuffered(16);}
-            finally{synchronized(DiagnosticLog.this){drainScheduled=false;if(buffer.hasEntries())scheduleDrain();}}
-        });}catch(RejectedExecutionException full){drainScheduled=false;buffer.discard();}
+        try{
+            drainScheduler.schedule(()->worker.execute(()->{
+                try{flushBuffered(DiagnosticEventBuffer.CAPACITY);}
+                finally{synchronized(DiagnosticLog.this){drainScheduled=false;if(buffer.hasEntries())scheduleDrain();}}
+            }),2500L,TimeUnit.MILLISECONDS);
+        }catch(RejectedExecutionException full){drainScheduled=false;buffer.discard();}
     }
     private void flushBuffered(int limit){
         List<DiagnosticEventBuffer.Entry> entries=buffer.take(limit,System.currentTimeMillis());

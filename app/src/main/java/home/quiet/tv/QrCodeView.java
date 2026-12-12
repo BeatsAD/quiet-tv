@@ -25,6 +25,7 @@ final class QrCodeView extends ImageView {
         surface=new SurfaceDrawable(unit);surface.setColor(Color.WHITE);surface.setCornerRadius(SurfaceCorners.CONTROL*unit);
         if(android.os.Build.VERSION.SDK_INT<18)setLayerType(View.LAYER_TYPE_SOFTWARE,null);
     }
+    void updateUnit(float unit){surface.setCornerRadius(SurfaceCorners.CONTROL*unit);invalidate();}
     static Bitmap encode(String address)throws WriterException{
         BitMatrix matrix=new QRCodeWriter().encode(address,BarcodeFormat.QR_CODE,0,0,
                 Collections.singletonMap(EncodeHintType.MARGIN,2));

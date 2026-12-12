@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "version": "2026-11-subjects-1",
+  "version": "2026-12-subjects-1",
   "questions": [
     {
       "id": "1-1-1",
@@ -133,7 +133,7 @@
       "subject": "语文",
       "grade": "二年级",
       "topic": "字词与阅读",
-      "prompt": "完整的一句话通常用哪个符号结束？",
+      "prompt": "普通陈述句的末尾一般用哪个标点符号？",
       "choices": [
         "书名号",
         "连接号",
@@ -259,14 +259,14 @@
       "subject": "语文",
       "grade": "四年级",
       "topic": "字词与阅读",
-      "prompt": "“响亮”的反义词是？",
+      "prompt": "“安静的教室”中的“安静”，反义词是哪一个？",
       "choices": [
-        "高昂",
-        "低沉",
-        "明亮",
-        "清楚"
+        "喧闹",
+        "平静",
+        "寂静",
+        "宁静"
       ],
-      "answer": 1
+      "answer": 0
     },
     {
       "id": "1-4-5",
@@ -357,14 +357,14 @@
       "subject": "语文",
       "grade": "六年级",
       "topic": "字词与阅读",
-      "prompt": "“少壮不努力”的下一句是？",
+      "prompt": "“少壮不努力，老大徒伤悲”主要运用了哪种表现手法？",
       "choices": [
-        "一寸光阴一寸金",
-        "书山有路勤为径",
-        "老大徒伤悲",
-        "白首方悔读书迟"
+        "夸张",
+        "拟人",
+        "反问",
+        "对比"
       ],
-      "answer": 2
+      "answer": 3
     },
     {
       "id": "1-6-2",
@@ -693,14 +693,14 @@
       "subject": "英语",
       "grade": "四年级",
       "topic": "词汇与表达",
-      "prompt": "“十二”的英文是？",
+      "prompt": "There ___ twelve months in a year. 应填哪个词？",
       "choices": [
-        "twelve",
-        "twenty",
-        "ten",
-        "eleven"
+        "am",
+        "is",
+        "has",
+        "are"
       ],
-      "answer": 0
+      "answer": 3
     },
     {
       "id": "2-5-1",
@@ -749,12 +749,12 @@
       "subject": "英语",
       "grade": "五年级",
       "topic": "词汇与表达",
-      "prompt": "“昨天”的英文是？",
+      "prompt": "“昨天我很忙。”应选哪句？",
       "choices": [
-        "yesterday",
-        "tomorrow",
-        "today",
-        "always"
+        "I was busy yesterday.",
+        "I be busy yesterday.",
+        "I were busy yesterday.",
+        "I am busy yesterday."
       ],
       "answer": 0
     },
@@ -889,14 +889,14 @@
       "subject": "科学",
       "grade": "一年级",
       "topic": "科学常识",
-      "prompt": "下雨时天空落下的主要是什么？",
+      "prompt": "哪种现象说明外面正在下雨？",
       "choices": [
-        "水滴",
-        "沙子",
-        "石头",
-        "树叶"
+        "草地上出现影子",
+        "太阳刚刚升起",
+        "树叶随风飘动",
+        "云层下有水滴落下"
       ],
-      "answer": 0
+      "answer": 3
     },
     {
       "id": "3-1-5",
@@ -1071,7 +1071,7 @@
       "subject": "科学",
       "grade": "四年级",
       "topic": "科学常识",
-      "prompt": "人体吸入空气时主要获得哪种气体？",
+      "prompt": "人体呼吸时，肺从空气中吸收哪种气体供身体利用？",
       "choices": [
         "氦气",
         "甲烷",
@@ -1253,14 +1253,14 @@
       "subject": "科学",
       "grade": "六年级",
       "topic": "科学常识",
-      "prompt": "地球的天然卫星是？",
+      "prompt": "月球绕地球公转时，月相变化的直接原因是什么？",
       "choices": [
-        "太阳",
-        "金星",
-        "月球",
-        "火星"
+        "太阳的亮度每夜改变",
+        "从地球看见的月球受光部分在变",
+        "月球时而发光时而熄灭",
+        "地球每天遮住月光"
       ],
-      "answer": 2
+      "answer": 1
     },
     {
       "id": "4-1-1",
@@ -1491,7 +1491,7 @@
       "subject": "文化常识",
       "grade": "四年级",
       "topic": "文化与生活",
-      "prompt": "《西游记》中孙悟空的师父是？",
+      "prompt": "《西游记》中，孙悟空护送哪位师父去西天取经？",
       "choices": [
         "猪八戒",
         "沙僧",
@@ -1631,28 +1631,28 @@
       "subject": "文化常识",
       "grade": "六年级",
       "topic": "文化与生活",
-      "prompt": "故宫位于哪座城市？",
+      "prompt": "故宫建筑群中的太和殿、中和殿、保和殿依次排列在什么线上？",
       "choices": [
-        "苏州",
-        "北京",
-        "西安",
-        "杭州"
+        "南北中轴线",
+        "经纬度零线",
+        "东西海岸线",
+        "东西赤道线"
       ],
-      "answer": 1
+      "answer": 0
     },
     {
       "id": "4-6-3",
       "subject": "文化常识",
       "grade": "六年级",
       "topic": "文化与生活",
-      "prompt": "“京剧”属于哪类艺术？",
+      "prompt": "京剧中，通常用哪一种脸谱颜色象征关羽的忠义？",
       "choices": [
-        "戏曲",
-        "杂技",
-        "书法",
-        "雕塑"
+        "白色",
+        "蓝色",
+        "红色",
+        "黄色"
       ],
-      "answer": 0
+      "answer": 2
     },
     {
       "id": "4-6-4",
@@ -1785,7 +1785,7 @@
       "subject": "益智问答",
       "grade": "二年级",
       "topic": "逻辑与规律",
-      "prompt": "四个相同的小正方形能拼成一个怎样的大图形？",
+      "prompt": "把四个一样的小正方形排成两行两列，边对齐，拼成什么图形？",
       "choices": [
         "正方形",
         "圆形",
@@ -1869,12 +1869,12 @@
       "subject": "益智问答",
       "grade": "三年级",
       "topic": "逻辑与规律",
-      "prompt": "所有正方形都有四个角，这个图形是正方形，它有几个角？",
+      "prompt": "用直线沿正方形相邻两边的中点剪去一个角，较大的那块有几条边？",
       "choices": [
-        "5个",
-        "6个",
-        "4个",
-        "3个"
+        "6条",
+        "4条",
+        "5条",
+        "3条"
       ],
       "answer": 2
     },
@@ -1981,14 +1981,14 @@
       "subject": "益智问答",
       "grade": "五年级",
       "topic": "逻辑与规律",
-      "prompt": "一个正方体有几个顶点？",
+      "prompt": "两个相同的正方体把一个面完全贴合，外面可见的小正方形面共几个？",
       "choices": [
-        "10个",
-        "12个",
-        "8个",
-        "6个"
+        "10",
+        "6",
+        "12",
+        "8"
       ],
-      "answer": 2
+      "answer": 0
     },
     {
       "id": "5-5-3",
@@ -2051,12 +2051,12 @@
       "subject": "益智问答",
       "grade": "六年级",
       "topic": "逻辑与规律",
-      "prompt": "在一个三角形里，最多能有几个直角？",
+      "prompt": "直角三角形的一个锐角是 35°，另一个锐角是多少度？",
       "choices": [
-        "0个",
-        "1个",
-        "2个",
-        "3个"
+        "45°",
+        "55°",
+        "145°",
+        "65°"
       ],
       "answer": 1
     },
@@ -2065,12 +2065,12 @@
       "subject": "益智问答",
       "grade": "六年级",
       "topic": "逻辑与规律",
-      "prompt": "三个人排成一行，共有几种不同排法？",
+      "prompt": "四个人排成一行，甲只能站在两端之一，共有几种排法？",
       "choices": [
-        "6种",
-        "3种",
-        "9种",
-        "12种"
+        "12种",
+        "24种",
+        "8种",
+        "6种"
       ],
       "answer": 0
     },
@@ -2093,68 +2093,68 @@
       "subject": "益智问答",
       "grade": "六年级",
       "topic": "逻辑与规律",
-      "prompt": "一个正方体有几条棱？",
+      "prompt": "一个正方体的每条棱长 3 厘米，所有棱共长多少厘米？",
       "choices": [
-        "8条",
-        "10条",
-        "12条",
-        "6条"
+        "24",
+        "36",
+        "18",
+        "27"
       ],
-      "answer": 2
+      "answer": 1
     },
     {
       "id": "math-4-1",
       "subject": "数学",
       "grade": "四年级",
       "topic": "四则运算",
-      "prompt": "24 × 5 = ?",
+      "prompt": "125 × 8 + 56 = ?",
       "choices": [
-        "120",
-        "100",
-        "125",
-        "130"
+        "1506",
+        "1000",
+        "1065",
+        "1056"
       ],
-      "answer": 0
+      "answer": 3
     },
     {
       "id": "math-4-2",
       "subject": "数学",
       "grade": "四年级",
       "topic": "四则运算",
-      "prompt": "360 ÷ 6 = ?",
+      "prompt": "360 ÷ (6 × 5) = ?",
       "choices": [
-        "50",
-        "70",
-        "80",
-        "60"
+        "12",
+        "30",
+        "60",
+        "300"
       ],
-      "answer": 3
+      "answer": 0
     },
     {
       "id": "math-4-3",
       "subject": "数学",
       "grade": "四年级",
       "topic": "四则运算",
-      "prompt": "125 + 75 = ?",
+      "prompt": "45 × 19 + 45 = ?",
       "choices": [
-        "210",
-        "180",
-        "200",
-        "190"
+        "900",
+        "855",
+        "810",
+        "945"
       ],
-      "answer": 2
+      "answer": 0
     },
     {
       "id": "math-4-4",
       "subject": "数学",
       "grade": "四年级",
       "topic": "四则运算",
-      "prompt": "25 × 4 = ?",
+      "prompt": "从 800 里连续减去 4 个 125，结果是多少？",
       "choices": [
-        "120",
-        "100",
-        "90",
-        "110"
+        "400",
+        "300",
+        "675",
+        "500"
       ],
       "answer": 1
     },
@@ -2163,12 +2163,12 @@
       "subject": "数学",
       "grade": "四年级",
       "topic": "四则运算",
-      "prompt": "72 ÷ 8 = ?",
+      "prompt": "用简便方法计算 25 × 32 × 4，结果是多少？",
       "choices": [
-        "9",
-        "8",
-        "7",
-        "6"
+        "3200",
+        "6400",
+        "128",
+        "320"
       ],
       "answer": 0
     },
@@ -2177,12 +2177,12 @@
       "subject": "数学",
       "grade": "五年级",
       "topic": "小数与分数",
-      "prompt": "0.5 + 0.25 = ?",
+      "prompt": "0.75 + 1.28 = ?",
       "choices": [
-        "0.75",
-        "0.55",
-        "0.3",
-        "0.8"
+        "2.03",
+        "2.13",
+        "2.3",
+        "1.93"
       ],
       "answer": 0
     },
@@ -2191,12 +2191,12 @@
       "subject": "数学",
       "grade": "五年级",
       "topic": "小数与分数",
-      "prompt": "1/2 等于下面哪个小数？",
+      "prompt": "3.6 × 0.5 = ?",
       "choices": [
-        "0.2",
-        "0.25",
-        "1.5",
-        "0.5"
+        "7.2",
+        "18",
+        "0.18",
+        "1.8"
       ],
       "answer": 3
     },
@@ -2205,40 +2205,40 @@
       "subject": "数学",
       "grade": "五年级",
       "topic": "小数与分数",
-      "prompt": "2.4 × 10 = ?",
+      "prompt": "4.8 ÷ 0.12 = ?",
       "choices": [
-        "0.24",
-        "2.4",
-        "24",
-        "240"
+        "4",
+        "400",
+        "0.4",
+        "40"
       ],
-      "answer": 2
+      "answer": 3
     },
     {
       "id": "math-5-4",
       "subject": "数学",
       "grade": "五年级",
       "topic": "小数与分数",
-      "prompt": "1.5 - 0.6 = ?",
+      "prompt": "5 - 2.67 = ?",
       "choices": [
-        "1.9",
-        "0.9",
-        "0.8",
-        "1.1"
+        "2.43",
+        "2.23",
+        "2.33",
+        "3.33"
       ],
-      "answer": 1
+      "answer": 2
     },
     {
       "id": "math-5-5",
       "subject": "数学",
       "grade": "五年级",
       "topic": "小数与分数",
-      "prompt": "3/4 等于下面哪个小数？",
+      "prompt": "0.875 写成最简分数是哪一个？",
       "choices": [
-        "0.75",
-        "0.25",
-        "0.5",
-        "1.25"
+        "八分之七",
+        "八分之五",
+        "五分之四",
+        "四分之三"
       ],
       "answer": 0
     },
@@ -2247,12 +2247,12 @@
       "subject": "数学",
       "grade": "六年级",
       "topic": "比例与几何",
-      "prompt": "一个正方形的边长是5厘米，面积是多少？",
+      "prompt": "圆的半径为 5 厘米，取 π 为 3.14，面积是多少平方厘米？",
       "choices": [
-        "25平方厘米",
-        "20平方厘米",
-        "10平方厘米",
-        "15平方厘米"
+        "78.5",
+        "15.7",
+        "31.4",
+        "157"
       ],
       "answer": 0
     },
@@ -2261,54 +2261,3960 @@
       "subject": "数学",
       "grade": "六年级",
       "topic": "比例与几何",
-      "prompt": "圆的周长公式是？",
+      "prompt": "圆的直径为 d，周长可以表示为哪个式子？",
       "choices": [
-        "πr²",
-        "πr",
-        "2r²",
-        "2πr"
+        "πd²",
+        "2πd",
+        "πd",
+        "πd ÷ 2"
       ],
-      "answer": 3
+      "answer": 2
     },
     {
       "id": "math-6-3",
       "subject": "数学",
       "grade": "六年级",
       "topic": "比例与几何",
-      "prompt": "比值 2:3 等于哪个分数？",
+      "prompt": "把 12 比 18 化成最简整数比是多少？",
       "choices": [
-        "1/3",
-        "1/2",
-        "2/3",
-        "3/2"
+        "4 比 6",
+        "2 比 3",
+        "3 比 2",
+        "6 比 9"
       ],
-      "answer": 2
+      "answer": 1
     },
     {
       "id": "math-6-4",
       "subject": "数学",
       "grade": "六年级",
       "topic": "比例与几何",
-      "prompt": "200的25%是多少？",
+      "prompt": "一本书 240 页，已经读了 35%，还剩多少页？",
       "choices": [
-        "100",
-        "50",
-        "25",
-        "75"
+        "156",
+        "84",
+        "144",
+        "168"
       ],
-      "answer": 1
+      "answer": 0
     },
     {
       "id": "math-6-5",
       "subject": "数学",
       "grade": "六年级",
       "topic": "比例与几何",
-      "prompt": "三角形底是6厘米，高是4厘米，面积是多少？",
+      "prompt": "一个圆的半径扩大到原来的 3 倍，面积是原来的几倍？",
       "choices": [
-        "12平方厘米",
-        "24平方厘米",
-        "10平方厘米",
-        "20平方厘米"
+        "12",
+        "9",
+        "6",
+        "3"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-1-6",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "“河、海、江”都有哪个偏旁？",
+      "choices": [
+        "提手旁",
+        "口字旁",
+        "草字头",
+        "三点水"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-1-7",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "“一（　）小鸟”该填哪个字？",
+      "choices": [
+        "只",
+        "张",
+        "条",
+        "本"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-1-8",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "“明”由哪两个字组成？",
+      "choices": [
+        "日和目",
+        "日和月",
+        "目和木",
+        "月和木"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-1-9",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "“天上有白云”中，哪个字表示颜色？",
+      "choices": [
+        "有",
+        "上",
+        "白",
+        "天"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "1-1-10",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "哪个词写的是声音？",
+      "choices": [
+        "叮咚",
+        "红红",
+        "长长",
+        "圆圆"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-1-11",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "“草”字的上面是什么偏旁？",
+      "choices": [
+        "宝盖头",
+        "草字头",
+        "竹字头",
+        "雨字头"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-1-12",
+      "subject": "语文",
+      "grade": "一年级",
+      "topic": "字词与阅读",
+      "prompt": "哪个词表示动作？",
+      "choices": [
+        "高",
+        "跑",
+        "大",
+        "红"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-2-6",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“一（　）小船”用哪个量词合适？",
+      "choices": [
+        "本",
+        "面",
+        "棵",
+        "艘"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-2-7",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“弯弯的月亮像小船。”这句话把月亮比作什么？",
+      "choices": [
+        "小船",
+        "小鱼",
+        "白云",
+        "星星"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-2-8",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“春风吹又生”的上一句是什么？",
+      "choices": [
+        "野火烧不尽",
+        "远芳侵古道",
+        "离离原上草",
+        "一岁一枯荣"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-2-9",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“你喜欢读书吗”这句话末尾用哪个标点？",
+      "choices": [
+        "顿号",
+        "问号",
+        "书名号",
+        "逗号"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-2-10",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "和“仔细”意思最接近的是哪个词？",
+      "choices": [
+        "认真",
+        "马虎",
+        "随便",
+        "粗心"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-2-11",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“小河清清的”中的“清”为什么是三点水旁？",
+      "choices": [
+        "字义与眼睛有关",
+        "字义与天气有关",
+        "字义与心情有关",
+        "字义与水有关"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-2-12",
+      "subject": "语文",
+      "grade": "二年级",
+      "topic": "字词与阅读",
+      "prompt": "“亡羊补牢”告诉我们什么？",
+      "choices": [
+        "发现问题及时补救",
+        "做事越慢越好",
+        "做事全靠运气",
+        "丢了东西就放弃"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-3-6",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“停车坐爱枫林晚”中的“坐”是什么意思？",
+      "choices": [
+        "因为",
+        "乘坐",
+        "坐下",
+        "座位"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-3-7",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“丰收的田野像金色的海洋”中，什么被比作海洋？",
+      "choices": [
+        "农民",
+        "田野",
+        "颜色",
+        "天空"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-3-8",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“孩子们在操场上放风筝。”句中表示地点的是哪一部分？",
+      "choices": [
+        "孩子们",
+        "风筝",
+        "在操场上",
+        "放"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "1-3-9",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“它的羽毛五颜六色”中，哪个词可以替换“五颜六色”？",
+      "choices": [
+        "自言自语",
+        "色彩缤纷",
+        "匆匆忙忙",
+        "鸦雀无声"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-3-10",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“花儿向我点头。”赋予花儿什么特点？",
+      "choices": [
+        "像人一样做动作",
+        "能发出巨响",
+        "像鱼一样游泳",
+        "没有生命"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-3-11",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "“秋高气爽”描写的是哪个季节的特点？",
+      "choices": [
+        "秋季",
+        "夏季",
+        "冬季",
+        "春季"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-3-12",
+      "subject": "语文",
+      "grade": "三年级",
+      "topic": "字词与阅读",
+      "prompt": "给“春天来了，小草绿了”加上一句，哪句最能接着写春景？",
+      "choices": [
+        "柳树抽出嫩芽。",
+        "稻田一片金黄。",
+        "大雪盖住屋顶。",
+        "蝉在盛夏鸣叫。"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-4-6",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“只缘身在此山中”的“缘”是什么意思？",
+      "choices": [
+        "缘分",
+        "因为",
+        "边缘",
+        "沿着"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-4-7",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“白发三千丈”主要运用了哪种修辞？",
+      "choices": [
+        "夸张",
+        "设问",
+        "反问",
+        "拟人"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-4-8",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“难道我们不该珍惜时间吗？”表达了什么意思？",
+      "choices": [
+        "不知道几点",
+        "无需珍惜时间",
+        "应该珍惜时间",
+        "时间太少了"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "1-4-9",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“蟋蟀在平台上弹琴。”句中的“弹琴”写的是蟋蟀的什么行为？",
+      "choices": [
+        "觅食",
+        "鸣叫",
+        "筑巢",
+        "跳跃"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-4-10",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“他不但会唱歌，（　）会弹琴。”填入哪个关联词最恰当？",
+      "choices": [
+        "但是",
+        "所以",
+        "因为",
+        "而且"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-4-11",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“人声鼎沸”常用来形容什么场景？",
+      "choices": [
+        "小溪缓缓流动",
+        "星星闪闪发光",
+        "广场上人声喧闹",
+        "山谷里寂静无声"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "1-4-12",
+      "subject": "语文",
+      "grade": "四年级",
+      "topic": "字词与阅读",
+      "prompt": "“梅须逊雪三分白”的下一句是什么？",
+      "choices": [
+        "独钓寒江雪",
+        "雪却输梅一段香",
+        "风雪夜归人",
+        "遥知不是雪"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-5-6",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“松鼠的尾巴像一把伞。”主要用了哪种说明方法？",
+      "choices": [
+        "下定义",
+        "列数字",
+        "打比方",
+        "举例子"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "1-5-7",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“他急得像热锅上的蚂蚁。”这句话突出什么心情？",
+      "choices": [
+        "喜悦",
+        "自豪",
+        "平静",
+        "焦急"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-5-8",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“山外青山楼外楼，西湖歌舞几时休”出自哪首诗？",
+      "choices": [
+        "《示儿》",
+        "《题临安邸》",
+        "《枫桥夜泊》",
+        "《山居秋暝》"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-5-9",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“虽然路很远，（　）他还是按时到了。”空格应填什么？",
+      "choices": [
+        "但是",
+        "如果",
+        "并且",
+        "所以"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-5-10",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“默默无闻”最适合形容哪种人？",
+      "choices": [
+        "不声张地长期奉献的人",
+        "善于演讲的人",
+        "听不清声音的人",
+        "爱炫耀成绩的人"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-5-11",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“她攥紧试卷，手心直冒汗。”主要通过什么表现紧张？",
+      "choices": [
+        "动作和身体反应",
+        "服饰颜色",
+        "天气变化",
+        "对话内容"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-5-12",
+      "subject": "语文",
+      "grade": "五年级",
+      "topic": "字词与阅读",
+      "prompt": "“敏而好学，不耻下问”中的“耻”是什么意思？",
+      "choices": [
+        "感到骄傲",
+        "以……为耻",
+        "认真学习",
+        "不愿回答"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-6-6",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“我把信轻轻放进抽屉。”改成被字句，哪句保留了原意？",
+      "choices": [
+        "我被信轻轻放进抽屉。",
+        "我把抽屉放进信里。",
+        "抽屉被我轻轻放进信里。",
+        "信被我轻轻放进抽屉。"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-6-7",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“谁道人生无再少？”用问句表达肯定的看法，运用了哪种修辞？",
+      "choices": [
+        "反问",
+        "排比",
+        "借代",
+        "比喻"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "1-6-8",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“随风潜入夜，润物细无声”中哪一字最能表现春雨悄然而至？",
+      "choices": [
+        "风",
+        "物",
+        "夜",
+        "潜"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-6-9",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“这座桥全长约 800 米。”删去“约”后，语意有什么变化？",
+      "choices": [
+        "数字减小",
+        "估计值变成确定值",
+        "含义完全不变",
+        "数字增大"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-6-10",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“读书要有选择。”下列哪一句最能直接说明这一观点？",
+      "choices": [
+        "图书馆周末开门。",
+        "时间有限，应优先读有价值的书。",
+        "书架分为三层。",
+        "桌上的书是蓝色的。"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "1-6-11",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“伯牙鼓琴”中的“鼓”是什么意思？",
+      "choices": [
+        "鼓励",
+        "鼓掌",
+        "鼓起",
+        "弹奏"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "1-6-12",
+      "subject": "语文",
+      "grade": "六年级",
+      "topic": "字词与阅读",
+      "prompt": "“千锤万凿出深山，烈火焚烧若等闲。”诗人借石灰表达志向，属于哪种写法？",
+      "choices": [
+        "借景写实",
+        "倒叙",
+        "托物言志",
+        "欲扬先抑"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-1-6",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "哪个字母是小写的 b？",
+      "choices": [
+        "q",
+        "b",
+        "d",
+        "p"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-1-7",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "“再见”可以用哪个英文单词？",
+      "choices": [
+        "No",
+        "Yes",
+        "Hi",
+        "Bye"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-1-8",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "英文单词 sun 指的是什么？",
+      "choices": [
+        "星星",
+        "月亮",
+        "雨",
+        "太阳"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-1-9",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "英文单词 fish 指哪种动物？",
+      "choices": [
+        "狗",
+        "鱼",
+        "鸟",
+        "猫"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-1-10",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "哪个单词表示妈妈？",
+      "choices": [
+        "girl",
+        "dad",
+        "boy",
+        "mum"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-1-11",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "哪个字母排在 D 前面，紧挨着 D？",
+      "choices": [
+        "F",
+        "A",
+        "E",
+        "C"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-1-12",
+      "subject": "英语",
+      "grade": "一年级",
+      "topic": "词汇与表达",
+      "prompt": "看见一颗星星，可以用哪个英文单词表示？",
+      "choices": [
+        "pen",
+        "hand",
+        "bag",
+        "star"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-2-6",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "哪个单词表示数字 3？",
+      "choices": [
+        "one",
+        "two",
+        "three",
+        "four"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-2-7",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "“白色”的英文是什么？",
+      "choices": [
+        "white",
+        "green",
+        "black",
+        "pink"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-2-8",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "“铅笔”的英文是什么？",
+      "choices": [
+        "ruler",
+        "pencil",
+        "bag",
+        "chair"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-2-9",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "What is your name? 问的是什么？",
+      "choices": [
+        "颜色",
+        "时间",
+        "名字",
+        "天气"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-2-10",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "英语单词 ear 指身体的哪个部位？",
+      "choices": [
+        "嘴巴",
+        "眼睛",
+        "鼻子",
+        "耳朵"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-2-11",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "Good night. 通常表示什么？",
+      "choices": [
+        "谢谢",
+        "早上好",
+        "晚安",
+        "下午好"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-2-12",
+      "subject": "英语",
+      "grade": "二年级",
+      "topic": "词汇与表达",
+      "prompt": "“这是一只鸭子。”中的“鸭子”用哪个词？",
+      "choices": [
+        "sheep",
+        "duck",
+        "horse",
+        "bear"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-3-6",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "I ___ a student. 选哪个词？",
+      "choices": [
+        "am",
+        "are",
+        "is",
+        "be"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-3-7",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "“它是一只大象。”应选哪句？",
+      "choices": [
+        "It are elephant.",
+        "It is a elephant.",
+        "It is an elephant.",
+        "It am an elephant."
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-3-8",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "How old are you? 应怎样回答？",
+      "choices": [
+        "Good morning.",
+        "It is red.",
+        "I am nine.",
+        "My name is Li."
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-3-9",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "哪一个是复数形式？",
+      "choices": [
+        "book",
+        "box",
+        "books",
+        "pen"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-3-10",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "Open the door. 表示什么？",
+      "choices": [
+        "打开门",
+        "坐下",
+        "打开窗户",
+        "关上门"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-3-11",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "“我的书包”用英语怎么说？",
+      "choices": [
+        "his bag",
+        "her bag",
+        "my bag",
+        "your bag"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-3-12",
+      "subject": "英语",
+      "grade": "三年级",
+      "topic": "词汇与表达",
+      "prompt": "Which word means “黄色”？",
+      "choices": [
+        "green",
+        "black",
+        "blue",
+        "yellow"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-4-6",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "These ___ my shoes. 选哪个词？",
+      "choices": [
+        "be",
+        "am",
+        "is",
+        "are"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-4-7",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "“我七点起床。”应该怎么说？",
+      "choices": [
+        "I get up on seven.",
+        "I go to bed at seven.",
+        "I get up in seven.",
+        "I get up at seven."
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-4-8",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "How much is this hat? 最合适的回答是哪句？",
+      "choices": [
+        "Ten yuan.",
+        "It is sunny.",
+        "Ten hats.",
+        "It is blue."
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-4-9",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "“这是你的尺子吗？”应选哪句？",
+      "choices": [
+        "Is this my ruler?",
+        "Is this your ruler?",
+        "Are this your ruler?",
+        "This is his ruler."
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-4-10",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "It is cold and snowy. 描述的天气是什么？",
+      "choices": [
+        "寒冷有雪",
+        "晴朗炎热",
+        "温暖多云",
+        "凉爽有雨"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-4-11",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "My father is a cook. 他的职业是什么？",
+      "choices": [
+        "医生",
+        "农民",
+        "厨师",
+        "司机"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-4-12",
+      "subject": "英语",
+      "grade": "四年级",
+      "topic": "词汇与表达",
+      "prompt": "“二楼”的英文是哪一个？",
+      "choices": [
+        "the third floor",
+        "the first floor",
+        "two floors",
+        "the second floor"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-5-6",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "He ___ to school every day. 选哪个词？",
+      "choices": [
+        "going",
+        "go",
+        "gone",
+        "goes"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-5-7",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "Look! The birds ___ in the sky. 选哪一项？",
+      "choices": [
+        "are flying",
+        "flyed",
+        "is flying",
+        "flies"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-5-8",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "Which season comes after summer? 选哪个词？",
+      "choices": [
+        "summer",
+        "winter",
+        "spring",
+        "autumn"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-5-9",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "“她会游泳，但不会滑冰。”应选哪句？",
+      "choices": [
+        "She can swim but cannot skate.",
+        "She cannot swim or skate.",
+        "She can skate but cannot swim.",
+        "She can swim and skate."
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-5-10",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "There is ___ water in the glass. 选哪个词？",
+      "choices": [
+        "many",
+        "a",
+        "some",
+        "an"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-5-11",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "Whose bike is it? 最合适的回答是哪句？",
+      "choices": [
+        "It is Sunday.",
+        "I like it.",
+        "It is yellow.",
+        "It is mine."
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-5-12",
+      "subject": "英语",
+      "grade": "五年级",
+      "topic": "词汇与表达",
+      "prompt": "把 I like music. 改成一般疑问句，应选哪句？",
+      "choices": [
+        "Do you like music?",
+        "Does you like music?",
+        "You do music?",
+        "Are you like music?"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-6-6",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "We ___ a film last night. 选哪个词？",
+      "choices": [
+        "see",
+        "saw",
+        "seeing",
+        "sees"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "2-6-7",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "Amy is 1.5 m tall. Tom is 1.6 m tall. Who is taller?",
+      "choices": [
+        "They are the same height.",
+        "Amy",
+        "We cannot tell.",
+        "Tom"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-6-8",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "She did not ___ breakfast yesterday. 应填哪个词？",
+      "choices": [
+        "ate",
+        "eats",
+        "eating",
+        "eat"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "2-6-9",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "“你上周末做了什么？”应选哪句？",
+      "choices": [
+        "What do you do on weekends?",
+        "What are you doing now?",
+        "What did you do last weekend?",
+        "What will you do next weekend?"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-6-10",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "good 的比较级是哪一个？",
+      "choices": [
+        "better",
+        "best",
+        "wellest",
+        "gooder"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "2-6-11",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "I went to school on foot. 哪一句与它意思相同？",
+      "choices": [
+        "I drove to school.",
+        "I ran home.",
+        "I walked to school.",
+        "I rode to school."
+      ],
+      "answer": 2
+    },
+    {
+      "id": "2-6-12",
+      "subject": "英语",
+      "grade": "六年级",
+      "topic": "词汇与表达",
+      "prompt": "If it rains tomorrow, we ___ at home. 应选哪项？",
+      "choices": [
+        "staying",
+        "stayed",
+        "will stay",
+        "to stay"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-1-6",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "我们主要用哪一个器官听声音？",
+      "choices": [
+        "耳朵",
+        "眼睛",
+        "鼻子",
+        "舌头"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-1-7",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "哪一种东西放进水里搅拌后通常会溶解？",
+      "choices": [
+        "铁钉",
+        "玻璃球",
+        "食盐",
+        "小石子"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-1-8",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "天晴时，挡住阳光的树在地面上会形成什么？",
+      "choices": [
+        "彩虹",
+        "树影",
+        "月亮",
+        "闪电"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-1-9",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "下面哪一种东西能自己生长？",
+      "choices": [
+        "积木",
+        "木桌",
+        "铅笔",
+        "小草"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-1-10",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "哪种动物身上通常有羽毛？",
+      "choices": [
+        "小狗",
+        "麻雀",
+        "兔子",
+        "乌龟"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-1-11",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "哪种感官能帮助我们分辨物体表面是否粗糙？",
+      "choices": [
+        "触觉",
+        "听觉",
+        "嗅觉",
+        "味觉"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-1-12",
+      "subject": "科学",
+      "grade": "一年级",
+      "topic": "科学常识",
+      "prompt": "哪一种东西在白天给地面带来大量光和热？",
+      "choices": [
+        "太阳",
+        "星星",
+        "云朵",
+        "月亮"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-2-6",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "观察一朵小花的细节，用哪个工具比较合适？",
+      "choices": [
+        "量杯",
+        "放大镜",
+        "沙漏",
+        "直尺"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-2-7",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "测量桌子的长度，应该用哪种工具？",
+      "choices": [
+        "秒表",
+        "卷尺",
+        "天平",
+        "温度计"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-2-8",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "哪一种材料更适合做雨衣的外层？",
+      "choices": [
+        "吸水纸",
+        "棉花",
+        "普通毛巾",
+        "防水布"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-2-9",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "一杯水倒进宽口碗里，什么会随容器改变？",
+      "choices": [
+        "水的颜色",
+        "水的总质量",
+        "水的味道",
+        "水的形状"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-2-10",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "小苗通常通过什么部位从土壤里吸水？",
+      "choices": [
+        "种子外壳",
+        "花",
+        "根",
+        "果实"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-2-11",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "下列哪个现象能说明有风？",
+      "choices": [
+        "钟表走动",
+        "室外的旗子飘动",
+        "冰块融化",
+        "石头下沉"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-2-12",
+      "subject": "科学",
+      "grade": "二年级",
+      "topic": "科学常识",
+      "prompt": "哪个物体最容易在斜坡上滚动？",
+      "choices": [
+        "平放的书",
+        "方形积木",
+        "摊开的毛巾",
+        "玻璃球"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-3-6",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "要比较两杯水的冷热，最适合读哪个数值？",
+      "choices": [
+        "高度",
+        "温度",
+        "杯口直径",
+        "质量"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-3-7",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "杯中清水放置几天后变少，主要是什么原因？",
+      "choices": [
+        "凝固",
+        "结冰",
+        "蒸发",
+        "沉淀"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-3-8",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "把空杯子倒扣，竖直压进水中，杯底纸团不易湿，说明什么？",
+      "choices": [
+        "玻璃会吸水",
+        "纸不吸水",
+        "水没有重量",
+        "空气占据空间"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-3-9",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "一天里，竖直小棒在阳光下的影子通常何时最短？",
+      "choices": [
+        "太阳刚升起时",
+        "日落前",
+        "清晨刚有影子时",
+        "太阳升到最高时"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-3-10",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "能帮助我们辨别南北方向的工具是什么？",
+      "choices": [
+        "显微镜",
+        "天平",
+        "指南针",
+        "秒表"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-3-11",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "分别把相同的糖块放入等量的水中，其他条件相同，哪杯中的糖通常溶解得最快？",
+      "choices": [
+        "30℃的水",
+        "50℃的水",
+        "5℃的水",
+        "15℃的水"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-3-12",
+      "subject": "科学",
+      "grade": "三年级",
+      "topic": "科学常识",
+      "prompt": "下面哪一种属于气体？",
+      "choices": [
+        "冰块",
+        "空气",
+        "水滴",
+        "沙子"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-4-6",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "声音的高低与发声物体振动的什么有关？",
+      "choices": [
+        "是否透明",
+        "颜色",
+        "形状的名称",
+        "快慢"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-4-7",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "鼓面上撒少量纸屑，轻敲后纸屑跳动，说明鼓面在做什么？",
+      "choices": [
+        "振动",
+        "蒸发",
+        "熔化",
+        "溶解"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-4-8",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "下列材料中，通常容易导电的是哪一个？",
+      "choices": [
+        "塑料尺",
+        "铜线",
+        "干木棒",
+        "橡皮"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-4-9",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "两块磁铁的北极相互靠近，通常会怎样？",
+      "choices": [
+        "变成南极",
+        "立即熔化",
+        "相互排斥",
+        "相互吸引"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-4-10",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "鞋底刻上凹凸花纹主要为了什么？",
+      "choices": [
+        "改变声音",
+        "减小重力",
+        "增大摩擦",
+        "增加浮力"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-4-11",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "绿色植物主要通过哪个器官进行光合作用？",
+      "choices": [
+        "种皮",
+        "叶",
+        "花瓣",
+        "根尖"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-4-12",
+      "subject": "科学",
+      "grade": "四年级",
+      "topic": "科学常识",
+      "prompt": "岩石风化后形成的颗粒和腐殖质等混合，能逐渐形成什么？",
+      "choices": [
+        "金属",
+        "塑料",
+        "玻璃",
+        "土壤"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-5-6",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "冬天窗户内侧出现的小水珠，主要是哪种变化形成的？",
+      "choices": [
+        "冰块熔化",
+        "水蒸气凝结",
+        "水结冰",
+        "液态水蒸发"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-5-7",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "要研究光照是否影响幼苗生长，两组实验主要应改变什么？",
+      "choices": [
+        "种子品种和水量",
+        "花盆和水量",
+        "光照条件",
+        "土壤和温度"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-5-8",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "平面镜能让我们看见自己的像，主要利用了光的什么性质？",
+      "choices": [
+        "吸收",
+        "发热",
+        "发声",
+        "反射"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "3-5-9",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "同样大小的实心木块能浮在水面，铁块却下沉，主要因为它们的什么不同？",
+      "choices": [
+        "密度",
+        "体积",
+        "摆放顺序",
+        "朝向"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-5-10",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "同一根摆绳上，把摆长缩短，其他条件不变，摆动通常会怎样？",
+      "choices": [
+        "方向反转",
+        "立即停止",
+        "变快",
+        "变慢"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-5-11",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "草原上，草、兔、狐构成食物链，兔大量减少后，狐最直接面临什么变化？",
+      "choices": [
+        "食物减少",
+        "食物增多",
+        "阳光变弱",
+        "氧气消失"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-5-12",
+      "subject": "科学",
+      "grade": "五年级",
+      "topic": "科学常识",
+      "prompt": "阳光下黑色和白色纸包住相同的水瓶，其他条件相同时，通常哪瓶升温更快？",
+      "choices": [
+        "两瓶都不升温",
+        "两瓶水都结冰",
+        "黑纸包的",
+        "白纸包的"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-6-6",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "使用杠杆时，支点不变，怎样通常能更省力？",
+      "choices": [
+        "增大阻力臂",
+        "增大动力臂",
+        "缩短动力臂",
+        "把动力施加在支点"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "3-6-7",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "普通显微镜目镜放大 10 倍，物镜放大 20 倍，总放大倍数是多少？",
+      "choices": [
+        "30倍",
+        "10倍",
+        "200倍",
+        "2倍"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-6-8",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "下面哪一种变化产生了新物质？",
+      "choices": [
+        "冰融成水",
+        "纸张折叠",
+        "铁钉生锈",
+        "玻璃破碎"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-6-9",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "要检验线圈匝数对电磁铁磁力的影响，应主要改变什么？",
+      "choices": [
+        "线圈匝数",
+        "铁芯材质和大小",
+        "电流和铁芯",
+        "电源和铁芯"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-6-10",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "月食发生时，位于太阳和月球之间的是哪个天体？",
+      "choices": [
+        "地球",
+        "火星",
+        "木星",
+        "金星"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "3-6-11",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "自行车刹车时，摩擦使刹车片发热，主要是哪种能量变化？",
+      "choices": [
+        "光能转为机械能",
+        "热能转为光能",
+        "机械能转为热能",
+        "电能转为化学能"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "3-6-12",
+      "subject": "科学",
+      "grade": "六年级",
+      "topic": "科学常识",
+      "prompt": "一片水域中小鱼以浮游动物为食，大鱼吃小鱼。小鱼数量锐减，哪类生物直接失去食物来源？",
+      "choices": [
+        "大鱼",
+        "藻类",
+        "浮游动物",
+        "水草"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-1-6",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "一年开始的第一个月是几月？",
+      "choices": [
+        "十二月",
+        "二月",
+        "六月",
+        "一月"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-1-7",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "见到老师时，哪句话适合打招呼？",
+      "choices": [
+        "没关系",
+        "不用谢",
+        "老师好",
+        "再见"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-1-8",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "一星期有几天？",
+      "choices": [
+        "8天",
+        "10天",
+        "7天",
+        "5天"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-1-9",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "在公共场所排队，应该怎样做？",
+      "choices": [
+        "占住出口",
+        "按先后顺序等候",
+        "随意插队",
+        "挤到最前面"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-1-10",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "过生日时常说哪句祝福语？",
+      "choices": [
+        "欢迎光临",
+        "一路平安",
+        "生日快乐",
+        "早上好"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-1-11",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "红绿灯中通常表示可以通行的颜色是什么？",
+      "choices": [
+        "绿色",
+        "红色",
+        "蓝色",
+        "紫色"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-1-12",
+      "subject": "文化常识",
+      "grade": "一年级",
+      "topic": "文化与生活",
+      "prompt": "人们常在哪个季节看到树叶刚刚发芽？",
+      "choices": [
+        "夏天",
+        "秋天",
+        "春天",
+        "冬天"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-2-6",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "十二生肖中排第一的是哪一种动物？",
+      "choices": [
+        "虎",
+        "牛",
+        "鼠",
+        "兔"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-2-7",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "每年的六月一日是什么节日？",
+      "choices": [
+        "中秋节",
+        "儿童节",
+        "教师节",
+        "元旦"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-2-8",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "汉字“日”的早期字形像太阳，这类字通常叫作什么字？",
+      "choices": [
+        "指事字",
+        "会意字",
+        "形声字",
+        "象形字"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-2-9",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "中国传统节日中，人们通常在哪个节日猜灯谜？",
+      "choices": [
+        "元宵节",
+        "端午节",
+        "清明节",
+        "重阳节"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-2-10",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "哪件物品主要用来查看日期？",
+      "choices": [
+        "日历",
+        "天平",
+        "直尺",
+        "温度计"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-2-11",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "收到了同学的帮助，可以说哪句话？",
+      "choices": [
+        "没关系",
+        "不客气",
+        "谢谢你",
+        "请进"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-2-12",
+      "subject": "文化常识",
+      "grade": "二年级",
+      "topic": "文化与生活",
+      "prompt": "过春节时成对贴在门两侧的文字叫什么？",
+      "choices": [
+        "春联",
+        "菜单",
+        "书签",
+        "请假条"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-3-6",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "小明参观江南水乡，哪种建筑最适合连接小河两岸？",
+      "choices": [
+        "戏台",
+        "石拱桥",
+        "凉亭",
+        "牌坊"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-3-7",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "下列哪个城市以西湖闻名？",
+      "choices": [
+        "南京",
+        "西安",
+        "天津",
+        "杭州"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-3-8",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "成语“画龙点睛”中，最后点上的是龙的什么部位？",
+      "choices": [
+        "爪子",
+        "眼睛",
+        "尾巴",
+        "耳朵"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-3-9",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "“望梅止渴”中的“梅”指哪一种果实？",
+      "choices": [
+        "梨",
+        "梅子",
+        "葡萄",
+        "橘子"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-3-10",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "写书信时，写给谁的称呼通常放在哪里？",
+      "choices": [
+        "信封反面",
+        "末尾右下角",
+        "日期的后面",
+        "开头顶格"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-3-11",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "下面哪个是中国的传统乐器？",
+      "choices": [
+        "小提琴",
+        "古筝",
+        "钢琴",
+        "萨克斯"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-3-12",
+      "subject": "文化常识",
+      "grade": "三年级",
+      "topic": "文化与生活",
+      "prompt": "一个普通平年的二月有几天？",
+      "choices": [
+        "31天",
+        "30天",
+        "28天",
+        "29天"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-4-6",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "中国古代用来辨别方向的发明是什么？",
+      "choices": [
+        "指南针",
+        "活字印刷术",
+        "造纸术",
+        "水车"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-4-7",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "“笔墨纸砚”中的砚主要用来做什么？",
+      "choices": [
+        "装订",
+        "裁纸",
+        "刻印",
+        "研墨"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-4-8",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "农历八月十五通常与哪个传统节日对应？",
+      "choices": [
+        "元宵节",
+        "中秋节",
+        "春节",
+        "端午节"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-4-9",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "哪位诗人常被称为“诗仙”？",
+      "choices": [
+        "白居易",
+        "李白",
+        "王维",
+        "杜甫"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-4-10",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "“烽火连三月，家书抵万金”中的“家书”指什么？",
+      "choices": [
+        "家中的藏书",
+        "家人的来信",
+        "一本字典",
+        "家庭账本"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-4-11",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "我国的二十四节气中，表示春季开始的是哪一个？",
+      "choices": [
+        "春分",
+        "惊蛰",
+        "立春",
+        "雨水"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-4-12",
+      "subject": "文化常识",
+      "grade": "四年级",
+      "topic": "文化与生活",
+      "prompt": "哪部作品中有“桃园三结义”的故事？",
+      "choices": [
+        "《红楼梦》",
+        "《三国演义》",
+        "《西游记》",
+        "《水浒传》"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-5-6",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "“莫等闲，白了少年头，空悲切”意在提醒人们什么？",
+      "choices": [
+        "珍惜光阴",
+        "欣赏风景",
+        "注意发型",
+        "保护环境"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-5-7",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "中国古代的活字印刷术通常与谁联系在一起？",
+      "choices": [
+        "张衡",
+        "祖冲之",
+        "毕昇",
+        "蔡伦"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-5-8",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "中国画中的“留白”通常有什么作用？",
+      "choices": [
+        "标注颜料价格",
+        "给人想象空间",
+        "记录完成日期",
+        "替代印章"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "4-5-9",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "下列名胜与所在省份对应正确的是哪一组？",
+      "choices": [
+        "黄山与安徽",
+        "泰山与福建",
+        "华山与浙江",
+        "庐山与广东"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-5-10",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "“草船借箭”这一故事出自哪部古典小说？",
+      "choices": [
+        "《红楼梦》",
+        "《西游记》",
+        "《镜花缘》",
+        "《三国演义》"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-5-11",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "“三十而立”出自哪部典籍？",
+      "choices": [
+        "《论语》",
+        "《诗经》",
+        "《史记》",
+        "《山海经》"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-5-12",
+      "subject": "文化常识",
+      "grade": "五年级",
+      "topic": "文化与生活",
+      "prompt": "如果想查一家博物馆近期的开馆公告，优先选择哪种资料？",
+      "choices": [
+        "古代地方志",
+        "十年前的游记",
+        "旧版地图",
+        "博物馆发布的公告"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-6-6",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "汉代张骞出使西域，对当时的交流产生了什么影响？",
+      "choices": [
+        "发明了活字印刷",
+        "建成了京杭大运河",
+        "开辟了新航路",
+        "促进中原与西域往来"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "4-6-7",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "“先天下之忧而忧，后天下之乐而乐”出自哪篇文章？",
+      "choices": [
+        "《岳阳楼记》",
+        "《陋室铭》",
+        "《桃花源记》",
+        "《醉翁亭记》"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-6-8",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "下列哪一项属于非物质文化遗产所保护的传统技艺？",
+      "choices": [
+        "传统剪纸技艺",
+        "古建筑地基",
+        "古城墙砖石",
+        "古代青铜器实物"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-6-9",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "“海内存知己，天涯若比邻”体现了哪种情谊？",
+      "choices": [
+        "朋友间的深厚友谊",
+        "邻里纠纷",
+        "母子亲情",
+        "师生之情"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-6-10",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "哪位历史人物主持编写了《资治通鉴》？",
+      "choices": [
+        "班固",
+        "司马迁",
+        "司马光",
+        "李时珍"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "4-6-11",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "京杭大运河的南端和北端分别是哪两座城市？",
+      "choices": [
+        "杭州和北京",
+        "上海和西安",
+        "苏州和天津",
+        "广州和南京"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "4-6-12",
+      "subject": "文化常识",
+      "grade": "六年级",
+      "topic": "文化与生活",
+      "prompt": "研究一百年前当地学校的课程设置，哪份史料最直接？",
+      "choices": [
+        "现在的校园照片",
+        "当年学校的课程表",
+        "外地学校的校歌",
+        "新修公路的地图"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-1-6",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "找规律，○、□、○、□、○ 后面接什么？",
+      "choices": [
+        "☆",
+        "○",
+        "□",
+        "△"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-1-7",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "从小到大排好 3、1、2，排在中间的是几？",
+      "choices": [
+        "4",
+        "1",
+        "2",
+        "3"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-1-8",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "小花左边有小东，右边有小林，三人排成一行，谁在中间？",
+      "choices": [
+        "小花",
+        "小林",
+        "没有人",
+        "小东"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-1-9",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "哪个物品和袜子一样，通常是成双使用的？",
+      "choices": [
+        "鞋子",
+        "围巾",
+        "帽子",
+        "书包"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-1-10",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "一根彩带剪一刀，能分成几段？彩带没有折叠。",
+      "choices": [
+        "3段",
+        "1段",
+        "4段",
+        "2段"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-1-11",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "5、2、4、6 中，哪个数是单数？",
+      "choices": [
+        "4",
+        "2",
+        "6",
+        "5"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-1-12",
+      "subject": "益智问答",
+      "grade": "一年级",
+      "topic": "逻辑与规律",
+      "prompt": "红球比蓝球大，蓝球比白球大，哪个球最小？",
+      "choices": [
+        "蓝球",
+        "一样大",
+        "红球",
+        "白球"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-2-6",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "每组按照红、黄、蓝的顺序排列，第 8 个是什么颜色？",
+      "choices": [
+        "黄",
+        "蓝",
+        "绿",
+        "红"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-2-7",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "一根木条锯成 5 段，每次只锯一处，要锯几次？",
+      "choices": [
+        "3次",
+        "4次",
+        "6次",
+        "5次"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-2-8",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "2 只鸡和 1 只兔共有几条腿？",
+      "choices": [
+        "6条",
+        "8条",
+        "10条",
+        "12条"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-2-9",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "小雨从前往后排第 4，从后往前排第 3，这队共有几人？",
+      "choices": [
+        "7人",
+        "6人",
+        "8人",
+        "5人"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-2-10",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "两个一样的数相加得 18，每个数是多少？",
+      "choices": [
+        "10",
+        "9",
+        "6",
+        "8"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-2-11",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "小明有两件不同的外套和三顶不同的帽子，各选一件外套和一顶帽子有几种搭配？",
+      "choices": [
+        "5种",
+        "3种",
+        "6种",
+        "2种"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-2-12",
+      "subject": "益智问答",
+      "grade": "二年级",
+      "topic": "逻辑与规律",
+      "prompt": "找规律，1、2、4、7、11，下一项是多少？",
+      "choices": [
+        "14",
+        "13",
+        "15",
+        "16"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-3-6",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "找规律，2、5、11、23，下一项是多少？",
+      "choices": [
+        "46",
+        "48",
+        "45",
+        "47"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-3-7",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "相邻两棵树相距 3 米，沿直路从第 1 棵走到第 6 棵要走几米？",
+      "choices": [
+        "18米",
+        "21米",
+        "12米",
+        "15米"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-3-8",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "小车每次能坐 4 人，17 人至少需要坐几趟？",
+      "choices": [
+        "6趟",
+        "3趟",
+        "5趟",
+        "4趟"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-3-9",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "把数字 3、0、7 各用一次，能写出的最小三位数是多少？",
+      "choices": [
+        "370",
+        "307",
+        "730",
+        "703"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-3-10",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "圆桌周围坐了 8 个人，每两个相邻的人之间放一瓶水，一共要几瓶？",
+      "choices": [
+        "16瓶",
+        "9瓶",
+        "7瓶",
+        "8瓶"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-3-11",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "在一个星期里，星期五的前两天是星期几？",
+      "choices": [
+        "星期四",
+        "星期三",
+        "星期二",
+        "星期日"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-3-12",
+      "subject": "益智问答",
+      "grade": "三年级",
+      "topic": "逻辑与规律",
+      "prompt": "一支笔和一个本子共 9 元，笔比本子贵 3 元，本子多少钱？",
+      "choices": [
+        "6元",
+        "3元",
+        "5元",
+        "4元"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-4-6",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "按规律填数，1、3、6、10、15，下一项是多少？",
+      "choices": [
+        "22",
+        "20",
+        "21",
+        "19"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-4-7",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "电梯从 1 楼到 4 楼用 12 秒，每层用时相同，从 1 楼到 7 楼用几秒？",
+      "choices": [
+        "28秒",
+        "36秒",
+        "21秒",
+        "24秒"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-4-8",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "在方形花坛四角各放一盆花，每边还要再放两盆，一共要几盆？",
+      "choices": [
+        "8盆",
+        "16盆",
+        "12盆",
+        "10盆"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-4-9",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "一个两位数，十位比个位大 3，两个数字之和为 9。这个数是多少？",
+      "choices": [
+        "63",
+        "72",
+        "36",
+        "54"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-4-10",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "有 8 颗外观相同的珠子，其中 1 颗较重。用无砝码天平，最少称几次可保证找出它？",
+      "choices": [
+        "4次",
+        "3次",
+        "1次",
+        "2次"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-4-11",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "一个数先加 15 再乘 3 得 90，原数是多少？",
+      "choices": [
+        "25",
+        "45",
+        "15",
+        "30"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-4-12",
+      "subject": "益智问答",
+      "grade": "四年级",
+      "topic": "逻辑与规律",
+      "prompt": "钟面上 6 时整，时针和分针之间的夹角是多少度？",
+      "choices": [
+        "60°",
+        "120°",
+        "90°",
+        "180°"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-5-6",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "用 1、2、3、4 各一次组成四位数，一共有多少个不同的数？",
+      "choices": [
+        "16",
+        "12",
+        "24",
+        "8"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-5-7",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "两盏灯从现在同时闪亮，之后分别每 6 秒、8 秒闪一次，几秒后首次再同时闪亮？",
+      "choices": [
+        "48",
+        "12",
+        "24",
+        "14"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-5-8",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "小王从 1 写到 20，数字 1 一共写了多少次？",
+      "choices": [
+        "13次",
+        "11次",
+        "12次",
+        "10次"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-5-9",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "有鸡和兔共 8 只，腿共 22 条，兔有几只？",
+      "choices": [
+        "5只",
+        "2只",
+        "4只",
+        "3只"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-5-10",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "等式中两个方框代表同一个数，□ × 3 + □ = 36。方框里填几？",
+      "choices": [
+        "8",
+        "12",
+        "9",
+        "6"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-5-11",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "长 18 厘米、宽 12 厘米的纸裁成同样大的正方形，正好用完，最大边长多少厘米？",
+      "choices": [
+        "3",
+        "6",
+        "9",
+        "4"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "5-5-12",
+      "subject": "益智问答",
+      "grade": "五年级",
+      "topic": "逻辑与规律",
+      "prompt": "按规律填数，1、8、27、64，下一项是多少？",
+      "choices": [
+        "128",
+        "100",
+        "125",
+        "81"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-6-6",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "一批书分给学生，每人 4 本剩 6 本，每人 5 本少 3 本，有几名学生？",
+      "choices": [
+        "12",
+        "3",
+        "6",
+        "9"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-6-7",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "6 支队伍参加单循环比赛，每两队比赛一次，共多少场？",
+      "choices": [
+        "18",
+        "30",
+        "15",
+        "12"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "5-6-8",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "袋里有红、黄、蓝三色球各 5 个。至少拿几颗才能保证同一种颜色有 3 颗？",
+      "choices": [
+        "7颗",
+        "6颗",
+        "9颗",
+        "8颗"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-6-9",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "一列数按“乘 2 后减 1”生成，从 3 开始，第 5 项是多少？",
+      "choices": [
+        "33",
+        "17",
+        "65",
+        "32"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "5-6-10",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "一个两位数的数字和是 11，交换两位后比原数大 27。原数是多少？",
+      "choices": [
+        "38",
+        "56",
+        "74",
+        "47"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-6-11",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "正方体每个面都涂色，再切成 27 个同样大的小正方体，恰好两面涂色的有几个？",
+      "choices": [
+        "1",
+        "8",
+        "6",
+        "12"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "5-6-12",
+      "subject": "益智问答",
+      "grade": "六年级",
+      "topic": "逻辑与规律",
+      "prompt": "甲单独做一项工作需 6 天，乙单独做需 3 天。两人效率不变，合作需几天？",
+      "choices": [
+        "3天",
+        "1天",
+        "2天",
+        "4天"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-1-1",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "盒里有 6 支红笔和 5 支蓝笔，一共有几支？",
+      "choices": [
+        "11",
+        "13",
+        "12",
+        "10"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-1-2",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "排队时小雨前面有 4 人，后面有 3 人，这队共几人？",
+      "choices": [
+        "8",
+        "9",
+        "6",
+        "7"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-1-3",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "一个十和 6 个一合起来是多少？",
+      "choices": [
+        "6",
+        "10",
+        "61",
+        "16"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-1-4",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "哪一个数比 14 大，比 16 小？",
+      "choices": [
+        "15",
+        "13",
+        "12",
+        "17"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-1-5",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "盘里原有 9 颗草莓，吃了 3 颗，又放入 2 颗，现在有几颗？",
+      "choices": [
+        "4",
+        "8",
+        "10",
+        "6"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-1-6",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "小兔有 12 根胡萝卜，小羊有 8 根。小兔多几根？",
+      "choices": [
+        "5",
+        "4",
+        "6",
+        "3"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-1-7",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "从 2 开始两个两个地数，2、4、6 后面是几？",
+      "choices": [
+        "8",
+        "10",
+        "9",
+        "7"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-1-8",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "小朋友要折 15 只纸船，已折好 7 只，还需折几只？",
+      "choices": [
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-1-9",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "钟面上分针指向 12，时针指向 3，是几点整？",
+      "choices": [
+        "6点",
+        "12点",
+        "9点",
+        "3点"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-1-10",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "两只手一共 10 根手指，弯下 4 根，伸直的有几根？",
+      "choices": [
+        "4",
+        "7",
+        "5",
+        "6"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-1-11",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "哪一个数最接近 20？",
+      "choices": [
+        "15",
+        "17",
+        "13",
+        "19"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-1-12",
+      "subject": "数学",
+      "grade": "一年级",
+      "topic": "综合应用",
+      "prompt": "有 14 本书，借出一些后还剩 5 本。借出了几本？",
+      "choices": [
+        "6",
+        "8",
+        "9",
+        "10"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-4-6",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "288 个球，每 24 个装一箱，共装几箱？",
+      "choices": [
+        "10",
+        "14",
+        "12",
+        "16"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-4-7",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "405 × 21 = ?",
+      "choices": [
+        "8505",
+        "8525",
+        "8405",
+        "8105"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-4-8",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "560 ÷ 35 = ?",
+      "choices": [
+        "14",
+        "15",
+        "16",
+        "18"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-4-9",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "一本书 252 页，每天看 18 页，需要几天看完？",
+      "choices": [
+        "12",
+        "16",
+        "14",
+        "15"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-4-10",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "甲车每小时行 65 千米，4 小时比 200 千米多行几千米？",
+      "choices": [
+        "65",
+        "60",
+        "40",
+        "80"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-11",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "3 公顷等于多少平方米？",
+      "choices": [
+        "300",
+        "3000000",
+        "3000",
+        "30000"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-4-12",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "260 万写成数字是哪一个？",
+      "choices": [
+        "260000",
+        "26000000",
+        "26000",
+        "2600000"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-4-13",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "将 697800 四舍五入到万位，约是多少万？",
+      "choices": [
+        "69万",
+        "700万",
+        "68万",
+        "70万"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-4-14",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "一个平角减去 65°，还剩多大的角？",
+      "choices": [
+        "115°",
+        "25°",
+        "125°",
+        "295°"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-4-15",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "周角是直角的多少倍？",
+      "choices": [
+        "4",
+        "5",
+        "2",
+        "3"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-4-16",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "一条直线和两条平行线中的一条垂直，与另一条是什么关系？",
+      "choices": [
+        "无法确定",
+        "重合",
+        "平行",
+        "垂直"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-4-17",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "学校买了 6 箱练习本，每箱 25 包，每包 8 本，共多少本？",
+      "choices": [
+        "150",
+        "1200",
+        "1000",
+        "200"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-18",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "两个因数中，一个乘 5，另一个乘 2，积变为原来的几倍？",
+      "choices": [
+        "3",
+        "7",
+        "10",
+        "5"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-4-19",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "被除数与除数同时乘 8，商会怎样？",
+      "choices": [
+        "加8",
+        "不变",
+        "除以8",
+        "乘8"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-20",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "一个数除以 27，余数最大是多少？",
+      "choices": [
+        "27",
+        "26",
+        "28",
+        "25"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-21",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "已知 15 × 8 = 120，那么 150 × 80 = ?",
+      "choices": [
+        "120000",
+        "12000",
+        "1200",
+        "120"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-22",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "三次跳绳分别跳了 86、94、90 下，平均每次几下？",
+      "choices": [
+        "91",
+        "90",
+        "89",
+        "92"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-4-23",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "1250 - (358 + 242) = ?",
+      "choices": [
+        "650",
+        "750",
+        "550",
+        "892"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-4-24",
+      "subject": "数学",
+      "grade": "四年级",
+      "topic": "四则运算",
+      "prompt": "每套桌椅 165 元，买 12 套，付 2000 元找回多少元？",
+      "choices": [
+        "120",
+        "20",
+        "180",
+        "200"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-6",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "五分之三和十分之一的和是多少？",
+      "choices": [
+        "十分之七",
+        "十五分之四",
+        "十分之四",
+        "五分之四"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-5-7",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "一根绳子长 7.2 米，每段 0.8 米，能剪成几段？",
+      "choices": [
+        "7",
+        "8",
+        "10",
+        "9"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-8",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "每千克苹果 6.5 元，买 2.4 千克要多少元？",
+      "choices": [
+        "13.9",
+        "15.6",
+        "16.5",
+        "14.6"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-9",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "3x + 7 = 31，x 等于多少？",
+      "choices": [
+        "10",
+        "12",
+        "8",
+        "6"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-5-10",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "长方体长 5、宽 4、高 3 厘米，体积是多少立方厘米？",
+      "choices": [
+        "12",
+        "47",
+        "94",
+        "60"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-11",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "正方体棱长 4 厘米，表面积是多少平方厘米？",
+      "choices": [
+        "96",
+        "64",
+        "16",
+        "48"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-5-12",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "平行四边形底 8 厘米，对应的高 4.5 厘米，面积是多少平方厘米？",
+      "choices": [
+        "18",
+        "25",
+        "72",
+        "36"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-13",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "梯形两底分别为 6、10 厘米，高 5 厘米，面积是多少平方厘米？",
+      "choices": [
+        "80",
+        "40",
+        "50",
+        "30"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-14",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "三角形的面积是 30 平方厘米，底为 12 厘米，对应的高是几厘米？",
+      "choices": [
+        "10",
+        "2.5",
+        "5",
+        "6"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-5-15",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "18 和 24 的最大公因数是多少？",
+      "choices": [
+        "6",
+        "12",
+        "3",
+        "72"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-5-16",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "6 和 8 的最小公倍数是多少？",
+      "choices": [
+        "48",
+        "24",
+        "16",
+        "12"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-17",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "哪个数是质数？",
+      "choices": [
+        "27",
+        "29",
+        "21",
+        "33"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-18",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "哪个数同时是 2、3、5 的倍数？",
+      "choices": [
+        "50",
+        "62",
+        "45",
+        "90"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-19",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "把 2.956 保留两位小数，结果是多少？",
+      "choices": [
+        "2.95",
+        "2.90",
+        "3.00",
+        "2.96"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-20",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "小数点向左移动两位，45.6 变成多少？",
+      "choices": [
+        "456",
+        "4.56",
+        "0.456",
+        "0.0456"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-5-21",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "3.25 立方米等于多少立方分米？",
+      "choices": [
+        "325",
+        "3250",
+        "32500",
+        "32.5"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-5-22",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "九分之七减三分之一是多少？",
+      "choices": [
+        "六分之六",
+        "九分之六",
+        "三分之一",
+        "九分之四"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-23",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "一个袋子里有 3 个红球和 7 个白球，球除颜色外相同，随机摸一个更可能是什么颜色？",
+      "choices": [
+        "两色一样可能",
+        "红色",
+        "一定红色",
+        "白色"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-5-24",
+      "subject": "数学",
+      "grade": "五年级",
+      "topic": "小数与分数",
+      "prompt": "甲、乙两数的平均数是 12.5，甲为 9.8，乙是多少？",
+      "choices": [
+        "16.2",
+        "2.7",
+        "15.2",
+        "14.2"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-6-6",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "一件外套原价 180 元，打八折后便宜多少元？",
+      "choices": [
+        "18",
+        "36",
+        "144",
+        "45"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-6-7",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "某班 45 人中有 9 人参加合唱团，占全班的百分之几？",
+      "choices": [
+        "15%",
+        "30%",
+        "25%",
+        "20%"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-8",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "甲数为 60，乙数为 48，甲比乙多百分之几？",
+      "choices": [
+        "25%",
+        "80%",
+        "20%",
+        "12%"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-9",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "一根绳子用了全长的五分之二，剩下 18 米，原来长几米？",
+      "choices": [
+        "45",
+        "24",
+        "27",
+        "30"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-10",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "把 72 张卡片按 5 比 4 分给两人，较多的一份有几张？",
+      "choices": [
+        "36",
+        "32",
+        "40",
+        "45"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-6-11",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "地图比例尺为 1 比 50000，图上 4 厘米表示实际多少千米？",
+      "choices": [
+        "20",
+        "200",
+        "2",
+        "0.2"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-6-12",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "汽车速度一定，行驶的路程和所用时间成什么关系？",
+      "choices": [
+        "正比例",
+        "没有关系",
+        "路程不变",
+        "反比例"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-13",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "长方形的面积一定，长和宽成什么关系？",
+      "choices": [
+        "总是相等",
+        "正比例",
+        "没有关系",
+        "反比例"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-14",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "一个圆柱的底面积为 16 平方厘米，高 9 厘米，体积是多少立方厘米？",
+      "choices": [
+        "144",
+        "288",
+        "48",
+        "72"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-15",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "等底等高的圆柱和圆锥，圆柱体积是圆锥体积的几倍？",
+      "choices": [
+        "3",
+        "2",
+        "4",
+        "6"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-16",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "一个圆锥的底面积是 27 平方厘米，高 4 厘米，体积是多少立方厘米？",
+      "choices": [
+        "36",
+        "108",
+        "54",
+        "81"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-17",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "零下 3℃ 升高 8℃ 后是几摄氏度？",
+      "choices": [
+        "5℃",
+        "零下5℃",
+        "11℃",
+        "零下11℃"
+      ],
+      "answer": 0
+    },
+    {
+      "id": "math-6-18",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "从 -4 到 3，数轴上相隔几个单位长度？",
+      "choices": [
+        "4",
+        "7",
+        "1",
+        "3"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "math-6-19",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "六分之五乘以十分之三，结果是多少？",
+      "choices": [
+        "八分之三",
+        "二分之一",
+        "五分之三",
+        "四分之一"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-20",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "四分之三除以八分之三，商是多少？",
+      "choices": [
+        "8",
+        "4",
+        "1",
+        "2"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-21",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "修路队 5 天修完一段路的 25%，照这样计算，修完共需几天？",
+      "choices": [
+        "25",
+        "10",
+        "15",
+        "20"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-22",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "全班 40 人中有 10 人骑车上学，扇形统计图中对应的圆心角是几度？",
+      "choices": [
+        "45°",
+        "72°",
+        "120°",
+        "90°"
+      ],
+      "answer": 3
+    },
+    {
+      "id": "math-6-23",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "一台机器原来每小时做 80 个零件，效率提高 15% 后每小时做多少个？",
+      "choices": [
+        "96",
+        "95",
+        "92",
+        "88"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "math-6-24",
+      "subject": "数学",
+      "grade": "六年级",
+      "topic": "比例与几何",
+      "prompt": "把 26 本书尽量平均地放入 5 只抽屉，装得最多的抽屉里有几本？",
+      "choices": [
+        "6本",
+        "7本",
+        "4本",
+        "5本"
       ],
       "answer": 0
     }

@@ -43,14 +43,14 @@ final class WallpaperBackdropCache {
     private static String imagePrefix(String imageKey){return "1|"+imageKey+"|";}
     WallpaperBackdropCache(Context context){file=new AtomicFile(new File(context.getFilesDir(),"wallpaper-backdrop"));}
     static String key(WallpaperStore store,String id,int width,int height){return imagePrefix(store.imageKey(id))+width+"x"+height;}
-    Picture read(String key,boolean glass){synchronized(WallpaperBackdropCache.class){
+    Picture read(String key,boolean glass){
         try(DataInputStream input=new DataInputStream(file.openRead())){
             if(!key.equals(input.readUTF()))return null;
             Bitmap image=readBitmap(input,MAX_EDGE),blur=glass?readBitmap(input,320):null;
             return new Picture(image,blur);
         }catch(FileNotFoundException ignored){return null;}
         catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached cover unreadable");return null;}
-    }}
+    }
     private static Bitmap readBitmap(DataInputStream input,int edge)throws IOException{
         int length=input.readInt();if(length<=0||length>4*1024*1024)throw new IOException("Invalid cover size");
         byte[] bytes=new byte[length];input.readFully(bytes);
@@ -72,13 +72,13 @@ final class WallpaperBackdropCache {
         FileOutputStream stream=null;
         try{
             stream=file.startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG);writeBitmap(output,blur,Bitmap.CompressFormat.PNG);
+            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
             output.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)file.failWrite(stream);DiagnosticLog.info("wallpaper.backdrop.save_failed","previous cover retained");}
     }}
-    private static void writeBitmap(DataOutputStream output,Bitmap bitmap,Bitmap.CompressFormat format)throws IOException{
+    private static void writeBitmap(DataOutputStream output,Bitmap bitmap,Bitmap.CompressFormat format,int quality)throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-        if(!bitmap.compress(format,92,bytes))throw new IOException("Unable to encode cover");
+        if(!bitmap.compress(format,quality,bytes))throw new IOException("Unable to encode cover");
         output.writeInt(bytes.size());bytes.writeTo(output);
     }
 }

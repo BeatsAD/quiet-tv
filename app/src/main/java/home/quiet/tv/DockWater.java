@@ -34,14 +34,15 @@ final class DockWater {
     private int[] pixels;
     private float[] relief,reflection;
     private float filmAge;
+    private boolean filmDirty=true;
     private final RectF strip=new RectF();
-    private final float[] heights;
+    private final float[] heights,previousHeights;
     private final float[] hitX=new float[32],hitSize=new float[32],age=new float[32];
     private int nextHit;
 
     DockWater(float[] water,float[] beads){
         this.water=water;this.beads=beads;int n=water.length;
-        heights=new float[n];frozen=new float[n];
+        heights=new float[n];previousHeights=new float[n];frozen=new float[n];
         outlet=new int[n];releaseScale=new float[n];offset=new float[n];
         for(int first=0;first<n;){
             int end=Math.min(n,first+3+surface.nextInt(12));
@@ -99,20 +100,20 @@ final class DockWater {
     // water into lenses. Thick water joins them and bends a second reflection below.
     private void film(Canvas canvas,RectF rim,float corner,float dt){
         // Reuse the strip while the Dock resizes during focus changes.
-        int w=1440,h=80;
+        int w=360,h=80;
         if(surfaceFilm==null){
             surfaceFilm=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
             pixels=new int[w*h];relief=new float[w];reflection=new float[w];
             for(int i=0;i<w;i++){
-                double x=i+23*Math.sin(i*.019)+8*Math.cos(i*.037)+2*Math.sin(i*.12);
+                double x=i*4.0+23*Math.sin(i*4.0*.019)+8*Math.cos(i*4.0*.037)+2*Math.sin(i*4.0*.12);
                 relief[i]=(float)(.55*Math.sin(x*.046)+.30*Math.sin(x*.089+1)+.15*Math.cos(x*.18));
                 reflection[i]=(float)(.48+.28*Math.sin(x*.094)+.19*Math.cos(x*.29)+.08*Math.sin(x*.53));
             }
-            filmAge=1;
+            filmAge=1;filmDirty=true;
         }
         filmAge+=dt;
-        if(filmAge>=.075f){
-            filmAge=0;Arrays.fill(pixels,0);
+        if(filmDirty&&filmAge>=.10f){
+            filmAge=0;filmDirty=false;Arrays.fill(pixels,0);
             for(int x=0;x<w;x++){
                 float u=x*(water.length-1f)/(w-1),t=u-(int)u;
                 int i=(int)u,j=Math.min(water.length-1,i+1);
@@ -163,7 +164,9 @@ final class DockWater {
         float spacing=rim.width()/(n-1);
         for(int i=0;i<n;i++){
             float amount=(water[Math.max(0,i-1)]+2*water[i]+water[Math.min(n-1,i+1)])*.25f;
-            heights[i]=18*amount/(11+amount);
+            float next=18*amount/(11+amount);
+            if(Math.abs(next-previousHeights[i])>.04f){previousHeights[i]=next;filmDirty=true;}
+            heights[i]=next;
             wet|=heights[i]>.06f;
             float x=rim.left+spacing*i;
             if(i==outlet[i]&&(beads[i]>.001f||frozen[i]>0)){

@@ -32,7 +32,16 @@ final class ChildModeStore {
     void failed(){synchronized(LOCK){int failures=preferences.getInt("failures",0)+1;SharedPreferences.Editor e=preferences.edit();if(failures>=5)e.putInt("failures",0).putLong("retryAfter",android.os.SystemClock.elapsedRealtime()+30_000);else e.putInt("failures",failures);commit(e);}}
     void verified(){commit(preferences.edit().remove("failures").remove("retryAfter"));}
     long revision(){return preferences.getLong("revision",0);}
-    private JSONObject rules(){try{return new JSONObject(preferences.getString("rules","{}"));}catch(JSONException e){throw new IllegalStateException("儿童模式设置无法读取",e);}}
+    private static String cachedRulesRaw;
+    private static JSONObject cachedRules;
+    private JSONObject rules(){
+        synchronized(LOCK){
+            String raw=preferences.getString("rules","{}");
+            if(raw.equals(cachedRulesRaw)&&cachedRules!=null)return cachedRules;
+            try{JSONObject parsed=new JSONObject(raw);cachedRulesRaw=raw;cachedRules=parsed;return parsed;}
+            catch(JSONException e){throw new IllegalStateException("儿童模式设置无法读取",e);}
+        }
+    }
     ChildModePolicy.Rule rule(String pkg){synchronized(LOCK){
         JSONObject data=rules().optJSONObject(pkg);ChildModePolicy.Rule r=read(data);String previous=r.day;r.newDay(today());
         // Persist the date as well as the reset, including after an overnight restart without use.
@@ -64,6 +73,7 @@ final class ChildModeStore {
                 if(data!=null&&!previous.equals(rule.day)){values.put(pkg,json(rule));changed=true;}
             }
             if(changed&&!commit(preferences.edit().putString("rules",values.toString()).putLong("revision",revision()+1)))throw new IllegalStateException("每日额度保存失败");
+            if(changed){cachedRulesRaw=null;cachedRules=null;}
             return hidden;
         }catch(JSONException e){throw new IllegalStateException("无法保存儿童模式设置",e);}
     }}
@@ -82,7 +92,9 @@ final class ChildModeStore {
     boolean save(String pkg,ChildModePolicy.Rule rule){
         rule.validate();synchronized(LOCK){try{
             JSONObject values=rules();values.put(pkg,json(rule));
-            return commit(preferences.edit().putString("rules",values.toString()).putLong("revision",revision()+1));
+            boolean saved=commit(preferences.edit().putString("rules",values.toString()).putLong("revision",revision()+1));
+        if(saved){cachedRulesRaw=null;cachedRules=null;}
+        return saved;
         }catch(JSONException e){throw new IllegalStateException("无法保存儿童模式设置",e);}}
     }
     private static JSONObject json(ChildModePolicy.Rule rule)throws JSONException {
@@ -98,6 +110,18 @@ final class ChildModeStore {
         synchronized(LOCK){if(!enabled())return true;ChildModePolicy.Rule r=read(rules().optJSONObject(pkg));
             r.consume(elapsed,today(),sinceMidnight());return save(pkg,r);
         }
+    }
+    boolean restartSingle(String pkg,long expectedLimit)throws java.io.IOException{
+        synchronized(LOCK){
+            ChildModePolicy.Rule rule=effectiveRule(pkg);
+            if(rule.mode!=ChildModePolicy.SINGLE||rule.locked||rule.hidden||rule.limit!=expectedLimit||rule.remaining()!=0)return false;
+            // A new allowance starts a new interval, but cannot clear an outstanding question.
+            ChildQuizStore.get(context).change(state->state.restartInterval(pkg));
+            rule.singleUsed=rule.singleExtra=0;
+            if(!save(pkg,rule))return false;
+        }
+        ChildUsageService.changed();
+        return true;
     }
     boolean grant(String pkg,long amount){synchronized(LOCK){ChildModePolicy.Rule r=rule(pkg);r.grant(amount);return save(pkg,r);}}
     boolean eligible(String pkg){

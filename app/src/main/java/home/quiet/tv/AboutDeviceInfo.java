@@ -120,7 +120,7 @@ final class AboutDeviceInfo {
         Screen(String label,String value){this.label=label;this.value=value;}
     }
     static Screen screen(Display display){
-        String label=Build.VERSION.SDK_INT>=23?"电视分辨率":"界面渲染分辨率";
+        String label=Build.VERSION.SDK_INT>=23?"当前显示模式":"界面渲染分辨率";
         if(display!=null)try{
             if(Build.VERSION.SDK_INT>=23)return Api23.screen(display);
             Point size=new Point();display.getSize(size);
@@ -169,7 +169,7 @@ final class AboutDeviceInfo {
         static String[] abis(){return Build.SUPPORTED_ABIS;}
     }
     @android.annotation.TargetApi(23) private static final class Api23 {
-        static Screen screen(Display display){Display.Mode mode=display.getMode();return new Screen("电视分辨率",screenValue(mode.getPhysicalWidth(),mode.getPhysicalHeight(),mode.getRefreshRate()));}
+        static Screen screen(Display display){Display.Mode mode=display.getMode();return new Screen("当前显示模式",screenValue(mode.getPhysicalWidth(),mode.getPhysicalHeight(),mode.getRefreshRate()));}
     }
     @android.annotation.TargetApi(24) private static final class Api24 {
         static int minSdk(Context context){return context.getApplicationInfo().minSdkVersion;}

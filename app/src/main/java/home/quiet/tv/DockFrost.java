@@ -53,12 +53,8 @@ final class DockFrost {
     void draw(Canvas canvas,RectF rim,float radius,float light){
         if(cover>0){
             if(corners==null)corners=new Corners();
-            int save=canvas.save();
-            clip.rewind();clip.addRoundRect(rim,radius,radius,Path.Direction.CW);
-            canvas.clipPath(clip);
             float scale=Math.min(1.2f,Math.min(rim.width()/690,rim.height()/270));
             corners.draw(canvas,rim,scale,cover,light,paint);
-            canvas.restoreToCount(save);
         }
         // A translucent frozen meniscus with a light crest and a darker contact edge.
         float spacing=rim.width()/(ice.length-1);
@@ -94,9 +90,10 @@ final class DockFrost {
     /** Keep the branching pattern fixed as the growth front advances and retreats. */
     private static final class Corners {
         private static final int W=300,H=184;
-        private final Bitmap texture=Bitmap.createBitmap(W,H*2,Bitmap.Config.ARGB_8888);
-        private final Bitmap visible=Bitmap.createBitmap(W,H*2,Bitmap.Config.ARGB_8888);
-        private final Canvas layer=new Canvas(visible);
+        private volatile Bitmap texture;
+        private Bitmap visible;
+        private Canvas layer;
+        private volatile boolean building;
         private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Random random=new Random();
         private final Matrix matrix=new Matrix();
@@ -107,58 +104,78 @@ final class DockFrost {
         private int stage=-1;
 
         Corners(){
-            Canvas c=new Canvas(texture);
-            for(int k=0;k<2;k++){
-                int save=c.save();c.translate(0,k*H);c.clipRect(0,0,W,H);
-                pen.setShader(new RadialGradient(18,18,205,new int[]{0x6698bdd7,0x238baecc,0},
-                        new float[]{0,.46f,1},Shader.TileMode.CLAMP));
-                c.drawRect(0,0,W,H,pen);pen.setShader(null);
-                // Slender angular facets sit under the brighter needles.
-                Path facet=new Path();
-                for(int i=0;i<65;i++){
-                    float x=random.nextFloat()*133,y=random.nextFloat()*83;
-                    float length=7+random.nextFloat()*46;
-                    facet.rewind();facet.moveTo(x,y);facet.lineTo(x+length,y+length*.37f);
-                    facet.lineTo(x+length*.42f,y+length*random.nextFloat());facet.close();
-                    pen.setColor(i%3==0?0x19355370:0x12def6ff);c.drawPath(facet,pen);
-                }
-                for(int i=0;i<33;i++){
-                    boolean top=i%3!=0;
-                    float along=12+random.nextFloat()*random.nextFloat()*(top?205:118);
-                    double angle=(top?1.48:.14)+(random.nextFloat()-.5)*1.32;
-                    branch(c,top?along:0,top?0:along,16+random.nextFloat()*62,angle,2);
-                }
-                for(int i=0;i<3600;i++){
-                    float x=random.nextFloat()*W,y=random.nextFloat()*H;
-                    if(random.nextFloat()>.15f+.85f*(1-x/W)*(1-y/H))continue;
-                    float r=.32f+1.06f*(float)Math.pow(random.nextFloat(),4);
-                    pen.setColor(0xff294563);pen.setAlpha(62);c.drawCircle(x,y+.75f,r+.22f,pen);
-                    pen.setColor(0xffe7f8ff);pen.setAlpha(76+random.nextInt(176));c.drawCircle(x,y,r,pen);
-                }
-                c.restoreToCount(save);
-            }
-            pen.setAlpha(255);
-            pen.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            startBuild();
         }
 
-        private void branch(Canvas c,float x,float y,float length,double angle,int order){
+        private void startBuild(){
+            if(building||texture!=null)return;
+            building=true;
+            Thread worker=new Thread(()->{
+                Bitmap built=Bitmap.createBitmap(W,H*2,Bitmap.Config.ARGB_8888);
+                Canvas c=new Canvas(built);
+                Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+                Random rng=new Random();
+                for(int k=0;k<2;k++){
+                    int save=c.save();c.translate(0,k*H);c.clipRect(0,0,W,H);
+                    p.setShader(new RadialGradient(18,18,205,new int[]{0x6698bdd7,0x238baecc,0},
+                            new float[]{0,.46f,1},Shader.TileMode.CLAMP));
+                    c.drawRect(0,0,W,H,p);p.setShader(null);
+                    Path facet=new Path();
+                    for(int i=0;i<65;i++){
+                        float x=rng.nextFloat()*133,y=rng.nextFloat()*83;
+                        float length=7+rng.nextFloat()*46;
+                        facet.rewind();facet.moveTo(x,y);facet.lineTo(x+length,y+length*.37f);
+                        facet.lineTo(x+length*.42f,y+length*rng.nextFloat());facet.close();
+                        p.setColor(i%3==0?0x19355370:0x12def6ff);c.drawPath(facet,p);
+                    }
+                    for(int i=0;i<33;i++){
+                        boolean top=i%3!=0;
+                        float along=12+rng.nextFloat()*rng.nextFloat()*(top?205:118);
+                        double angle=(top?1.48:.14)+(rng.nextFloat()-.5)*1.32;
+                        branch(c,p,rng,top?along:0,top?0:along,16+rng.nextFloat()*62,angle,2);
+                    }
+                    for(int i=0;i<3600;i++){
+                        float x=rng.nextFloat()*W,y=rng.nextFloat()*H;
+                        if(rng.nextFloat()>.15f+.85f*(1-x/W)*(1-y/H))continue;
+                        float r=.32f+1.06f*(float)Math.pow(rng.nextFloat(),4);
+                        p.setColor(0xff294563);p.setAlpha(62);c.drawCircle(x,y+.75f,r+.22f,p);
+                        p.setColor(0xffe7f8ff);p.setAlpha(76+rng.nextInt(176));c.drawCircle(x,y,r,p);
+                    }
+                    c.restoreToCount(save);
+                }
+                texture=built;
+                building=false;
+            },"quiet-frost-corners");
+            worker.setDaemon(true);
+            worker.start();
+        }
+
+        private static void branch(Canvas c,Paint p,Random rng,float x,float y,float length,double angle,int order){
             float dx=(float)Math.cos(angle)*length,dy=(float)Math.sin(angle)*length;
-            pen.setStrokeWidth(.44f+order*.24f);
-            pen.setColor(0x32283851);c.drawLine(x,y+.8f,x+dx,y+dy+.8f,pen);
-            pen.setColor(0xffe1f6ff);pen.setAlpha(89+random.nextInt(104));
-            c.drawLine(x,y,x+dx,y+dy,pen);
+            p.setStrokeWidth(.44f+order*.24f);
+            p.setColor(0x32283851);c.drawLine(x,y+.8f,x+dx,y+dy+.8f,p);
+            p.setColor(0xffe1f6ff);p.setAlpha(89+rng.nextInt(104));
+            c.drawLine(x,y,x+dx,y+dy,p);
             if(order==0)return;
             for(int j=1;j<=6;j++){
                 float t=.09f+j*.117f;
-                double fork=angle+(j%2==0?1:-1)*(1.04+random.nextFloat()*.13);
-                branch(c,x+dx*t,y+dy*t,length*(1-t)*(.18f+.46f*random.nextFloat()),fork,order-1);
+                double fork=angle+(j%2==0?1:-1)*(1.04+rng.nextFloat()*.13);
+                branch(c,p,rng,x+dx*t,y+dy*t,length*(1-t)*(.18f+.46f*rng.nextFloat()),fork,order-1);
             }
         }
 
         void draw(Canvas canvas,RectF rim,float scale,float cover,float light,Paint paint){
-            int next=Math.round(cover*120);
+            Bitmap tex=texture;
+            if(tex==null)return;
+            if(visible==null){
+                visible=Bitmap.createBitmap(W,H*2,Bitmap.Config.ARGB_8888);
+                layer=new Canvas(visible);
+                pen.setAlpha(255);
+                pen.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            }
+            int next=Math.round(cover*24);
             if(stage!=next){
-                stage=next;visible.eraseColor(0);layer.drawBitmap(texture,0,0,null);
+                stage=next;visible.eraseColor(0);layer.drawBitmap(tex,0,0,null);
                 for(int k=0;k<2;k++){
                     float reach=52+cover*245;
                     matrix.setScale(reach,reach*.58f);matrix.postTranslate(16,16+k*H);

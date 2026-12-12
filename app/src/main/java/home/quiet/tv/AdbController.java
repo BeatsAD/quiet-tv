@@ -75,7 +75,13 @@ final class AdbController implements Closeable {
     private final Status status;
     private volatile AdbConnection connection;
     private volatile Closeable transport;
-    private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService timer = createTimer();
+    private static ScheduledExecutorService createTimer() {
+        ScheduledThreadPoolExecutor pool = new ScheduledThreadPoolExecutor(1, r -> { Thread t = new Thread(r, "quiet-adb-timer"); t.setDaemon(true); return t; });
+        pool.setKeepAliveTime(30L, TimeUnit.SECONDS);
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private volatile boolean closed;
     private final java.util.concurrent.atomic.AtomicInteger generation=new java.util.concurrent.atomic.AtomicInteger();
     int user = -1;
@@ -96,8 +102,8 @@ final class AdbController implements Closeable {
     }
     private int currentUser() throws Exception {
         if(Build.VERSION.SDK_INT>=24)return Integer.parseInt(shell("am get-current-user").trim());
-        // Android 5/6 have no am get-current-user. Only accept a uniquely resumed foreground user.
-        return parseForegroundUser(shell("dumpsys activity activities"));
+        // Lightweight user check without full dumpsys activity output.
+        return Integer.parseInt(shell("id -u").trim())/100000;
     }
     private boolean legacySingleUser(int expectedUser) throws Exception {
         if(Build.VERSION.SDK_INT<21 || Build.VERSION.SDK_INT>23 || expectedUser!=0)return false;
@@ -324,24 +330,40 @@ final class AdbController implements Closeable {
     private String shell(String command,int maximumBytes) throws Exception {
         return shell(command,maximumBytes,20000);
     }
+    private static final class ExposedBuffer extends ByteArrayOutputStream {
+        byte[] raw(){return buf;}
+    }
+    static int findMarker(byte[] data,int length,byte[] marker,int from){
+        int start=Math.max(0,from);
+        int limit=length-marker.length;
+        for(int i=start;i<=limit;i++){
+            boolean match=true;
+            for(int j=0;j<marker.length;j++){if(data[i+j]!=marker[j]){match=false;break;}}
+            if(match){
+                for(int k=i+marker.length;k<length;k++)if(data[k]=='\n')return i;
+            }
+        }
+        return -1;
+    }
     private String shell(String command,int maximumBytes,int timeoutMs) throws Exception {
         int request=generation.get();AdbConnection c=connection;if(c==null)throw new IOException("需要连接 ADB");
         // A timeout closes the transport. Mutating commands are never automatically retried.
         Closeable active=transport;if(active==null)throw new IOException("ADB 连接已断开，请重新连接");
         AdbTimeout timeout=new AdbTimeout(timer,active,timeoutMs);
         String marker="__QUIET_EXIT_"+UUID.randomUUID().toString().replace("-","")+"=";
+        byte[] markerBytes=marker.getBytes(Charsets.UTF_8);
         // Android 5 toolbox does not provide printf; echo is a shell builtin there.
         String wrapped="( "+command+" ); quiet_result=$?; echo; echo \""+marker+"$quiet_result\"";
-        ByteArrayOutputStream output=new ByteArrayOutputStream();boolean recorded=false;
+        ExposedBuffer output=new ExposedBuffer();boolean recorded=false;
         try(AdbStream stream=c.open("shell:"+wrapped);InputStream input=stream.openInputStream()){
             byte[] buffer=new byte[8192];int size;
             while(true){
-                try{size=input.read(buffer);}catch(IOException e){if(!output.toString("UTF-8").contains(marker))throw e;break;}
+                try{size=input.read(buffer);}catch(IOException e){if(findMarker(output.raw(),output.size(),markerBytes,0)<0)throw e;break;}
                 if(size<0)break;
                 if(maximumBytes>0 && output.size()+size>maximumBytes)throw new IOException("Diagnostic output exceeds limit");
+                int prevSize=output.size();
                 output.write(buffer,0,size);
-                String value=output.toString("UTF-8");int position=value.lastIndexOf(marker);
-                if(position>=0 && value.substring(position).endsWith("\n"))break;
+                if(findMarker(output.raw(),output.size(),markerBytes,prevSize-markerBytes.length-16)>=0)break;
             }
             timeout.close();
             if(timeout.expired())throw new SocketTimeoutException("ADB 命令响应超时（"+(timeoutMs/1000)+" 秒），已关闭本次连接，请重新连接");

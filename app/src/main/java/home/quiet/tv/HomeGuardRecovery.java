@@ -268,6 +268,12 @@ final class HomeGuardRecovery {
         new HomeGuardState(c,false).preferences.edit().putBoolean("guardBindingChanged",true).commit();
         DiagnosticLog.info("home_guard.rebind","decision=cancelled secure_settings_changed");return false;
     }
+    static void enableAccessibilityWithWrite(Context c) throws java.io.IOException {
+        if(!writeAllowed(c))throw new java.io.IOException("写安全设置权限未授予");
+        new HomeGuardState(c,false).preferences.edit().remove("guardBindingChanged").apply();
+        try{restoreEntry(c);}
+        catch(SecurityException|IllegalStateException failure){throw new java.io.IOException("无法写入无障碍配置",failure);}
+    }
     private static void restoreEntry(Context c){
         boolean missing=!new HomeGuardState(c).serviceEnabled();
         String current=Settings.Secure.getString(c.getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);

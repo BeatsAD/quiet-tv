@@ -35,11 +35,27 @@ final class SettingsFocusShadow {
         canvas.drawBitmap(mask, null, destination, shadowPaint);
     }
 
+    private static final class CachedMask {
+        final Bitmap bitmap;
+        final int[] offset;
+        CachedMask(Bitmap bitmap, int[] offset) { this.bitmap = bitmap; this.offset = offset; }
+    }
+    private static final android.util.LruCache<String, CachedMask> CACHE = new android.util.LruCache<>(16);
+
     private void prepare(int width, int height, float corner, float unit) {
         this.width = width;
         this.height = height;
         this.corner = corner;
         this.unit = unit;
+
+        String cacheKey = width + "x" + height + ":" + Float.floatToRawIntBits(corner) + ":" + Float.floatToRawIntBits(unit);
+        CachedMask cached = CACHE.get(cacheKey);
+        if (cached != null && !cached.bitmap.isRecycled()) {
+            mask = cached.bitmap;
+            offset[0] = cached.offset[0];
+            offset[1] = cached.offset[1];
+            return;
+        }
 
         Bitmap silhouette = Bitmap.createBitmap((int) Math.ceil(width * MASK_SCALE),
                 (int) Math.ceil(height * MASK_SCALE), Bitmap.Config.ALPHA_8);
@@ -50,5 +66,6 @@ final class SettingsFocusShadow {
         paint.setMaskFilter(new BlurMaskFilter(3.5f * unit * MASK_SCALE, BlurMaskFilter.Blur.NORMAL));
         mask = silhouette.extractAlpha(paint, offset);
         silhouette.recycle();
+        CACHE.put(cacheKey, new CachedMask(mask, new int[]{offset[0], offset[1]}));
     }
 }

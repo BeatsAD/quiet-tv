@@ -87,7 +87,7 @@ final class DesktopBackupStore {
     }
     private static boolean rotating(String kind){return kind.equals("auto")||kind.equals("before")||kind.equals("upgrade");}
     synchronized Set<String> retainedPaths()throws IOException{
-        checkIndex();Set<String> paths=new HashSet<>();try{for(Entry entry:entries)for(Iterator<String> keys=entry.sources.keys();keys.hasNext();){String source=entry.sources.getString(keys.next());paths.add(DesktopBackupSnapshot.file(context,source).getCanonicalPath());}}catch(JSONException failure){throw new IOException("备份素材引用无法读取",failure);}return paths;
+        Set<String> paths=new HashSet<>();try{for(Entry entry:entries)for(Iterator<String> keys=entry.sources.keys();keys.hasNext();){String source=entry.sources.getString(keys.next());paths.add(DesktopBackupSnapshot.file(context,source).getCanonicalPath());}}catch(JSONException failure){throw new IOException("备份素材引用无法读取",failure);}return paths;
     }
     File source(Entry entry,JSONObject asset)throws IOException,JSONException{
         String path=asset.getString("path");File target=DesktopBackupSnapshot.file(context,path);if(matches(target,asset,false))return target;String source=entry.sources.getString(path);File file=DesktopBackupSnapshot.file(context,source);DesktopBackupRecord.require(matches(file,asset,true),"备份素材缺失或已损坏："+target.getName());return file;

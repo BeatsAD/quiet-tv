@@ -37,8 +37,13 @@ final class AppListCache {
     void load(AdbController adb)throws Exception{
         long requested;List<AppRepository.App> previous;
         synchronized(this){if(!stale(adb))return;requested=revision;previous=snapshot();}
-        List<AppRepository.App> ready=repository.load(adb,previous);
+        List<AppRepository.App> ready=repository.load(adb,previous,false);
         synchronized(this){values=copy(ready);loadedRevision=requested;online=adb.connected();user=online?adb.user:-1;version++;}
+    }
+    static synchronized void trimMemory(int level){
+        if(instance!=null&&(level>=ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN||level>=ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)){
+            synchronized(instance){instance.values=null;instance.loadedRevision=-1;}
+        }
     }
     @android.annotation.TargetApi(33) private static final class Api33 {static void register(Context context,BroadcastReceiver receiver,IntentFilter filter){context.registerReceiver(receiver,filter,Context.RECEIVER_EXPORTED);}}
 }

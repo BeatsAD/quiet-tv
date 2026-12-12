@@ -72,7 +72,7 @@ final class DailyWallpaperLoader {
                     if(store.dailyDirectory().getUsableSpace()<24L*1024*1024)throw new IOException("壁纸存储空间不足");
                     prepared=File.createTempFile("daily-ready-",".tmp",store.dailyDirectory());
                     if(movie)movieDimensions(original);
-                    int[] size=WallpaperImages.prepare(original,prepared,Math.min(1920,WallpaperImages.importLimit(context)));check.run();
+                    int[] size=WallpaperImages.prepare(original,prepared,WallpaperImages.importLimit(context));check.run();
                     if(size[0]<320||size[1]<180||size[0]<size[1])throw new IOException("壁纸图片尺寸无效");
                     if(prepared.length()>DailyWallpaperClient.MAX_IMAGE_BYTES)throw new IOException("壁纸图片过大");
                     image=new WallpaperCatalog.DailyImage();image.width=size[0];image.height=size[1];

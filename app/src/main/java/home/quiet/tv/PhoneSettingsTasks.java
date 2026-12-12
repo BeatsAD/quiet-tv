@@ -30,7 +30,11 @@ final class PhoneSettingsTasks {
     }
     private static String safeKind(String value){return Arrays.asList("apply","restore","batch","delete","rename","export","mark","import","refresh","check","download","install","uninstall","hide","show","disable","enable","open","upload","admit","automatic","retry").contains(value)?value:"other";}
     private final LinkedHashMap<String,Job> jobs=new LinkedHashMap<>();
-    private final ExecutorService worker=Executors.newFixedThreadPool(2,r->{Thread thread=new Thread(r,"phone-settings-task");thread.setDaemon(true);return thread;});
+    private final ThreadPoolExecutor worker=createWorker();
+    private static ThreadPoolExecutor createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(2,2,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread thread=new Thread(r,"phone-settings-task");thread.setDaemon(true);return thread;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     synchronized Job begin(String key,String title,String fingerprint,PhoneSettingsServer.Active active)throws IOException{
         String[] route=key.split("/",3);String domain=route.length>1?route[1]:"",kind=route.length>2?route[2]:fingerprint;
         if(domain.equals("daily")||domain.equals("file-wallpaper"))domain="wallpaper";

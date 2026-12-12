@@ -54,7 +54,12 @@ final class HomeQuickControlView extends LinearLayout {
     private QrCodeView qrView;
     private TextView folderLabel;
     private String folderId="";
-    private final java.util.concurrent.ExecutorService qrWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService SHARED_QR_WORKER=createQrWorker();
+    private static java.util.concurrent.ExecutorService createQrWorker(){
+        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->new Thread(r,"quiet-qr"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
+    private final java.util.concurrent.ExecutorService qrWorker=SHARED_QR_WORKER;
     private final ViewTreeObserver.OnPreDrawListener revealOnPreDraw=this::reveal;
     private final Runnable sessionChanged=this::sessionChanged;
     private void sessionChanged(){if(!inline||inlineDecorated){renderPhone();refresh();}}
@@ -180,7 +185,7 @@ final class HomeQuickControlView extends LinearLayout {
         setToggleState("mute",wall.audible(),true);
         if(targets.containsKey(QuickControlStore.SCREENSAVER_SOUND)){
             ScreensaverSettings saver=ScreensaverStore.get(context).current();
-            boolean available=saver!=null&&saver.video(wall);
+            boolean available=saver!=null&&saver.hasVideo(wall);
             setToggleState(QuickControlStore.SCREENSAVER_SOUND,available&&saver.sound,available);
         }
         adjustHint.setVisibility(GONE);for(RangeSlider track:rangeViews.values())track.refresh();
@@ -486,5 +491,5 @@ final class HomeQuickControlView extends LinearLayout {
     void save(Bundle state){state.putString("quick-focus",focus);state.putFloat("quick-scroll",scroll.getScrollY()/unit);state.putStringArrayList("quick-forced-ranges",new ArrayList<>(forcedRange.isEmpty()?Collections.emptyList():Collections.singletonList(forcedRange)));for(RangeSlider track:rangeViews.values())if(track.draft.editing()){state.putInt("quick-"+track.id+"-base",track.draft.original());state.putInt("quick-"+track.id+"-value",track.draft.value());}}
     void restore(Bundle state){if(state==null)return;focus=state.getString("quick-focus","");restoredFocus=focus;restoreScroll=Math.round(state.getFloat("quick-scroll",0)*unit);ArrayList<String> forced=state.getStringArrayList("quick-forced-ranges");if(forced!=null)for(String id:forced)if(QuickControlStore.range(id))forcedRange=id;if(state.getBoolean("quick-force-brightness"))forcedRange="brightness";if(state.getBoolean("quick-force-volume"))forcedRange="volume";for(String id:QuickControlStore.RANGES)if(state.containsKey("quick-"+id+"-base"))restoredRanges.put(id,new int[]{state.getInt("quick-"+id+"-base"),state.getInt("quick-"+id+"-value")});}
     void refreshBackdrop(){if(!destroyed&&(inline?inlineDecorated&&isShown():revealed))backdrop.refresh();}
-    void destroy(){destroyed=true;if(inline&&!revealed)backdrop.release();animate().cancel();getViewTreeObserver().removeOnPreDrawListener(revealOnPreDraw);pause();qrWorker.shutdown();qrView=null;if(qr!=null){qr.recycle();qr=null;}}
+    void destroy(){destroyed=true;if(inline&&!revealed)backdrop.release();animate().cancel();getViewTreeObserver().removeOnPreDrawListener(revealOnPreDraw);pause();qrView=null;if(qr!=null){qr.recycle();qr=null;}}
 }

@@ -70,6 +70,16 @@
 
 见[TCL／雷鸟安装受限处理](agent/tcl.md)。
 
+### 专用脚本 `scripts/tcl_setup.py`
+
+针对搭载 CyberUI 等存在“校验器拒装 + `boot_app_componentname` 覆盖默认 HOME + 禁止自启”三道锁的 TCL / 雷鸟机型，可使用 [tcl_setup.py](../scripts/tcl_setup.py) 分步执行（需先 `adb connect <IP:端口>` 并由用户确认目标设备）：
+
+1. **只读探测并保存基线**：`python3 scripts/tcl_setup.py --serial <IP:端口> probe --save-baseline`
+2. **绕过校验器安装标准包**：`python3 scripts/tcl_setup.py --serial <IP:端口> install <标准版APK>`（在 `try...finally` 中临时禁用并强制恢复 `com.android.packageinstaller`，随后拉回已安装 APK 核对 SHA-256）
+3. **设置默认 HOME、开机进入与兜底守护**：`python3 scripts/tcl_setup.py --serial <IP:端口> configure`（设置系统默认 HOME、检测到原厂值时改写 `boot_app_mode` 与 `boot_app_componentname`、放行 `APP_AUTO_START`/`APP_ASSOC_START`，并以冒号追加方式保留原有小T助手等无障碍服务后重绑 `HomeGuardService`）
+4. **重启验证（全程勿碰遥控器）**：`python3 scripts/tcl_setup.py --serial <IP:端口> verify-reboot --confirm-reboot`
+5. **卸载前必做还原**：卸载 Quiet TV 前**必须先执行** `python3 scripts/tcl_setup.py --serial <IP:端口> restore` 并确认 `boot_app_componentname` 已回读为原厂组件，否则可能开机黑屏或卡 Logo。
+
 ## 已有安装：覆盖校验与仅更新
 
 见[保留数据升级](agent/update.md)。

@@ -60,11 +60,32 @@ final class ManagementAdb {
     void request(){keeper.request();}
     void request(String trigger){keeper.request(trigger);}
     void requestFromSettings(){refreshStatus();keeper.requestFromSettings();}
+    private ShellCapabilities powerConnection;
+    private Boolean shutdown;
+    // Probe only when a timer editor or phone session needs the capability.
+    synchronized Boolean shutdownAvailable(){
+        if(paused() || !adb.connected())return false;
+        ShellCapabilities connection=adb.capabilities;
+        if(connection!=powerConnection){
+            powerConnection=connection;
+            shutdown=null;
+            worker.execute(()->{
+                boolean supported=PhonePowerReceiver.supportsShutdown(adb);
+                synchronized(ManagementAdb.this){
+                    if(powerConnection!=connection)return;
+                    shutdown=supported;
+                }
+                refreshStatus();
+            });
+        }
+        return shutdown;
+    }
     void refreshStatus(){main.removeCallbacks(dispatch);main.post(dispatch);}
     void requestAuthorization(){preferences.edit().putBoolean("managementPaused",false).apply();HomeGuardAdb.observeSettings(context,"management_resume");keeper.requestAuthorization();}
     void pause(){preferences.edit().putBoolean("managementPaused",true).apply();HomeGuardAdb.observeSettings(context,"management_pause");keeper.pause();}
     void check(){keeper.checkConnected();main.removeCallbacks(dispatch);main.post(dispatch);}
     void disconnect(){keeper.disconnect();}
+    void setScreenInteractive(boolean interactive){keeper.setScreenInteractive(interactive);}
     AdbConnectionKeeper.State state(){return keeper.state();}
     String detail(){return keeper.detail();}
     boolean paused(){return keeper.paused();}

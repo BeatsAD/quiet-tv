@@ -5,7 +5,8 @@ import { guardSummary } from './presentation';
 
 type Action={revision?:string;id:string;title:string;enabled:boolean;reason:string;explanation:string};
 type DesktopRow={id:string;title:string;value:string;name?:string;status?:string;summary?:string;hint?:string;action?:Action;options?:Action[];recovery?:string;note?:string};
-type GuardSetup={label:string;accessibilityPrompt?:string;accessibilityAllowed:boolean;accessibilityBound:boolean;accessibilitySettings:boolean;notificationSupported:boolean;notificationAllowed:boolean;notificationSettings:boolean};
+type GuardCandidate={component:string;label:string;recommended?:boolean};
+type GuardSetup={original?:string;label:string;replacesRecorded?:boolean;recordedLabel?:string;candidates?:GuardCandidate[];canAutoAuthorize?:boolean;usageRequired?:boolean;usageAllowed?:boolean;accessibilityPrompt?:string;accessibilityAllowed:boolean;accessibilityBound:boolean;accessibilitySettings:boolean;notificationSupported:boolean;notificationAllowed:boolean;notificationSettings:boolean};
 type GuardRepair={canRetry:boolean;accessibilitySettings:boolean;accessibilityBound:boolean};
 type Settings={menu:DesktopRow[];rows:DesktopRow[];overview?:DesktopRow[];reason:string;firstSetup?:{revision:string;actions:Action[]};guardSetup?:GuardSetup;guardRepair?:GuardRepair};
 type GuardState={state?:string;label?:string};
@@ -24,9 +25,11 @@ function StatusRow({row}:{row:DesktopRow}){
 }
 export function DesktopManagementStatus({state,legacyCode}:{state?:Record<string,Value>;legacyCode?:Value}){
   const current=state?.systemDefault as DesktopRow|undefined;
+  const guard=state?.guard as GuardState|undefined;
+  if(current?.status==='direct'&&guard?.state==='unconfigured')
+    return <GuardStatus state="pending" label="Quiet TV  待开启守护"/>;
   if(current?.summary)return guardTones[current.status||'']
     ?<GuardStatus state={current.status} label={current.summary}/> : <>{current.summary}</>;
-  const guard=state?.guard as GuardState|undefined;
   const summary=typeof state?.summary==='string'?state.summary:'';
   const code=guard?.state||String(legacyCode||'review');
   const label=code==='direct'?'Quiet TV 已设为默认':guard?.label||summary||guardSummary(legacyCode);
@@ -40,12 +43,13 @@ export function DesktopSwitch({client,open,run,busy,section}:{section?:string;cl
   const [repairAttempted,setRepairAttempted]=useState(false);
   const [checkingDefault,setCheckingDefault]=useState(false);
   const [checkedSelection,setCheckedSelection]=useState('');
+  const [choosingOriginal,setChoosingOriginal]=useState(false);
   const state=client.frame?.domains.desktopSwitch;
   const settings=state?.settings as unknown as Settings|undefined;
   const current=state?.systemDefault as DesktopRow|undefined,defaultConfirmed=current?.status==='direct';
   const detail=settings?.menu?.find(row=>row.id===section);
   const setup=section==='guard'?settings?.guardSetup:undefined,repair=section==='guard'?settings?.guardRepair:undefined;
-  const localSetupBlocked=setup&&(setup.accessibilityAllowed?!setup.accessibilityBound:!setup.accessibilitySettings);
+  const localSetupBlocked=setup&&!setup.canAutoAuthorize&&(setup.accessibilityAllowed?!setup.accessibilityBound:!setup.accessibilitySettings);
   const tasks=client.tasks().filter(task=>task.domain==='desktopSwitch');
   const latest=tasks.at(-1);
   const selection=section==='quiet'&&latest?.kind==='default-selection'?latest:undefined;
@@ -105,7 +109,24 @@ export function DesktopSwitch({client,open,run,busy,section}:{section?:string;cl
         {recovery==='authorize'&&<Row title="去授权" value="在电视上确认" navigate disabled={disabled} onClick={()=>void run('management','connect')}/>}
       </Group></>}
         {setup&&<><Group>
-          <Row title="电视原桌面" value={setup.label}/>
+          <Row title="电视原桌面" value={setup.label}
+            hint={setup.replacesRecorded?`将替换旧记录  ${setup.recordedLabel||''}`:undefined}
+            navigate={(setup.candidates?.length||0)>1}
+            disabled={(setup.candidates?.length||0)>1?disabled:false}
+            onClick={(setup.candidates?.length||0)>1?()=>setChoosingOriginal(open=>!open):undefined}/>
+          {choosingOriginal&&setup.candidates?.map((candidate,index)=>{
+            const selected=candidate.component===setup.original;
+            const value=selected?'当前目标':candidate.recommended?'推荐':undefined;
+            return <Row key={candidate.component} title={candidate.label} hint={candidate.component} value={value}
+              navigate={!selected} disabled={disabled||selected}
+              onClick={selected?undefined:async()=>{
+                if(await run('desktopSwitch','manage',{action:`setup-guard-select-${index}`,revision:settings.firstSetup?.revision||''},true))
+                  setChoosingOriginal(false);
+              }}/>;
+          })}
+          {setup.canAutoAuthorize&&(!setup.accessibilityAllowed||!setup.accessibilityBound||(setup.usageRequired&&!setup.usageAllowed))&&
+            <Row title="自动开启守护权限" value="使用已授权权限" navigate disabled={disabled}
+              onClick={()=>confirm({id:'setup-guard-authorize',title:'自动开启守护权限',enabled:true,reason:'',explanation:'将使用电视已授予的写安全设置或本机 ADB 权限，自动配置无障碍与前台检测权限。'})}/>}
           <Row title={setup.accessibilityAllowed?'无障碍':'在电视开启无障碍'} value={<GuardStatus state={setup.accessibilityBound&&setup.accessibilityAllowed?'direct':'pending'}
             label={setup.accessibilityBound&&setup.accessibilityAllowed?'已连接':setup.accessibilityAllowed?'等待系统连接':setup.accessibilitySettings?'待授权':'入口不可用'}/>}
             navigate={setup.accessibilitySettings} disabled={disabled} onClick={setup.accessibilitySettings?()=>void run('guard','accessibility',true):undefined}/>
@@ -114,7 +135,7 @@ export function DesktopSwitch({client,open,run,busy,section}:{section?:string;cl
           {settings.firstSetup?<Row title="启用桌面守护" navigate disabled={disabled||!setup.accessibilityAllowed||!setup.accessibilityBound}
             onClick={()=>confirm({id:'setup-guard',title:'启用桌面守护',enabled:true,reason:'',explanation:'检测到 '+setup.label+' 时，守护会尝试返回 Quiet TV。'})}/>:
             <Row title="启用桌面守护" value="在电视上确认"/>}
-        </Group>{!setup.accessibilityAllowed&&setup.accessibilityPrompt&&<p className="section-note" role="status">{setup.accessibilityPrompt}完成后回到这里。</p>}</>}
+        </Group>{!setup.accessibilityAllowed&&!setup.canAutoAuthorize&&setup.accessibilityPrompt&&<p className="section-note" role="status">{setup.accessibilityPrompt}完成后回到这里。</p>}</>}
       {detail?.note&&!selection&&<p className="section-note" role="status">{detail.note}</p>}
         {(recovery==='computer'||repair&&repairAttempted||localSetupBlocked)&&typeof setupGuide==='string'&&setupGuide&&<a className="text-action desktop-management-guide" href={setupGuide} target="_blank" rel="noreferrer">通过电脑设置与恢复</a>}
       </>:section?<p className="section-note">桌面状态已变化，请返回查看。</p>:

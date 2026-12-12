@@ -34,7 +34,7 @@ float noiseWorld(vec3 p){ivec3 i=ivec3(floor(p));vec3 f=fract(p);f=f*f*(3.-2.*f)
 
 in vec2 uv;layout(location=0) out vec4 color;layout(location=1) out vec4 depth;
 uniform sampler2D currentColor;uniform sampler2D currentDepth;uniform sampler2D previousColor;uniform sampler2D previousDepth;
-uniform vec2 resolution;uniform vec2 jitter;uniform vec2 previousJitter;uniform vec3 deltaTranslation;uniform vec3 deltaShear;uniform bool valid;uniform bool edgeReconstruction;uniform float reactive;uniform bool compactKernel;
+uniform vec2 resolution;uniform vec2 jitter;uniform vec2 previousJitter;uniform vec3 deltaTranslation;uniform vec3 deltaShear;uniform bool valid;uniform bool edgeReconstruction;uniform float reactive;uniform bool compactKernel;uniform float ceilingDepth;
 // Separable Catmull-Rom: combine the two positive inner weights with bilinear
 // filtering, preserving the cubic footprint in nine reads instead of sixteen.
 vec4 reconstruct(vec2 pos){
@@ -67,6 +67,7 @@ vec2 depthGuide(sampler2D source,vec2 pos,float transmission){
  return vec2(weight>.0001?sum/weight:80.,transmission);
 }
 void main(){
+ if(ceilingDepth>0. && 1.-uv.y>ceilingDepth+.15){color=vec4(0.,0.,0.,1.);depth=vec4(80.,1.,0.,1.);return;}
  vec2 inputSize=vec2(textureSize(currentColor,0));vec2 sampleUv=uv-jitter/inputSize;
  vec4 current=reconstruct(sampleUv);vec2 d=depthGuide(currentDepth,sampleUv,current.a);depth=vec4(d,0.,1.);
  if(!valid){color=current;return;}

@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Iterator;
+import java.util.Map;
 import org.json.*;
 
 /** Current-user display aliases only; package identities and original labels remain untouched. */
@@ -13,10 +15,22 @@ final class AppNameStore {
     static final String KEY="app-names";
     static final int MAX_LENGTH=20;
     private final SharedPreferences preferences;
+    private String cachedSignature;
+    private Map<String,String> cachedAliases;
     AppNameStore(Context context){this(context.getSharedPreferences("dock",0));}
     AppNameStore(SharedPreferences preferences){this.preferences=preferences;}
     String signature(){return preferences.getString(KEY,"{}");}
-    String alias(String pkg){try{return new JSONObject(signature()).optString(pkg,"");}catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}}
+    private synchronized Map<String,String> aliases(){
+        String sig=signature();
+        if(sig.equals(cachedSignature)&&cachedAliases!=null)return cachedAliases;
+        try{
+            JSONObject obj=new JSONObject(sig);
+            Map<String,String> map=new HashMap<>(obj.length());
+            for(Iterator<String> it=obj.keys();it.hasNext();){String k=it.next();map.put(k,obj.optString(k,""));}
+            cachedSignature=sig;cachedAliases=map;return map;
+        }catch(JSONException e){throw new IllegalStateException("应用名称设置无法读取",e);}
+    }
+    String alias(String pkg){String v=aliases().get(pkg);return v==null?"":v;}
     String display(String pkg,String original){String value=alias(pkg);return value.isEmpty()?original:value;}
     static boolean allowed(Context context,AppRepository.App app){return AppCoverStore.packageName(app.pkg)&&app.installed&&app.metadataKnown&&!AppCoverPolicy.ownReadOnly(context,app.pkg);}
     static String original(Context context,String pkg)throws IOException{

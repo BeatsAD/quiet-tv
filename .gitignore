@@ -80,6 +80,7 @@ __pycache__/
 !/scripts/tcl_cast.py
 !/scripts/validate_profiles.py
 !/scripts/restore_local_development.py
+!/scripts/tcl_setup.py
 /build-and-install.command
 /restore.command
 /requirements.txt

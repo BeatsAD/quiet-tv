@@ -19,7 +19,9 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executor;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
@@ -56,7 +58,16 @@ final class DailyQuote {
     private final SharedPreferences cache;
     private final ConnectivityManager connectivity;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Executor worker = Executors.newSingleThreadExecutor();
+    private final Executor worker = createWorker();
+    private static Executor createWorker() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(0, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
+            Thread t = new Thread(r, "quiet-daily-quote");
+            t.setDaemon(true);
+            return t;
+        });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private final Set<Runnable> observers = new HashSet<>();
     private volatile Entry entry;
     private String attempted = "";
@@ -74,10 +85,27 @@ final class DailyQuote {
         } catch (JSONException ignored) { }
     }
 
-    static String date(long time) {
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        format.setTimeZone(TimeZone.getDefault());
-        return format.format(new Date(time));
+    private static long cachedDateMinute = Long.MIN_VALUE;
+    private static String cachedDateTz = "";
+    private static String cachedDateText = "";
+    private static SimpleDateFormat cachedDateFormat;
+    private static String cachedFormatTz = "";
+
+    static synchronized String date(long time) {
+        long minute = Math.floorDiv(time, 60000L);
+        TimeZone tz = TimeZone.getDefault();
+        String tzId = tz.getID();
+        if (minute == cachedDateMinute && tzId.equals(cachedDateTz)) return cachedDateText;
+        if (cachedDateFormat == null || !tzId.equals(cachedFormatTz)) {
+            cachedDateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            cachedDateFormat.setTimeZone(tz);
+            cachedFormatTz = tzId;
+        }
+        String formatted = cachedDateFormat.format(new Date(time));
+        cachedDateMinute = minute;
+        cachedDateTz = tzId;
+        cachedDateText = formatted;
+        return formatted;
     }
 
     Entry current(String date) {

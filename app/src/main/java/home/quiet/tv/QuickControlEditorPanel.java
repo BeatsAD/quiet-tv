@@ -374,7 +374,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         DesktopSettingsStore desktop=new DesktopSettingsStore(this);
         WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
-        boolean videoSaver = saver != null && saver.video(wallpaper);
+        boolean videoSaver = saver != null && saver.hasVideo(wallpaper);
         preview.render(order, selected, desktop.keySounds(), wallpaper.audible(),
                 videoSaver && saver.sound, videoSaver, desktop, activity.chinese());
     }

@@ -17,12 +17,12 @@ final class LiquidGlassLens {
     private static final float[] DEPTH = {0f, .06f, .19f, .42f, .72f, 1f};
 
     enum Surface {
-        DOCK(13, 1.65f, 5, 400, 230, 255),
-        PANEL(8, 1.65f, 7, 260, 184, 188),
-        SETTINGS(5, 1.55f, 7, 260, 160, 190),
+        DOCK(13, 1.65f, 5, 140, 230, 255),
+        PANEL(8, 1.65f, 7, 140, 184, 188),
+        SETTINGS(5, 1.55f, 7, 140, 160, 190),
         CONTROL(6, 1.55f, 3, 64, 184, 150),
-        QUICK_CARD(12, 1.8f, 4, 340, 0, 255),
-        CLEAR_PANEL(12, 1.8f, 4, 340, 0, 255),
+        QUICK_CARD(12, 1.8f, 4, 140, 0, 255),
+        CLEAR_PANEL(12, 1.8f, 4, 140, 0, 255),
         CLEAR_CONTROL(8, 1.8f, 2, 80, 0, 255);
 
         final float bevel, refraction, step;

@@ -28,7 +28,12 @@ final class TopShelfController {
     private final Handler main;
     private final TopShelfContent content;
     private final Display display;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = createWorker();
+    private static ExecutorService createWorker() {
+        java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(0, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>(), r -> new Thread(r, "quiet-top-shelf"));
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private final LruCache<TopShelfContent.Source, Snapshot> cache = new LruCache<>(2);
     private TopShelfContent.Source selected;
     private boolean held;

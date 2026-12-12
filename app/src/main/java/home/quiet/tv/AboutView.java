@@ -13,17 +13,34 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Native version-update content. Images exist before the first draw. */
 final class AboutView extends FrameLayout {
+    private static final float BASE_WIDTH=1920f,BASE_HEIGHT=850f;
+    private static final class Slot {
+        final View view;
+        final float x,y,w,h,textSize,padX,padY;
+        Slot(View view,float x,float y,float w,float h,float textSize,float padX,float padY){
+            this.view=view;this.x=x;this.y=y;this.w=w;this.h=h;this.textSize=textSize;this.padX=padX;this.padY=padY;
+        }
+    }
     private final Typeface font;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final List<Slot> slots=new ArrayList<>();
     private final View license,upstream,recovery,update;
     private boolean updateAvailable;
-    private final TextView recoveryValue;
+    private final TextView installed,channel,recoveryValue;
     private final TextView memoryValue,storageValue,displayLabel,displayValue;
+    private final QrCodeView qr;
     private final FrameLayout artboard;
     private final Runnable exit;
+    private float scale=1f;
+
+    static float computeScale(int width,int height){return Math.min(width/BASE_WIDTH,height/BASE_HEIGHT);}
+    private int px(float value){return Math.round(value*scale);}
+    private int dim(float value){return value<=1f?Math.max(1,Math.round(value*scale)):Math.round(value*scale);}
 
     AboutView(Context context,CharSequence name,String version,String channelName,AboutDeviceInfo device,Runnable exit,Runnable licenses,Runnable source,Runnable check,Runnable recoveryAction) {
         super(context);setBackgroundColor(Color.TRANSPARENT);setTag("about-native");
@@ -32,17 +49,17 @@ final class AboutView extends FrameLayout {
         artboard=new FrameLayout(context) {
             @Override protected void dispatchDraw(Canvas canvas) {
                 super.dispatchDraw(canvas);
-                if(updateAvailable && update!=null){paint.setColor(UiPalette.TEXT);canvas.drawCircle(update.getRight()-2,update.getTop()+2,9,paint);}
+                if(updateAvailable && update!=null){paint.setColor(UiPalette.TEXT);canvas.drawCircle(update.getRight()-2f*scale,update.getTop()+2f*scale,9f*scale,paint);}
 
             }
         };
-        artboard.setClipChildren(false);artboard.setPivotX(0);artboard.setPivotY(0);
-        addView(artboard,new LayoutParams(1920,850));
+        artboard.setClipChildren(false);
+        addView(artboard,new LayoutParams((int)BASE_WIDTH,(int)BASE_HEIGHT));
         ImageView brand=new ImageView(context);brand.setImageResource(R.drawable.launcher_icon);put(brand,24,50,152,152);
         TextView titleView=label(name,84,500,UiPalette.TEXT,24,270,470,110,"app-name");UiCompat.letterSpacing(titleView,-3f/104);
-        TextView installed=label("版本 "+version,28,400,UiPalette.TEXT,24,412,470,42,"version-name");
+        installed=label("版本 "+version,28,400,UiPalette.TEXT,24,412,470,42,"version-name");
         int channelX=24+(int)Math.ceil(installed.getPaint().measureText(installed.getText().toString()))+16;
-        TextView channel=label(channelName,21,400,UiPalette.SECONDARY,channelX,412,94,42,"version-channel");
+        channel=label(channelName,21,400,UiPalette.SECONDARY,channelX,412,94,42,"version-channel");
         channel.setGravity(Gravity.CENTER);channel.setBackgroundDrawable(surface(UiPalette.CONTROL,8,0x26ffffff));
         TextView checkText=label("检查更新",28,400,UiPalette.TEXT,24,560,400,72,null);checkText.setGravity(Gravity.CENTER);
         update=action(checkText,"check-update",24,560,400,72,check);update.setBackgroundDrawable(ControlStyle.action(1,36,UiPalette.CONTROL,0x26ffffff));
@@ -66,14 +83,14 @@ final class AboutView extends FrameLayout {
         label("开源项目",34,500,UiPalette.TEXT,1368,20,528,48,null);
         label("github.com/BeatsAD/quiet-tv",26,400,UiPalette.TEXT,1368,96,528,46,"source-address");
         divider(1368,176,528,1);
-        code("official-qr",1392,232,480).setImageBitmap(image(android.os.Build.VERSION.SDK_INT<18?"about/assets/qq-group.png":"phone-settings/assets/qq-group.webp"));
+        qr=code("official-qr",1392,232,480);qr.setImageBitmap(image(android.os.Build.VERSION.SDK_INT<18?"about/assets/qq-group.png":"phone-settings/assets/qq-group.webp"));
         label("扫码进 QQ 交流群",24,400,UiPalette.SECONDARY,1408,736,448,34,null).setGravity(Gravity.CENTER);
 
         divider(24,784,1872,1);
-        TextView mit=label("MIT 许可证 ↗",24,400,UiPalette.SECONDARY,17,796,184,42,null);mit.setPadding(7,0,7,0);
+        TextView mit=label("MIT 许可证 ↗",24,400,UiPalette.SECONDARY,17,796,184,42,7,0,null);
         license=action(mit,"license-link",17,796,184,42,licenses);
         label("基于",24,400,UiPalette.FAINT,235,796,56,42,null);
-        TextView origin=label("tv-vibehack",24,400,UiPalette.SECONDARY,295,796,164,42,null);origin.setPadding(7,0,7,0);
+        TextView origin=label("tv-vibehack",24,400,UiPalette.SECONDARY,295,796,164,42,7,0,null);
         upstream=action(origin,"upstream-link",295,796,164,42,source);
         label("感谢 Gathin",24,400,UiPalette.FAINT,500,796,260,42,null);
         TextView recoveryText=label("恢复码",24,400,UiPalette.SECONDARY,1792,796,104,42,null);
@@ -81,18 +98,26 @@ final class AboutView extends FrameLayout {
         recovery.setOnFocusChangeListener((view,focused)->{artboard.invalidate();});
         recoveryValue=label("",24,400,UiPalette.TEXT,1370,796,394,42,"recovery-value");recoveryValue.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         recoveryValue.setVisibility(View.INVISIBLE);
+        applyScale(Math.max(0.5f,context.getResources().getDisplayMetrics().widthPixels/BASE_WIDTH));
     }
 
     private GradientDrawable surface(int color,float radius,int stroke) {
-        GradientDrawable drawable=new SurfaceDrawable(1);drawable.setColor(color);drawable.setCornerRadius(radius);drawable.setStroke(1,stroke);return drawable;
+        GradientDrawable drawable=new SurfaceDrawable(scale);drawable.setColor(color);drawable.setCornerRadius(radius);drawable.setStroke(Math.max(1,Math.round(scale)),stroke);return drawable;
     }
-    private void put(View view,int x,int y,int w,int h) {
+    private void put(View view,int x,int y,int w,int h) {put(view,x,y,w,h,0,0,0);}
+    private void put(View view,int x,int y,int w,int h,float textSize,float padX,float padY) {
+        slots.add(new Slot(view,x,y,w,h,textSize,padX,padY));
         LayoutParams params=new LayoutParams(w,h);params.leftMargin=x;params.topMargin=y;artboard.addView(view,params);
     }
     private TextView label(CharSequence value,float size,int weight,int color,int x,int y,int w,int h,String tag) {
+        return label(value,size,weight,color,x,y,w,h,0,0,tag);
+    }
+    private TextView label(CharSequence value,float size,int weight,int color,int x,int y,int w,int h,float padX,float padY,String tag) {
         TextView view=new TextView(getContext());view.setText(value);view.setTag(tag);view.setTextColor(color);
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX,size);view.setTypeface(android.os.Build.VERSION.SDK_INT>=28?Typeface.create(font,weight,false):Typeface.create(font,weight>=600?Typeface.BOLD:Typeface.NORMAL));if(android.os.Build.VERSION.SDK_INT>=26)view.setFontVariationSettings("'wght' "+weight);
-        view.setIncludeFontPadding(false);view.setSingleLine(true);view.setEllipsize(TextUtils.TruncateAt.END);view.setGravity(Gravity.CENTER_VERTICAL);put(view,x,y,w,h);return view;
+        view.setIncludeFontPadding(false);view.setSingleLine(true);view.setEllipsize(TextUtils.TruncateAt.END);view.setGravity(Gravity.CENTER_VERTICAL);
+        if(padX>0 || padY>0)view.setPadding((int)padX,(int)padY,(int)padX,(int)padY);
+        put(view,x,y,w,h,size,padX,padY);return view;
     }
     private TextView multiline(TextView view){view.setSingleLine(false);view.setMaxLines(2);view.setGravity(Gravity.TOP|Gravity.LEFT);return view;}
     private TextView metric(String title,String value,int x,int y,int width,String tag){
@@ -108,9 +133,9 @@ final class AboutView extends FrameLayout {
         view.setTag(tag);view.setFocusable(true);view.setFocusableInTouchMode(true);view.setOnClickListener(v->KeyFeedback.clicked(v,run));
         view.setOnFocusChangeListener((v,focused)->artboard.invalidate());return view;
     }
-    private ImageView code(String tag,int x,int y,int size) {
-        ImageView view=new QrCodeView(getContext(),2f);view.setTag(tag);view.setContentDescription(tag.equals("project-qr")?"开源项目二维码":tag.equals("wechat-qr")?"微信二维码":"QQ 群二维码");
-        view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setPadding(4,4,4,4);put(view,x,y,size,size);return view;
+    private QrCodeView code(String tag,int x,int y,int size) {
+        QrCodeView view=new QrCodeView(getContext(),2f);view.setTag(tag);view.setContentDescription(tag.equals("project-qr")?"开源项目二维码":tag.equals("wechat-qr")?"微信二维码":"QQ 群二维码");
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);view.setPadding(4,4,4,4);put(view,x,y,size,size,0,4,4);return view;
     }
     private Bitmap image(String asset) {
         try(InputStream stream=getContext().getAssets().open(android.os.Build.VERSION.SDK_INT<18?asset.replace(".webp",".png"):asset)) {
@@ -120,9 +145,33 @@ final class AboutView extends FrameLayout {
         } catch(IOException e){throw new IllegalStateException("Missing QR asset",e);}
     }
     private void divider(int x,int y,int width,int height){View line=new View(getContext());line.setBackgroundColor(0x25ffffff);put(line,x,y,width,height);}
+    private void applyScale(float nextScale) {
+        scale=nextScale;
+        for(Slot slot:slots){
+            LayoutParams params=(LayoutParams)slot.view.getLayoutParams();
+            params.width=dim(slot.w);params.height=dim(slot.h);params.leftMargin=px(slot.x);params.topMargin=px(slot.y);
+            slot.view.setLayoutParams(params);
+            if(slot.textSize>0)((TextView)slot.view).setTextSize(TypedValue.COMPLEX_UNIT_PX,slot.textSize*scale);
+            if(slot.padX>0 || slot.padY>0)slot.view.setPadding(px(slot.padX),px(slot.padY),px(slot.padX),px(slot.padY));
+        }
+        LayoutParams channelParams=(LayoutParams)channel.getLayoutParams();
+        channelParams.leftMargin=px(24)+(int)Math.ceil(installed.getPaint().measureText(installed.getText().toString()))+px(16);
+        channel.setLayoutParams(channelParams);
+        channel.setBackgroundDrawable(surface(UiPalette.CONTROL,8f*scale,0x26ffffff));
+        update.setBackgroundDrawable(ControlStyle.action(scale,36,UiPalette.CONTROL,0x26ffffff));
+        license.setBackgroundDrawable(ControlStyle.action(2f*scale,5,Color.TRANSPARENT,0));
+        upstream.setBackgroundDrawable(ControlStyle.action(2f*scale,5,Color.TRANSPARENT,0));
+        recovery.setBackgroundDrawable(ControlStyle.action(2f*scale,5,Color.TRANSPARENT,0));
+        qr.updateUnit(2f*scale);
+    }
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh) {
-        float scale=Math.min(w/1920f,h/850f);artboard.setScaleX(scale);artboard.setScaleY(scale);
-        artboard.setTranslationX((w-1920*scale)/2);artboard.setTranslationY((h-850*scale)/2);
+        if(w<=0 || h<=0)return;
+        float nextScale=computeScale(w,h);
+        if(Math.abs(nextScale-scale)>0.0001f)applyScale(nextScale);
+        int targetW=px(BASE_WIDTH),targetH=px(BASE_HEIGHT);
+        LayoutParams params=(LayoutParams)artboard.getLayoutParams();
+        params.width=targetW;params.height=targetH;params.leftMargin=(w-targetW)/2;params.topMargin=(h-targetH)/2;
+        artboard.setLayoutParams(params);
     }
     void revealRecovery(){
         String value=new ChildModeStore(getContext()).recovery();recoveryValue.setText(value.isEmpty()?"尚未设置家长密码":value);recoveryValue.setVisibility(View.VISIBLE);

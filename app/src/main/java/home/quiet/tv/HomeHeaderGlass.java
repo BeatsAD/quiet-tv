@@ -62,10 +62,41 @@ final class HomeHeaderGlass {
             int diffuseWidth = Math.max(1, Math.round(320f * w / root.getWidth()));
             boolean lens = GlassStyle.refracting(GlassStyle.Mode.LIQUID);
             if (!glass.hasSource()) {
-                drawCrop(sharpWidth, sharpHeight, x, y, w, h);
-                glass.source(crop, lens, diffuseWidth);
-                preparedVersion = sourceVersion;
-                left = x; top = y; width = w; height = h;
+                if (busy) {
+                    pending = true;
+                    left = x; top = y; width = w; height = h;
+                } else {
+                    drawCrop(sharpWidth, sharpHeight, x, y, w, h);
+                    left = x; top = y; width = w; height = h;
+                    final int targetVersion = sourceVersion;
+                    final int gen = ++generation;
+                    Bitmap snapshot = null;
+                    try {
+                        snapshot = crop.copy(Bitmap.Config.ARGB_8888, false);
+                    } catch (OutOfMemoryError ignored) {
+                    }
+                    if (snapshot != null) {
+                        busy = true;
+                        pending = false;
+                        final Bitmap source = snapshot;
+                        WORKER.execute(() -> {
+                            QuickControlGlass.Prepared prepared = QuickControlGlass.prepare(source, lens, diffuseWidth, false, true);
+                            main.post(() -> {
+                                busy = false;
+                                if (gen == generation) {
+                                    glass.applyPrepared(prepared);
+                                    preparedVersion = targetVersion;
+                                    invalidateRowChildren();
+                                }
+                                if (pending || preparedVersion != sourceVersion) {
+                                    pending = false;
+                                    invalidateRowChildren();
+                                }
+                            });
+                        });
+                    }
+                }
+                return false;
             } else if (busy) {
                 pending = true;
                 left = x; top = y; width = w; height = h;

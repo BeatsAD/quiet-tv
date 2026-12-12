@@ -56,12 +56,13 @@ final class WeatherGlassView extends View {
             queued=false;
             if(!running||!isShown()||!hasWindowFocus())return;
             if(stamp+500_000L<next){request();return;}
-            next=stamp+(wallpaper.slowGlass()?2*WeatherCadence.NORMAL:cadence.interval(stamp,!wallpaper.lightWeather()));
+            next=stamp+(wallpaper.slowGlass()?2*WeatherCadence.NORMAL:WeatherCadence.NORMAL);
             invalidate();
         }
     }
     private float rainRate,snowRate,hailRate,dew,dewTarget,wind,temperature,birth,remaining;
     private long lastFrame;
+    private int activeHigh,clingCount,dropCount;
 
     WeatherGlassView(HomeActivity home,Rim rim,WallpaperController wallpaper){
         super(home);cadence=new WeatherCadence(home.getWindowManager().getDefaultDisplay().getRefreshRate());this.home=home;this.rim=rim;this.wallpaper=wallpaper;
@@ -77,7 +78,7 @@ final class WeatherGlassView extends View {
             if(!scene.isEmpty()){
                 drops=null;frost=null;frostTarget=0;lip.clearImpacts();nextSample=0;film=null;mist=null;
                 Arrays.fill(type,0);Arrays.fill(water,0);Arrays.fill(snow,0);Arrays.fill(drainage,0);
-                scene="";remaining=dew=dewTarget=birth=0;
+                scene="";remaining=dew=dewTarget=birth=0;activeHigh=clingCount=dropCount=0;
             }
             setVisibility(GONE);lastFrame=0;return;
         }
@@ -114,14 +115,23 @@ final class WeatherGlassView extends View {
     }
 
     private void sampleSky(long now){
-        if(sampling||now<nextSample)return;
-        sampling=true;nextSample=now+(wallpaper.lightWeather()?2000:850);
+        if(sampling||now<nextSample||wallpaper.slowGlass())return;
+        Bitmap cached=wallpaper.cachedWeatherStill();
+        if(cached!=null&&!cached.isRecycled()){
+            nextSample=now+(wallpaper.lightWeather()?5000:3500);
+            if(running&&isShown()&&drops!=null&&getWidth()>0&&getHeight()>0){
+                powder.light(cached);
+                if(rainRate+hailRate>0||remaining>0)drops.sample(cached,home,bounds);
+            }
+            return;
+        }
+        sampling=true;nextSample=now+(wallpaper.lightWeather()?5000:3500);
         wallpaper.sampleGlassSky(image->{
             sampling=false;
             if(image==null)return;
             if(running&&isShown()&&drops!=null&&getWidth()>0&&getHeight()>0){
                 powder.light(image);
-                drops.sample(image,home);
+                if(rainRate+hailRate>0||remaining>0)drops.sample(image,home,bounds);
             }
             image.recycle();
         });
@@ -176,7 +186,9 @@ final class WeatherGlassView extends View {
         type[i]=kind;x[i]=trackX[i]=px;y[i]=trackY[i]=py;
         radius[i]=r;speed[i]=v;trail[i]=0;drift[i]=random.nextFloat()*6.28f;
         hold[i]=kind==DROP?.18f+random.nextFloat()*1.9f:kind==DRIP?.05f+random.nextFloat()*.24f:0;
-        if(kind==CLING)hold[i]=1.4f+random.nextFloat()*4;
+        if(kind==CLING){hold[i]=1.4f+random.nextFloat()*4;clingCount++;}
+        if(kind==DROP||kind==DRIP)dropCount++;
+        if(i+1>activeHigh)activeHigh=i+1;
         return true;
     }
     private void slide(int i,float dt,long now,boolean fog){
@@ -197,19 +209,21 @@ final class WeatherGlassView extends View {
             x[i]+=dt*speed[i]*.087f*(float)Math.sin(y[i]*.042f+drift[i]);
         }else speed[i]=0;
         float nextY=y[i]+speed[i]*dt;
-        for(int k=0;k<CAPACITY;k++){
-            if(k==i)continue;
-            if(type[k]!=DROP&&!(runoff&&type[k]==DRIP&&y[k]>=y[i]&&speed[i]>speed[k]))continue;
-            float reach=.88f*(radius[i]+radius[k]);
-            float dx=x[k]-x[i];
-            if(Math.abs(dx)>reach)continue;
-            float dy=y[k]-Math.max(y[i],Math.min(nextY,y[k]));
-            if(dx*dx+dy*dy>reach*reach)continue;
-            float a=radius[i]*radius[i]*radius[i],b=radius[k]*radius[k]*radius[k];
-            x[i]+=dx*b/(a+b);
-            radius[i]=Math.min(11,(float)Math.cbrt(a+b));
-            hold[i]=Math.min(hold[i],.12f);
-            type[k]=0;
+        if(dropCount>1){
+            for(int k=0;k<activeHigh;k++){
+                if(k==i)continue;
+                if(type[k]!=DROP&&!(runoff&&type[k]==DRIP&&y[k]>=y[i]&&speed[i]>speed[k]))continue;
+                float reach=.88f*(radius[i]+radius[k]);
+                float dx=x[k]-x[i];
+                if(Math.abs(dx)>reach)continue;
+                float dy=y[k]-Math.max(y[i],Math.min(nextY,y[k]));
+                if(dx*dx+dy*dy>reach*reach)continue;
+                float a=radius[i]*radius[i]*radius[i],b=radius[k]*radius[k]*radius[k];
+                x[i]+=dx*b/(a+b);
+                radius[i]=Math.min(11,(float)Math.cbrt(a+b));
+                hold[i]=Math.min(hold[i],.12f);
+                type[k]=0;
+            }
         }
         if(nextY-trackY[i]>=5){
             drops.trace(trackX[i],trackY[i],x[i],nextY,radius[i],now);
@@ -263,10 +277,32 @@ final class WeatherGlassView extends View {
         if(frost==null&&temperature<=0)frost=new DockFrost(BINS);
         boolean icy=frost!=null&&frost.step(frostTarget,temperature,dt,water);
         if(icy)frost.draw(canvas,bounds,corner,powder.frostOpacity());
+        int limit=activeHigh;
+        if(clingCount>0){
+            int nextCling=0;
+            for(int i=0;i<limit;i++){
+                if(type[i]!=CLING)continue;
+                hold[i]-=dt;
+                if(temperature>0)radius[i]-=dt*(.55f+.16f*temperature);
+                if(radius[i]<1||hold[i]<=0){
+                    if(temperature>0){
+                        type[i]=DROP;dropRain[i]=rain;radius[i]=Math.max(1.1f,radius[i]*.7f);
+                        speed[i]=0;trackX[i]=x[i];trackY[i]=y[i];
+                    }else type[i]=0;
+                }else{
+                    powder.flake(canvas,i,x[i],y[i],radius[i],drift[i]*54,.77f,185);
+                    nextCling++;
+                }
+                remaining=1;
+            }
+            clingCount=nextCling;
+        }
         canvas.restoreToCount(glass);
         if(!icy&&temperature>0)frost=null;
-        for(int i=0;i<CAPACITY;i++){
+        int nextHigh=0,nextDrop=0;
+        for(int i=0;i<limit;i++){
             int kind=type[i];if(kind==0)continue;
+            if(kind==CLING){nextHigh=i+1;continue;}
             float old=y[i],r=radius[i];
             if(kind==SETTLING){
                 // x is Dock-local while attached, so focus and layout can move the rim.
@@ -277,21 +313,6 @@ final class WeatherGlassView extends View {
                 powder.flake(canvas,i,px,contact-r*.18f,r,drift[i],.85f-.61f*trail[i],(int)(225*(1-trail[i])));
                 trail[i]+=portion;
                 if(trail[i]>=.999f)type[i]=0;
-                remaining=1;continue;
-            }
-            if(kind==CLING){
-                hold[i]-=dt;
-                if(temperature>0)radius[i]-=dt*(.55f+.16f*temperature);
-                if(radius[i]<1||hold[i]<=0){
-                    if(temperature>0){
-                        type[i]=DROP;dropRain[i]=rain;radius[i]=Math.max(1.1f,r*.7f);
-                        speed[i]=0;trackX[i]=x[i];trackY[i]=y[i];
-                    }else type[i]=0;
-                }else{
-                    int clip=canvas.save();canvas.clipPath(pane);
-                    powder.flake(canvas,i,x[i],y[i],radius[i],drift[i]*54,.77f,185);
-                    canvas.restoreToCount(clip);
-                }
                 remaining=1;continue;
             }
             if(kind==DROP||kind==DRIP){
@@ -324,6 +345,8 @@ final class WeatherGlassView extends View {
                 }
             }
             if((kind!=DROP&&kind!=DRIP&&y[i]>bounds.top+corner+r)||y[i]>bounds.bottom+r||x[i]<bounds.left-r||x[i]>bounds.right+r){type[i]=0;continue;}
+            nextHigh=i+1;
+            if(type[i]==DROP||type[i]==DRIP)nextDrop++;
             remaining=1;
             float approach=Math.max(0,Math.min(1,(y[i]-bounds.top+78)/55));
             if(kind==FLAKE){
@@ -346,6 +369,7 @@ final class WeatherGlassView extends View {
                 drops.add(x[i],y[i],r,stretch,i%8,width);
             }
         }
+        activeHigh=nextHigh;dropCount=nextDrop;
         boolean moving=total>0||remaining>0;
         boolean hasSnow=powder.thaw(temperature,dt,water);
         if(hasSnow){remaining=1;powder.draw(canvas,bounds,corner,now);}

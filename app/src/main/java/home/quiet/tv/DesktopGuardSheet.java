@@ -161,6 +161,7 @@ final class DesktopGuardSheet {
         sheet.actions.removeAllViews();
         if(screen.equals("computer"))computer();
         else if(screen.equals("confirm"))confirmation();
+        else if(screen.equals("guard-original"))guardOriginal();
         else if(screen.equals("home"))home();
         else options();
         if(!error.isEmpty())feedback(error,OperationFeedback.Kind.ERROR);
@@ -266,8 +267,20 @@ final class DesktopGuardSheet {
         sheet.heading.setText("启用桌面守护");
         boolean available=!working&&!state.optBoolean("busy");
         boolean allowed=setup.optBoolean("accessibilityAllowed"),bound=setup.optBoolean("accessibilityBound");
+        boolean canAuto=setup.optBoolean("canAutoAuthorize");
+        boolean needUsage=setup.optBoolean("usageRequired")&&!setup.optBoolean("usageAllowed");
+        String revision=settings.optJSONObject("firstSetup").optString("revision");
+        JSONArray candidates=setup.optJSONArray("candidates");
+        boolean canSwitchOriginal=candidates!=null&&candidates.length()>1;
         LinearLayout group=ui.listGroup();block(group,8,0);
-        row(group,"电视原桌面",setup.optString("label"),"",null,true);
+        DesktopSettingsRow originalRow=row(group,"电视原桌面",setup.optString("label"),"guard-original",
+                canSwitchOriginal?()->go("guard-original",""):null,available);
+        if(setup.optBoolean("replacesRecorded"))
+            originalRow.description("将替换旧记录  "+setup.optString("recordedLabel"));
+        if(canAuto&&(!allowed||!bound||needUsage)){
+            row(group,working?"正在配置守护权限":"自动开启守护权限","使用已授权权限","guard-auto-authorize",
+                    ()->execute("setup-guard-authorize",revision),available);
+        }
         DesktopSettingsRow accessibility=row(group,allowed?"无障碍":"开启无障碍权限","",
                 "guard-accessibility",setup.optBoolean("accessibilitySettings")?()->permission("accessibility"):null,available);
         String status=bound&&allowed?"已连接":allowed?"等待系统连接":setup.optBoolean("accessibilitySettings")?"待授权":"入口不可用";
@@ -278,10 +291,31 @@ final class DesktopGuardSheet {
                     setup.optBoolean("notificationSettings")?()->permission("notification"):null,available);
             notification.description("用于后台恢复");
         }
-        String revision=settings.optJSONObject("firstSetup").optString("revision");
         row(group,working?"正在启用桌面守护":"启用桌面守护","","guard-enable",()->execute("setup-guard",revision),available&&allowed&&bound);
-        if(!allowed)copy(DesktopGuardSetup.permissionPrompt(ui,"accessibility")+"开启后请返回这里。",true);
-        if(!setup.optBoolean("accessibilitySettings"))row(group,"通过电脑继续","","guard-computer",this::openComputer,available);
+        if(!allowed&&!canAuto)copy(DesktopGuardSetup.permissionPrompt(ui,"accessibility")+"开启后请返回这里。",true);
+        if(!canAuto&&!setup.optBoolean("accessibilitySettings"))row(group,"通过电脑继续","","guard-computer",this::openComputer,available);
+    }
+    private void guardOriginal(){
+        sheet.heading.setText("选择电视原桌面");
+        JSONObject settings=state.optJSONObject("settings");
+        JSONObject setup=settings==null?null:settings.optJSONObject("guardSetup");
+        JSONObject first=settings==null?null:settings.optJSONObject("firstSetup");
+        JSONArray candidates=setup==null?null:setup.optJSONArray("candidates");
+        if(setup==null||first==null||candidates==null||candidates.length()==0){copy("桌面状态已变化，请返回查看。",false);return;}
+        boolean available=!working&&!state.optBoolean("busy");
+        String current=setup.optString("original"),revision=first.optString("revision");
+        LinearLayout group=ui.listGroup();block(group,8,0);
+        for(int i=0;i<candidates.length();i++){
+            JSONObject item=candidates.optJSONObject(i);
+            if(item==null)continue;
+            String component=item.optString("component"),label=item.optString("label",component);
+            boolean selected=component.equals(current);
+            String value=selected?"当前目标":item.optBoolean("recommended")?"推荐":"";
+            int index=i;
+            DesktopSettingsRow candidateRow=row(group,label,value,"guard-original-"+i,
+                    ()->execute("setup-guard-select-"+index,revision),available);
+            candidateRow.description(component);
+        }
     }
     private void permission(String type){
         focus="guard-"+type;
@@ -339,9 +373,16 @@ final class DesktopGuardSheet {
                 error=problem;
                 result=response==null?"":response.optString("message","操作已完成，请核对当前桌面状态。");
                 boolean confirmOriginal=id.startsWith("setup-original-")&&"guard".equals(from);
-                screen=shortcut?"guard":system||confirmOriginal||!problem.isEmpty()?from:"home";
-                focus=confirmOriginal?"guard-accessibility":"home".equals(screen)&&!"home".equals(from)
-                        ?"guard-settings-"+from:confirmationFocus;
+                boolean stayGuard="setup-guard-authorize".equals(id)||id.startsWith("setup-guard-select-");
+                screen=shortcut||stayGuard?"guard":system||confirmOriginal||!problem.isEmpty()?from:"home";
+                if(stayGuard){
+                    JSONObject setup=response==null?null:response.optJSONObject("settings")==null?null:response.optJSONObject("settings").optJSONObject("guardSetup");
+                    boolean ready=setup!=null&&setup.optBoolean("accessibilityAllowed")&&setup.optBoolean("accessibilityBound");
+                    focus=ready?"guard-enable":"setup-guard-authorize".equals(id)?"guard-auto-authorize":"guard-original";
+                }else{
+                    focus=confirmOriginal?"guard-accessibility":"home".equals(screen)&&!"home".equals(from)
+                            ?"guard-settings-"+from:confirmationFocus;
+                }
                 confirmation=null;
                 if(system&&response!=null)awaitSelection(result);
                 else {render();refresh();}
@@ -390,6 +431,7 @@ final class DesktopGuardSheet {
         if(screen.equals("home")||shortcut&&screen.equals("guard")){
             sheet.dialog.dismiss();
         }else if(screen.equals("confirm"))go(parent,confirmationFocus);
+        else if(screen.equals("guard-original"))go("guard","guard-original");
         else if(screen.equals("computer"))go(parent,"guard".equals(parent)?"guard-accessibility":"guard-recovery");
         else go("home","guard-settings-"+screen);
     }

@@ -12,6 +12,8 @@ final class RemoteKeyMap {
     static final String[] SCOPE={"manufacturer","brand","model","device","fingerprint","sdk","user"};
     private final Context context;
     private final SharedPreferences prefs;
+    private String cachedProfilesRaw;
+    private JSONObject cachedProfiles;
     RemoteKeyMap(Context context){this.context=context.getApplicationContext();Context storage=Build.VERSION.SDK_INT>=24?this.context.createDeviceProtectedStorageContext():this.context;prefs=storage.getSharedPreferences("remote-keys",0);}
     private static String digest(String value){try{return DeviceInputProfile.digest(value);}catch(Exception error){throw new IllegalStateException("校准标识生成失败",error);}}
     static JSONObject scope() throws JSONException {
@@ -20,7 +22,13 @@ final class RemoteKeyMap {
     }
     static String scopeId(JSONObject scope) throws JSONException {JSONArray values=new JSONArray();for(String key:SCOPE)values.put(scope.get(key));return digest(values.toString());}
     static boolean sameScope(JSONObject a,JSONObject b) throws JSONException {return scopeId(a).equals(scopeId(b));}
-    private JSONObject profiles() throws JSONException {return new JSONObject(prefs.getString("profiles","{}"));}
+    private synchronized JSONObject profiles() throws JSONException {
+        String raw=prefs.getString("profiles","{}");
+        if(raw.equals(cachedProfilesRaw)&&cachedProfiles!=null)return cachedProfiles;
+        JSONObject parsed=new JSONObject(raw);
+        cachedProfilesRaw=raw;cachedProfiles=parsed;
+        return parsed;
+    }
     private String revision(){return digest(prefs.getString("profiles","{}"));}
     private JSONObject session() throws JSONException {
         if(!HomeGuardState.unlocked(context))return new JSONObject();

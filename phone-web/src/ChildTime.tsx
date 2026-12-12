@@ -41,6 +41,7 @@ export function ChildTime({draft, change, current, blocked, authorized, save, ca
       </div>
       {!validTime && <p className="section-note">使用时长需在 1 分钟至 24 小时之间。</p>}
     </Group>}
+    {mode === 1 && <p className="section-note">退出或重启后保留已用时长。用完后可由家长重新开始。</p>}
     {mode === 2 && <Group>
       <ChoiceField title="常用重复日期" options={schedules} value={repeatDays} disabled={readOnly}
         onChange={value => change({...draft, repeatDays: Number(value)})}/>

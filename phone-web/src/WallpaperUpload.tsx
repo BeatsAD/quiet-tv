@@ -8,7 +8,7 @@ import { fileSize } from './widgets';
 
 type Item={invalid:boolean;file:File;name:string;state:'ready'|'uploading'|'saved'|'failed'|'cancelled'|'unknown';percent:number;message:string};
 type Progress={name:string;percent:number;message:string};
-export function WallpaperUpload({files,client,target,drafts,actionsHost,onProgress,onCancel}:{files:File[];client:PhoneClient;target:string;drafts:FormDrafts;actionsHost:HTMLElement|null;onProgress:(value:Progress|null)=>void;onCancel:(cancel:(()=>Promise<void>)|null)=>void}){
+export function WallpaperUpload({files,client,target,wallMode,drafts,actionsHost,onProgress,onCancel}:{files:File[];client:PhoneClient;target:string;wallMode?:string;drafts:FormDrafts;actionsHost:HTMLElement|null;onProgress:(value:Progress|null)=>void;onCancel:(cancel:(()=>Promise<void>)|null)=>void}){
   const wall=target==='wall',accept=wall?staticWallpaperAccept:wallpaperAccept;
   const feedback=useOperationFeedback(),picker=useRef<HTMLInputElement>(null);
   function item(file:File):Item{const problem=wallpaperProblem(file,client.metadata?.uploadLimits as Record<string,number>,wall);return {file,invalid:!!problem,name:mediaLabel(file.name),state:problem?'failed':'ready',percent:0,message:problem||'等待上传'};}
@@ -58,11 +58,14 @@ export function WallpaperUpload({files,client,target,drafts,actionsHost,onProgre
     }
   }
   const ready=items.some(item=>retryable(item)),retrying=items.some(item=>!item.invalid&&(item.state==='failed'||item.state==='cancelled')),uncertain=items.some(item=>item.state==='unknown');
-  return <><div className="paired-actions"><button type="button" className="secondary-button" disabled={running} onClick={()=>choose()}>从相册选</button><button type="button" className="secondary-button" disabled={running} onClick={()=>choose(true)}>从文件选择</button><input ref={picker} type="file" hidden multiple accept={accept} onChange={event=>{addFiles(Array.from(event.target.files||[]));event.target.value='';}}/></div><p className="section-note">已选择 {items.length} 项</p><ul className="wallpaper-upload-list" aria-label="壁纸上传列表">{items.map((item,index)=><li key={index} data-upload-state={item.state}><label className="wallpaper-upload-choice">{!wall&&<input type="radio" name="apply-wallpaper" checked={selected===index} disabled={running||!retryable(item)} onChange={()=>persist({...persisted.current,selected:index})}/>}<span>{item.file.name}<small>{fileSize(item.file.size)}</small></span></label><label className="media-name">素材名称<input aria-label={`素材名称 ${index+1}`} value={item.name} maxLength={48} disabled={running||!retryable(item)} onChange={event=>update(index,{name:event.target.value})}/></label>{item.state==='uploading'&&<progress max={100} value={item.percent}/>}<p role="status">{item.message}{item.state==='uploading'?` ${item.percent}%`:''}</p></li>)}</ul>{summary&&<p className="section-note" role="status">{summary}</p>}{actionsHost&&createPortal(<div className={wall?undefined:'paired-actions'}>
-      <button type="button" className="primary-button" disabled={running||client.status!=='connected'||!ready||uncertain}
-        onClick={()=>void run(false)}>{retrying?'重试上传':'保存全部'}</button>
-      {!wall&&<button type="button" className="secondary-button"
-        disabled={running||client.status!=='connected'||!ready||uncertain||!items[selected]||!retryable(items[selected])}
-        onClick={()=>void run(true)}>保存并应用</button>}
+  return <><div className="paired-actions"><button type="button" className="secondary-button" disabled={running} onClick={()=>choose()}>从相册选</button><button type="button" className="secondary-button" disabled={running} onClick={()=>choose(true)}>从文件选择</button><input ref={picker} type="file" hidden multiple accept={accept} onChange={event=>{addFiles(Array.from(event.target.files||[]));event.target.value='';}}/></div><p className="section-note">已选择 {items.length} 项</p><ul className="wallpaper-upload-list" aria-label="壁纸上传列表">{items.map((item,index)=><li key={index} data-upload-state={item.state}><label className="wallpaper-upload-choice">{!wall&&<input type="radio" name="apply-wallpaper" checked={selected===index} disabled={running||!retryable(item)} onChange={()=>persist({...persisted.current,selected:index})}/>}<span>{item.file.name}<small>{fileSize(item.file.size)}</small></span></label><label className="media-name">素材名称<input aria-label={`素材名称 ${index+1}`} value={item.name} maxLength={48} disabled={running||!retryable(item)} onChange={event=>update(index,{name:event.target.value})}/></label>{item.state==='uploading'&&<progress max={100} value={item.percent}/>}<p role="status">{item.message}{item.state==='uploading'?` ${item.percent}%`:''}</p></li>)}</ul>{!wall&&!target&&wallMode&&wallMode!=='fixed'&&<p className="section-note">应用后将切换为固定壁纸，仅保存到素材库则保持当前方式不变。</p>}{summary&&<p className="section-note" role="status">{summary}</p>}{actionsHost&&createPortal(<div className={wall?undefined:'paired-actions'}>
+      {wall?<button type="button" className="primary-button" disabled={running||client.status!=='connected'||!ready||uncertain}
+        onClick={()=>void run(false)}>{retrying?'重试上传':'保存全部'}</button>:<>
+        <button type="button" className="secondary-button" disabled={running||client.status!=='connected'||!ready||uncertain}
+          onClick={()=>void run(false)}>{retrying?'重试上传':'仅保存到素材库'}</button>
+        <button type="button" className="primary-button"
+          disabled={running||client.status!=='connected'||!ready||uncertain||!items[selected]||!retryable(items[selected])}
+          onClick={()=>void run(true)}>保存并应用</button>
+      </>}
     </div>,actionsHost)}</>;
 }

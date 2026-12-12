@@ -12,8 +12,45 @@ final class AppArtwork {
     static final int WIDTH=360,HEIGHT=203,NEUTRAL=0xff505966;
 
     static Bitmap load(Context context,ResolveInfo info){
-        Bitmap artwork=confirmedCustom(context,info.activityInfo.packageName);
-        return artwork!=null?artwork:load(context,info,false);
+        return load(context,info,0L);
+    }
+    static Bitmap load(Context context,ResolveInfo info,long lastUpdateTime){
+        String pkg=info.activityInfo.packageName;
+        Bitmap artwork=confirmedCustom(context,pkg);
+        if(artwork!=null)return artwork;
+        int targetWidth=width(context);
+        if(lastUpdateTime>0L){
+            Bitmap cached=readDiskCache(context,pkg,lastUpdateTime,targetWidth);
+            if(cached!=null)return cached;
+        }
+        Bitmap rendered=original(context,info,targetWidth);
+        if(lastUpdateTime>0L&&rendered!=null)writeDiskCache(context,pkg,lastUpdateTime,targetWidth,rendered);
+        return rendered;
+    }
+    private static java.io.File cacheFile(Context context,String pkg,long stamp,int width){
+        java.io.File dir=new java.io.File(context.getCacheDir(),"artwork");
+        String safe=pkg.replaceAll("[^A-Za-z0-9._-]","_");
+        return new java.io.File(dir,safe+"_"+stamp+"_"+width+".jpg");
+    }
+    private static Bitmap readDiskCache(Context context,String pkg,long stamp,int width){
+        java.io.File file=cacheFile(context,pkg,stamp,width);
+        if(!file.isFile())return null;
+        try{return BitmapFactory.decodeFile(file.getAbsolutePath());}
+        catch(RuntimeException|OutOfMemoryError ignored){return null;}
+    }
+    private static void writeDiskCache(Context context,String pkg,long stamp,int width,Bitmap bitmap){
+        java.io.File file=cacheFile(context,pkg,stamp,width);
+        java.io.File dir=file.getParentFile();
+        if(dir!=null&&!dir.isDirectory()&&!dir.mkdirs())return;
+        java.io.File tmp=new java.io.File(dir,file.getName()+".tmp");
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(tmp)){
+            if(bitmap.compress(Bitmap.CompressFormat.JPEG,90,out)){
+                out.flush();
+                if(!tmp.renameTo(file))tmp.delete();
+            }else tmp.delete();
+        }catch(java.io.IOException|RuntimeException ignored){
+            tmp.delete();
+        }
     }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom){
         if(allowCustom){Bitmap custom=custom(context,info.activityInfo.packageName);if(custom!=null)return custom;}
@@ -89,13 +126,16 @@ final class AppArtwork {
 
     private static Drawable resource(PackageManager pm,ApplicationInfo app,int id){
         if(id==0)return null;
-        try{return Build.VERSION.SDK_INT>=15?pm.getResourcesForApplication(app).getDrawableForDensity(id,android.util.DisplayMetrics.DENSITY_XXXHIGH):pm.getResourcesForApplication(app).getDrawable(id);}
+        try{return Build.VERSION.SDK_INT>=15?pm.getResourcesForApplication(app).getDrawableForDensity(id,android.util.DisplayMetrics.DENSITY_XXHIGH):pm.getResourcesForApplication(app).getDrawable(id);}
         catch(PackageManager.NameNotFoundException|android.content.res.Resources.NotFoundException|SecurityException e){return null;}
     }
-    private static int width(Context context){
+    static int width(Context context){
         android.app.ActivityManager memory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
-        if(memory==null || UiCompat.lowRam(memory) || memory.getMemoryClass()<256)return WIDTH;
-        return Math.max(WIDTH,Math.min(720,Math.round(WIDTH*context.getResources().getDisplayMetrics().widthPixels/1920f)));
+        return targetWidth(context.getResources().getDisplayMetrics().widthPixels,memory==null || UiCompat.lowRam(memory),memory==null?0:memory.getMemoryClass());
+    }
+    static int targetWidth(int screenWidth,boolean lowRam,int memoryMb){
+        if(lowRam || memoryMb<256)return WIDTH;
+        return Math.max(WIDTH,Math.min(720,Math.round(WIDTH*screenWidth/1920f)));
     }
 
     static Bitmap render(Drawable art,boolean banner){return render(art,banner,WIDTH);}
@@ -148,11 +188,21 @@ final class AppArtwork {
 
     static int background(Bitmap source,boolean banner){
         // Alpha-weighted bins ignore transparent padding and isolated accent pixels.
+        int sw=source.getWidth(),sh=source.getHeight();
+        Bitmap sampled=source;
+        if(sw>32||sh>32){
+            float scale=Math.min(32f/sw,32f/sh);
+            sampled=Bitmap.createScaledBitmap(source,Math.max(1,Math.round(sw*scale)),Math.max(1,Math.round(sh*scale)),true);
+        }
+        int w=sampled.getWidth(),h=sampled.getHeight();
+        int[] pixels=new int[w*h];
+        sampled.getPixels(pixels,0,w,0,0,w,h);
+        if(sampled!=source)sampled.recycle();
         int[] weight=new int[4096];long[] red=new long[4096],green=new long[4096],blue=new long[4096];
         float[] hsv=new float[3];int total=0;
-        for(int y=0;y<source.getHeight();y++)for(int x=0;x<source.getWidth();x++){
-            if(banner && x>1 && y>1 && x<source.getWidth()-2 && y<source.getHeight()-2)continue;
-            int color=source.getPixel(x,y),alpha=Color.alpha(color);if(alpha<128)continue;total+=alpha;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+            if(banner && x>1 && y>1 && x<w-2 && y<h-2)continue;
+            int color=pixels[y*w+x],alpha=Color.alpha(color);if(alpha<128)continue;total+=alpha;
             if(!banner){Color.colorToHSV(color,hsv);if(hsv[1]<.16f || hsv[2]<.15f)continue;}
             int r=Color.red(color),g=Color.green(color),b=Color.blue(color),bin=(r>>4<<8)|(g>>4<<4)|(b>>4);
             weight[bin]+=alpha;red[bin]+=(long)r*alpha;green[bin]+=(long)g*alpha;blue[bin]+=(long)b*alpha;

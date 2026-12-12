@@ -36,6 +36,7 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
     private boolean capsule;
     private boolean personalized;
     private final boolean card;
+    private int frostedCardTint=0x1fffffff;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Path clip=new Path();
     private final Path outline=new Path();
@@ -63,6 +64,12 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         this(background,host,root,unit,false);this.capsule=capsule;this.glass=glass;personalized=true;
     }
     void radiusPixels(float radius){if(this.radius==radius)return;this.radius=radius;onBoundsChange(getBounds());invalidateSelf();}
+    void setBoundsAndRadius(int left,int top,int right,int bottom,float radius){
+        Rect current=getBounds();
+        if(current.left==left&&current.top==top&&current.right==right&&current.bottom==bottom&&this.radius==radius)return;
+        this.radius=radius;
+        setBounds(left,top,right,bottom);
+    }
     @Override protected void onBoundsChange(Rect bounds){
         rect.set(bounds);if(capsule)radius=rect.height()/2;else if(card)radius=SurfaceCorners.artworkRadius(rect.width(),rect.height());SurfaceCorners.path(clip,rect,radius);
         updateOutline();
@@ -116,7 +123,7 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         canvas.restoreToCount(save);
         if(card||tint!=null){
             paint.setAlpha(255);
-            if(card)paint.setColor(0x1fffffff);else paint.setShader(tint);
+            if(card)paint.setColor(frostedCardTint);else paint.setShader(tint);
             canvas.drawPath(clip,paint);
             paint.setShader(null);
         }
@@ -151,10 +158,14 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
     }
     boolean lightGlassControl(){return capsule&&glass&&mode()==GlassStyle.Mode.LIQUID;}
     boolean showsFocus(){return focused&&!SettingsFocusDrawable.backdropSampling();}
-    static DockBackdropDrawable emptyCard(WallpaperController wallpaper,View host,View root,float unit){
+    static DockBackdropDrawable wallpaperCard(WallpaperController wallpaper,View host,View root,float unit,int frostedTint){
         DockBackdropDrawable surface=new DockBackdropDrawable(wallpaper::drawDockBackground,host,root,unit,true);
         surface.glassWallpaper=wallpaper;
+        surface.frostedCardTint=frostedTint;
         return surface;
+    }
+    static DockBackdropDrawable emptyCard(WallpaperController wallpaper,View host,View root,float unit){
+        return wallpaperCard(wallpaper,host,root,unit,0x1fffffff);
     }
     private void drawFlat(Canvas canvas,boolean translucent){
         boolean focused=this.focused&&!SettingsFocusDrawable.backdropSampling();
@@ -200,28 +211,90 @@ final class DockBackdropDrawable extends Drawable implements GlassStyle.Listener
         bitmap.setPixels(pixels,0,width,0,0,width,height);return bitmap;
     }
 
+    private static final int MAX_BLUR_SCRATCH = 262144;
+    private static final ThreadLocal<int[]> BLUR_SCRATCH = new ThreadLocal<>();
+    private static final ThreadLocal<int[]> BLUR_DIV = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> BLUR_DIV_SIZE = new ThreadLocal<>();
+
+    private static int[] blurDivTable(int size) {
+        if (size > 128) return null;
+        Integer cachedSize = BLUR_DIV_SIZE.get();
+        int[] table = BLUR_DIV.get();
+        if (table != null && cachedSize != null && cachedSize == size) return table;
+        table = new int[256 * size];
+        for (int i = 0; i < table.length; i++) table[i] = i / size;
+        BLUR_DIV.set(table);
+        BLUR_DIV_SIZE.set(size);
+        return table;
+    }
+
     static void blurPixels(int[] pixels,int width,int height,int radius){blurPixels(pixels,width,height,radius,null,0);}
     static boolean blurPixels(int[] pixels,int width,int height,int radius,GlassStyle glass,int revision){
         if(glass!=null&&!glass.valid(revision))return false;
-        int[] scratch=new int[pixels.length];
+        if(radius<=0||width<=0||height<=0||pixels.length==0)return glass==null||glass.valid(revision);
+        int[] scratch=BLUR_SCRATCH.get();
+        if(scratch==null||scratch.length<pixels.length){
+            scratch=new int[pixels.length];
+            if(pixels.length<=MAX_BLUR_SCRATCH)BLUR_SCRATCH.set(scratch);
+        }
+        int[] div=blurDivTable(radius*2+1);
         // Three box passes approximate a Gaussian; edge samples are clamped.
         for(int pass=0;pass<3;pass++){
             if(glass!=null&&!glass.valid(revision))return false;
-            blurAxis(pixels,scratch,width,height,radius,true);
+            blurAxis(pixels,scratch,width,height,radius,true,div);
             if(glass!=null&&!glass.valid(revision))return false;
-            blurAxis(scratch,pixels,width,height,radius,false);
+            blurAxis(scratch,pixels,width,height,radius,false,div);
         }
         return glass==null||glass.valid(revision);
     }
-    private static void blurAxis(int[] source,int[] target,int width,int height,int radius,boolean horizontal){
+    private static void blurAxis(int[] source,int[] target,int width,int height,int radius,boolean horizontal,int[] div){
         int length=horizontal?width:height,lines=horizontal?height:width,step=horizontal?1:width,size=radius*2+1;
+        if(length<=2*radius+1||div==null){
+            for(int line=0;line<lines;line++){
+                int base=horizontal?line*width:line,r=0,g=0,b=0;
+                for(int k=-radius;k<=radius;k++){int c=source[base+Math.max(0,Math.min(length-1,k))*step];r+=(c>>16)&255;g+=(c>>8)&255;b+=c&255;}
+                for(int x=0;x<length;x++){
+                    target[base+x*step]=div!=null?(0xff000000|(div[r]<<16)|(div[g]<<8)|div[b]):(0xff000000|((r/size)<<16)|((g/size)<<8)|(b/size));
+                    int before=source[base+Math.max(0,x-radius)*step],after=source[base+Math.min(length-1,x+radius+1)*step];
+                    r+=((after>>16)&255)-((before>>16)&255);g+=((after>>8)&255)-((before>>8)&255);b+=(after&255)-(before&255);
+                }
+            }
+            return;
+        }
+        int spanStep=(size)*step;
         for(int line=0;line<lines;line++){
-            int base=horizontal?line*width:line,r=0,g=0,b=0;
-            for(int k=-radius;k<=radius;k++){int c=source[base+Math.max(0,Math.min(length-1,k))*step];r+=(c>>16)&255;g+=(c>>8)&255;b+=c&255;}
-            for(int x=0;x<length;x++){
-                target[base+x*step]=0xff000000|((r/size)<<16)|((g/size)<<8)|(b/size);
-                int before=source[base+Math.max(0,x-radius)*step],after=source[base+Math.min(length-1,x+radius+1)*step];
-                r+=((after>>16)&255)-((before>>16)&255);g+=((after>>8)&255)-((before>>8)&255);b+=(after&255)-(before&255);
+            int base=horizontal?line*width:line;
+            int first=source[base];
+            int last=source[base+(length-1)*step];
+            int r=(radius+1)*((first>>16)&255),g=(radius+1)*((first>>8)&255),b=(radius+1)*(first&255);
+            for(int k=1,idx=base+step;k<=radius;k++,idx+=step){
+                int c=source[idx];
+                r+=(c>>16)&255;g+=(c>>8)&255;b+=c&255;
+            }
+            int dst=base;
+            int afterIdx=base+(radius+1)*step;
+            for(int x=0;x<=radius;x++,dst+=step,afterIdx+=step){
+                target[dst]=0xff000000|(div[r]<<16)|(div[g]<<8)|div[b];
+                int after=source[afterIdx];
+                r+=((after>>16)&255)-((first>>16)&255);
+                g+=((after>>8)&255)-((first>>8)&255);
+                b+=(after&255)-(first&255);
+            }
+            int beforeIdx=base+step;
+            int midEnd=length-radius-2;
+            for(int x=radius+1;x<=midEnd;x++,dst+=step,beforeIdx+=step,afterIdx+=step){
+                target[dst]=0xff000000|(div[r]<<16)|(div[g]<<8)|div[b];
+                int before=source[beforeIdx],after=source[afterIdx];
+                r+=((after>>16)&255)-((before>>16)&255);
+                g+=((after>>8)&255)-((before>>8)&255);
+                b+=(after&255)-(before&255);
+            }
+            for(int x=length-radius-1;x<length;x++,dst+=step,beforeIdx+=step){
+                target[dst]=0xff000000|(div[r]<<16)|(div[g]<<8)|div[b];
+                int before=source[beforeIdx];
+                r+=((last>>16)&255)-((before>>16)&255);
+                g+=((last>>8)&255)-((before>>8)&255);
+                b+=(last&255)-(before&255);
             }
         }
     }

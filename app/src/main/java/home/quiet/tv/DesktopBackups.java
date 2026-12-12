@@ -26,7 +26,11 @@ final class DesktopBackups {
     private final Context context;
     private final AtomicFile restoreJournal;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-desktop-backups"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final List<SharedPreferences> preferences=new ArrayList<>();
     private final java.util.concurrent.CopyOnWriteArrayList<Runnable> listeners=new java.util.concurrent.CopyOnWriteArrayList<>();
     private final AtomicLong changes=new AtomicLong();
@@ -41,12 +45,35 @@ final class DesktopBackups {
     private final SharedPreferences.OnSharedPreferenceChangeListener preferenceChanged=(prefs,key)->{
         if(key==null){changed();return;}int index=preferences.indexOf(prefs);Set<String> keys=index==0?DesktopBackupRecord.DESKTOP_KEYS:index==1?DesktopBackupRecord.WEATHER_KEYS:index==2?DesktopBackupRecord.DOCK_KEYS:DesktopBackupRecord.ORDER_KEYS;if(keys.contains(key))changed();
     };
-    static synchronized DesktopBackups get(Context context){if(instance==null)instance=new DesktopBackups(context.getApplicationContext());return instance;}
+    static synchronized DesktopBackups get(Context context){if(instance==null)instance=new DesktopBackups(context.getApplicationContext(),false);return instance;}
     static void initialize(Context context){get(context);}
-    private DesktopBackups(Context context){
+    static synchronized void initializeFast(Context context){if(instance==null)instance=new DesktopBackups(context.getApplicationContext(),true);}
+    void ensureLoaded(){if(store==null)worker.execute(()->load(restore));}
+    void checkUpgradeCapture(){
+        worker.execute(()->{
+            if(store==null)load(restore);
+            DesktopBackupStore value=store;
+            if(value==null)return;
+            try{
+                String version=BuildConfig.VERSION_NAME+"/"+BuildConfig.VERSION_CODE;
+                if(!version.equals(value.software())){
+                    File prefs=new File(context.getFilesDir().getParentFile(),"shared_prefs/desktop-settings.xml");
+                    if(value.automatic()&&(prefs.isFile()||new File(context.getFilesDir(),"wallpapers/catalog.json").isFile()))value.capture("upgrade");
+                    value.software(version);
+                }
+            }catch(IOException|RuntimeException ignored){}
+        });
+    }
+    private DesktopBackups(Context context,boolean fast){
         this.context=context;restoreJournal=new AtomicFile(new File(context.getFilesDir(),"desktop-backups/restore.json"));
-        load(restore);for(String name:new String[]{"desktop-settings","weather","dock","home-order"}){SharedPreferences value=context.getSharedPreferences(name,0);preferences.add(value);value.registerOnSharedPreferenceChangeListener(preferenceChanged);}
-        if(store!=null)run(value->{String version=BuildConfig.VERSION_NAME+"/"+BuildConfig.VERSION_CODE;if(!version.equals(value.software())){File prefs=new File(context.getFilesDir().getParentFile(),"shared_prefs/desktop-settings.xml");if(value.automatic()&&(prefs.isFile()||new File(context.getFilesDir(),"wallpapers/catalog.json").isFile()))value.capture("upgrade");value.software(version);}return null;},(value,failure)->{});
+        for(String name:new String[]{"desktop-settings","weather","dock","home-order"}){SharedPreferences value=context.getSharedPreferences(name,0);preferences.add(value);value.registerOnSharedPreferenceChangeListener(preferenceChanged);}
+        if(fast){
+            if(restoreJournal.getBaseFile().isFile())refreshRestore(restore,"");
+            worker.execute(()->load(restore));
+            return;
+        }
+        load(restore);
+        if(store!=null)checkUpgradeCapture();
     }
     private void load(DesktopRestoreState expected){
         try{store=new DesktopBackupStore(context);retained=Collections.unmodifiableSet(store.retainedPaths());unknown=false;error="";}

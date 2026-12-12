@@ -3,7 +3,6 @@ package home.quiet.tv;
 import android.animation.*;
 import android.content.Context;
 import android.graphics.Typeface;
-import android.graphics.drawable.*;
 import android.os.Build;
 import android.view.*;
 import android.widget.*;
@@ -33,6 +32,12 @@ final class HomeHeaderView extends FrameLayout {
     private final TextView shelfSource,shelfTitle;
     private final LinearLayout movie;
     private final DailyQuoteView quote;
+    private LinearLayout forecastCard;
+    private WallpaperController headerWallpaper;
+    private View backdropOrigin;
+    private GlassStyle.Mode glassPreview;
+    private final WeatherStore weatherStore;
+    private Boolean previewWeather;
     private DailyQuote.Entry quoteEntry, appliedQuote;
     private String movieKey="";
     private HomeHeaderGlass rowGlass;
@@ -53,8 +58,21 @@ final class HomeHeaderView extends FrameLayout {
     private final SimpleDateFormat minuteFormat=new SimpleDateFormat("HH:mm",Locale.US),secondFormat=new SimpleDateFormat("HH:mm:ss",Locale.US);
     private final Runnable clockTick=new Runnable(){public void run(){if(!clockVisible())return;Calendar now=Calendar.getInstance();if(refreshClock(now))apply();postDelayed(this,nextTickDelayMs(now.getTimeInMillis(),perSecond()));}};
     static long nextTickDelayMs(long nowMillis,boolean perSecond){long period=perSecond?1000L:60000L;long remainder=nowMillis%period;if(remainder<0)remainder+=period;long delay=period-remainder;return delay<=0?period:delay;}
+    private static volatile Typeface cachedOutfit;
+    static Typeface outfitTypeface(Context context){
+        if(Build.VERSION.SDK_INT<26)return Typeface.create("sans-serif-medium",Typeface.NORMAL);
+        Typeface current=cachedOutfit;
+        if(current!=null)return current;
+        synchronized(HomeHeaderView.class){
+            if(cachedOutfit==null)cachedOutfit=Typeface.createFromAsset(context.getAssets(),"fonts/outfit.ttf");
+            return cachedOutfit;
+        }
+    }
     HomeHeaderView(Context context,float unit,boolean chinese,Typeface typeface){
-        super(context);this.unit=unit;this.chinese=chinese;this.typeface=typeface;settings=new DesktopSettingsStore(context);avatars=new GreetingAvatarStore(context);
+        this(context,unit,chinese,typeface,true);
+    }
+    HomeHeaderView(Context context,float unit,boolean chinese,Typeface typeface,boolean applyNow){
+        super(context);this.unit=unit;this.chinese=chinese;this.typeface=typeface;settings=new DesktopSettingsStore(context);weatherStore=new WeatherStore(context);avatars=new GreetingAvatarStore(context);
         setClipChildren(false);setFocusable(false);
         information=new LinearLayout(context);information.setOrientation(LinearLayout.VERTICAL);place(information,510,-2,CLASSIC_INFORMATION_LEFT,32);
         intro=new LinearLayout(context);intro.setGravity(Gravity.CENTER_VERTICAL);
@@ -67,7 +85,7 @@ final class HomeHeaderView extends FrameLayout {
         weatherRow=new LinearLayout(context);weatherRow.setGravity(Gravity.CENTER_VERTICAL);
         weatherRow.addView(weather,new LinearLayout.LayoutParams(-2,-1,1));
         clock=text("",50,500,UiPalette.TEXT);
-        clock.setTypeface(Build.VERSION.SDK_INT>=26?Typeface.createFromAsset(context.getAssets(),"fonts/outfit.ttf"):Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        clock.setTypeface(outfitTypeface(context));
         if(Build.VERSION.SDK_INT>=26)clock.setFontVariationSettings("'wght' 500");
         if(Build.VERSION.SDK_INT>=21)clock.setFontFeatureSettings("tnum");
         clockHost=new FrameLayout(context);clockHost.addView(clock,new FrameLayout.LayoutParams(-2,-1));
@@ -97,7 +115,8 @@ final class HomeHeaderView extends FrameLayout {
         shelfCaption.addView(shelfTitle,new LinearLayout.LayoutParams(-1,px(36)));
         place(shelfCaption,820,DockLayout.FEATURED_TITLE_HEIGHT,50,0);
         quote=new DailyQuoteView(context,unit,false);
-        avatar.changed=this::apply;apply();
+        avatar.changed=this::apply;
+        if(applyNow)apply();
     }
     private boolean brightWallpaper;
     void wallpaperContrast(float luminance){
@@ -145,7 +164,24 @@ final class HomeHeaderView extends FrameLayout {
     void setPillIcon(TextView pill,int resource){setPillIcon(pill,resource==R.drawable.ic_wifi?"header-wifi":resource==R.drawable.ic_ethernet?"header-ethernet":"header-wifi-off");}
     private String headerGlyph(String id){return HomeButtonStore.glyph(id);}
     void buttonBackdrop(WallpaperController wallpaper,View origin){
+        headerWallpaper=wallpaper;
+        backdropOrigin=origin;
         buttonBackdrop(wallpaper::drawDockBackground, wallpaper::drawGlassBackground, origin);
+        bindForecastGlass();
+    }
+    private void bindForecastGlass(){
+        // In the settings preview a cached forecast can arrive before the wallpaper is bound.
+        if(forecastCard==null||headerWallpaper==null)return;
+        DockBackdropDrawable surface=DockBackdropDrawable.wallpaperCard(headerWallpaper,forecastCard,backdropOrigin,unit,0x44000000);
+        surface.previewGlass(glassPreview);
+        forecastCard.setBackgroundDrawable(surface);
+    }
+    void previewGlass(GlassStyle.Mode draft){
+        glassPreview=draft;
+        for(TextView pill:pills)if(pill.getBackground() instanceof DockBackdropDrawable)
+            ((DockBackdropDrawable)pill.getBackground()).previewGlass(draft);
+        if(forecastCard!=null&&forecastCard.getBackground() instanceof DockBackdropDrawable)
+            ((DockBackdropDrawable)forecastCard.getBackground()).previewGlass(draft);
     }
     void buttonBackdrop(DockBackdropDrawable.Background background, View origin){
         buttonBackdrop(background, background, origin);
@@ -161,15 +197,70 @@ final class HomeHeaderView extends FrameLayout {
     void invalidateButtonBackdrops(){
         if(rowGlass!=null)rowGlass.invalidateBackdrop();
         for(TextView pill:pills)pill.invalidate();
+        if(hasForecastCard())forecastCard.invalidate();
     }
     private void detach(View v){if(v.getParent()!=null)((android.view.ViewGroup)v.getParent()).removeView(v);}
     private void add(LinearLayout parent,View v,int width,int height,int top){detach(v);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:px(width),height<0?height:px(height));p.topMargin=px(top);parent.addView(v,p);}
+    void previewWeather(boolean value){previewWeather=value;}
+    private void renderForecast(WeatherForecast pair){
+        if(pair==null){
+            if(forecastCard!=null)forecastCard.setVisibility(GONE);
+            return;
+        }
+        if(forecastCard==null){
+            forecastCard=new LinearLayout(getContext());
+            forecastCard.setOrientation(LinearLayout.VERTICAL);
+            forecastCard.setPadding(px(15),px(7),px(15),px(7));
+            bindForecastGlass();
+            for(String day:new String[]{tr("今天","Today"),tr("明天","Tomorrow")}){
+                LinearLayout row=new LinearLayout(getContext());
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                TextView label=text(day,14,500,UiPalette.TEXT);
+                row.addView(label,new LinearLayout.LayoutParams(px(chinese?52:86),-1));
+                TextView condition=text("",14,400,UiPalette.TEXT);
+                condition.setCompoundDrawablePadding(px(7));
+                row.addView(condition,new LinearLayout.LayoutParams(0,-1,1));
+                TextView range=text("",15,500,UiPalette.TEXT);
+                for(TextView value:new TextView[]{label,condition,range})value.setShadowLayer(2.25f*unit,0,unit,UiPalette.INK);
+                range.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+                if(Build.VERSION.SDK_INT>=21)range.setFontFeatureSettings("tnum");
+                row.addView(range,new LinearLayout.LayoutParams(-2,-1));
+                forecastCard.addView(row,new LinearLayout.LayoutParams(-1,px(33)));
+            }
+        }
+        boolean longCondition=pair.today.condition.length()>4||pair.tomorrow.condition.length()>4;
+        int width=chinese?(longCondition?312:252):376;
+        if(forecastCard.getParent()==null)add(information,forecastCard,width,-2,12);
+        else if(forecastCard.getLayoutParams().width!=px(width)){
+            ViewGroup.LayoutParams bounds=forecastCard.getLayoutParams();
+            bounds.width=px(width);
+            forecastCard.setLayoutParams(bounds);
+        }
+        forecastCard.setVisibility(VISIBLE);
+        for(int i=0;i<2;i++){
+            WeatherForecast.Day day=i==0?pair.today:pair.tomorrow;
+            LinearLayout row=(LinearLayout)forecastCard.getChildAt(i);
+            TextView condition=(TextView)row.getChildAt(1);
+            WeatherIcon icon=new WeatherIcon(day.icon);
+            icon.setBounds(0,0,px(19),px(19));
+            condition.setCompoundDrawables(icon,null,null,null);
+            condition.setText(day.condition);
+            ((TextView)row.getChildAt(2)).setText(day.range());
+        }
+    }
     void previewClockStyle(String value){previewClockStyle=value;}
+    // Return 960-wide logical coordinates for both HOME and the scaled settings preview.
+    float greetingTop(){return information.getVisibility()==VISIBLE?Math.max(66,information.getBottom()/unit+4):66;}
+    float greetingBottom(){return applicationAreaTop-6;}
+    boolean hasForecastCard(){return forecastCard!=null&&forecastCard.getVisibility()==VISIBLE;}
     void applicationAreaTop(float value){if(applicationAreaTop!=value){applicationAreaTop=value;apply();}}
     void apply(){
         Map<String,?> values=getContext().getSharedPreferences("desktop-settings",0).getAll();
-        boolean movieWallpaper=WallpaperStore.get(getContext()).dailyMovieSelected();
-        String header=movieWallpaper+":"+previewClockStyle+":"+weatherAvailable+":"+new WeatherStore(getContext()).enabled()+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0);
+        WallpaperStore wallpaper=WallpaperStore.get(getContext());
+        boolean movieWallpaper=wallpaper.dailyMovieSelected();
+        boolean forecastVisible=!hasTopShelf()&&!Boolean.FALSE.equals(previewWeather)&&settings.showForecast(wallpaper.weatherEnabled());
+        WeatherForecast forecast=forecastVisible?weatherStore.forecast(weatherStore.cached(chinese),System.currentTimeMillis()):null;
+        String header=movieWallpaper+":"+(forecast==null?0:forecast.fetchedAt)+":"+previewClockStyle+":"+weatherAvailable+":"+weatherStore.enabled()+":"+movieKey+":"+hasTopShelf()+":"+applicationAreaTop+":"+avatar.getVisibility()+":"+(lunarDate.length()>0);
         if(values.equals(appliedSettings)&&header.equals(appliedHeader)&&appliedQuote==quoteEntry)return;
         appliedQuote=quoteEntry;
         appliedSettings=new HashMap<>(values);appliedHeader=header;
@@ -208,6 +299,7 @@ final class HomeHeaderView extends FrameLayout {
             FrameLayout.LayoutParams textPosition=(FrameLayout.LayoutParams)clock.getLayoutParams();textPosition.width=gallery?-1:-2;clock.setLayoutParams(textPosition);
             arranged=arrangement;
         }
+        renderForecast(forecast);
         information.setGravity((gallery?Gravity.CENTER_HORIZONTAL:Gravity.START)|Gravity.TOP);
         for(TextView v:new TextView[]{greeting,clock,date,lunarDate,weather})v.setGravity(gallery?Gravity.CENTER:Gravity.CENTER_VERTICAL);
         clock.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(gallery?(galleryMovie?58:79):50));
@@ -228,7 +320,7 @@ final class HomeHeaderView extends FrameLayout {
         LinearLayout.LayoutParams gr=(LinearLayout.LayoutParams)greetingRow.getLayoutParams();int rowHeight=hasAvatar?px(28):px(22);
         if(gallery&&gr.height!=rowHeight){gr.height=rowHeight;greetingRow.setLayoutParams(gr);}
         if(!gallery){LinearLayout.LayoutParams p=(LinearLayout.LayoutParams)intro.getLayoutParams();if(p.height!=rowHeight){p.height=rowHeight;intro.setLayoutParams(p);}}
-        weatherRow.setVisibility(weatherAvailable&&new WeatherStore(getContext()).enabled()?VISIBLE:GONE);
+        weatherRow.setVisibility(weatherAvailable&&weatherStore.enabled()?VISIBLE:GONE);
         if(gallery){
             LinearLayout.LayoutParams clockPosition=(LinearLayout.LayoutParams)clockHost.getLayoutParams();
             int labels=0;
@@ -251,7 +343,7 @@ final class HomeHeaderView extends FrameLayout {
             timeRow.setVisibility(settings.showTime()||settings.showDate()?VISIBLE:GONE);divider.setVisibility(settings.showTime()&&settings.showDate()?VISIBLE:GONE);
             LinearLayout.LayoutParams wp=(LinearLayout.LayoutParams)weatherRow.getLayoutParams();int margin=hasGreeting?px(16):0;if(wp.leftMargin!=margin){wp.leftMargin=margin;weatherRow.setLayoutParams(wp);}
         }
-        information.setVisibility(hasGreeting||weatherRow.getVisibility()==VISIBLE||settings.showTime()||settings.showDate()||quoteVisible?VISIBLE:GONE);
+        information.setVisibility(hasGreeting||weatherRow.getVisibility()==VISIBLE||settings.showTime()||settings.showDate()||quoteVisible||forecast!=null?VISIBLE:GONE);
         if(buttonIds.isEmpty())buttonIds.add("control");
         try{List<String> ids=HomeButtonStore.visibleIds(new HomeButtonStore(getContext()).read().ids);buttonIds.clear();buttonIds.addAll(ids);}catch(java.io.IOException error){DiagnosticLog.info("home.buttons.unavailable","keep existing view");}
         int count=buttonIds.size();

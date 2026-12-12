@@ -70,6 +70,13 @@ final class AppCardShadow {
         SurfaceCorners.draw(canvas, rimBounds, rimRadius, rimRadius, rimPaint);
     }
 
+    private static final class CachedMask {
+        final Bitmap bitmap;
+        final int[] offset;
+        CachedMask(Bitmap bitmap, int[] offset) { this.bitmap = bitmap; this.offset = offset; }
+    }
+    private static final android.util.LruCache<String, CachedMask> CACHE = new android.util.LruCache<>(16);
+
     private static final class Mask {
         private final RectF silhouetteBounds = new RectF();
         private final int[] offset = new int[2];
@@ -91,6 +98,16 @@ final class AppCardShadow {
 
             int width = Math.max(1, (int) Math.ceil(silhouette.width() * MASK_SCALE));
             int height = Math.max(1, (int) Math.ceil(silhouette.height() * MASK_SCALE));
+            String cacheKey = cover == null ? (width + "x" + height + ":" + Float.floatToRawIntBits(radius) + ":" + Float.floatToRawIntBits(unit)) : null;
+            if (cacheKey != null) {
+                CachedMask cached = CACHE.get(cacheKey);
+                if (cached != null && !cached.bitmap.isRecycled()) {
+                    bitmap = cached.bitmap;
+                    offset[0] = cached.offset[0];
+                    offset[1] = cached.offset[1];
+                    return;
+                }
+            }
             Bitmap alpha = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8);
             Canvas maskCanvas = new Canvas(alpha);
             maskCanvas.scale(MASK_SCALE, MASK_SCALE);
@@ -104,6 +121,7 @@ final class AppCardShadow {
             maskPaint.setMaskFilter(new BlurMaskFilter(7.5f * unit * MASK_SCALE, BlurMaskFilter.Blur.NORMAL));
             bitmap = alpha.extractAlpha(maskPaint, offset);
             alpha.recycle();
+            if (cacheKey != null && bitmap != null) CACHE.put(cacheKey, new CachedMask(bitmap, new int[]{offset[0], offset[1]}));
         }
     }
 }

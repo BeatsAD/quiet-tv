@@ -12,10 +12,18 @@ import java.util.concurrent.atomic.AtomicInteger;
  * No external recordings. Never changes volume or requests audio focus. */
 final class KeySounds {
     private static final long MAX_CUE_AGE_MS=250;
-    private static final ExecutorService worker=Executors.newSingleThreadExecutor(task->new Thread(task,"quiet-key-sounds"));
+    private static final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),task->{Thread t=new Thread(task,"quiet-key-sounds");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private static final AtomicBoolean movePending=new AtomicBoolean();
     private static final AtomicInteger stopGeneration=new AtomicInteger();
     private static volatile KeySounds instance;
+    private static final int[] RESOURCES={R.raw.key_move,R.raw.key_confirm,R.raw.key_back,
+        R.raw.key_bell_move,R.raw.key_bell_confirm,R.raw.key_bell_back,
+        R.raw.key_drop_move,R.raw.key_drop_confirm,R.raw.key_drop_back};
+    private final Context app;
     private final DesktopSettingsStore settings;
     private final AudioManager audio;
     private final SoundPool pool;
@@ -25,16 +33,23 @@ final class KeySounds {
     private int playing;
     private String lastSkip="";
     private KeySounds(Context app,DesktopSettingsStore settings){
-        this.settings=settings;audio=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
+        this.app=app;this.settings=settings;audio=(AudioManager)app.getSystemService(Context.AUDIO_SERVICE);
         pool=Build.VERSION.SDK_INT>=21?Api21.create():new SoundPool(1,AudioManager.STREAM_MUSIC,0);
         pool.setOnLoadCompleteListener((p,id,status)->worker.execute(()->{
             for(int i=0;i<ids.length;i++)if(ids[i]==id){loaded[i]=status==0;DiagnosticLog.info("input.sound.loaded","sound="+i+" status="+status);}
         }));
-        int[] resources={R.raw.key_move,R.raw.key_confirm,R.raw.key_back,
-            R.raw.key_bell_move,R.raw.key_bell_confirm,R.raw.key_bell_back,
-            R.raw.key_drop_move,R.raw.key_drop_confirm,R.raw.key_drop_back};
-        try{for(int i=0;i<ids.length;i++){ids[i]=pool.load(app,resources[i],1);if(ids[i]==0)throw new IllegalStateException("Sound resource unavailable");}}
-        catch(RuntimeException failure){pool.release();throw failure;}
+        ensureThemeLoaded(settings.keySoundTheme().ordinal());
+    }
+    private void ensureThemeLoaded(int themeOrdinal){
+        int base=Math.max(0,Math.min(2,themeOrdinal))*3;
+        try{
+            for(int i=base;i<base+3;i++){
+                if(ids[i]==0){
+                    ids[i]=pool.load(app,RESOURCES[i],1);
+                    if(ids[i]==0)throw new IllegalStateException("Sound resource unavailable");
+                }
+            }
+        }catch(RuntimeException failure){pool.release();throw failure;}
     }
     private static KeySounds prepareOnWorker(Context app){
         if(instance!=null)return instance;
@@ -76,6 +91,7 @@ final class KeySounds {
             boolean enabled=settings.keySounds();
             if(!enabled){skipped("disabled");return;}
             int sample=settings.keySoundTheme().ordinal()*3+sound;
+            ensureThemeLoaded(settings.keySoundTheme().ordinal());
             if(!loaded[sample]){skipped("not_loaded");return;}
             boolean audible=audio!=null&&audio.getStreamVolume(AudioManager.STREAM_MUSIC)>0;
             if(Build.VERSION.SDK_INT>=23&&audio!=null)audible&=!Api23.muted(audio);

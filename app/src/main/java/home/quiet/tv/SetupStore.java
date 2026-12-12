@@ -23,10 +23,39 @@ final class SetupStore {
     }
     void baseline(String previousHome,String originalHome) throws Exception {synchronized(LOCK){JSONObject record=get();if(!record.has("baseline"))put("baseline",new JSONObject().put("previousHome",previousHome).put("originalHome",originalHome).put("time",System.currentTimeMillis()));
         else if(record.getJSONObject("baseline").optString("originalHome").isEmpty() && !originalHome.isEmpty())put("baseline",record.getJSONObject("baseline").put("originalHome",originalHome));}}
+    void updateOriginalHome(String previousHome,String originalHome) throws Exception {synchronized(LOCK){
+        if(originalHome==null || originalHome.isEmpty())return;
+        JSONObject record=get(),takeover=record.optJSONObject("takeover"),switchRecord=record.optJSONObject("desktopSwitch");
+        if(takeover!=null || switchRecord!=null && !"quiet".equals(switchRecord.optString("phase","quiet")))
+            throw new IOException("当前有未完成的桌面切换或专项接管记录，不能更改原桌面。");
+        JSONObject baseline=record.optJSONObject("baseline");
+        if(baseline==null){
+            put("baseline",new JSONObject().put("previousHome",previousHome).put("originalHome",originalHome).put("time",System.currentTimeMillis()));
+            return;
+        }
+        String current=baseline.optString("originalHome");
+        if(originalHome.equals(current))return;
+        if(!current.isEmpty() && baseline.optString("previousOriginalHome").isEmpty())baseline.put("previousOriginalHome",current);
+        put("baseline",baseline.put("originalHome",originalHome));
+    }}
     String originalHome() throws Exception {
         JSONObject record=get(),takeover=record.optJSONObject("takeover");
         if(takeover!=null && !takeover.optString("original").isEmpty())return takeover.getString("original");
         JSONObject baseline=record.optJSONObject("baseline");return baseline==null?"":baseline.optString("originalHome");
+    }
+    void tclBootBaseline(String mode,String component) throws Exception {
+        if(component==null || component.isEmpty())return;
+        synchronized(LOCK){
+            JSONObject record=get();
+            if(!record.has("tclBoot"))put("tclBoot",new JSONObject().put("originalMode",mode==null?"":mode).put("originalComponent",component).put("active",false).put("time",System.currentTimeMillis()));
+        }
+    }
+    JSONObject tclBoot() throws Exception {return get().optJSONObject("tclBoot");}
+    void tclBootActive(boolean active) throws Exception {
+        synchronized(LOCK){
+            JSONObject tcl=tclBoot();
+            if(tcl!=null){tcl.put("active",active);put("tclBoot",tcl);}
+        }
     }
     void begin(String id,JSONObject baseline) throws Exception {put("run",new JSONObject().put("id",id).put("state","running").put("baseline",baseline).put("results",new JSONArray()));}
     void result(String id,String pkg,String action,String result) throws Exception {synchronized(LOCK){JSONObject run=get().optJSONObject("run");if(run==null || !id.equals(run.optString("id")))throw new IOException("设置任务已改变");run.getJSONArray("results").put(new JSONObject().put("package",pkg).put("action",action).put("result",result));put("run",run);}}
