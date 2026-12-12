@@ -36,8 +36,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "wallpaper":{
                     WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WeatherWallpaperMode.supported(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
                     String staticPreview=HomeActivity.staticWeatherPreviewKey();
-                    String engine=!mode.equals("weather")?"none":!staticPreview.isEmpty()?"static":WeatherWallpaperMode.gpuReady(context)?"gpu":"none";
-                    return new JSONObject().put("weatherEngine",engine).put("weatherStaticReady",WeatherWallpaperMode.staticReady(context)).put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("wallVolume",catalog.volume).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",engine.equals("static")?staticPreview:store.imageKey(catalog.current));
+                    String selected=mode.equals("weather")?WeatherWallpaperMode.selected(context):"";
+                    String engine=selected.isEmpty()?"none":!staticPreview.isEmpty()||"weather-static".equals(selected)?"static":"gpu";
+                    return new JSONObject().put("weatherComponent",selected).put("weatherEngine",engine).put("weatherStaticReady",WeatherWallpaperMode.staticReady(context)).put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("wallVolume",catalog.volume).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",engine.equals("static")?staticPreview:store.imageKey(catalog.current));
                 }
                 case "dock":
                     GlassStyle.Mode glass=desktop.glassStyle();
@@ -411,8 +412,14 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 if(!catalog.rotating||catalog.rotationSeconds!=expected||catalog.dynamic()!=(Boolean)video)throw new PhoneSettingsServer.Conflict();
                 store.rotationInterval(seconds);break;
             }
+            case "weatherComponent":
+                if(!(value instanceof String)||!home.quiet.components.ComponentRepository.isWeather((String)value))throw new PhoneSettingsServer.BadInput();
+                if(!active.valid())throw new PhoneSettingsServer.Ended();
+                try{store.applyWeatherComponent((String)value);}
+                catch(IOException error){throw new PhoneSettingsServer.Rejected(error.getMessage());}
+                break;
             case "weatherQuality":
-                if(!catalog.weather||!WallpaperGpuSupport.available(context)||!(value instanceof String))throw new IllegalArgumentException();
+                if(!catalog.weather||!"weather".equals(WeatherWallpaperMode.selected(context))||!(value instanceof String))throw new IllegalArgumentException();
                 store.weatherQuality((String)value);break;
             case "dayNight":if(!catalog.weather||!WeatherWallpaperMode.ready(context))throw new IllegalArgumentException();store.background("weather",catalog.current,catalog.rotationSeconds,(Boolean)value);break;
             case "wallSound":if(!catalog.dynamic()||(catalog.rotating||catalog.weather)&&Boolean.TRUE.equals(value))throw new PhoneSettingsServer.Rejected("当前背景方式保持静音");store.sound((Boolean)value);break;

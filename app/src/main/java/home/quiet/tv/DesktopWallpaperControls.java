@@ -75,7 +75,6 @@ final class DesktopWallpaperControls {
             staticComponent=row(OptionalComponentsUi.title(ui,WEATHER_STATIC),"wall-static-weather-component",()->ui.componentSettings(WEATHER_STATIC));
             staticComponent.tail("arrow");
         }
-        componentsChanged.changed();
         choose=row(tr("选择壁纸","Choose wallpaper"),"wall-picker",()->{expanded=!expanded;if(expanded)media.render();refresh();scene();});choose.tail("arrow");
         weatherSummary=ui.row();weatherSummary.setGravity(Gravity.CENTER_VERTICAL);weatherSummary.setPadding(ui.px(13.44f),ui.px(10.56f),ui.px(13.44f),ui.px(10.56f));ImageView weatherIcon=new ImageView(ui);weatherIcon.setImageDrawable(new QuickControlIcon("cloud-sun"));LinearLayout.LayoutParams iconPosition=new LinearLayout.LayoutParams(ui.px(18),ui.px(18));iconPosition.rightMargin=ui.px(9.6f);weatherSummary.addView(weatherIcon,iconPosition);LinearLayout weatherCopy=ui.column();summary=ui.label("",14);QuickControlPreviewView.type(summary,19.2f,26.88f,ui.unit,UiPalette.TEXT);QuickControlPreviewView.weight(summary,500);weatherCopy.addView(summary);summaryDetail=ui.muted("",10);QuickControlPreviewView.type(summaryDetail,13.056f,20.8896f,ui.unit,UiPalette.SECONDARY);LinearLayout.LayoutParams detailPosition=new LinearLayout.LayoutParams(-1,-2);detailPosition.topMargin=ui.px(2.4f);weatherCopy.addView(summaryDetail,detailPosition);weatherSummary.addView(weatherCopy,new LinearLayout.LayoutParams(0,-2,1));group.addView(weatherSummary);
         qualityChoice=new DisplayAppearanceChoice(ui,"wall-weather-quality",tr("天气画质上限","Weather quality limit"),
@@ -134,8 +133,10 @@ final class DesktopWallpaperControls {
         homeQuote.available(!movie);
         homeQuote.value(movie?tr("请先关闭影片信息","Turn off movie information first"):"");
         choose.setVisibility(picking?View.VISIBLE:View.GONE);choose.tail(expanded?"settings-up":"arrow");WallpaperCatalog.Entry item=state.find(candidate);choose.value(item==null?tr("素材不可用","Unavailable"):item.label(ui.chinese()));dailyDetails.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);sourceChoice.setVisibility(mode.equals("daily")?View.VISIBLE:View.GONE);dailyDetails.value("");sourceChoice.available(store.dailyPending().isEmpty());sourceChoice.refreshConfirmed();media.visible(picking&&expanded);
+        String selected=state.weather?WeatherWallpaperMode.selected(ui):"";
+        componentLabels(selected);
         qualityChoice.refreshConfirmed();qualityChoice.available(!busy);
-        for(View v:new View[]{weatherSummary,dayNight,city,source})v.setVisibility(weather?View.VISIBLE:View.GONE);qualityChoice.setVisibility(weather&&WeatherWallpaperMode.gpuReady(ui)?View.VISIBLE:View.GONE);dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());city.value(weatherStore.automatic()?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city());source.value(weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider()));weatherSummary(data);
+        for(View v:new View[]{weatherSummary,dayNight,city,source})v.setVisibility(weather?View.VISIBLE:View.GONE);qualityChoice.setVisibility(weather&&"weather".equals(selected)?View.VISIBLE:View.GONE);dayNight.checked(followDayNight);WeatherStore weatherStore=new WeatherStore(ui);WeatherData data=weatherStore.cached(ui.chinese());city.value(weatherStore.automatic()?(data==null?tr("自动定位","Automatic location"):data.city):weatherStore.city());source.value(weatherStore.provider().equals("auto")?tr("自动切换","Automatic fallback"):WeatherClient.providerName(weatherStore.provider()));weatherSummary(data);
         if(!rotating)intervalOpen=false;
         intervalRow.setVisibility(rotating?View.VISIBLE:View.GONE);
         int seconds=currentSeconds();
@@ -276,10 +277,13 @@ final class DesktopWallpaperControls {
     void refreshLibrary(){if(media!=null&&expanded)media.refreshThumbnails();}
     private void refreshComponent(){
         if(destroyed)return;
-        ComponentRepository repository=ComponentRepository.get(ui);
-        if(component!=null)component.value(OptionalComponentsUi.label(repository.state("weather")));
-        if(staticComponent!=null)staticComponent.value(OptionalComponentsUi.label(repository.state(WEATHER_STATIC)));
         if(choose!=null&&(mode.equals("weather")||store.weatherEnabled())){refresh();scene();}
+        else componentLabels("");
+    }
+    private void componentLabels(String selected){
+        ComponentRepository repository=ComponentRepository.get(ui);
+        if(component!=null)component.value(OptionalComponentsUi.weatherLabel(ui,repository.state("weather"),"weather".equals(selected)));
+        if(staticComponent!=null)staticComponent.value(OptionalComponentsUi.weatherLabel(ui,repository.state(WEATHER_STATIC),WEATHER_STATIC.equals(selected)));
     }
     void focusComponent(String id){
         DesktopSettingsRow row=WEATHER_STATIC.equals(id)?staticComponent:component;

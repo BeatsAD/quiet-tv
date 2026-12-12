@@ -61,6 +61,7 @@ final class WallpaperStore {
     synchronized String currentId() { return catalog.current; }
     synchronized boolean dailyMovieSelected(){return catalog.dailyMovieSelected();}
     synchronized boolean weatherEnabled() { return catalog.weather; }
+    synchronized boolean preferStaticWeather(){return catalog.preferStaticWeather;}
     synchronized String weatherQuality(){return catalog.weatherQuality;}
     synchronized void weatherQuality(String value)throws IOException{
         if(!WeatherPerformance.valid(value))throw new IllegalArgumentException();
@@ -208,13 +209,21 @@ final class WallpaperStore {
         File media=entry.custom()?file(id):null;
         return media==null||media.isFile()&&media.length()>0&&media.canRead();
     }
+    synchronized void applyWeatherComponent(String id)throws IOException{
+        if(!WeatherWallpaperMode.available(context,id))throw new IOException("天气壁纸组件暂不可用，请检查组件状态");
+        background("weather",catalog.current,catalog.rotationSeconds,catalog.weatherDayNight,
+            home.quiet.components.ComponentManifest.WEATHER_STATIC.equals(id));
+    }
     synchronized void background(String mode,String id,int seconds,boolean dayNight)throws IOException{
+        background(mode,id,seconds,dayNight,catalog.preferStaticWeather);
+    }
+    private void background(String mode,String id,int seconds,boolean dayNight,boolean preferStatic)throws IOException{
         if("weather".equals(mode)&&!WeatherWallpaperMode.ready(context))throw new IOException(WeatherWallpaperMode.downloadHint(context));
         WallpaperCatalog next=catalog.copy();WallpaperCatalog.Entry item=next.find(id);if(item==null||next.builtinHidden(id,false))throw new IOException("背景素材已不可用，请重新选择");
         if(item.custom()){File media=file(id);if(!media.isFile()||media.length()==0||!media.canRead())throw new IOException("背景素材无法读取，请重新选择");}
         try{if("rotation".equals(mode)){next.rotation(item.video(),seconds,id);}
             else if("daily".equals(mode))next.select(WallpaperCatalog.DAILY);
-            else if("weather".equals(mode)){String fallback=item.video()?next.staticBeforeVideo:id;if(WallpaperCatalog.DAILY.equals(fallback))fallback=next.dailyFallback();next.select(fallback);next.weather=true;next.weatherDayNight=dayNight;next.sound=false;}
+            else if("weather".equals(mode)){String fallback=item.video()?next.staticBeforeVideo:id;if(WallpaperCatalog.DAILY.equals(fallback))fallback=next.dailyFallback();next.select(fallback);next.weather=true;next.weatherDayNight=dayNight;next.preferStaticWeather=preferStatic;next.sound=false;}
             else if("fixed".equals(mode)){if(WallpaperCatalog.DAILY.equals(id))throw new IOException("请选择固定壁纸");next.selectFixed(id);}else throw new IOException("背景方式无效");
         }catch(IllegalArgumentException error){throw new IOException(error.getMessage(),error);}persist(next);manualVersion++;DesktopBackups.changed();
     }

@@ -968,7 +968,7 @@ export function App(){
       const id=view.id==='weather-static'?'weather-static':'weather';
       return <WeatherComponent key={id} client={client} id={id} disabled={busy||!canWrite}
         actionsHost={pageActionsHost} offerStatic={()=>open({kind:'static-weather',title:'下载静态天气壁纸？'},true)}
-        run={action=>perform('components',action,id)}/>;
+        apply={()=>perform('wallpaper','weatherComponent',id)} run={action=>perform('components',action,id)}/>;
     }
     case 'remote-assistant':return <OpenAssistant/>;
     case 'wallpaper':return <>
@@ -997,7 +997,7 @@ export function App(){
       {v.wallMode==='weather'&&<Group>
         <WeatherSummary client={client}/>
         {inlineControls(['dayNight'])}
-        {preferredWeatherComponent(client)==='weather'&&weatherComponent(client,'weather').ready&&controls(['weatherQuality'])}
+        {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
         <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
           navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},true)}/>
         <Row title="来源与服务" icon="LayersIcon" navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},true)}/>

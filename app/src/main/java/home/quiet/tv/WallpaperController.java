@@ -502,19 +502,13 @@ final class WallpaperController implements GlassStyle.Listener {
     private boolean weatherSelected(){return weatherRequested()&&WeatherWallpaperMode.ready(activity);}
     private boolean gpuWeatherFailed(){return "weather".equals(previewGpuFailure)&&failedWeatherVersion==store.manualVersion();}
     private boolean staticSelected(WeatherData weather){
-        return weatherRequested()&&!staticPackKey.isEmpty()&&(!WeatherWallpaperMode.gpuReady(activity)
-            ||gpuWeatherFailed()||weather==null||!weather.usable(System.currentTimeMillis()));
+        return weatherRequested()&&!staticPackKey.isEmpty()&&(gpuWeatherFailed()||weather==null
+            ||!weather.usable(System.currentTimeMillis())||WEATHER_STATIC.equals(WeatherWallpaperMode.selected(activity)));
     }
     private boolean refreshStaticWeather(){
         WeatherData weather=weatherRequested()?new WeatherStore(activity).cached(chinese):null;
         if(!staticSelected(weather))return false;
-        if(active){
-            boolean usable=weather!=null&&weather.usable(System.currentTimeMillis());
-            boolean follow=followWeatherDayNight();
-            staticWeather.update(staticPackKey,usable?WeatherWallpaperScene.key(weather):"cloudy",
-                WeatherIllumination.at(skyClock.millis(),usable?weather.latitude:Double.NaN,
-                    usable?weather.longitude:Double.NaN,follow,false),follow);
-        }
+        if(active)staticWeather.update(staticPackKey,weather,skyClock.millis(),followWeatherDayNight());
         return true;
     }
     String staticWeatherKey(){return staticWeather.previewKey();}
@@ -717,11 +711,13 @@ final class WallpaperController implements GlassStyle.Listener {
     private int fadeDuration(int original){return temporaryMedia!=null||picker!=null?original:desktopFade;}
     private void revealDesktop(boolean changed){if(!active||temporaryMedia!=null||picker!=null)return;if(fadePending||changed){fadePending=false;desktopRevealed=true;appearance.fadeIn(desktopFade);}}
     String settingsWeatherKey(){
-        return previewOnly&&!destroyed&&weatherSelected()&&store.weatherEnabled()&&followWeatherDayNight()==store.weatherDayNight()
-                ?weatherPreviewKey():null;
+        if(!previewOnly||destroyed||!weatherSelected()||!store.weatherEnabled()||followWeatherDayNight()!=store.weatherDayNight())return null;
+        WeatherData data=new WeatherStore(activity).cached(chinese);
+        return (staticSelected(data)?"static:":"")+weatherPreviewKey(data);
     }
     void captureSettingsWeather(String key,int width,int height,WallpaperGpuView.Capture callback){
-        if(active&&visibleGpuWeather()&&key.equals(gpuWeatherKey))gpu.sourceSnapshot(width,height,callback);
+        if(active&&staticWeather.showing()&&key.startsWith("static:"))callback.ready(WallpaperBlur.snapshot(width,height,null,current,incoming));
+        else if(active&&visibleGpuWeather()&&key.equals(gpuWeatherKey))gpu.sourceSnapshot(width,height,callback);
         else callback.ready(null);
     }
     /** Sample the current background source, before desktop dimming and the phone's own blur. */

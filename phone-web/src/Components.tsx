@@ -35,15 +35,19 @@ export function StaticWeatherDownload({client,busy,disabled,onClose,run,error}:{
 }
 export function WeatherComponentRow({client,id,onClick}:{client:PhoneClient;id:WeatherComponentId;onClick:()=>void}){
   const s=weatherComponent(client,id),busy=['checking','downloading','verifying'].includes(s.state||'');
+  const selected=client.frame?.domains.wallpaper?.weatherComponent===id;
   if(!s.supported&&!s.canUninstall)return null;
-  return <Row title={weatherComponentTitle(id)} icon="SunIcon" value={s.state==='removing'?'正在卸载':s.state==='remove_failed'?'卸载未完成':s.reason||(busy?'正在准备':s.updateAvailable?'有可用更新':s.ready?'已下载':'未下载')} navigate onClick={onClick}/>;
+  const status=s.state==='removing'?'正在卸载':s.state==='remove_failed'?'卸载未完成':s.reason||(busy?'正在准备':'');
+  const installed=selected?'使用中':'已下载';
+  const value=s.updateAvailable?(selected?'使用中  有可用更新':'有可用更新'):s.ready?installed:'未下载';
+  return <Row title={weatherComponentTitle(id)} icon="SunIcon" value={status||value} navigate onClick={onClick}/>;
 }
 const weatherResourceStates:Record<string,string>={
   checking:'正在读取',downloading:'正在下载',verifying:'正在校验',ready:'已下载',
   failed:'下载未完成',cancelled:'已取消',removing:'正在卸载',remove_failed:'卸载未完成',
 };
-export function WeatherComponent({client,id,run,disabled,actionsHost,offerStatic}:{
-  client:PhoneClient;id:WeatherComponentId;run:(action:string)=>Promise<boolean>;disabled:boolean;actionsHost:HTMLElement|null;offerStatic:()=>void;
+export function WeatherComponent({client,id,run,apply,disabled,actionsHost,offerStatic}:{
+  client:PhoneClient;id:WeatherComponentId;apply:()=>Promise<boolean>;run:(action:string)=>Promise<boolean>;disabled:boolean;actionsHost:HTMLElement|null;offerStatic:()=>void;
 }){
   const [confirm,setConfirm]=useState(false),[submitting,setSubmitting]=useState(false);
   const s=weatherComponent(client,id),state=s.state||'';
@@ -51,14 +55,16 @@ export function WeatherComponent({client,id,run,disabled,actionsHost,offerStatic
   const total=Number(s.totalBytes||0),done=Number(s.downloadedBytes||0);
   const resourceStatus=removing||removeFailed?weatherResourceStates[state]:
     s.reason||(state==='ready'&&s.updateAvailable?'有可用更新':s.updatePending?'重启应用后生效':weatherResourceStates[state]||(s.ready?'已下载':'未下载'));
-  const enableHint=s.ready&&!s.updatePending&&!busy&&!removing&&!removeFailed&&client.value('wallMode')!=='weather'
-    ?'选择「随天气变化」启用。':undefined;
+  const selected=client.frame?.domains.wallpaper?.weatherComponent===id;
+  const canApply=s.ready&&s.supported&&!selected&&!busy&&!removing&&!removeFailed
+    &&(id==='weather-static'||preferredWeatherComponent(client)==='weather');
+  const updateLabel=s.updateAvailable?'更新天气资源':'检查组件更新';
   const fallback=id==='weather'&&state==='failed'&&!s.ready&&!s.canUninstall&&!weatherComponent(client,'weather-static').ready;
   const uninstallBlocked=disabled||!s.canUninstall||busy||removing;
   return <div className="weather-component">
     <Group>
       <Row title="下载位置" value={client.metadata?.device.name||'当前电视'}/>
-      <Row title="天气资源" value={resourceStatus+(s.ready&&s.version?'  '+s.version:'')} hint={enableHint}/>
+      <Row title="天气资源" value={(selected&&state==='ready'?'使用中':resourceStatus)+(s.ready&&s.version?'  '+s.version:'')}/>
       <Row title="下载大小" value={total?fileSize(total):'下载前读取'}/>
       {id==='weather-static'?<>
         <Row title="最近检查" value={s.silentCheckedAt?new Date(s.silentCheckedAt).toLocaleString('zh-CN'):'尚未检查'}/>
@@ -71,6 +77,7 @@ export function WeatherComponent({client,id,run,disabled,actionsHost,offerStatic
         </summary>
         <p className="section-note">需要安卓 5.0 及以上，并支持 OpenGL ES 3.0。动态天气会占用更多内存和图形资源，实际流畅度取决于电视性能。</p>
       </details>}
+      {canApply&&<Row title={updateLabel} icon="ReloadIcon" disabled={disabled} onClick={()=>void run('start')}/>}
     </Group>
     {id==='weather-static'&&<p className="section-note">纯天空壁纸随当地天气和昼夜渐变。</p>}
     {busy&&<div className="weather-component-progress" role="status">
@@ -84,8 +91,10 @@ export function WeatherComponent({client,id,run,disabled,actionsHost,offerStatic
     {actionsHost&&createPortal(<div className="paired-actions">
       {fallback?<button type="button" className="secondary-button" disabled={disabled} onClick={offerStatic}>静态天气壁纸</button>:
         <button type="button" className="secondary-button" disabled={uninstallBlocked} onClick={()=>setConfirm(true)}>卸载</button>}
-      <button type="button" className="primary-button" disabled={disabled||!s.supported||removing||removeFailed}
-        onClick={()=>void run(busy?'cancel':'start')}>{busy?'取消下载':s.updateAvailable?'更新天气资源':s.ready?'检查组件更新':'下载天气资源'}</button>
+      {canApply?<button type="button" className="primary-button" disabled={disabled} onClick={()=>void apply()}>
+        {id==='weather-static'?'应用静态天气':'应用动态天气'}
+      </button>:<button type="button" className="primary-button" disabled={disabled||!s.supported||removing||removeFailed}
+        onClick={()=>void run(busy?'cancel':'start')}>{busy?'取消下载':s.ready?updateLabel:'下载天气资源'}</button>}
     </div>,actionsHost)}
     {confirm&&<ConfirmDialog title="卸载天气资源？" confirmLabel="卸载" busyLabel="正在提交…" busy={submitting}
       disabled={uninstallBlocked} onCancel={()=>setConfirm(false)}
