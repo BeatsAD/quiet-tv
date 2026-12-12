@@ -78,7 +78,7 @@ export class PhoneClient {
     this.reportTasks();this.reportDeferred();
     this.sequence=Math.max(this.sequence,frame.lastSequence);if(frame.metadata){this.metadata={...frame.metadata,clockOffsetMs:Number(frame.metadata.serverTimeMs)-Date.now()};this.needsMetadata=false;}
   }
-  private reportDeferred(){for(const key of this.deferredResults){const [domain,field]=key.split('/'),notice=deferredNotice(domain,field,this.frame?.domains[domain]||{});if(notice){this.deferredResults.delete(key);this.onOperation?.(notice);}}}
+  private reportDeferred(){for(const key of this.deferredResults){const [domain,field,id]=key.split('/'),notice=deferredNotice(domain,field,this.frame?.domains[domain]||{},id);if(notice){this.deferredResults.delete(key);this.onOperation?.(notice);}}}
   private reportTasks(){for(const task of this.tasks()){const own=this.resultTasks.get(task.id);if(!own)continue;const state=`${task.state}:${!!task.result?.waitingTelevision}:${!!task.result?.requiresReview}`;if(own.state===state)continue;own.state=state;const notice=taskNotice(own.label,task);if(notice)this.onOperation?.(notice);if(['completed','failed','cancelled'].includes(task.state))this.resultTasks.delete(task.id);}}
   private reportResult(result:Receipt,attempt:Attempt){
     const {domain,field,value}=attempt.request;if(attempt.announce===false||domain==='icons'||domain==='uploads')return;
@@ -87,9 +87,15 @@ export class PhoneClient {
     if(requiresTask(domain,field)&&typeof operation?.taskId!=='string'){this.onOperation?.({kind:'info',title:'结果未确认',detail:'电视未返回操作任务，请重新读取当前状态'});return;}
     if(typeof operation?.taskId==='string'){this.resultTasks.set(operation.taskId,{label,state:''});this.reportTasks();return;}
     if(attempt.version!==undefined&&!resultFields.has(field))return;
-    if(domain==='components'&&['start','uninstall'].includes(field)||domain==='update'&&['check','download','install'].includes(field)||domain==='inputs'&&field==='search')this.deferredResults.add(`${domain}/${field}`);
-    if(domain==='update'&&field.startsWith('cancel'))this.deferredResults.delete(`update/${field==='cancelCheck'?'check':'download'}`);if(domain==='components'&&field==='cancel')this.deferredResults.delete('components/start');if(domain==='inputs'&&field==='cancel')this.deferredResults.delete('inputs/search');
-    this.onOperation?.(completedNotice(label,operation,domain,field));this.reportDeferred();
+    if(domain==='components'&&['start','downloadAndUse','uninstall'].includes(field))this.deferredResults.add(`${domain}/${field}/${value}`);
+    if(domain==='update'&&['check','download','install'].includes(field)||domain==='inputs'&&field==='search')this.deferredResults.add(`${domain}/${field}`);
+    if(domain==='update'&&field.startsWith('cancel'))this.deferredResults.delete(`update/${field==='cancelCheck'?'check':'download'}`);if(domain==='components'&&field==='cancel'){
+      this.deferredResults.delete(`components/start/${value}`);
+      this.deferredResults.delete(`components/downloadAndUse/${value}`);
+    }
+    if(domain==='inputs'&&field==='cancel')this.deferredResults.delete('inputs/search');
+    if(domain!=='components'||field!=='downloadAndUse')this.onOperation?.(completedNotice(label,operation,domain,field));
+    this.reportDeferred();
   }
   private currentRead(read:number,version:number){return read>=this.appliedRead&&version===this.version&&!this.running&&this.status!=='ended';}
   private acceptRead(frame:Frame|null,read:number,version:number){if(!this.currentRead(read,version))return;this.appliedRead=read;if(frame)this.merge(frame);this.status='connected';this.connectionProblem='';this.writeProblem='';}

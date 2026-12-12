@@ -99,6 +99,7 @@ final class WallpaperUploadServer extends NanoHTTPD {
         if(limit>0&&length>limit)return uploadError(video,upload,Response.Status.PAYLOAD_TOO_LARGE,"file_size_limit","文件不能超过 "+(limit/(1024*1024))+" MB / Maximum file size: "+(limit/(1024*1024))+" MB");
         if(session.getHeaders().containsKey("transfer-encoding"))return uploadError(video,upload,Response.Status.BAD_REQUEST,"transfer_encoding_unsupported","Unsupported transfer encoding");
         if(!IMPORTING.compareAndSet(false,true))return uploadError(video,upload,Response.Status.SERVICE_UNAVAILABLE,"import_busy","正在处理另一个文件，请稍后重试 / Another upload is in progress");
+        home.quiet.components.ComponentRepository.beginForegroundTransfer();
         try {
             String request=session.getHeaders().get("x-wallpaper-request");if(request!=null&&!request.matches("[a-f0-9]{32}"))return error(Response.Status.BAD_REQUEST,"Invalid upload identity");
             String name=session.getHeaders().get("x-wallpaper-name");
@@ -115,7 +116,7 @@ final class WallpaperUploadServer extends NanoHTTPD {
         } catch(IOException|IllegalArgumentException e){
             if(video)DiagnosticLog.error("wallpaper.upload.response_failed","upload="+upload+" "+VideoDiagnostics.failureDetails(e),e);
             return error(Response.Status.BAD_REQUEST,e.getMessage()==null?"上传失败，请重试 / Upload failed":e.getMessage());}
-        finally {IMPORTING.set(false);touched=System.nanoTime();}
+        finally {home.quiet.components.ComponentRepository.endForegroundTransfer();IMPORTING.set(false);touched=System.nanoTime();}
     }
     private Response uploadError(boolean video,long upload,Response.Status status,String reason,String message){
         if(video)DiagnosticLog.info("wallpaper.upload.rejected","upload="+upload+" stage=request reason="+reason+" http="+status.getRequestStatus());

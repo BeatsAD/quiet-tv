@@ -34,8 +34,10 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "feedback":return new JSONObject().put("keySounds",desktop.keySounds()).put("keySoundTheme",desktop.keySoundTheme().id);
                 case "greeting":return new JSONObject().put("greeting",desktop.greetingText(fallback)).put("automaticGreeting",DesktopSettingsStore.automaticGreeting(chinese,Calendar.getInstance().get(Calendar.HOUR_OF_DAY))).put("showGreeting",desktop.greetingEnabled()).put("showAvatar",desktop.avatarEnabled()).put("avatar",desktop.avatarFile().isEmpty()?"":"api/resources/avatar/"+desktop.avatarFile());
                 case "wallpaper":{
-                    WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WallpaperGpuSupport.available(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
-                    return new JSONObject().put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("wallVolume",catalog.volume).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",store.imageKey(catalog.current));
+                    WallpaperStore store=WallpaperStore.get(context);WallpaperCatalog catalog=store.snapshot();String mode=catalog.weather&&WeatherWallpaperMode.supported(context)?"weather":WallpaperCatalog.DAILY.equals(catalog.current)?"daily":catalog.rotating?"rotation":"fixed";
+                    String staticPreview=HomeActivity.staticWeatherPreviewKey();
+                    String engine=!mode.equals("weather")?"none":!staticPreview.isEmpty()?"static":WeatherWallpaperMode.gpuReady(context)?"gpu":"none";
+                    return new JSONObject().put("weatherEngine",engine).put("weatherStaticReady",WeatherWallpaperMode.staticReady(context)).put("wallpaperBuiltinHidden",catalog.wallpaperBuiltinHidden).put("wallpaper",catalog.current).put("wallMode",mode).put("dailySource",DailyWallpaperLoader.source(catalog)).put("dailyPending",store.dailyPending()).put("dailyWallpaper",dailyInfo()).put("rotation",WallpaperRotation.legacyMinutes(catalog.rotationSeconds)).put("rotationSeconds",catalog.rotationSeconds).put("wallVideo",catalog.dynamic()).put("wallSound",catalog.audible()).put("wallVolume",catalog.volume).put("weatherQuality",catalog.weatherQuality).put("dayNight",catalog.weatherDayNight).put("manualVersion",store.manualVersion()).put("previewKey",engine.equals("static")?staticPreview:store.imageKey(catalog.current));
                 }
                 case "dock":
                     GlassStyle.Mode glass=desktop.glassStyle();
@@ -45,7 +47,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 case "appFolders":return new AppFolderStore(context).read().json().put("pinned",new JSONArray(new DockStore(context).load()));
                 case "files":return files.state();case "memos":return files.notes();case "backup":return backups.state();case "update":return updates.state();case "diagnostics":return help.diagnosticState();
                 case "weather":return general.weather();case "weatherInfo":return general.weatherInfo();case "boot":return general.startup();case "guard":return general.guard();case "systemSettings":return general.systemSettings();case "cache":return general.cache();case "management":return general.management();case "inputs":return general.inputs();
-                case "components":return home.quiet.components.ComponentRepository.get(context).snapshot();
+                case "components":return componentSnapshot();
                 case "desktopSwitch":return DesktopSwitch.get(context).state();
                 case "bootAds":return BootAdSettings.get(context).snapshot();
                 case "catalog":return preview.signature().put("media",PhoneSettingsState.revision(library()));
@@ -170,7 +172,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     }
     private QuickControlStore quick(){return new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));}
     private void mediaFields(JSONObject fields)throws JSONException,IOException{
-        boolean weather=WallpaperGpuSupport.available(context);choice(fields,"wallMode","wallpaper","切换方式",weather?new Object[]{"fixed","rotation","daily","weather"}:new Object[]{"fixed","rotation","daily"},weather?new String[]{"固定一张","自动轮换","每日更新","随天气变化"}:new String[]{"固定一张","自动轮换","每日更新"});
+        boolean weather=WeatherWallpaperMode.supported(context);choice(fields,"wallMode","wallpaper","切换方式",weather?new Object[]{"fixed","rotation","daily","weather"}:new Object[]{"fixed","rotation","daily"},weather?new String[]{"固定一张","自动轮换","每日更新","随天气变化"}:new String[]{"固定一张","自动轮换","每日更新"});
         choice(fields,"dailySource","wallpaper","图片来源",new Object[]{WallpaperCatalog.BING,WallpaperCatalog.MICROSOFT,WallpaperCatalog.MOVIE},new String[]{"必应","微软壁纸","每日电影"});
         choice(fields,"rotation","wallpaper","轮换间隔",new Object[]{1,5,10,15,30,60,"custom"},new String[]{"1 分钟","5 分钟","10 分钟","15 分钟","30 分钟","60 分钟","自定义"});
         JSONArray intervals=new JSONArray();
@@ -179,7 +181,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         fields.put("rotationSeconds",field("wallpaper","轮换间隔","select").put("options",intervals)
             .put("min",WallpaperRotation.MIN_SECONDS).put("max",WallpaperRotation.MAX_SECONDS));
         WallpaperCatalog catalog=WallpaperStore.get(context).snapshot();fields.put("dayNight",field("wallpaper","随昼夜变化","toggle"));
-        if(weather)choice(fields,"weatherQuality","wallpaper","天气画质上限",WeatherPerformance.MODES,WeatherPerformance.LABELS);
+        if(WallpaperGpuSupport.available(context))choice(fields,"weatherQuality","wallpaper","天气画质上限",WeatherPerformance.MODES,WeatherPerformance.LABELS);
         fields.put("showMovieInfo",field("appearance","显示影片信息","toggle"));
         if(catalog.dynamic()){fields.put("wallSound",field("wallpaper","背景声音","toggle"));if(catalog.rotating||catalog.weather)fields.getJSONObject("wallSound").put("disabledReason","当前方式保持静音");}
         range(fields,"wallVolume","wallpaper","壁纸音量",0,100,1,"%",1);
@@ -268,7 +270,17 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             return new PhoneSettingsState.Result(read(domain),receipt);
         }
         if(domain.equals("desktopSwitch"))return new PhoneSettingsState.Result(read(domain),general.desktopSwitch(field,value,active));
-        if(domain.equals("components")){if(!"weather".equals(value)||!(field.equals("start")||field.equals("cancel")||field.equals("uninstall")))throw new PhoneSettingsServer.Rejected("组网功能请在手机助手App中使用");home.quiet.components.ComponentRepository repository=home.quiet.components.ComponentRepository.get(context);if(field.equals("start"))repository.start("weather");else if(field.equals("uninstall"))WeatherComponentActions.uninstall(context);else repository.cancel("weather");return new PhoneSettingsState.Result(repository.snapshot());}
+        if(domain.equals("components")){
+            if(!(value instanceof String)||!home.quiet.components.ComponentRepository.isWeather((String)value))throw new PhoneSettingsServer.Rejected("组网功能请在手机助手App中使用");
+            String id=(String)value;
+            home.quiet.components.ComponentRepository repository=home.quiet.components.ComponentRepository.get(context);
+            if(field.equals("start"))repository.start(id);
+            else if(field.equals("downloadAndUse")&&"weather-static".equals(id))WeatherComponentActions.downloadAndUse(context);
+            else if(field.equals("uninstall"))WeatherComponentActions.uninstall(context,id);
+            else if(field.equals("cancel"))WeatherComponentActions.cancel(context,id);
+            else throw new PhoneSettingsServer.BadInput();
+            return new PhoneSettingsState.Result(read("components"));
+        }
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);
         if(Arrays.asList("topShelf","showHomeQuote","showScreensaverQuote","keySounds","showTime","showDate","showSeconds","showLunarDate","showMovieInfo","homeApps","showWatchTv","secondNames","secondHideHomeApps","recentApps","autoOpenUsb","showGreeting","showAvatar","dockMagnify","dockGlass","globalGlass","dockBackground","weatherEnabled","saverDoubleOk","saverClock","saverWeather","saverSound","saverFlipSeconds","saverFlipSound","saverAnalogClock","saverCalendar","saverLunarDate","saverSeconds","dayNight","wallSound").contains(field)&&!(value instanceof Boolean))throw new IllegalArgumentException();
         if("catalog".equals(domain)&&"renameMedia".equals(field)){
@@ -383,8 +395,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             case "wallMode":{
                 if(!(value instanceof String)||!Arrays.asList("fixed","rotation","daily","weather").contains(value))throw new IllegalArgumentException();String mode=(String)value;
                 if(mode.equals("daily"))return new PhoneSettingsState.Result(read("wallpaper"),media.daily(true,active));
-                if(mode.equals("weather")&&!home.quiet.components.ComponentRepository.get(context).isReady("weather"))throw new PhoneSettingsServer.Rejected("需要先下载天气资源才能使用");
-                if(mode.equals("weather")&&!WallpaperGpuSupport.available(context))throw new PhoneSettingsServer.Rejected("此电视不支持天气动态效果");
+                if(mode.equals("weather")&&!WeatherWallpaperMode.ready(context))throw new PhoneSettingsServer.Rejected(WeatherWallpaperMode.downloadHint(context));
                 String id=mode.equals("fixed")?catalog.fixedCandidate(catalog.current):catalog.current;
                 if(mode.equals("rotation")&&WallpaperCatalog.DAILY.equals(id))id=catalog.dailyFallback();
                 if(mode.equals("rotation")&&catalog.count(catalog.dynamic())<2)throw new PhoneSettingsServer.Rejected("同类素材至少需要两张图片或两个视频才能轮换");
@@ -403,7 +414,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             case "weatherQuality":
                 if(!catalog.weather||!WallpaperGpuSupport.available(context)||!(value instanceof String))throw new IllegalArgumentException();
                 store.weatherQuality((String)value);break;
-            case "dayNight":if(!catalog.weather||!WallpaperGpuSupport.available(context))throw new IllegalArgumentException();store.background("weather",catalog.current,catalog.rotationSeconds,(Boolean)value);break;
+            case "dayNight":if(!catalog.weather||!WeatherWallpaperMode.ready(context))throw new IllegalArgumentException();store.background("weather",catalog.current,catalog.rotationSeconds,(Boolean)value);break;
             case "wallSound":if(!catalog.dynamic()||(catalog.rotating||catalog.weather)&&Boolean.TRUE.equals(value))throw new PhoneSettingsServer.Rejected("当前背景方式保持静音");store.sound((Boolean)value);break;
             case "wallVolume":
                 if(!catalog.dynamic())throw new PhoneSettingsServer.Rejected("选择动态壁纸后可调节音量");
@@ -493,5 +504,13 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     static String greeting(Object value){
         if(!(value instanceof String))throw new IllegalArgumentException();String text=((String)value).replace('\r',' ').replace('\n',' ').replace('\t',' ').trim();if(text.length()>GreetingInputServer.MAX_TEXT)throw new IllegalArgumentException();
         for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c<32||c==127)throw new IllegalArgumentException();if(Character.isHighSurrogate(c)){if(++i>=text.length()||!Character.isLowSurrogate(text.charAt(i)))throw new IllegalArgumentException();}else if(Character.isLowSurrogate(c))throw new IllegalArgumentException();}return text;
+    }
+
+    private JSONObject componentSnapshot()throws org.json.JSONException{
+        JSONObject result=home.quiet.components.ComponentRepository.get(context).snapshot();
+        result.getJSONObject("weather-static")
+            .put("preferred","weather-static".equals(WeatherWallpaperMode.downloadId(context)))
+            .put("applyWhenReady",WeatherComponentActions.pending());
+        return result;
     }
 }

@@ -24,7 +24,7 @@ final class ComponentTransfer {
     void cancel(){cancelled=true;HttpURLConnection request=active;if(request!=null)request.disconnect();}
     private void alive()throws IOException{if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException("下载已取消");check.check();}
     private static String name(int source){String prefix=DownloadSources.values()[source];return prefix.isEmpty()?"github_direct":prefix.substring(8,prefix.length()-1);}
-    private static boolean allowed(URL url){String host=url.getHost().toLowerCase(Locale.ROOT);return "https".equals(url.getProtocol())&&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&url.getRef()==null&&(DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host));}
+    private static boolean allowed(URL url,boolean manifest){String host=url.getHost().toLowerCase(Locale.ROOT);return "https".equals(url.getProtocol())&&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&url.getRef()==null&&(DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host)||manifest&&host.equals("raw.githubusercontent.com")&&url.getPath().equals("/BeatsAD/quiet-tv-components/main/feeds/weather-static.json")&&url.getQuery()==null);}
     static final class HttpFailure extends IOException {final int status;HttpFailure(int status){super("HTTP "+status);this.status=status;}}
     private static final class VerificationFailure extends IOException {VerificationFailure(IOException cause){super("组件清单校验失败",cause);}}
     private static final class Response implements Closeable {
@@ -35,7 +35,7 @@ final class ComponentTransfer {
     private Response connect(String address,long offset,long budget,boolean fresh)throws IOException{
         URL url=new URL(address);boolean mirrored=DownloadSources.mirror(url.getHost().toLowerCase(Locale.ROOT));long end=clock.now()+Math.min(8000,budget);
         for(int redirect=0;redirect<5;redirect++){
-            alive();if(!allowed(url)||mirrored&&!DownloadSources.mirror(url.getHost().toLowerCase(Locale.ROOT)))throw new IOException("组件下载重定向来源无效");
+            alive();if(!allowed(url,fresh)||mirrored&&!DownloadSources.mirror(url.getHost().toLowerCase(Locale.ROOT)))throw new IOException("组件下载重定向来源无效");
             if(clock.now()>=end)throw new SocketTimeoutException("组件连接超时");int remaining=(int)Math.max(1,end-clock.now());
             HttpURLConnection request=factory.open(url);active=request;alive();request.setConnectTimeout(remaining);request.setReadTimeout(remaining);request.setInstanceFollowRedirects(false);
             request.setRequestProperty("Accept-Encoding","identity");request.setRequestProperty("User-Agent","QuietTV-Component/1");

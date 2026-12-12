@@ -43,6 +43,10 @@ final class PhoneSettingsServer extends NanoHTTPD {
     private void diagnosticState(){DiagnosticLog.info("phone.session.state","session="+diagnosticSession+" state="+(Arrays.asList("waiting","connected","qr-expired","expired","ended","network-changed").contains(state)?state:"other"));}
     private final String host;private final PhonePairing pairing;private final Assets assets;private final BackendFactory backends;private final Runnable changed;
     private final java.util.concurrent.atomic.AtomicBoolean transferring=new java.util.concurrent.atomic.AtomicBoolean();
+    private void endTransfer(){
+        home.quiet.components.ComponentRepository.endForegroundTransfer();
+        transferring.set(false);
+    }
     private final Set<ClientHandler> clients=new HashSet<>();
     private static final class BrowserConnection {
         final Backend backend;long touched=System.nanoTime();BrowserConnection(Backend backend){this.backend=backend;}
@@ -161,8 +165,10 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 return secure(PhoneSettingsVideo.response(file,session.getHeaders().get("range"),session.getMethod()==Method.HEAD,()->authorized(browser,expected)));
             }
             if(session.getMethod()==Method.GET&&route.startsWith("api/downloads/")){
-                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输，请稍后再试");Download file;try{file=backend.download(route.substring(14));if(!authorized(browser,expected)){file.input.close();throw new Ended();}}catch(IOException|RuntimeException e){transferring.set(false);throw e;}
-                InputStream checked=new FilterInputStream(file.input){private void valid()throws IOException{if(!authorized(browser,expected))throw new Ended();touch(expected);}public int read()throws IOException{valid();return in.read();}public int read(byte[] b,int off,int count)throws IOException{valid();return in.read(b,off,count);}public void close()throws IOException{try{super.close();}finally{transferring.set(false);}}};
+                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输，请稍后再试");
+                home.quiet.components.ComponentRepository.beginForegroundTransfer();
+                Download file;try{file=backend.download(route.substring(14));if(!authorized(browser,expected)){file.input.close();throw new Ended();}}catch(IOException|RuntimeException e){endTransfer();throw e;}
+                InputStream checked=new FilterInputStream(file.input){private boolean closed;private void valid()throws IOException{if(!authorized(browser,expected))throw new Ended();touch(expected);}public int read()throws IOException{valid();return in.read();}public int read(byte[] b,int off,int count)throws IOException{valid();return in.read(b,off,count);}public synchronized void close()throws IOException{if(closed)return;closed=true;try{super.close();}finally{endTransfer();}}};
                 Response result=file.bytes<0?newChunkedResponse(Response.Status.OK,file.mime,checked):newFixedLengthResponse(Response.Status.OK,file.mime,checked,file.bytes);result.addHeader("Content-Disposition","attachment; filename*=UTF-8''"+java.net.URLEncoder.encode(file.name,"UTF-8").replace("+","%20"));return secure(result);
             }
             if(session.getMethod()==Method.GET&&(route.equals("api/about/device")||route.equals("api/about/runtime"))){
@@ -184,7 +190,9 @@ final class PhoneSettingsServer extends NanoHTTPD {
             if(session.getMethod()==Method.POST&&route.startsWith("api/uploads/")){
                 String id=route.substring("api/uploads/".length());if(!id.matches("[a-f0-9-]{36}")||session.getHeaders().containsKey("transfer-encoding"))throw new BadInput();
                 long length;try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(NumberFormatException e){throw new BadInput();}if(length<1)throw new BadInput();
-                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输，请稍后再试");JSONObject result;try{result=backend.upload(id,session.getInputStream(),length,()->{if(!authorized(browser,expected))return false;touch(expected);return true;});}finally{transferring.set(false);}if(!authorized(browser,expected))throw new Ended();touch(expected);return json(Response.Status.OK,result);
+                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输，请稍后再试");
+                home.quiet.components.ComponentRepository.beginForegroundTransfer();
+                JSONObject result;try{result=backend.upload(id,session.getInputStream(),length,()->{if(!authorized(browser,expected))return false;touch(expected);return true;});}finally{endTransfer();}if(!authorized(browser,expected))throw new Ended();touch(expected);return json(Response.Status.OK,result);
             }
             if(session.getMethod()==Method.GET&&route.startsWith("api/resources/")){byte[] image=backend.resource(route.substring("api/resources/".length()));if(!authorized(browser,expected))throw new Ended();return secure(newFixedLengthResponse(Response.Status.OK,route.startsWith("api/resources/quiz-art/")?"image/svg+xml":route.startsWith("api/resources/movie-wall/")?"image/jpeg":"image/png",new ByteArrayInputStream(image),image.length));}
             PhoneSettingsState protocol=backend.protocol();

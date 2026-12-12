@@ -197,12 +197,19 @@ final class WallpaperStore {
     }
     synchronized void select(String id) throws IOException { if(catalog.builtinHidden(id,false))throw new IOException("默认素材已移除，请重新选择");WallpaperCatalog next=catalog.copy();next.selectFixed(id);persist(next);manualVersion++;DesktopBackups.changed(); }
     synchronized void removeWeather()throws IOException{
-        if(!catalog.weather)return;String fallback=catalog.current;WallpaperCatalog.Entry entry=catalog.find(fallback);
-        if(entry==null||entry.video()||WallpaperCatalog.DAILY.equals(fallback)||entry.custom()&&(!file(fallback).isFile()||file(fallback).length()==0||!file(fallback).canRead()))fallback=WallpaperCatalog.DEFAULT;
+        if(!catalog.weather)return;
+        String fallback=fixedWeatherFallback(catalog.lastFixed)?catalog.lastFixed:
+            fixedWeatherFallback(catalog.lastLocal)?catalog.lastLocal:WallpaperCatalog.DEFAULT;
         WallpaperCatalog next=catalog.copy();next.selectFixed(fallback);persist(next);manualVersion++;DesktopBackups.changed();
     }
+    private boolean fixedWeatherFallback(String id){
+        WallpaperCatalog.Entry entry=catalog.find(id);
+        if(entry==null||entry.video()||WallpaperCatalog.DAILY.equals(id)||catalog.builtinHidden(id,false))return false;
+        File media=entry.custom()?file(id):null;
+        return media==null||media.isFile()&&media.length()>0&&media.canRead();
+    }
     synchronized void background(String mode,String id,int seconds,boolean dayNight)throws IOException{
-        if("weather".equals(mode)&&!home.quiet.components.ComponentRepository.get(context).isReady("weather"))throw new IOException("需要先下载天气资源才能使用");
+        if("weather".equals(mode)&&!WeatherWallpaperMode.ready(context))throw new IOException(WeatherWallpaperMode.downloadHint(context));
         WallpaperCatalog next=catalog.copy();WallpaperCatalog.Entry item=next.find(id);if(item==null||next.builtinHidden(id,false))throw new IOException("背景素材已不可用，请重新选择");
         if(item.custom()){File media=file(id);if(!media.isFile()||media.length()==0||!media.canRead())throw new IOException("背景素材无法读取，请重新选择");}
         try{if("rotation".equals(mode)){next.rotation(item.video(),seconds,id);}
