@@ -1,0 +1,6 @@
+<resources>
+    <style name="HomeTheme" parent="AppTheme">
+        <item name="android:windowBackground">@drawable/home_startup_background</item>
+        <item name="android:defaultFocusHighlightEnabled">false</item>
+    </style>
+</resources>

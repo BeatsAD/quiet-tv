@@ -1757,7 +1757,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
 
     private void clearSelected(boolean animate){
         if(selected==null)return;
-        Tile previous=selected;selected=null;previous.setSelected(false);previous.invalidate();
+        Tile previous=selected;selected=null;previous.invalidate();
         if(previous.showLabel&&appColumns==DockStore.CAPACITY)list.invalidate();
         if(!dockTiles.contains(previous))transformTile(previous,1,0,0,animate,260);
     }
@@ -1804,7 +1804,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     private void applyAppFocus(App app,Tile tile,boolean animate){
         Tile previous=selected;
         if(previous!=tile)clearSelected(animate);
-        selected=tile;tile.setSelected(true);
+        selected=tile;
         updateDock(animate);
         if(previous!=tile)tile.invalidate();
         if(row>0){
@@ -2291,7 +2291,10 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 if(app==null||!movingPackage.isEmpty()||moveSaving)return true;
                 if(touchHeld&&!ADD_DOCK_ENTRY.equals(app.pkg)&&startTileDrag(this))return true;
                 selectTile(this);openAppActions(app);return true;
-            });}
+            });
+            setFocusable(false);
+            setFocusableInTouchMode(false);
+            if(Build.VERSION.SDK_INT>=26)setDefaultFocusHighlightEnabled(false);}
         @Override public boolean dispatchTouchEvent(MotionEvent event){
             switch(event.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
