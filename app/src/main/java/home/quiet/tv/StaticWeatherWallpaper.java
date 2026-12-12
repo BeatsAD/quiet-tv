@@ -71,6 +71,13 @@ final class StaticWeatherWallpaper {
     String previewKey(){return previewKey;}
     boolean showing(){return !previewKey.isEmpty();}
 
+    void update(String packKey,WeatherData weather,long now,boolean dayNight){
+        boolean usable=weather!=null&&weather.usable(System.currentTimeMillis());
+        update(packKey,usable?WeatherWallpaperScene.key(weather):"cloudy",
+            WeatherIllumination.at(now,usable?weather.latitude:Double.NaN,
+                usable?weather.longitude:Double.NaN,dayNight,false),dayNight);
+    }
+
     void update(String packKey,String weather,WeatherIllumination illumination,boolean dayNight){
         if(closed||packKey.isEmpty())return;
         boolean changed=!generation.equals(packKey)||!weather.equals(condition)||follow!=dayNight;

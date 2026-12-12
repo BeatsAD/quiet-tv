@@ -30,6 +30,19 @@ final class WeatherWallpaperMode {
 
     static boolean ready(Context context){return gpuReady(context)||staticReady(context);}
 
+    static String selected(Context context){
+        return select(WallpaperStore.get(context).preferStaticWeather(),gpuReady(context),staticReady(context));
+    }
+
+    static String select(boolean preferStatic,boolean dynamicReady,boolean staticReady){
+        if(staticReady&&(preferStatic||!dynamicReady))return WEATHER_STATIC;
+        return dynamicReady?"weather":"";
+    }
+
+    static boolean available(Context context,String id){
+        return WEATHER_STATIC.equals(id)?staticReady(context):"weather".equals(id)&&gpuReady(context);
+    }
+
     static String downloadId(Context context){
         if(!dynamicAvailable(context))return WEATHER_STATIC;
         ComponentRepository repository=ComponentRepository.get(context);

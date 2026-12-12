@@ -60,19 +60,16 @@ final class WeatherComponentActions {
         WallpaperStore store=WallpaperStore.get(app);
         synchronized(store){
             if(store.manualVersion()!=version)return;
-            WallpaperCatalog current=store.snapshot();
-            store.background("weather",current.current,current.rotationSeconds,current.weatherDayNight);
+            store.applyWeatherComponent(WEATHER_STATIC);
         }
         PhoneSettingsSession.get(app).configurationChanged();
     }
 
     static void uninstall(Context context,String id)throws IOException{
         Context app=context.getApplicationContext();
-        boolean staticWeather=home.quiet.components.ComponentManifest.WEATHER_STATIC.equals(id);
-        boolean wasStatic=HomeActivity.staticWeatherDisplayed();
         ComponentRepository.get(app).uninstallWeather(id,()->{
-            if(staticWeather?wasStatic||!WeatherWallpaperMode.gpuReady(app):!WeatherWallpaperMode.staticReady(app))
-                WallpaperStore.get(app).removeWeather();
+            // The repository already excludes the component being removed.
+            if(!WeatherWallpaperMode.ready(app))WallpaperStore.get(app).removeWeather();
             PhoneSettingsSession.get(app).configurationChanged();
         });
     }
