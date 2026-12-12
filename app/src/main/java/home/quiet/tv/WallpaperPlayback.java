@@ -53,6 +53,7 @@ final class WallpaperPlayback {
         if(released||terminal)return;
         try{
             local=WallpaperService.localPlayer(source,worker,surface,uri(),entry.rotation,context,softwareOnly,new VideoWallpaperPlayer.PlaybackEvents(){
+                @Override public void looped(){localEvent(WallpaperService.LOOP,0,null);}
                 @Override public void ready(){localEvent(WallpaperService.FRAME,0,null);}
                 @Override public void softwareDecoderAvailable(boolean available){localEvent(WallpaperService.SOFTWARE_AVAILABLE,available?1:0,null);}
                 @Override public void retrySoftware(){localEvent(WallpaperService.RETRY_SOFTWARE,0,null);}
@@ -89,6 +90,7 @@ final class WallpaperPlayback {
             service.linkToDeath(death,0);linked=true;
             Bundle data=new Bundle();data.putParcelable("surface",surface);data.putParcelable("file",input);
             data.putString("uri",uri().toString());
+            data.putBoolean("reportLoop",reportLoop);
             data.putBoolean("softwareOnly",softwareOnly);data.putInt("rotation",entry.rotation);data.putString("context",context);
             data.putLong("offset",offset);data.putLong("length",length);data.putInt("volume",volume);data.putBoolean("paused",paused);
             opened=true;send(WallpaperService.OPEN,data);
@@ -116,6 +118,7 @@ final class WallpaperPlayback {
             case WallpaperService.PREPARED:
                 DiagnosticLog.info("wallpaper.video.prepared",context+" backend=platform evidence=prepared_callback_only");
                 if(Build.VERSION.SDK_INT<17)events.ready();break;
+            case WallpaperService.LOOP:events.looped();break;
             case WallpaperService.FRAME:events.ready();break;
             case WallpaperService.SIZE:
                 if(!BuildConfig.LEGACY_19||entry.rotation==0)events.size(message.getData().getInt("width"),message.getData().getInt("height"),BuildConfig.LEGACY_19?entry.pixelRatio:message.getData().getFloat("pixelRatio",1f));break;
@@ -136,6 +139,14 @@ final class WallpaperPlayback {
         if(fallback!=null)fallback.setVolume(value);
         else if(local!=null){if(!released&&!terminal)local.setVolume(value);}
         else{Bundle data=new Bundle();data.putInt("volume",value);control(WallpaperService.VOLUME,data);}
+    }
+    private boolean reportLoop;
+    void reportLoop(boolean enabled){
+        reportLoop=enabled;
+        if(BuildConfig.LEGACY_19&&opened){
+            Bundle data=new Bundle();data.putBoolean("reportLoop",enabled);
+            control(WallpaperService.REPORT_LOOP,data);
+        }
     }
     void setPaused(boolean value){
         paused=value;

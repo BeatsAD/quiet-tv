@@ -32,6 +32,9 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
     private volatile boolean softwareAvailable;
     private volatile java.util.Set<String> softwareNames=java.util.Collections.emptySet();
     private boolean softwareDecoder;
+    private boolean audioEnabled;
+    private int softwareDropStreak;
+    private Format currentFormat;
     WallpaperEngine(Context source,Handler worker,Surface surface,Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events,Diagnostics log){
         this.worker=worker;this.context=context;this.log=log;
         boolean manualRotation=VideoGeometry.manualRotation(android.os.Build.VERSION.SDK_INT,rotation);
@@ -39,10 +42,11 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
             @Override protected void buildVideoRenderers(Context context,int extensions,MediaCodecSelector selector,boolean fallback,Handler handler,VideoRendererEventListener listener,long joiningMs,ArrayList<Renderer> output){
                 output.add(new MediaCodecVideoRenderer(new MediaCodecVideoRenderer.Builder(context).setCodecAdapterFactory(getCodecAdapterFactory()).setMediaCodecSelector(selector).setEnableDecoderFallback(fallback).setEventHandler(handler).setEventListener(listener).setAllowedJoiningTimeMs(joiningMs)){
                     @Override protected java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> getDecoderInfos(MediaCodecSelector selector,Format format,boolean secure)throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException{
-                        java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> codecs=localDecoders(super.getDecoderInfos(selector,format,secure),format,softwareOnly);
+                        boolean allowSoftware=softwareAllowedFor(format);
+                        java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> codecs=localDecoders(super.getDecoderInfos(selector,format,secure),format,softwareOnly,allowSoftware);
                         java.util.Set<String> names=new java.util.HashSet<>();
                         for(androidx.media3.exoplayer.mediacodec.MediaCodecInfo codec:codecs)if(codec.softwareOnly)names.add(codec.name);
-                        softwareNames=names;softwareAvailable=!names.isEmpty();
+                        softwareNames=names;softwareAvailable=allowSoftware&&!names.isEmpty();
                         events.softwareDecoderAvailable(!softwareOnly&&softwareAvailable&&!codecs.isEmpty()&&!codecs.get(0).softwareOnly);
                         return codecs;
                     }
@@ -55,6 +59,7 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
                         MediaFormat value=super.getMediaFormat(format,mime,maximum,rate,workaround,session);
                         // API21-26 native rotation can change the buffer's aspect. Rotate once in the texture instead.
                         if(manualRotation)value.setInteger(MediaFormat.KEY_ROTATION,0);
+                        if(Build.VERSION.SDK_INT>=23)value.setInteger(MediaFormat.KEY_PRIORITY,1);
                         return value;
                     }
                 });
@@ -63,13 +68,14 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
         renderers.setEnableDecoderFallback(true);
         player=new ExoPlayer.Builder(source,renderers)
             .setLooper(worker.getLooper())
-            .setLoadControl(new DefaultLoadControl.Builder().setTargetBufferBytes(12*1024*1024)
-                .setBufferDurationsMs(5000,15000,500,1000).setPrioritizeTimeOverSizeThresholds(false).build()).build();
+            .setLoadControl(new DefaultLoadControl.Builder().setTargetBufferBytes(4*1024*1024)
+                .setBufferDurationsMs(1500,3000,250,500).setPrioritizeTimeOverSizeThresholds(false).build()).build();
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,true).build());
         player.setVolume(0);player.setRepeatMode(Player.REPEAT_MODE_ONE);player.setVideoSurface(surface);
         player.setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
         player.addAnalyticsListener(new AnalyticsListener(){
             @Override public void onVideoInputFormatChanged(EventTime time,Format format,DecoderReuseEvaluation reuse){
+                currentFormat=format;
                 info("wallpaper.video.input_format",context+" mime="+VideoDiagnostics.mime(format.sampleMimeType)+" codecs="+VideoDiagnostics.token(format.codecs)
                     +" size="+format.width+"x"+format.height+" fps="+format.frameRate+" averageBitrate="+format.averageBitrate+" peakBitrate="+format.peakBitrate);
             }
@@ -86,10 +92,20 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
             @Override public void onPlaybackStateChanged(int state){info("wallpaper.video.playback",context+" state="+state+" playWhenReady="+player.getPlayWhenReady()+" isPlaying="+player.isPlaying()+" suppression="+player.getPlaybackSuppressionReason()+" positionMs="+player.getCurrentPosition());}
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){
                 if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION){
+                    events.looped();
                     androidx.media3.exoplayer.DecoderCounters counters=player.getVideoDecoderCounters();
                     if(counters!=null)counters.ensureUpdated();
                     info("wallpaper.video.loop",context+" count="+(++loops)+" fromMs="+oldPosition.positionMs+" toMs="+newPosition.positionMs
                         +" rendered="+(counters==null?-1:counters.renderedOutputBufferCount)+" dropped="+(counters==null?-1:counters.droppedBufferCount)+" evidence=player_timeline_transition_and_decoder_counters");
+                    if(softwareDecoder&&counters!=null){
+                        int total=counters.renderedOutputBufferCount+counters.droppedBufferCount;
+                        if(total>=30&&counters.droppedBufferCount*10>total*4){
+                            if(++softwareDropStreak>=2){
+                                info("wallpaper.video.software_overload",context+" dropped="+counters.droppedBufferCount+" total="+total);
+                                events.failed(VideoWallpaperPlayer.Failure.UNSUPPORTED);
+                            }
+                        }else softwareDropStreak=0;
+                    }
                 }
             }
             @Override public void onVideoSizeChanged(VideoSize size){events.size(size.width,size.height,size.pixelWidthHeightRatio);}
@@ -99,7 +115,7 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
                     +" state="+player.getPlaybackState()+" positionMs="+player.getCurrentPosition()+" "+VideoDiagnostics.causes(error),error);
                 logDecoderCauses(context,error);
                 if(releasing){releaseTimedOut=true;return;}
-                if(retrySoftware(error,softwareAvailable,softwareOnly||softwareDecoder)){
+                if(retrySoftware(error,softwareAvailable&&softwareAllowedFor(currentFormat),softwareOnly||softwareDecoder)){
                     events.retrySoftware();return;
                 }
                 VideoWallpaperPlayer.Failure reason;
@@ -121,13 +137,21 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
         });
         player.setMediaItem(MediaItem.fromUri(uri));
     }
+    static boolean softwareAllowedFor(Format format){
+        if(format==null)return true;
+        if(format.width>0&&format.height>0&&(long)format.width*format.height>1920L*1080L)return false;
+        return format.frameRate<=0||format.frameRate<=35f;
+    }
     static java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> localDecoders(java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> codecs,Format format)throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException{
-        return localDecoders(codecs,format,false);
+        return localDecoders(codecs,format,false,true);
     }
     static java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> localDecoders(java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> codecs,Format format,boolean softwareOnly)throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException{
+        return localDecoders(codecs,format,softwareOnly,true);
+    }
+    static java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> localDecoders(java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> codecs,Format format,boolean softwareOnly,boolean allowSoftware)throws androidx.media3.exoplayer.mediacodec.MediaCodecUtil.DecoderQueryException{
         java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> hardware=new ArrayList<>(),software=new ArrayList<>(),unsupported=new ArrayList<>();
         for(androidx.media3.exoplayer.mediacodec.MediaCodecInfo codec:codecs){
-            if(codec.softwareOnly)software.add(codec);
+            if(codec.softwareOnly){if(allowSoftware||softwareOnly)software.add(codec);}
             else if(!softwareOnly){if(codec.isFormatSupported(format))hardware.add(codec);else unsupported.add(codec);}
         }
         hardware.addAll(software);hardware.addAll(unsupported);return hardware;
@@ -184,8 +208,11 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
     @Override public void setVolume(int volume){
         player.setVolume(volume/100f);
         boolean enabled=volume>0;
-        player.setAudioAttributes(AudioAttributes.DEFAULT,enabled);
-        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!enabled).build());
+        if(enabled!=audioEnabled){
+            audioEnabled=enabled;
+            player.setAudioAttributes(AudioAttributes.DEFAULT,enabled);
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,!enabled).build());
+        }
     }
     @Override public void setPaused(boolean paused){player.setPlayWhenReady(!paused);}
     @Override public void release(Runnable completed){

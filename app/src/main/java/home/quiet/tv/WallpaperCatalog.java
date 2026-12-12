@@ -65,6 +65,7 @@ final class WallpaperCatalog {
     String current = DEFAULT;
     String weatherQuality="auto";
     boolean preferStaticWeather;
+    MediaSelection selection=MediaSelection.EMPTY;
     boolean rotating,sound,weather,weatherDayNight=true;
     int volume=100;
     int rotationSeconds=WallpaperRotation.DEFAULT_SECONDS,imageRotationSeconds=WallpaperRotation.DEFAULT_SECONDS,videoRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
@@ -117,7 +118,24 @@ final class WallpaperCatalog {
         if(!weather||DEFAULT.equals(lastFixed))lastFixed=replacement;
         return true;
     }
+    boolean subset(){return rotating&&selection.enabled;}
+    boolean imageInterval(){return subset()?selection.has(this,false):!dynamic();}
+    boolean playToEnd(){return subset()&&dynamic()&&imageInterval();}
+    void selectedRotation(List<String> ids){
+        MediaSelection chosen=MediaSelection.choose(ids,this,false);
+        selectFixed(ids.get(0));
+        selection=chosen;
+        rotating=chosen.enabled;
+        normalize();
+    }
     void normalize() {
+        boolean selected=subset()||selection.includesCurrent(current)&&!rotating;
+        selection=selection.available(this,false);
+        if(selected){
+            if(!selection.ids.contains(current))current=selection.ids.isEmpty()?DEFAULT:selection.ids.get(0);
+            rotating=selection.enabled;
+            if(!rotating)lastFixed=current;
+        }
         if(wallpaperBuiltinHidden){
             if(BUILTIN.equals(current))current=firstCustomPicture();
             if(BUILTIN.equals(staticBeforeVideo))staticBeforeVideo=firstCustomPicture();
@@ -128,28 +146,33 @@ final class WallpaperCatalog {
         if(find(current)==null)current=DEFAULT;
         Entry previous=find(staticBeforeVideo);if(previous==null||previous.video()){staticBeforeVideo=DEFAULT;rotationBeforeVideo=false;}
         Entry video=find(lastVideo);if(video==null||!video.video()){List<Entry> pool=videos();lastVideo=pool.isEmpty()?"":pool.get(0).id;}
-        if (DEFAULT.equals(current) || DAILY.equals(current) || (dynamic()?videos():pictures()).size()<2) rotating=false;
+        if (!subset()&&(DEFAULT.equals(current) || DAILY.equals(current) || count(dynamic())<2)) rotating=false;
         if(!WallpaperRotation.valid(imageRotationSeconds))imageRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
         if(!WallpaperRotation.valid(videoRotationSeconds))videoRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
-        rotationSeconds=dynamic()?videoRotationSeconds:imageRotationSeconds;
+        rotationSeconds=imageInterval()?imageRotationSeconds:videoRotationSeconds;
         if(DAILY.equals(lastLocal)||find(lastLocal)==null||find(lastLocal).video())lastLocal=DEFAULT;
         if(DAILY.equals(lastFixed)||find(lastFixed)==null)lastFixed=DEFAULT;
     }
     void selectFixed(String id){select(id);if(!DAILY.equals(id))lastFixed=id;}
     void select(String id) {
         if (find(id)==null) throw new IllegalArgumentException("Unknown wallpaper");
-        if(find(id).video()){if(!dynamic()){staticBeforeVideo=current;rotationBeforeVideo=rotating;}lastVideo=id;}
+        if(find(id).video()){if(!dynamic()){staticBeforeVideo=current;rotationBeforeVideo=rotating&&!subset();}lastVideo=id;}
         if(DAILY.equals(id)&&!DAILY.equals(current)){String local=dynamic()?staticBeforeVideo:current;if(!DAILY.equals(local))lastLocal=local;}
+        selection=selection.off();
         current=id;rotating=false;weather=false;rotationSeconds=dynamic()?videoRotationSeconds:imageRotationSeconds;
     }
-    void stopVideo(){if(!dynamic())return;current=staticBeforeVideo;rotating=rotationBeforeVideo;normalize();}
+    void stopVideo(){
+        if(!dynamic())return;
+        if(subset()){selectFixed(DEFAULT);return;}
+        current=staticBeforeVideo;rotating=rotationBeforeVideo;normalize();
+    }
     void updateDaily(DailyImage image,boolean apply){
         dailyImages.put(image.source,image);
         if(apply){select(DAILY);dailySource=image.source;}
         else if(BT.equals(dailySource)&&BING.equals(image.source))dailySource=BING;
     }
     void rotation(boolean video,int seconds,String start) {
-        if(seconds==0){rotating=false;return;}
+        if(seconds==0){selection=selection.off();rotating=false;return;}
         if(!WallpaperRotation.valid(seconds))throw new IllegalArgumentException("Unsupported rotation interval");
         List<Entry> pool=video?videos():pictures();
         if(pool.size()<2)throw new IllegalArgumentException("Rotation needs at least two wallpapers");
@@ -157,6 +180,11 @@ final class WallpaperCatalog {
         select(start);rotationSeconds=seconds;if(video)videoRotationSeconds=seconds;else imageRotationSeconds=seconds;rotating=true;
     }
     void next() {
+        if(subset()){
+            current=selection.next(current,Collections.emptySet());
+            if(dynamic())lastVideo=current;
+            return;
+        }
         List<Entry> pool=dynamic()?videos():pictures();
         if (!rotating || pool.size()<2) { normalize(); return; }
         int n=0;
@@ -165,12 +193,19 @@ final class WallpaperCatalog {
         if(dynamic())lastVideo=current;
     }
     String nextPlayableVideo(String after,Set<String> failed){
+        if(subset())return selection.next(after,failed);
         List<Entry> pool=videos();int index=-1;for(int i=0;i<pool.size();i++)if(pool.get(i).id.equals(after))index=i;
         for(int i=1;i<=pool.size();i++){String id=pool.get((index+i)%pool.size()).id;if(!failed.contains(id))return id;}return null;
     }
     void remove(String id) {
         Entry entry=find(id); if (entry==null) return;
         if(!entry.custom())throw new IllegalArgumentException("Wallpaper entry cannot be removed");
+        if(subset()||!rotating&&selection.includesCurrent(current)){
+            if(current.equals(id)&&selection.ids.size()>1)current=selection.next(id,Collections.singleton(id));
+            custom.remove(entry);
+            normalize();
+            return;
+        }
         List<Entry> pool=entry.video()?videos():pictures(); int position=0;
         for (int i=0;i<pool.size();i++) if (pool.get(i).id.equals(id)) position=i;
         custom.remove(entry);
@@ -196,6 +231,7 @@ final class WallpaperCatalog {
     }
     WallpaperCatalog copy() {
         WallpaperCatalog result=new WallpaperCatalog();
+        result.selection=selection;
         result.current=current;result.rotating=rotating;result.sound=sound;result.volume=volume;result.weather=weather;result.weatherDayNight=weatherDayNight;
         result.weatherQuality=weatherQuality;result.preferStaticWeather=preferStaticWeather;
         result.rotationSeconds=rotationSeconds;result.imageRotationSeconds=imageRotationSeconds;result.videoRotationSeconds=videoRotationSeconds;
@@ -209,6 +245,7 @@ final class WallpaperCatalog {
     }
     JSONObject json() throws JSONException {
         JSONObject result=new JSONObject().put("version",2).put("current",current).put("rotating",rotating).put("sound",sound).put("weather",weather).put("weatherDayNight",weatherDayNight);
+        selection.write(result);
         if(volume!=100)result.put("volume",volume);
         result.put("weatherQuality",weatherQuality);
         if(preferStaticWeather)result.put("preferStaticWeather",true);
@@ -230,6 +267,7 @@ final class WallpaperCatalog {
     static WallpaperCatalog read(JSONObject json) throws JSONException {
         if (json.getInt("version")!=1&&json.getInt("version")!=2) throw new JSONException("Unsupported wallpaper catalog");
         WallpaperCatalog result=new WallpaperCatalog();
+        result.selection=MediaSelection.read(json);
         result.current=json.optString("current",DEFAULT); result.rotating=json.optBoolean("rotating",false);result.sound=json.optBoolean("sound",false);result.weather=json.optBoolean("weather",false);result.weatherDayNight=json.optBoolean("weatherDayNight",true);
         result.volume=Math.max(0,Math.min(100,json.optInt("volume",100)));
         result.preferStaticWeather=json.optBoolean("preferStaticWeather",false);

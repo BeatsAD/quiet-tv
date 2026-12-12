@@ -23,6 +23,7 @@ final class ChildQuizQuestionsSheet {
     private String baseline="",editing="",prompt="",error="",remove="";
     private String[] choices={"","","",""};
     private int answer;
+    private String grade="";
     private long revision;
     private boolean editor;
     private Button closeButton;
@@ -78,7 +79,7 @@ final class ChildQuizQuestionsSheet {
         if(rows.length()==0)sheet.emptyListMessage("尚未添加自定义题目");
         for(int i=0;i<rows.length();i++){
             JSONObject item=rows.getJSONObject(i);String id=item.getString("id");
-            CheckBox check=new CheckBox(ui);check.setText(item.getString("prompt"));
+            CheckBox check=new CheckBox(ui);check.setText((item.optString("grade").isEmpty()?"不限年级":item.optString("grade"))+"  "+item.getString("prompt"));
             check.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,12,UiPalette.CONTROL));
             check.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));
             check.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,15.36f*ui.unit);check.setChecked(selected.contains(id));check.setPadding(p(6),p(8),p(6),p(8));check.setOnCheckedChangeListener((v,on)->{if(on)selected.add(id);else selected.remove(id);});sheet.body.addView(check,new LinearLayout.LayoutParams(-1,-2));
@@ -88,9 +89,27 @@ final class ChildQuizQuestionsSheet {
         }
         return first;
     }
-    private void edit(JSONObject item){try{editing=item==null?"":item.getString("id");revision=item==null?0:item.getLong("revision");prompt=item==null?"":item.getString("prompt");choices=item==null?new String[]{"","","",""}:ChildQuizState.strings(item.getJSONArray("choices"),new String[0]);answer=item==null?0:item.getInt("answer");editor=true;error="";render();}catch(JSONException e){error="题目无法读取";render();}}
+    private void edit(JSONObject item){try{editing=item==null?"":item.getString("id");revision=item==null?0:item.getLong("revision");grade=item==null?"":item.optString("grade");prompt=item==null?"":item.getString("prompt");choices=item==null?new String[]{"","","",""}:ChildQuizState.strings(item.getJSONArray("choices"),new String[0]);answer=item==null?0:item.getInt("answer");editor=true;error="";render();}catch(JSONException e){error="题目无法读取";render();}}
     private InputMethodManager keyboard(){return (InputMethodManager)ui.getSystemService(Context.INPUT_METHOD_SERVICE);}
     private void editView(Button cancel,Button save){
+        sheet.text("适用年级");
+        final Button[] grades=new Button[ChildQuizBank.GRADES.length+1];
+        LinearLayout line=null;
+        for(int i=0;i<grades.length;i++){
+            if(i%4==0){line=ui.row();sheet.body.addView(line);}
+            String value=i==0?"":ChildQuizBank.GRADES[i-1];
+            Button choice=ui.button(value.isEmpty()?"不限年级":value,()->{
+                grade=value;
+                for(Button button:grades)button.setSelected(grade.equals(button.getTag()));
+            });
+            grades[i]=choice;
+            choice.setTag(value);choice.setId(ViewCompat.generateViewId());
+            ChildModeUi.styleChoice(choice,ui.unit);choice.setSelected(grade.equals(value));
+            choice.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.6f*ui.unit);
+            choice.setPadding(p(3),0,p(3),0);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,p(44),1);
+            lp.setMargins(p(3),p(3),p(3),p(3));line.addView(choice,lp);
+        }
         sheet.text("题目");question=ui.input(prompt,"填写题目");question.setSingleLine(false);question.setMinLines(2);question.setMaxLines(4);question.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});sheet.body.addView(question,new LinearLayout.LayoutParams(-1,-2));sheet.text("单选项  选中一项作为正确答案");options=new EditText[4];RadioButton[] radios=new RadioButton[4];
         question.setId(ViewCompat.generateViewId());
         cancel.setId(ViewCompat.generateViewId());
@@ -120,8 +139,8 @@ final class ChildQuizQuestionsSheet {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(9);
             sheet.body.addView(row,lp);
         }
-        closeButton.setNextFocusDownId(question.getId());
-        fieldKeys(question,closeButton,options[0],null);
+        closeButton.setNextFocusDownId(grades[0].getId());
+        fieldKeys(question,grades[4],options[0],null);
         for(int i=0;i<options.length;i++){
             View above=i==0?question:options[i-1], below=i+1==options.length?save:options[i+1];
             fieldKeys(options[i],above,below,radios[i]);
@@ -147,14 +166,14 @@ final class ChildQuizQuestionsSheet {
         });
     }
     private void capture(){if(editor&&question!=null){prompt=question.getText().toString();for(int i=0;i<4;i++)choices[i]=options[i].getText().toString();}}
-    private void saveQuestion(){capture();try{JSONObject edit=new JSONObject().put("id",editing).put("revision",revision).put("prompt",prompt).put("choices",new JSONArray(Arrays.asList(choices))).put("answer",answer);store.change(state->state.putQuestion(edit));back();notifyChanged();ui.success("题目已保存");}catch(IOException|JSONException e){error=e.getMessage();render();}}
+    private void saveQuestion(){capture();try{JSONObject edit=new JSONObject().put("id",editing).put("revision",revision).put("grade",grade).put("prompt",prompt).put("choices",new JSONArray(Arrays.asList(choices))).put("answer",answer);store.change(state->state.putQuestion(edit));back();notifyChanged();ui.success("题目已保存");}catch(IOException|JSONException e){error=e.getMessage();render();}}
     private void saveSelection(){try{JSONArray ids=new JSONArray(selected);store.change(state->{if(!baseline.equals(state.data.getJSONArray("selectedCustomIds").toString()))throw new IOException("所选题目已变化，请重新打开核对");state.selectQuestions(ids);});notifyChanged();close();ui.success("已使用所选题目");}catch(IOException e){error=e.getMessage();render();}}
     private void delete(JSONObject item){try{String id=item.getString("id");long revision=item.getLong("revision");store.change(state->state.deleteQuestion(id,revision));selected.remove(id);baseline=store.read().data.getJSONArray("selectedCustomIds").toString();remove="";error="";notifyChanged();render();ui.success("题目已删除");}catch(IOException|JSONException e){error=e.getMessage();render();}}
     private void notifyChanged(){ChildUsageService.changed();PhoneSettingsSession.get(ui).configurationChanged();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}
     void pause(){capture();if(sheet!=null)sheet.dialog.hide();}
     boolean resume(){if(sheet==null)return false;sheet.dialog.show();return true;}
-    void save(Bundle out){if(sheet==null)return;capture();Bundle value=new Bundle();value.putString("baseline",baseline);value.putStringArrayList("selected",new ArrayList<>(selected));value.putString("editing",editing);value.putLong("revision",revision);value.putString("prompt",prompt);value.putStringArray("choices",choices);value.putInt("answer",answer);value.putBoolean("editor",editor);out.putBundle("quiz-questions",value);}
-    boolean restore(Bundle out)throws IOException{Bundle value=out.getBundle("quiz-questions");if(value==null)return false;store=ChildQuizStore.get(ui);baseline=value.getString("baseline","[]");selected.clear();selected.addAll(value.getStringArrayList("selected"));editing=value.getString("editing","");revision=value.getLong("revision");prompt=value.getString("prompt","");choices=value.getStringArray("choices");answer=value.getInt("answer");editor=value.getBoolean("editor");create();return true;}
+    void save(Bundle out){if(sheet==null)return;capture();Bundle value=new Bundle();value.putString("baseline",baseline);value.putStringArrayList("selected",new ArrayList<>(selected));value.putString("editing",editing);value.putLong("revision",revision);value.putString("grade",grade);value.putString("prompt",prompt);value.putStringArray("choices",choices);value.putInt("answer",answer);value.putBoolean("editor",editor);out.putBundle("quiz-questions",value);}
+    boolean restore(Bundle out)throws IOException{Bundle value=out.getBundle("quiz-questions");if(value==null)return false;store=ChildQuizStore.get(ui);baseline=value.getString("baseline","[]");selected.clear();selected.addAll(value.getStringArrayList("selected"));editing=value.getString("editing","");revision=value.getLong("revision");grade=value.getString("grade","");prompt=value.getString("prompt","");choices=value.getStringArray("choices");answer=value.getInt("answer");editor=value.getBoolean("editor");create();return true;}
     void destroy(){if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}
 }

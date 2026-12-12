@@ -30,15 +30,16 @@ final class DockStore {
     DockStore(Context context){
         this.context=context;
         preferences=context.getSharedPreferences("dock",0);
-        if(!preferences.contains("packages")){
-            try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream output=new ByteArrayOutputStream()){
-                byte[] bytes=new byte[4096];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);
-                JSONArray defaults=new JSONObject(output.toString("UTF-8")).getJSONArray("dock");
-                ArrayList<String> preferred=new ArrayList<>();for(int i=0;i<defaults.length();i++)preferred.add(defaults.getString(i));
-                List<Candidate> candidates=new HomeAppCatalog(context).initialDockCandidates(preferred);
-                save(selectInitialPackages(preferred,candidates,INITIAL_DEFAULT_LIMIT));
-            }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled Dock",e);}
-        }
+    }
+    private synchronized void ensureInitialized(){
+        if(preferences.contains("packages"))return;
+        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            byte[] bytes=new byte[4096];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);
+            JSONArray defaults=new JSONObject(output.toString("UTF-8")).getJSONArray("dock");
+            ArrayList<String> preferred=new ArrayList<>();for(int i=0;i<defaults.length();i++)preferred.add(defaults.getString(i));
+            List<Candidate> candidates=new HomeAppCatalog(context).initialDockCandidates(preferred);
+            save(selectInitialPackages(preferred,candidates,INITIAL_DEFAULT_LIMIT));
+        }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled Dock",e);}
     }
 
     /** Picks matching bundled favorites first, then fills remaining slots with installed TV/user apps. */
@@ -84,6 +85,14 @@ final class DockStore {
         return result;
     }
     ArrayList<String> load(){
+        return load(true);
+    }
+    ArrayList<String> loadFast(){
+        return load(false);
+    }
+    private ArrayList<String> load(boolean initializeIfMissing){
+        if(initializeIfMissing)ensureInitialized();
+        else if(!preferences.contains("packages"))return new ArrayList<>();
         try{JSONArray saved=new JSONArray(preferences.getString("packages","[]"));ArrayList<String> result=new ArrayList<>();
             for(int i=0;i<saved.length();i++)result.add(saved.getString(i));
             ArrayList<String> unified=HomeAppCatalog.unifiedSettingsEntries(result);if(!unified.equals(result))preferences.edit().putString("packages",new JSONArray(unified).toString()).apply();return unified;

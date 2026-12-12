@@ -9,6 +9,7 @@ import java.util.Map;
 final class DesktopSettingsStore {
     static final Object MUTATIONS=new Object();
     static final String MOVIE_INFO="show-movie-info";
+    static final String FORECAST="show-weather-forecast";
     private final Context app;
     private final SharedPreferences preferences;
     private final SharedPreferences dock;
@@ -47,6 +48,9 @@ final class DesktopSettingsStore {
     void showLunarDate(boolean show)throws IOException{savePhoneValue("show-lunar-date",show);}
     boolean showHomeQuote(){return showHomeQuote(WallpaperStore.get(app).dailyMovieSelected());}
     boolean showHomeQuote(boolean movieWallpaper){return preferences.getBoolean(DailyQuote.HOME,false)&&!showMovieInfo(movieWallpaper);}
+    boolean showForecast(boolean weatherWallpaper){
+        return weatherWallpaper&&!galleryLayout()&&!showHomeQuote(false)&&preferences.getBoolean(FORECAST,false);
+    }
     boolean showScreensaverQuote(){return preferences.getBoolean(DailyQuote.SAVER,false);}
     boolean showMovieInfo(boolean movieWallpaper){return movieWallpaper&&preferences.getBoolean(MOVIE_INFO,true);}
     void greetingEnabled(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("greeting-enabled",enabled).apply();DiagnosticLog.info("desktop.greeting.visibility",String.valueOf(enabled));}}
@@ -136,14 +140,14 @@ final class DesktopSettingsStore {
         saveValue(key,value);
     }}
     void savePhoneValue(String key,Object value)throws IOException {
-        boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
+        boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,FORECAST,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
             ||"home-wallpaper-brightness".equals(key)&&value instanceof Integer&&(Integer)value>=20&&(Integer)value<=100
             ||"greeting-text".equals(key)&&value instanceof String&&((String)value).length()<=GreetingInputServer.MAX_TEXT
             ||"home-layout".equals(key)&&java.util.Arrays.asList("classic","gallery").contains(value)
             ||"key-sound-theme".equals(key)&&KeySoundTheme.valid(value);
         if(!valid)throw new IOException("设置内容无效");
         synchronized(MUTATIONS){
-            if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key))saveHomeContent(key,(Boolean)value);
+            if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key)||FORECAST.equals(key))saveHomeContent(key,(Boolean)value);
             else if(DailyQuote.SAVER.equals(key)){
                 WallpaperStore.get(app);
                 ScreensaverStore saver=ScreensaverStore.get(app);
@@ -161,6 +165,14 @@ final class DesktopSettingsStore {
         WallpaperStore wallpaper=WallpaperStore.get(app);
         synchronized(wallpaper){
             boolean movieWallpaper=wallpaper.dailyMovieSelected();
+            if(FORECAST.equals(key)){
+                if(!wallpaper.weatherEnabled())throw new PhoneSettingsServer.Rejected("请先选择天气壁纸");
+                if(galleryLayout())throw new PhoneSettingsServer.Rejected("预报卡片仅适用于经典布局");
+                if(showHomeQuote(movieWallpaper))throw new PhoneSettingsServer.Rejected("请先关闭每日格言");
+                saveValue(key,enabled);
+                return;
+            }
+            if(showForecast(wallpaper.weatherEnabled()))throw new PhoneSettingsServer.Rejected("请先关闭预报卡片");
             boolean movie=MOVIE_INFO.equals(key);
             if(movie&&!movieWallpaper)throw new PhoneSettingsServer.Rejected("选择每日电影后可设置影片信息");
             if(movie&&showHomeQuote(movieWallpaper))throw new PhoneSettingsServer.Rejected("请先关闭每日格言");

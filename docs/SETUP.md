@@ -27,6 +27,8 @@ AI 按 [Agent 安装说明](AGENT_INSTALL.zh-CN.md)使用统一安装入口完�
 
 电脑恢复同样先暂停，按已保存的原组件及实际系统能力切换 HOME 并读回。历史专项接管或已禁用原桌面由工具核对原记录后恢复对应变更，保留已选择的 ADB 保持；不把当前 Quiet TV HOME 写成原桌面，也不覆盖既有基线。新安装接管前把原组件同步到应用内恢复记录；旧 APK 缺接口时保留电脑记录并明确提示。
 
+针对 TCL / 雷鸟（如 CyberUI 固件）的 `system` 命名空间 `boot_app_componentname` 设置：电视与手机扫码设置页共用 `DesktopSwitch` 引擎，在通过本机 ADB 将 Quiet TV 设为默认桌面后会自动保存原厂基线并写入 `boot_app_mode=boot_launcher` 与 `boot_app_componentname`（同时尝试放行 `APP_AUTO_START` / `APP_ASSOC_START`）；切回或恢复原桌面时会优先还原 `boot_app_componentname` 并回读确认。**已改写开机进入设置时，卸载 Quiet TV 前必须先在电视／手机端恢复原桌面，或运行 `scripts/tcl_setup.py restore` 回读确认还原，否则可能开机黑屏或卡 Logo。**
+
 ## 桌面守护（实验）
 
 在「桌面管理 → 桌面守护」核对检测到的原桌面，并通过电视系统设置开启无障碍。支持通知监听的电视也可以打开通知使用权设置，帮助守护恢复。扫码页也可请求打开电视的系统授权页。请在电视上完成授权，等无障碍服务显示已连接，再从电视或扫码页确认启用。

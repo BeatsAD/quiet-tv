@@ -2,11 +2,48 @@ package home.quiet.tv;
 
 import android.app.*;
 import android.content.*;
-import android.os.Bundle;
+import android.os.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Process startup, rather than opening the export dialog, starts recording. */
 public class QuietApplication extends Application {
-    @Override public void onLowMemory(){super.onLowMemory();DiagnosticLog.trim(-1);}
+    private static final AtomicBoolean tier2Started=new AtomicBoolean();
+    private static volatile QuietApplication appInstance;
+    private final Handler mainHandler=new Handler(Looper.getMainLooper());
+    private final ExecutorService startupWorker=createStartupWorker();
+    private static ExecutorService createStartupWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,15L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{
+            Thread t=new Thread(r,"quiet-app-startup");t.setDaemon(true);return t;
+        });
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
+    static void notifyHomeFirstDraw(Context context){
+        QuietApplication app=appInstance;
+        if(app!=null)app.scheduleTier2(0L);
+        else if(context!=null){
+            Context application=context.getApplicationContext();
+            if(application instanceof QuietApplication)((QuietApplication)application).scheduleTier2(0L);
+        }
+    }
+    private void scheduleTier2(long delayMs){
+        if(tier2Started.get())return;
+        Runnable task=()->{
+            if(!tier2Started.compareAndSet(false,true))return;
+            startupWorker.execute(()->{
+                if(HomeGuardState.unlocked(this)){
+                    KeySounds.prepare(this);
+                    ManagementAdb.get(this).request("process_start");
+                    PhoneSettingsSession.get(this).restore();
+                    DesktopBackups.get(this).checkUpgradeCapture();
+                }
+                DesktopSwitch.get(this).checkLock();
+            });
+        };
+        if(delayMs<=0L)mainHandler.post(task);
+        else mainHandler.postDelayed(task,delayMs);
+    }
+    @Override public void onLowMemory(){super.onLowMemory();if(!playbackProcess()){DiagnosticLog.trim(-1);AppListCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);}}
     protected boolean playbackProcess(){
         // Do not start HOME recovery, ADB, or the shared log writer in the codec process.
         try(java.io.FileInputStream input=new java.io.FileInputStream("/proc/self/cmdline")){
@@ -21,27 +58,41 @@ public class QuietApplication extends Application {
             return false;
         }
     }
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess())DiagnosticLog.trim(level);}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess()){DiagnosticLog.trim(level);AppListCache.trimMemory(level);}}
     @Override public void onCreate(){
-        super.onCreate();if(playbackProcess())return;DiagnosticLog.init(this);BluetoothDiagnostics.init(this);SystemDiagnosticTimeline.init(this);
-        if(HomeGuardState.unlocked(this)){new BootAppStore(this).processStarting();WeatherStore.initializeFallback(this);DesktopBackups.initialize(this);}
-        BootHomeActivity.reconcile(this);
-        if(HomeGuardState.unlocked(this))new DesktopRoutes(this).restoreAfterUpgrade();
-        HomeGuardRecovery.ensureBinding(this,"进程启动");
+        super.onCreate();if(playbackProcess())return;
+        appInstance=this;
+        DiagnosticLog.init(this);
+        if(HomeGuardState.unlocked(this)){
+            DesktopBackups.initializeFast(this);
+            HomeStartupWarmup.schedule(this);
+        }
+        PowerTimerNotice timerNotice=new PowerTimerNotice(mainHandler);
         registerActivityLifecycleCallbacks(new ActivityLifecycleCallbacks(){
             public void onActivityCreated(Activity activity,Bundle state){DiagnosticLog.info("page.create",activity.getClass().getSimpleName());if(HomeGuardState.unlocked(activity)){KeyFeedback.attach(activity.getWindow().getDecorView());DesktopBackups.redirect(activity);}}
-            public void onActivityResumed(Activity activity){if(DesktopBackups.resumed(activity))return;SettingsPageCapture.returned(activity);DiagnosticLog.info("page.resume",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(((HomeActivity)activity).desktopInitialized());}
-            public void onActivityPaused(Activity activity){DesktopBackups.paused(activity);DiagnosticLog.info("page.pause",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(false);}
+            public void onActivityResumed(Activity activity){if(DesktopBackups.resumed(activity))return;timerNotice.resume(activity);SettingsPageCapture.returned(activity);DiagnosticLog.info("page.resume",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(((HomeActivity)activity).desktopInitialized());}
+            public void onActivityPaused(Activity activity){timerNotice.pause(activity);DesktopBackups.paused(activity);DiagnosticLog.info("page.pause",activity.getClass().getSimpleName());if(activity instanceof HomeActivity)HomeGuardService.homeResumed(false);}
             public void onActivityStarted(Activity activity){}
             public void onActivityStopped(Activity activity){}
             public void onActivitySaveInstanceState(Activity activity,Bundle state){}
             public void onActivityDestroyed(Activity activity){}
         });
-        HomeGuardSync.refresh(this);HomeGuardAdb.watch(this);
-        if(HomeGuardState.unlocked(this)){KeySounds.prepare(this);HomeStartupWarmup.schedule(this);ManagementAdb.get(this).request("process_start");PhoneSettingsSession.get(this).restore();}
-        LegacyAdbHomeGuard.refresh(this);
+        startupWorker.execute(()->{
+            BluetoothDiagnostics.init(this);
+            SystemDiagnosticTimeline.init(this);
+            if(HomeGuardState.unlocked(this)){
+                new BootAppStore(this).processStarting();
+                WeatherStore.initializeFallback(this);
+                new DesktopRoutes(this).restoreAfterUpgrade();
+            }
+            BootHomeActivity.reconcile(this);
+            HomeGuardRecovery.ensureBinding(this,"进程启动");
+            HomeGuardSync.refresh(this);
+            HomeGuardAdb.watch(this);
+            LegacyAdbHomeGuard.refresh(this);
+        });
+        scheduleTier2(2500L);
         DesktopSwitch desktop=DesktopSwitch.get(this);
-        desktop.checkLock();
         BroadcastReceiver homeChange=new BroadcastReceiver(){
             @Override public void onReceive(Context context,Intent intent){desktop.checkLock();}
         };
@@ -61,9 +112,9 @@ public class QuietApplication extends Application {
             if(screenOff)DiagnosticProbe.screenOff();
             HomeGuardAdb.observeSettings(context,trigger);
             HomeGuardWake.screen(context,intent.getAction());
-            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){HomeGuardRecovery.cancelHandover();KeySounds.stop();SettingsPageCapture.stopCurrent("screen_off");InputSourceObservation.stop("screen_off");SourcePairing pairing=SourcePairing.existing();if(pairing!=null)pairing.cancel("tv",true);}
+            if(Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){if(HomeGuardState.unlocked(context))ManagementAdb.get(context).setScreenInteractive(false);HomeGuardRecovery.cancelHandover();KeySounds.stop();SettingsPageCapture.stopCurrent("screen_off");InputSourceObservation.stop("screen_off");SourcePairing pairing=SourcePairing.existing();if(pairing!=null)pairing.cancel("tv",true);}
             if(Intent.ACTION_USER_UNLOCKED.equals(intent.getAction())){WeatherStore.initializeFallback(context);DesktopBackups.initialize(context);KeySounds.prepare(context);HomeStartupWarmup.schedule(context);PhoneSettingsSession.get(context).restore();}
-            if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){if(HomeGuardState.unlocked(context))new DesktopRoutes(context).restoreAfterUpgrade(true);BootHomeActivity.reconcile(context);}
+            if(!Intent.ACTION_SCREEN_OFF.equals(intent.getAction())){if(HomeGuardState.unlocked(context))ManagementAdb.get(context).setScreenInteractive(true);if(HomeGuardState.unlocked(context))new DesktopRoutes(context).restoreAfterUpgrade(true);BootHomeActivity.reconcile(context);}
             if(!screenOff){HomeGuardSync.refresh(context);HomeGuardAdb.ensure(context,trigger);HomeGuardRecovery.ensureBinding(context,"亮屏或解锁恢复");if(HomeGuardState.unlocked(context))ManagementAdb.get(context).request(trigger);}
         }};
         IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);

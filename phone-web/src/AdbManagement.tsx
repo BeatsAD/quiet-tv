@@ -22,7 +22,7 @@ export function AdbManagement({client,run,busy}:{client:PhoneClient;run:(domain:
       <p>{String(state?.detail||'正在读取当前电视的 ADB 连接状态。')}</p>
       {!!state?.waitingAuthorization&&<p className="adb-authorization-wait" role="timer">剩余等待 {Math.max(0,Number(state.authorizationSeconds)||0)} 秒</p>}
     </div>
-    <Group><Row title="系统调试" value={String(state?.debugging||'待确认')}/><Row title="连接端口" value={state?.port?String(state.port):'待确认'}/></Group>
+    <Group><Row title="系统调试" value={String(state?.debugging||'待确认')}/><Row title="连接端口" value={state?.port?String(state.port):'待确认'}/>{!!state?.developerSettingsAvailable&&<Row title="打开开发者选项" navigate disabled={blocked} onClick={()=>void run('management','developerSettings',true)}/>}</Group>
     {connected&&<p className="section-note">断开后暂停自动重连，需要时可再次连接。</p>}
     <div className="paired-actions">
       <button type="button" className="primary-button" disabled={blocked} onClick={()=>void run('management',connected||connecting?'disconnect':'connect')}>{connected?'断开连接':connecting?'取消连接':'连接 ADB'}</button>

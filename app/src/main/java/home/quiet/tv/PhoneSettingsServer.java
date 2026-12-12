@@ -30,6 +30,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
         default Download download(String route)throws IOException{throw new BadInput();}
         default JSONObject about(boolean runtime)throws IOException{throw new BadInput();}
         default JSONObject places(String query)throws IOException{throw new BadInput();}
+        default JSONObject holidayDate(JSONObject form)throws IOException{throw new BadInput();}
         default JSONObject parent(JSONObject value,Active active)throws IOException{throw new BadInput();}
         default JSONObject connectMovieWall(JSONObject value,Active active)throws IOException{throw new BadInput();}
         default JSONObject task(String id)throws IOException{throw new BadInput();}
@@ -67,7 +68,17 @@ final class PhoneSettingsServer extends NanoHTTPD {
         super(null,port);this.host=host;this.pairing=pairing;this.assets=assets;this.backends=backends;this.changed=changed;
         setServerSocketFactory(LocalServerSocketFactory.plain("phone_settings",onBroken));
         diagnosticState();
-        setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(closed||clients.size()>=12){handler.close();return;}clients.add(handler);}Thread thread=new Thread(handler,"phone-settings-http");thread.setDaemon(true);thread.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
+        final java.util.concurrent.ThreadPoolExecutor httpPool=new java.util.concurrent.ThreadPoolExecutor(2,12,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.SynchronousQueue<>(),r->{Thread t=new Thread(r,"phone-settings-http");t.setDaemon(true);return t;});
+        httpPool.allowCoreThreadTimeOut(true);
+        setAsyncRunner(new AsyncRunner(){
+            public void exec(ClientHandler handler){
+                synchronized(clients){if(closed||clients.size()>=12){handler.close();return;}clients.add(handler);}
+                try{httpPool.execute(handler);}
+                catch(java.util.concurrent.RejectedExecutionException full){synchronized(clients){clients.remove(handler);}handler.close();}
+            }
+            public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}
+            public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}httpPool.shutdownNow();}
+        });
     }
     void listen()throws IOException {start(15000,true);}
     String address(){return origin()+"/";}
@@ -177,6 +188,11 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 return json(Response.Status.OK,result);
             }
             if(session.getMethod()==Method.GET&&route.equals("api/places")){JSONObject result=backend.places(session.getParms().get("q"));if(!authorized(browser,expected))throw new Ended();return json(Response.Status.OK,result);}
+            if(session.getMethod()==Method.POST&&route.equals("api/holiday/date")){
+                JSONObject date=backend.holidayDate(read(session,1024));
+                if(!authorized(browser,expected))throw new Ended();
+                return json(Response.Status.OK,date);
+            }
             if(session.getMethod()==Method.POST&&route.equals("api/parent")){JSONObject result=backend.parent(read(session,4096),active);if(!authorized(browser,expected))throw new Ended();touch(expected);return json(Response.Status.OK,result);}
             if(session.getMethod()==Method.POST&&route.equals("api/movie-wall/connect")){
                 JSONObject result=backend.connectMovieWall(read(session,8192),()->authorized(browser,expected));

@@ -39,6 +39,7 @@ final class LegacySoftwareEngine implements WallpaperService.SoftwarePlayer {
             @Override public void onRenderedFirstFrame(){events.ready();}
             @Override public void onVideoSizeChanged(VideoSize size){events.size(size.width,size.height,size.pixelWidthHeightRatio);}
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){
+                if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION)events.looped();
                 if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION)log.record(false,"wallpaper.video.loop",context+" backend=legacy_exoplayer count="+(++loops)+" fromMs="+oldPosition.positionMs+" toMs="+newPosition.positionMs+" evidence=player_timeline_transition");
             }
             @Override public void onPlayerError(PlaybackException error){

@@ -17,7 +17,11 @@ final class UpdateRepository {
     private final Context context;
     private final SharedPreferences prefs;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor(r->new Thread(r,"quiet-update"));
+    private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-update"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final Set<Listener> listeners=new HashSet<>();
     private final File cache,directory;
     private UpdateTransfer checkTransfer,downloadTransfer;

@@ -22,7 +22,23 @@ final class HomeButtonStore {
         final List<String> ids;final long revision;
         Snapshot(List<String> ids,long revision){this.ids=Collections.unmodifiableList(new ArrayList<>(ids));this.revision=revision;}
     }
-    Snapshot read()throws IOException {synchronized(LOCK){return load();}}
+    private static String cachedRaw;
+    private static long cachedRevision=-1L;
+    private static Snapshot cachedSnapshot;
+    Snapshot read()throws IOException {synchronized(LOCK){
+        if(preferences.contains("home-buttons")){
+            String raw=preferences.getString("home-buttons",null);
+            long rev=preferences.getLong("home-buttons-revision",0L);
+            if(raw!=null&&raw.equals(cachedRaw)&&rev==cachedRevision&&cachedSnapshot!=null)return cachedSnapshot;
+        }
+        Snapshot loaded=load();
+        if(preferences.contains("home-buttons")){
+            cachedRaw=preferences.getString("home-buttons",null);
+            cachedRevision=loaded.revision;
+            cachedSnapshot=loaded;
+        }else{cachedRaw=null;cachedRevision=-1L;cachedSnapshot=null;}
+        return loaded;
+    }}
     private Snapshot load()throws IOException {
         return decode(preferences.getAll());
     }
@@ -50,12 +66,15 @@ final class HomeButtonStore {
         ShortcutFolder.checkBinding(context,current.ids,ids);
         Map<String,?> before=preferences.getAll();long revision=current.revision+1;
         if(!preferences.edit().putString("home-buttons",new JSONArray(ids).toString()).putLong("home-buttons-revision",revision).commit()){
+            cachedRaw=null;cachedRevision=-1L;cachedSnapshot=null;
             SharedPreferences.Editor rollback=preferences.edit();
             if(before.containsKey("home-buttons"))rollback.putString("home-buttons",(String)before.get("home-buttons"));else rollback.remove("home-buttons");
             if(before.containsKey("home-buttons-revision"))rollback.putLong("home-buttons-revision",(Long)before.get("home-buttons-revision"));else rollback.remove("home-buttons-revision");
             rollback.commit();throw new IOException("保存失败，首页按钮未改变，请重试");
         }
-        return new Snapshot(ids,revision);
+        Snapshot savedSnapshot=new Snapshot(ids,revision);
+        cachedRaw=preferences.getString("home-buttons",null);cachedRevision=revision;cachedSnapshot=savedSnapshot;
+        return savedSnapshot;
     }}
     static void validate(List<String> ids)throws IOException {if(!ShortcutFolder.validSelection(ids,ALL,3))throw new IOException("首页按钮最多三个且不能重复");}
     static String title(String id,boolean chinese){if("settings".equals(id))return chinese?"桌面设置":"Desktop settings";if("control".equals(id))return chinese?"快捷控制":"Quick controls";if("systemSettings".equals(id))return chinese?"系统设置":"System settings";return QuickControlStore.title(id,chinese);}

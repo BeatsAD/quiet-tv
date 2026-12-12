@@ -15,7 +15,7 @@ final class HomeStartupWarmup {
         Context app=supplied.getApplicationContext();
         if(!HomeGuardState.unlocked(app) || !scheduled.compareAndSet(false,true))return;
         Thread worker=new Thread(()->{
-            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
+            Process.setThreadPriority(Process.THREAD_PRIORITY_MORE_FAVORABLE);
             run(app);
         },"quiet-home-warmup");
         worker.setDaemon(true);

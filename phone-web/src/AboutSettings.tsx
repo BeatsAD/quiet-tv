@@ -122,7 +122,7 @@ export function AboutSettings({client,metadata,tab,visible,select,openLicense,op
   const deviceFacts:[title:string,value:string|undefined][]=[
     ['电视型号',info?.model||metadata.device.name],
     ['安卓版本',info?.android],['芯片型号',info?.cpu],
-    [device?.screenLabel||'电视分辨率',device?.screen],['GPU 型号',device?.gpu],
+    [device?.screenLabel||'当前显示模式',device?.screen],['GPU 型号',device?.gpu],
     [info?.brand?.startsWith('制造商  ')?'制造商':'品牌',info?.brand?.replace(/^(品牌|制造商)\s+/,'')],['系统架构',info?.abis],
     ['固件版本',info?.firmware],
   ];

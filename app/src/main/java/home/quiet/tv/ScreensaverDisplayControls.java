@@ -22,7 +22,8 @@ final class ScreensaverDisplayControls {
     private ScreensaverSettings settings;
     private DisplayAppearanceChoice waiting,content,timePosition,weatherPosition,analogStyle,digitalLayout;
     private DesktopSettingsRow choose,doubleOk,time,weather,sound,volume,quote,analog,calendar,lunar,seconds,flipSeconds,flipSound;
-    private DesktopSettingsRow wallMedia,movieMedia;
+    private DesktopSettingsRow wallMedia,movieMedia,interval;
+    private WallpaperIntervalEditor intervalEditor;
     private FeiniuMovieWallPanel moviePanel;
     private LinearLayout library;
     private DesktopMediaLibrary materials;
@@ -57,6 +58,22 @@ final class ScreensaverDisplayControls {
         seconds=toggle(tr("显示秒","Show seconds"),"saver-seconds",current->current.clock(current.clock.seconds(!current.clock.seconds)));
         choose=row(tr("选择屏保素材","Screensaver media"),"saver-media");choose.tail("arrow");choose.setOnClickListener(v->{expanded=!expanded;renderLibrary();refresh();scene();});group.addView(choose,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
         materials=new DesktopMediaLibrary(ui,"screensaver",importer,new DesktopMediaLibrary.Actions(){public String selected(){return ScreensaverDisplayControls.this.selected();}public boolean select(String id){candidate=id;return apply();}public void imported(String id,boolean apply)throws IOException{ScreensaverDisplayControls.this.imported(id,apply);}public void removed(){candidate="";settings=store.current();refresh();scene();choose.requestFocusFromTouch();}},rewired);library=materials.library;group.addView(library);
+        interval=row(tr("图片轮换间隔","Image interval"),"saver-rotation-interval");
+        group.addView(interval,new LinearLayout.LayoutParams(-1,ui.px(44.72f)));
+        intervalEditor=new WallpaperIntervalEditor(ui,ui.unit,ui.chinese(),settings.imageSeconds,seconds->{
+            try{
+                saveSettings(current->current.interval(seconds));
+                PhoneSettingsSession.get(ui).configurationChanged();
+            }catch(IOException failure){ui.error(failure.getMessage());}
+        },rewired);
+        intervalEditor.setVisibility(View.GONE);
+        group.addView(intervalEditor,new LinearLayout.LayoutParams(-1,-2));
+        interval.setOnClickListener(v->{
+            boolean open=intervalEditor.getVisibility()!=View.VISIBLE;
+            if(open)intervalEditor.reset(settings.imageSeconds);
+            intervalEditor.setVisibility(open?View.VISIBLE:View.GONE);
+            refresh();
+        });
         wallMedia=row(tr("壁纸素材","Wallpapers"),"saver-wall-media");
         wallMedia.tail("arrow");
         wallMedia.setOnClickListener(v->importer.show("wall","image",(target,id,apply)->wallImported()));
@@ -157,16 +174,24 @@ final class ScreensaverDisplayControls {
         lunar.checked(settings.clock.lunar);
         seconds.setVisibility(digital&&!settings.largeDateVisible()?View.VISIBLE:View.GONE);
         seconds.checked(settings.clock.seconds);
-        boolean video=settings.video(media.snapshot());
+        WallpaperCatalog catalog=media.snapshot();
+        boolean images=settings.rotating()&&settings.selection.has(catalog,false);
+        interval.setVisibility(images?View.VISIBLE:View.GONE);
+        if(!images)intervalEditor.setVisibility(View.GONE);
+        interval.tail(intervalEditor.getVisibility()==View.VISIBLE?"settings-up":"arrow");
+        interval.value(WallpaperRotation.label(settings.imageSeconds,ui.chinese()));
+        boolean video=settings.hasVideo(catalog);
         sound.setVisibility(video?View.VISIBLE:View.GONE);sound.checked(settings.sound);
         volume.setVisibility(video&&settings.sound?View.VISIBLE:View.GONE);
         volume.value(settings.volume+"%");
         flipSeconds.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSeconds.checked(settings.flipShowSeconds);flipSound.setVisibility(settings.flipping()?View.VISIBLE:View.GONE);flipSound.checked(settings.flipSound);
         boolean positionFocused=timePosition.hasFocus();if(settings.flipping()&&timePosition.getVisibility()==View.VISIBLE){timePosition.cancel(false);draftTimePosition="";}
         timePosition.setVisibility(!settings.flipping()&&!settings.composedClock()&&(settings.showTime||settings.clockOnly())?View.VISIBLE:View.GONE);weatherPosition.setVisibility(settings.showWeather?View.VISIBLE:View.GONE);
-        WallpaperCatalog.Entry entry=media.snapshot().find(selected());choose.value(ScreensaverSettings.NO_MEDIA.equals(selected())?tr("空白背景","Blank background"):entry==null?tr("素材不可用","Unavailable"):entry.label(ui.chinese()));waiting.refresh();content.refresh();timePosition.refresh();weatherPosition.refresh();analogStyle.refresh();digitalLayout.refresh();rewired.run();if(positionFocused&&settings.flipping())flipSeconds.requestFocus();
+        WallpaperCatalog.Entry entry=media.snapshot().find(selected());choose.value(settings.rotating()?tr("已选 "+settings.selection.ids.size()+" 项",settings.selection.ids.size()+" selected"):ScreensaverSettings.NO_MEDIA.equals(selected())?tr("空白背景","Blank background"):entry==null?tr("素材不可用","Unavailable"):entry.label(ui.chinese()));waiting.refresh();content.refresh();timePosition.refresh();weatherPosition.refresh();analogStyle.refresh();digitalLayout.refresh();rewired.run();if(positionFocused&&settings.flipping())flipSeconds.requestFocus();
     }
     private void scene(){if(settings==null)return;ScreensaverSettings shown=draftMode.isEmpty()?settings:settings.content(draftMode);if(!draftTimePosition.isEmpty())shown=shown.timePosition(draftTimePosition);if(!draftWeatherPosition.isEmpty())shown=shown.weatherPosition(draftWeatherPosition);if(!draftAnalogStyle.isEmpty())shown=shown.clock(shown.clock.style(draftAnalogStyle));if(!draftDigitalLayout.isEmpty())shown=shown.clock(shown.clock.layout(draftDigitalLayout));preview.show(shown,candidate);}
+    DesktopMediaLibrary library(){return materials;}
+    void rotationApplied(){settings=store.current();finishMediaSelection();}
     void showPreview(){scene();}
     boolean drafting(){if(settings==null||content==null)return false;return !candidate.isEmpty()&&!candidate.equals(settings.mediaId)||content.drafting()||timePosition.drafting()||weatherPosition.drafting()||analogStyle.drafting()||digitalLayout.drafting();}
     private DisplayAppearanceChoice[] choices(){return new DisplayAppearanceChoice[]{content,waiting,timePosition,weatherPosition,analogStyle,digitalLayout};}
@@ -209,12 +234,16 @@ final class ScreensaverDisplayControls {
         scene();
         materials.focus(id);
     }
-    boolean back(){for(DisplayAppearanceChoice choice:choices())if(choice!=null&&choice.back())return true;if(expanded){expanded=false;renderLibrary();refresh();choose.requestFocusFromTouch();return true;}if(!candidate.isEmpty()){candidate="";refresh();scene();return true;}return false;}
+    boolean back(){
+        if(intervalEditor!=null&&intervalEditor.getVisibility()==View.VISIBLE){
+            intervalEditor.setVisibility(View.GONE);refresh();interval.requestFocusFromTouch();return true;
+        }
+        for(DisplayAppearanceChoice choice:choices())if(choice!=null&&choice.back())return true;if(expanded){expanded=false;renderLibrary();refresh();choose.requestFocusFromTouch();return true;}if(!candidate.isEmpty()){candidate="";refresh();scene();return true;}return false;}
     void pause(){for(DisplayAppearanceChoice choice:choices())if(choice!=null)choice.cancel(false);draftMode=draftTimePosition=draftWeatherPosition=draftAnalogStyle=draftDigitalLayout="";}
     private String selected(){return candidate.isEmpty()?settings.customMediaId(media.snapshot()):candidate;}
     private void renderLibrary(){if(materials!=null&&expanded)materials.render();}
     private void refreshSelection(){if(materials!=null)materials.refreshSelection();}
-    void refreshNames(){if(materials!=null)materials.refreshNames();WallpaperCatalog.Entry entry=media.snapshot().find(selected());if(choose!=null&&entry!=null)choose.value(entry.label(ui.chinese()));}
+    void refreshNames(){if(materials!=null)materials.refreshNames();WallpaperCatalog.Entry entry=media.snapshot().find(selected());if(choose!=null&&entry!=null&&!settings.rotating())choose.value(entry.label(ui.chinese()));}
     void refreshLibrary(){if(materials!=null&&expanded)materials.refreshThumbnails();}
     void save(Bundle state){state.putString("saver-media-candidate",candidate);state.putBoolean("saver-library-open",expanded);if(materials!=null)materials.save(state);}
     void restore(Bundle state){if(state==null)return;candidate=state.getString("saver-media-candidate","");WallpaperCatalog catalog=media.snapshot();if(WallpaperCatalog.DEFAULT.equals(candidate)||catalog.find(candidate)==null||catalog.builtinHidden(candidate,true))candidate="";expanded=state.getBoolean("saver-library-open");if(materials!=null)materials.restore(state);refresh();}

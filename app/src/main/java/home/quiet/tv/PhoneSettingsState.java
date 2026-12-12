@@ -22,7 +22,8 @@ final class PhoneSettingsState {
     }
     private final Source source;
     private final String generation=UUID.randomUUID().toString();
-    private long sequence;
+    private long sequence,cachedSnapshotAt;
+    private JSONObject cachedSnapshot;
     private final LinkedHashMap<String,Attempt> attempts=new LinkedHashMap<>();
     private final LinkedHashMap<String,JSONObject> knownRevisions=new LinkedHashMap<>();
     private static final class Attempt {
@@ -44,6 +45,8 @@ final class PhoneSettingsState {
         return snapshot;
     }
     private JSONObject snapshot()throws IOException {
+        long now=System.nanoTime();
+        if(cachedSnapshot!=null&&(now-cachedSnapshotAt)<1_500_000_000L)return copy(cachedSnapshot);
         try{
             JSONObject domains=new JSONObject(),revisions=new JSONObject();
             for(String name:source.domains()){
@@ -52,8 +55,10 @@ final class PhoneSettingsState {
             }
             String revision=revision(revisions);knownRevisions.put(revision,copy(revisions));
             if(knownRevisions.size()>64)knownRevisions.remove(knownRevisions.keySet().iterator().next());
-            return new JSONObject().put("protocolVersion",2).put("generation",generation).put("lastSequence",sequence).put("complete",true)
+            JSONObject result=new JSONObject().put("protocolVersion",2).put("generation",generation).put("lastSequence",sequence).put("complete",true)
                 .put("domains",domains).put("revisions",revisions).put("revision",revision);
+            cachedSnapshot=result;cachedSnapshotAt=now;
+            return copy(result);
         }catch(JSONException e){throw new IOException(e);}
     }
     synchronized JSONObject apply(JSONObject request,PhoneSettingsServer.Active active)throws IOException {
@@ -85,7 +90,7 @@ final class PhoneSettingsState {
                 sequence=next;attempts.put(id,attempt);
                 if(attempts.size()>256)attempts.remove(attempts.keySet().iterator().next());
                 String previousParent=DiagnosticOperation.enter(trace.id);
-                try{trace.stage("WRITE");Result result=source.write(domain,field,request.get("value"),request.getString("revision"),active);attempt.committedState=copy(result.state);attempt.committed=revision(attempt.committedState);attempt.operation=result.operation==null?null:copy(result.operation);attempt.state="completed";}
+                try{trace.stage("WRITE");Result result=source.write(domain,field,request.get("value"),request.getString("revision"),active);cachedSnapshot=null;attempt.committedState=copy(result.state);attempt.committed=revision(attempt.committedState);attempt.operation=result.operation==null?null:copy(result.operation);attempt.state="completed";}
                 catch(PhoneSettingsServer.Conflict|PhoneSettingsServer.Ended|PhoneSettingsServer.Rejected e){attempt.state="rejected";attempt.errorStatus=e instanceof PhoneSettingsServer.Conflict?409:e instanceof PhoneSettingsServer.Ended?410:400;attempt.message=e.getMessage();throw e;}
                 catch(IllegalArgumentException e){attempt.state="rejected";attempt.errorStatus=400;attempt.message="设置内容无效";throw e;}
                 finally{DiagnosticOperation.restore(previousParent);}

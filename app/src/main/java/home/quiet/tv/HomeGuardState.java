@@ -66,11 +66,11 @@ final class HomeGuardState {
             for(String key:new String[]{"mode","enabled","adbGuardEnabled","status","originalVisitBoot","lockStock","lockFirmware","lockBoot","lockHold","lockVerifiedBoot",DesktopRoutes.PROXY_UPGRADE}){Object value=previous.get(key);if(value instanceof Boolean)rollback.putBoolean(key,(Boolean)value);else if(value instanceof Integer)rollback.putInt(key,(Integer)value);else if(value instanceof String)rollback.putString(key,(String)value);else rollback.remove(key);}
             rollback.commit();DiagnosticLog.info("home_guard.pause_failed","preferences unchanged");return false;
         }
-        if(unlocked(context))new BootAppStore(context).userAction("guard_paused");DiagnosticLog.info("home_guard.pause",reason);HomeGuardWake.cancel(context);LegacyAdbHomeGuard.stop(context);HomeGuardRecovery.cancel();HomeGuardService.cancelPending();HomeGuardSync.pause(context);HomeGuardUsageService.pause(context);DesktopRoutes.disableVendor(context);if(!new HomeProxy(context).pause())status(reason+"；代理暂停回执待确认，主程序启动入口已关闭");return true;
+        if(unlocked(context))new BootAppStore(context).userAction("guard_paused");DiagnosticLog.info("home_guard.pause",reason);HomeGuardForceStopDetector.clear(this);HomeGuardWake.cancel(context);LegacyAdbHomeGuard.stop(context);HomeGuardRecovery.cancel();HomeGuardService.cancelPending();HomeGuardSync.pause(context);HomeGuardUsageService.pause(context);DesktopRoutes.disableVendor(context);if(!new HomeProxy(context).pause())status(reason+"；代理暂停回执待确认，主程序启动入口已关闭");cachedCandidates=null;cachedCandidatesAt=0L;return true;
     }
     // Persist the selected HOME and firmware before subsequent recovery requests.
     @android.annotation.SuppressLint("ApplySharedPref")
-    void select(ComponentName name){if(!name.flattenToString().equals(selected()))new HomeProxy(context).pause();HomeGuardRecovery.cancel();HomeGuardService.cancelPending();preferences.edit().putBoolean("configured",true).putString("home",name.flattenToString()).putString("firmware",Build.FINGERPRINT).commit();new DesktopRoutes(context).reconcileVendor();}
+    void select(ComponentName name){if(!name.flattenToString().equals(selected()))new HomeProxy(context).pause();HomeGuardRecovery.cancel();HomeGuardService.cancelPending();preferences.edit().putBoolean("configured",true).putString("home",name.flattenToString()).putString("firmware",Build.FINGERPRINT).commit();cachedCandidates=null;cachedCandidatesAt=0L;new DesktopRoutes(context).reconcileVendor();}
     void configure(){
         if(!supported() || !unlocked(context))return;
         preferences.edit().putBoolean("configured",true).apply();
@@ -96,7 +96,12 @@ final class HomeGuardState {
         if(current!=null)for(String entry:current.split(":"))if(own.equals(ComponentName.unflattenFromString(entry)))return true;
         return false;
     }
+    private static volatile List<Candidate> cachedCandidates;
+    private static volatile long cachedCandidatesAt;
     List<Candidate> candidates(){
+        long now=SystemClock.uptimeMillis();
+        List<Candidate> cached=cachedCandidates;
+        if(cached!=null&&now-cachedCandidatesAt<2000L)return cached;
         Map<String,Candidate> homes=new LinkedHashMap<>();collect(homes,pm.queryIntentActivities(HomeController.homeIntent(),0));
         if(HomeGuardRecovery.knownPrivateHome())for(String category:new String[]{"android.intent.category.HOME.CC","android.intent.category.HOME.CC_MAIN","smartdevice.intent.category.LITE_HOME"})
             collect(homes,pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category),0));
@@ -114,13 +119,23 @@ final class HomeGuardState {
                 collect(homes,Collections.singletonList(value));
             }catch(PackageManager.NameNotFoundException|SecurityException ignored){}
         }
-        return new ArrayList<>(homes.values());
+        List<Candidate> result=Collections.unmodifiableList(new ArrayList<>(homes.values()));
+        cachedCandidates=result;cachedCandidatesAt=now;
+        return result;
     }
     boolean privateHomeAvailable(){
         if(!HomeGuardRecovery.knownPrivateHome())return false;
         List<String> routes=CoocaaHomeRoutes.targets(CoocaaHomeRoutes::read);routes.add(CoocaaHomeRoutes.STOCK);
         for(Candidate home:candidates())if(routes.contains(home.component.flattenToString()))return true;
         return false;
+    }
+    String preferredPrivateHome(){
+        if(!HomeGuardRecovery.knownPrivateHome())return "";
+        List<String> available=new ArrayList<>();
+        for(Candidate home:candidates())available.add(home.component.flattenToString());
+        String unique=CoocaaHomeRoutes.unique(CoocaaHomeRoutes.targets(CoocaaHomeRoutes::read),available);
+        if(!unique.isEmpty())return unique;
+        return available.contains(CoocaaHomeRoutes.STOCK)?CoocaaHomeRoutes.STOCK:"";
     }
     private void collect(Map<String,Candidate> homes,List<ResolveInfo> values){
         for(ResolveInfo value:values){ActivityInfo info=value.activityInfo;

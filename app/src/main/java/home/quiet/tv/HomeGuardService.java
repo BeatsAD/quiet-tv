@@ -18,7 +18,14 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     private static volatile boolean homeResumed;
     private static long savedInputUntil;
     private final Handler handler=new Handler(Looper.getMainLooper());
+    private final java.util.concurrent.ExecutorService usageWorker=createUsageWorker();
     private final HomeGuardPolicy policy=new HomeGuardPolicy();
+    private static java.util.concurrent.ExecutorService createUsageWorker(){
+        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->{
+            Thread t=new Thread(r,"quiet-guard-usage");t.setDaemon(true);return t;
+        });
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final HomeKeyPolicy homeKeys=new HomeKeyPolicy();
     private HomeGuardState state;
     private HomeInputDevices inputDevices;
@@ -290,26 +297,33 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         @Override public void run(){
             if(Build.VERSION.SDK_INT<21 || !watchUsage())return;
             handler.postDelayed(this,HomeGuardPolicy.USAGE_POLL_MS);
-            if(!HomeGuardState.canShow(HomeGuardService.this) || !usable())return;
-            long now=System.currentTimeMillis();UsageEvents.Event latest=latestUsage(HomeGuardService.this,HomeGuardPolicy.USAGE_LOOKBACK_MS);
-            // Read the latest activity across all apps, never the latest stock-home event alone.
-            if(!foreground(latest) || latest.getTimeStamp()<wakeAt)return;
-            String pkg=latest.getPackageName(),cls=latest.getClassName();
-            if(pkg==null || cls==null)return;
-            if(latest.getTimeStamp()>=lastActivityAt && bootForeground(new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),latest.getTimeStamp()))return;
-            ComponentName original=ComponentName.unflattenFromString(state.selected());
-            if(allowStock && !state.observedPackage(pkg) && !pkg.equals(getPackageName()))allowStock(false);
-            if(allowStock){if(HomeGuardPolicy.matches(state.eventHomes(),pkg,cls))HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"allow_original",now-latest.getTimeStamp());return;}
-            String previous=lastPackage;lastPackage=pkg;
-            if(!HomeGuardPolicy.matches(state.eventHomes(),pkg,cls))return;
-            if("com.tianci.tv".equals(previous))transitionUntil=SystemClock.uptimeMillis()+HomeGuardPolicy.SETTLE_MS;
-            if(SystemClock.uptimeMillis()<transitionUntil){HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"settling",now-latest.getTimeStamp());return;}
-            if(policy.consumeUsage(state.eventHomes(),pkg,cls,latest.getTimeStamp(),now)){
-                HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"handover",now-latest.getTimeStamp());
-                DiagnosticLog.info("home_guard.usage_takeover","原主页");HomeGuardRecovery.launch(HomeGuardService.this,"用量统计原主页");
-            }else HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"stale_or_consumed",now-latest.getTimeStamp());
+            if(homeResumed||!HomeGuardState.canShow(HomeGuardService.this)||!usable())return;
+            usageWorker.execute(()->{
+                if(homeResumed||!HomeGuardState.canShow(HomeGuardService.this)||!usable())return;
+                UsageEvents.Event latest=latestUsage(HomeGuardService.this,HomeGuardPolicy.USAGE_LOOKBACK_MS);
+                if(!foreground(latest)||latest.getTimeStamp()<wakeAt)return;
+                handler.post(()->handleUsageEvent(latest));
+            });
         }
     };
+    @android.annotation.SuppressLint({"ObsoleteSdkInt","InlinedApi"})
+    private void handleUsageEvent(UsageEvents.Event latest){
+        if(Build.VERSION.SDK_INT<21 || !watchUsage() || !HomeGuardState.canShow(this) || !usable())return;
+        long now=System.currentTimeMillis();
+        String pkg=latest.getPackageName(),cls=latest.getClassName();
+        if(pkg==null || cls==null)return;
+        if(latest.getTimeStamp()>=lastActivityAt && bootForeground(new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),latest.getTimeStamp()))return;
+        if(allowStock && !state.observedPackage(pkg) && !pkg.equals(getPackageName()))allowStock(false);
+        if(allowStock){if(HomeGuardPolicy.matches(state.eventHomes(),pkg,cls))HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"allow_original",now-latest.getTimeStamp());return;}
+        String previous=lastPackage;lastPackage=pkg;
+        if(!HomeGuardPolicy.matches(state.eventHomes(),pkg,cls))return;
+        if("com.tianci.tv".equals(previous))transitionUntil=SystemClock.uptimeMillis()+HomeGuardPolicy.SETTLE_MS;
+        if(SystemClock.uptimeMillis()<transitionUntil){HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"settling",now-latest.getTimeStamp());return;}
+        if(policy.consumeUsage(state.eventHomes(),pkg,cls,latest.getTimeStamp(),now)){
+            HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"handover",now-latest.getTimeStamp());
+            DiagnosticLog.info("home_guard.usage_takeover","原主页");HomeGuardRecovery.launch(HomeGuardService.this,"用量统计原主页");
+        }else HomeGuardRecovery.observed("usage",new ComponentName(pkg,cls.startsWith(".")?pkg+cls:cls).flattenToString(),"stale_or_consumed",now-latest.getTimeStamp());
+    }
     @android.annotation.SuppressLint({"ObsoleteSdkInt","InlinedApi"})
     private UsageEvents.Event latestUsage(){return latestUsage(this,HomeGuardPolicy.bootRecheck(SystemClock.elapsedRealtime())?HomeGuardPolicy.BOOT_WINDOW_MS:HomeGuardPolicy.USAGE_LOOKBACK_MS);}
     @android.annotation.SuppressLint({"ObsoleteSdkInt","InlinedApi"})
@@ -419,7 +433,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         }
     };
     @Override protected void onServiceConnected(){
-        super.onServiceConnected();DiagnosticLog.info("home_guard.service","connected");instance=this;state=new HomeGuardState(this);allowStock=state.originalVisit();
+        super.onServiceConnected();DiagnosticLog.info("home_guard.service","connected");instance=this;state=new HomeGuardState(this);allowStock=state.originalVisit();HomeGuardForceStopDetector.recordConnected(state);
         BootAppLifecycle.observe(this);HomeGuardAdb.watch(this);
         state.preferences.registerOnSharedPreferenceChangeListener(this);
         if(!registered){IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_USER_PRESENT);filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);

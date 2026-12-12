@@ -15,12 +15,19 @@ final class WeatherController {
     private final WeatherClient client;
     private final WeatherLocationResolver locations;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-weather");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final Runnable refresh=()->refresh(false);
     private final Runnable ageTick=new Runnable(){public void run(){if(active){render();main.postDelayed(this,60000);}}};
     private final BroadcastReceiver network=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(connected())refresh(false);}};
     private WeatherData data;
-    private Future<?> request;
+    private Future<?> request,forecastRequest;
+    private Runnable forecastChanged;
+    private int forecastGeneration;
+    private long nextForecastAttempt;
     private DiagnosticOperation diagnostic;
     private boolean active,loading,rateLimited,screensaverWeather,wallpaperWeather;
     private int generation;
@@ -33,10 +40,10 @@ final class WeatherController {
     private String tr(String zh,String en){return chinese?zh:en;}
     void resume(){
         if(active)return;active=true;
-        String selected=store.key(chinese);if(!selected.equals(key)){key=selected;if(!rateLimited)nextAttempt=0;error="";}
+        String selected=store.key(chinese);if(!selected.equals(key)){key=selected;nextForecastAttempt=0;if(!rateLimited)nextAttempt=0;error="";}
         data=store.cached(chinese); // Settings may have refreshed the same city while Home was paused.
         context.registerReceiver(network,new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
-        render();refresh(false);main.postDelayed(ageTick,60000);
+        refresh(false);main.postDelayed(ageTick,60000);
     }
     void pause(){
         if(!active)return;active=false;context.unregisterReceiver(network);main.removeCallbacks(refresh);main.removeCallbacks(ageTick);
@@ -48,12 +55,15 @@ final class WeatherController {
         if(screensaverWeather==enabled)return;screensaverWeather=enabled;
         if(needed()){render();refresh(false);}else{main.removeCallbacks(refresh);cancel();render();}
     }
-    void wallpaperWeather(boolean enabled){
-        if(wallpaperWeather==enabled)return;wallpaperWeather=enabled;
+    void wallpaperWeather(boolean enabled,Runnable onForecast){
+        if(wallpaperWeather==enabled&&(forecastChanged==null)==(onForecast==null))return;
+        wallpaperWeather=enabled;forecastChanged=onForecast;
+        if(onForecast==null)cancelForecast();
+        else nextForecastAttempt=0;
         if(needed()){render();refresh(false);}else{main.removeCallbacks(refresh);cancel();render();}
     }
     String errorMessage(){return error;}
-    void settingsChanged(){cancel();key=store.key(chinese);data=store.cached(chinese);if(!rateLimited)nextAttempt=0;error="";render();refresh(true);}
+    void settingsChanged(){cancel();nextForecastAttempt=0;key=store.key(chinese);data=store.cached(chinese);if(!rateLimited)nextAttempt=0;error="";render();refresh(true);}
     void refresh(boolean force){
         main.removeCallbacks(refresh);
         if(!active||!needed()||loading){skip(loading?"already_loading":"inactive_or_not_needed");render();return;}
@@ -63,7 +73,7 @@ final class WeatherController {
         if(!connected()){DiagnosticLog.info("weather.refresh.skipped","reason=offline");error=tr("天气暂不可用","Weather unavailable");render();return;}
         // A remote cannot create a burst by repeatedly pressing Refresh.
         if(lastAttempt>0&&elapsed-lastAttempt<10000){schedule(10000-(elapsed-lastAttempt));return;}
-        String provider=store.provider();diagnostic=new DiagnosticOperation("weather.refresh","automatic="+store.automatic()+" provider="+(java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo").contains(provider)?provider:"other"));lastAttempt=elapsed;loading=true;error="";render();final int version=++generation;final String selected=key;
+        String provider=store.provider();diagnostic=new DiagnosticOperation("weather.refresh","automatic="+store.automatic()+" provider="+(java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo").contains(provider)?provider:"other"));lastAttempt=elapsed;cancelForecast();loading=true;error="";render();final int version=++generation;final String selected=key;
         if(store.automatic())locations.resolve(location->{
             if(!active||version!=generation)return;
             fetch(version,selected,"",location);
@@ -101,7 +111,41 @@ final class WeatherController {
     private void skip(String reason){if(DiagnosticProbe.allow("weather.skipped",60000))DiagnosticLog.info("weather.refresh.skipped","reason="+reason);}
     private boolean accept(int version,String selected){return active&&version==generation&&selected.equals(store.key(chinese));}
     private void schedule(long delay){main.removeCallbacks(refresh);if(active&&needed())main.postDelayed(refresh,Math.max(1000,delay));}
-    private void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_settings_changed");++generation;locations.cancel();if(request!=null)request.cancel(true);client.cancel();loading=false;}
+    private void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_settings_changed");++generation;cancelForecast();locations.cancel();if(request!=null)request.cancel(true);client.cancel();loading=false;}
+    private void cancelForecast(){
+        if(forecastRequest==null)return;
+        ++forecastGeneration;
+        forecastRequest.cancel(true);
+        forecastRequest=null;
+        client.cancel();
+    }
+    private void updateForecast(WeatherData current){
+        if(!active||forecastChanged==null||loading||current==null||forecastRequest!=null||
+                SystemClock.elapsedRealtime()<nextForecastAttempt)return;
+        long now=System.currentTimeMillis();
+        WeatherForecast saved=store.forecast(current,now);
+        if(saved!=null&&now-saved.fetchedAt<WeatherData.REFRESH_MS)return;
+        if(!connected())return;
+        final int version=generation,attempt=++forecastGeneration;
+        final String selected=key,provider=store.provider();
+        forecastRequest=worker.submit(()->{
+            WeatherForecast result;
+            try{result=client.forecast(current,provider,chinese);}
+            catch(java.io.IOException|org.json.JSONException unavailable){result=null;}
+            final WeatherForecast pair=result;
+            main.post(()->{
+                if(attempt!=forecastGeneration)return;
+                forecastRequest=null;
+                if(!accept(version,selected)||forecastChanged==null||current!=data)return;
+                if(pair==null){
+                    nextForecastAttempt=SystemClock.elapsedRealtime()+5*60*1000L;
+                    return;
+                }
+                store.saveForecast(current,pair);
+                forecastChanged.run();
+            });
+        });
+    }
     private boolean connected(){ConnectivityManager manager=(ConnectivityManager)context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);NetworkInfo info=manager==null?null:manager.getActiveNetworkInfo();return info!=null&&info.isConnected();}
     private void render(){
         if(!needed()){listener.changed(null,"",false);return;}
@@ -109,6 +153,7 @@ final class WeatherController {
         // Failed refreshes are explicit even while a recent cached value is retained.
         String message=visible!=null?(!error.isEmpty()||visible.stale(System.currentTimeMillis())?tr("未更新","Not updated"):""):error;
         if(visible==null&&message.isEmpty()&&!loading)message=tr("天气暂不可用","Weather unavailable");
+        updateForecast(visible);
         listener.changed(visible,message,loading);
     }
 }

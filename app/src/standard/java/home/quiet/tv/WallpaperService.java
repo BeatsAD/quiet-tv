@@ -10,7 +10,7 @@ import java.io.IOException;
 /** Bound-only Media3 process. Its main Looper can retire a blocked codec without stopping HOME. */
 public class WallpaperService extends Service {
     static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
-    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19;
+    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
     static final long OPERATION_TIMEOUT_MS=2500;
     static boolean localPlayback(int sdk,String manufacturer,String model,String device){
         // 1.3.2 rendered in HOME on this device; 1.3.3 fails before its first remote frame.
@@ -79,6 +79,7 @@ public class WallpaperService extends Service {
         if(output==null||!output.isValid())throw new IOException("Missing playback output");
         final int openedSession=session;
         player=new WallpaperEngine(this,worker,output,Uri.parse(data.getString("uri")),data.getInt("rotation"),data.getString("context"),data.getBoolean("softwareOnly"),new VideoWallpaperPlayer.PlaybackEvents(){
+            @Override public void looped(){send(openedSession,LOOP,0,null);}
             @Override public void ready(){send(openedSession,FRAME,0,null);}
             @Override public void softwareDecoderAvailable(boolean available){send(openedSession,SOFTWARE_AVAILABLE,available?1:0,null);}
             @Override public void retrySoftware(){send(openedSession,RETRY_SOFTWARE,0,null);}

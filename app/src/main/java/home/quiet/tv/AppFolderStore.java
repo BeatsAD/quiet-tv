@@ -28,6 +28,17 @@ final class AppFolderStore {
         final HashMap<String,Folder> membership=new HashMap<>();
 
         Folder member(String pkg){return membership.get(pkg);}
+        State copy(){
+            State cloned=new State();
+            cloned.enabled=enabled;
+            cloned.parked.addAll(parked);
+            for(Folder folder:folders.values()){
+                Folder copied=new Folder(folder.id,folder.name,new ArrayList<>(folder.apps));
+                cloned.folders.put(copied.id,copied);
+                for(String pkg:copied.apps)cloned.membership.put(pkg,copied);
+            }
+            return cloned;
+        }
         List<String> catalogPins(List<String> pins){
             ArrayList<String> included=new ArrayList<>(pins);
             included.addAll(membership.keySet());
@@ -49,11 +60,20 @@ final class AppFolderStore {
     AppFolderStore(Context context){this.context=context;prefs=context.getSharedPreferences("dock",0);}
     static boolean isFolder(String id){return id!=null&&id.startsWith(PREFIX);}
     static boolean validId(String id){return id!=null&&ID.matcher(id).matches();}
+    private static String cachedSignature;
+    private static State cachedState;
     String signature(){return prefs.getString(KEY,"");}
     State read(){
         String saved=signature();
         if(saved.isEmpty())return new State();
-        try{return parse(saved);}catch(JSONException invalid){throw new IllegalStateException("Invalid app folders",invalid);}
+        synchronized(AppFolderStore.class){
+            if(saved.equals(cachedSignature)&&cachedState!=null)return cachedState.copy();
+        }
+        try{
+            State parsed=parse(saved);
+            synchronized(AppFolderStore.class){cachedSignature=saved;cachedState=parsed;}
+            return parsed.copy();
+        }catch(JSONException invalid){throw new IllegalStateException("Invalid app folders",invalid);}
     }
 
     static State parse(String data)throws JSONException{

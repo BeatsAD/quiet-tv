@@ -42,6 +42,8 @@ TCL／雷鸟的信号源与桌面接管仍按具体机型和固件核对。下�
 
 标准频道框架、HOME 代理／relay、小米主程序包形态以及厂商非 HDMI 直接切换的既有限制保留，不能通过移除版本判断替代兼容实现。上述为源码能力，不代表已发布、已安装或厂商真机验收通过；详情见[ADB 配置](agent/home.md#安卓-4x-的调试开关恢复)和[信号源说明](agent/inputs.md)。
 
+TCL / 雷鸟（如 CyberUI / Android 11）已新增电脑侧 [tcl_setup.py](../scripts/tcl_setup.py)（临时禁用并强制恢复 `com.android.packageinstaller` 安装标准包、设默认 HOME、读写 `boot_app_componentname`、放行自启 AppOps、安全追加无障碍守护与卸载前还原）以及电视端／手机扫码端共享的 `DesktopSwitch` 开机进入联动与卸载前提示；当前完成源码与单元测试，TCL 真机分项验收待完成。
+
 ## Android 4.0–4.4 统一兼容包（1.3.0测试版131）
 
 1.3.0累加测试版提供标准130与兼容131，下载以[实时安装索引](https://beatsad.github.io/quiet-tv/latest.json)为准。`legacy14` 档位最低 API14，以一个无原生库的通用 APK 覆盖 Android 4.0–4.4。公共功能与 `standard` 共用代码；标准档仍为 API21，保留原来的 Activity、RecyclerView、ExifInterface、Media3 版本。`legacy19` 参数仅保留用于历史 API19 构建与升级回归，默认批次只生成一个 `legacy14` 旧系统包。

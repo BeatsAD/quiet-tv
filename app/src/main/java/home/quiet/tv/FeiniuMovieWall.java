@@ -92,9 +92,14 @@ final class FeiniuMovieWall {
         smbArchive = new AtomicFile(new File(context.getFilesDir(), "smb-movie-posters.zip"));
         source = prefs.getString("source", "");
         libraries = readLibraries();
-        restoreIndex();
-        smb = restoreSmb();
-        smbActive = smb != null && prefs.getBoolean("smb-active", false);
+        smbActive = prefs.getBoolean("smb-active", false);
+        worker.execute(() -> {
+            restoreIndex();
+            SmbCache restoredSmb = restoreSmb();
+            smb = restoredSmb;
+            if (restoredSmb == null) smbActive = false;
+            main.post(() -> { notifyListeners(); notifyStatus(); });
+        });
     }
 
     boolean connected() { return smbActive || feiniuConnected(); }
@@ -370,6 +375,9 @@ final class FeiniuMovieWall {
         });
     }
 
+    private void notifyListeners() {
+        for (Runnable listener : new ArrayList<>(listeners)) listener.run();
+    }
     private void notifyStatus() {
         for (Runnable listener : new ArrayList<>(statusListeners)) listener.run();
     }
@@ -423,7 +431,7 @@ final class FeiniuMovieWall {
         }
     }
 
-    private static JSONObject readIndex(AtomicFile archive) throws IOException, JSONException {
+    private JSONObject readIndex(AtomicFile archive) throws IOException, JSONException {
         return new JSONObject(new String(readZip(archive, INDEX, 65536), UTF8));
     }
 
@@ -467,21 +475,51 @@ final class FeiniuMovieWall {
 
     Bitmap bitmap(String id) throws IOException {
         byte[] data = posterBytes(id);
-        return BitmapFactory.decodeByteArray(data, 0, data.length);
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        int sample = 1;
+        while ((bounds.outWidth / sample) > 720 || (bounds.outHeight / sample) > 1080) sample *= 2;
+        options.inSampleSize = sample;
+        return BitmapFactory.decodeByteArray(data, 0, data.length, options);
     }
 
-    private static byte[] readZip(AtomicFile archive, String name, int limit) throws IOException {
-        try (ZipFile zip = new ZipFile(archive.getBaseFile())) {
-            ZipEntry entry = zip.getEntry(name);
-            if (entry == null) throw new IOException("Poster unavailable");
-            try (InputStream input = zip.getInputStream(entry)) {
-                return FeiniuMediaClient.bounded(input, limit);
+    private ZipFile cachedZip;
+    private File cachedZipFile;
+    private long cachedZipStamp;
+
+    private synchronized byte[] readZip(AtomicFile archive, String name, int limit) throws IOException {
+        File file = archive.getBaseFile();
+        long stamp = file.lastModified();
+        if (cachedZip == null || !file.equals(cachedZipFile) || stamp != cachedZipStamp) {
+            if (cachedZip != null) {
+                try { cachedZip.close(); } catch (IOException ignored) {}
+                cachedZip = null;
             }
+            cachedZip = new ZipFile(file);
+            cachedZipFile = file;
+            cachedZipStamp = stamp;
+        }
+        ZipEntry entry = cachedZip.getEntry(name);
+        if (entry == null) throw new IOException("Poster unavailable");
+        try (InputStream input = cachedZip.getInputStream(entry)) {
+            return FeiniuMediaClient.bounded(input, limit);
         }
     }
 
     private static void put(ZipOutputStream zip, String name, byte[] bytes) throws IOException {
-        zip.putNextEntry(new ZipEntry(name));
+        ZipEntry entry = new ZipEntry(name);
+        if (name.endsWith(".jpg")) {
+            entry.setMethod(ZipEntry.STORED);
+            entry.setSize(bytes.length);
+            entry.setCompressedSize(bytes.length);
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            crc.update(bytes);
+            entry.setCrc(crc.getValue());
+        }
+        zip.putNextEntry(entry);
         zip.write(bytes);
         zip.closeEntry();
     }

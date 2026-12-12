@@ -34,6 +34,8 @@ final class AppFolderOverlay extends FrameLayout {
     private final float[] projection={1,0,0,0,1,0,0,0,1};
     private final ArrayList<Bitmap> sourcePreviews=new ArrayList<>(3);
     private Bitmap sourceFrost;
+    private final java.util.concurrent.Executor filter;
+    private int frostGeneration;
     private final SettingsSheetBackdrop backdrop;
     private final boolean hasSource,compact;
     private final AppFolderArtwork.Shape shape;
@@ -63,6 +65,7 @@ final class AppFolderOverlay extends FrameLayout {
                     DockBackdropDrawable.Background background,java.util.concurrent.Executor filter,HomeActivity.App folder,Actions actions){
         super(context);
         this.unit=unit;this.chinese=chinese;this.origin.set(origin);this.hasSource=hasSource;this.compact=compact;
+        this.filter=filter;
         shape=folder.folderShape;
         this.folder=folder;this.actions=actions;
         sourcePosition.setRectToRect(shape.frame,this.origin,Matrix.ScaleToFit.FILL);
@@ -240,8 +243,9 @@ final class AppFolderOverlay extends FrameLayout {
     }
     void dispose(){
         if(disposed)return;
-        clearPress();disposed=true;afterClose=null;backdrop.release();backdrop.setCallback(null);
-        sourceFrost=null;sourcePreviews.clear();
+        clearPress();disposed=true;++frostGeneration;afterClose=null;backdrop.release();backdrop.setCallback(null);
+        if(sourceFrost!=null){sourceFrost.recycle();sourceFrost=null;}
+        sourcePreviews.clear();
         if(hasSource)actions.sourceArtworkChanged();
         if(animation!=null){animation.removeAllUpdateListeners();animation.cancel();}
         if(getParent() instanceof ViewGroup)((ViewGroup)getParent()).removeView(this);
@@ -287,7 +291,26 @@ final class AppFolderOverlay extends FrameLayout {
         sourcePreviews.clear();
         int count=AppFolderArtwork.previewCount(folder.members.size(),compact);
         for(int i=0;i<count;i++)sourcePreviews.add(folder.members.get(i).banner);
-        sourceFrost=AppFolderArtwork.frost(sourcePreviews,shape,count);
+        final int gen=++frostGeneration;
+        if(count==0){
+            if(sourceFrost!=null){sourceFrost.recycle();sourceFrost=null;}
+            return;
+        }
+        final ArrayList<Bitmap> snapshot=new ArrayList<>(sourcePreviews);
+        if(filter!=null){
+            filter.execute(()->{
+                Bitmap frost=AppFolderArtwork.frost(snapshot,shape,count);
+                post(()->{
+                    if(disposed||gen!=frostGeneration){if(frost!=null)frost.recycle();return;}
+                    if(sourceFrost!=null)sourceFrost.recycle();
+                    sourceFrost=frost;
+                    invalidate();
+                });
+            });
+        }else{
+            if(sourceFrost!=null)sourceFrost.recycle();
+            sourceFrost=AppFolderArtwork.frost(snapshot,shape,count);
+        }
     }
 
     private void updateFrontFold(){

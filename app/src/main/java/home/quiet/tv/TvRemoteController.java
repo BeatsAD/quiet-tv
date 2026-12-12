@@ -21,7 +21,11 @@ import org.json.*;
 /** Node, short-lived QR and explicit TV approval are separate from component download. */
 @androidx.annotation.RequiresApi(26)
 final class TvRemoteController {
-    private static final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    private static final ScheduledExecutorService worker=createWorker();
+    private static ScheduledExecutorService createWorker(){
+        ScheduledThreadPoolExecutor pool=new ScheduledThreadPoolExecutor(1,r->new Thread(r,"quiet-tv-remote"));
+        pool.setKeepAliveTime(30L,TimeUnit.SECONDS);pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static volatile JSONObject state=new JSONObject();private static volatile boolean enabled;
     private static Context context;private static volatile boolean prepared;private static ScheduledFuture<?> polling;

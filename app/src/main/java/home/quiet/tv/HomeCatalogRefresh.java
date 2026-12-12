@@ -40,4 +40,5 @@ final class HomeCatalogRefresh {
         applied=finished;return true;
     }
     void failed(){inFlight=null;}
+    void invalidate(){applied=null;inFlight=null;}
 }

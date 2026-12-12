@@ -23,9 +23,10 @@ final class PhoneSettingsApplications {
         try{for(AppRepository.App app:apps){
             boolean own=AppCoverPolicy.ownReadOnly(context,app.pkg),hidden=visibility.hidden(app.pkg),childHidden=children.hidden(app.pkg);String protection=operations.protection(app);JSONArray actions=new JSONArray();
             if(AppNameStore.allowed(context,app))add(actions,"rename","重命名",false,"");
+            if(app.installed&&!own&&hidden)add(actions,"show","恢复显示",false,childHidden?"请在儿童模式中恢复此应用":"");
             if(app.installed&&app.enabled&&!own){add(actions,"open","打开应用",false,childHidden||hidden?"请先恢复应用显示":"");if(launchable.contains(app.pkg)){add(actions,"cover","更换封面",false,"");add(actions,"restoreCover","恢复默认封面",false,AppCoverStore.get(context).custom(app.pkg)?"":"当前使用默认封面");}
                 if(launchable.contains(app.pkg))add(actions,"boot","设为开机应用",false,"");
-                String hideReason=operations.hidingProtection(app);if(hideReason.isEmpty())add(actions,hidden?"show":"hide",hidden?"恢复显示":"隐藏应用",false,childHidden?"请在儿童模式中恢复此应用":"");
+                if(!hidden&&visibility.canHide(app.pkg,app.installed,app.enabled,launchable.contains(app.pkg),false))add(actions,"hide","隐藏应用",false,childHidden?"请在儿童模式中恢复此应用":"");
                 boolean pinnedNow=pinned.contains(app.pkg);if(!folders.enabled||folders.member(app.pkg)==null)add(actions,pinnedNow?"dockRemove":"dockAdd",pinnedNow?"移除首页位置":"添加到首页",false,!pinnedNow&&(childHidden||hidden)?"请先恢复应用显示":!pinnedNow&&dockCount>=dock.capacity()?"Dock 已满":"");
             }
             List<AppOperations.Action> available=operations.actions(app);
@@ -42,7 +43,7 @@ final class PhoneSettingsApplications {
     private static void add(JSONArray actions,String id,String title,boolean danger,String reason)throws JSONException{actions.put(new JSONObject().put("id",id).put("title",title).put("danger",danger).put("reason",reason));}
     private void load()throws Exception{
         String state=readKey();
-        try{List<AppRepository.App> next=new AppRepository(context).load(adb());long nextRevision;synchronized(this){nextRevision=revision+1;}JSONArray details=describe(next,nextRevision);synchronized(this){apps=next;description=details;attemptedState=state;revision=nextRevision;loaded=true;problem="";}changed.run();}
+        try{List<AppRepository.App> next=new AppRepository(context).load(adb(),Collections.emptyList(),false);long nextRevision;synchronized(this){nextRevision=revision+1;}JSONArray details=describe(next,nextRevision);synchronized(this){apps=next;description=details;attemptedState=state;revision=nextRevision;loaded=true;problem="";}changed.run();}
         catch(Exception failure){synchronized(this){problem=loaded?"应用目录刷新未完成，请重试":"应用列表读取未完成，请重试";revision++;}changed.run();throw failure;}
     }
     synchronized JSONObject refresh(PhoneSettingsServer.Active active)throws IOException{lastActive=active;
@@ -82,7 +83,8 @@ final class PhoneSettingsApplications {
                 }else if(action.equals("restoreCover")){AppCoverPolicy.require(context,pkg);work.check();AppCoverStore.get(context).restore(pkg);message="已恢复默认封面";}
                 else if(action.equals("boot")){work.check();new BootAppStore(context).select(pkg,current.label);message="已设置开机应用，未立即启动";}
                 else synchronized(DesktopSettingsStore.MUTATIONS){work.check();HomeVisibilityStore visibility=new HomeVisibilityStore(context);
-                    if(action.equals("hide")||action.equals("show")){String reason=new AppOperations(context).hidingProtection(current);if(!reason.isEmpty())throw new PhoneSettingsTasks.Problem(reason,false);if(new ChildModeStore(context).hidden(pkg))throw new PhoneSettingsTasks.Problem("请先在儿童模式恢复显示",false);if(!(action.equals("hide")?visibility.hide(pkg):visibility.restore(pkg)))throw new PhoneSettingsTasks.Problem("显示设置保存未确认",true);message=action.equals("hide")?"应用已隐藏":"已恢复显示";}
+                    if(action.equals("hide")){String reason=visibility.hideProblem(pkg,current.installed,current.enabled,new HomeAppCatalog(context).find(pkg)!=null,new ChildModeStore(context).hidden(pkg));if(!reason.isEmpty())throw new PhoneSettingsTasks.Problem(reason,false);if(!visibility.hide(pkg))throw new PhoneSettingsTasks.Problem("显示设置保存未确认",true);message="应用已隐藏";}
+                    else if(action.equals("show")){if(new ChildModeStore(context).hidden(pkg))throw new PhoneSettingsTasks.Problem("请先在儿童模式恢复显示",false);if(!visibility.restore(pkg))throw new PhoneSettingsTasks.Problem("显示设置保存未确认",true);message="已恢复显示";}
                     else{if(!action.equals("dockRemove")&&(visibility.hidden(pkg)||new ChildModeStore(context).hidden(pkg)))throw new PhoneSettingsTasks.Problem("请先恢复显示",false);DockStore dock=new DockStore(context);List<String> pinned=dock.load();if(action.equals("dockRemove"))pinned.remove(pkg);else if(action.equals("dockAdd")){AppFolderStore.State folders=new AppFolderStore(context).read();if(folders.enabled&&folders.member(pkg)!=null)throw new PhoneSettingsTasks.Problem("请先将应用移出文件夹",false);if(dock.loadAvailable().size()>=dock.capacity()||pinned.size()>=DockStore.CAPACITY)throw new PhoneSettingsTasks.Problem("Dock 已满",false);if(!pinned.contains(pkg))pinned.add(pkg);}else throw new PhoneSettingsTasks.Problem("应用操作无效",false);if(!dock.saveOrder(pinned))throw new PhoneSettingsTasks.Problem("Dock 保存未确认",true);message=action.equals("dockRemove")?"已移除首页位置":"已添加到首页";}
                 }
                 if(!action.equals("open")&&!action.equals("systemUninstall"))load();changed.run();work.stage(message,100);return new JSONObject().put("package",pkg).put("waitingTelevision",action.equals("systemUninstall"));

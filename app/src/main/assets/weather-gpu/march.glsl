@@ -39,7 +39,7 @@ uniform vec2 cloudParameters;uniform float skyOverride;uniform vec3 skyZenith;un
 uniform float skyFalloff;uniform vec4 sunDisc;
 uniform int cloudKind;
 uniform vec4 fogParameters;uniform vec4 lightning;uniform float lightningRadius;
-uniform vec2 resolution;uniform vec2 jitter;uniform vec3 translation;uniform vec3 shear;uniform float deformationStretch;uniform vec3 evolution;uniform vec3 origin;uniform int frameIndex;uniform int steps;
+uniform vec2 resolution;uniform vec2 jitter;uniform vec3 translation;uniform vec3 shear;uniform float deformationStretch;uniform vec3 evolution;uniform vec3 origin;uniform int frameIndex;uniform int steps;uniform float ceilingDepth;
 float footprint;
 vec3 densityNormal;
 float mergeCloud(float a,float b){float h=sat(.5+.5*(a-b)/.25);return mix(b,a,h)+.25*h*(1.-h);}
@@ -129,6 +129,7 @@ vec3 horizonClouds(vec3 rd,vec3 background,out float transmission){
 }
 float fogExtinction(vec3 rd){if(fogParameters.w<=0.)return 0.;vec3 point=rd*12.+translation/3.;float bank=textureLod(detailTex,point/16.+evolution*.02,3.).r;return fogParameters.w*mix(.78,1.22,smoothstep(.48,.84,bank));}
 void main(){
+ if(ceilingDepth>0. && 1.-uv.y>ceilingDepth+.16){color=vec4(0.,0.,0.,1.);depth=vec4(80.,1.,0.,1.);return;}
  vec3 rd=ray(uv+jitter/resolution,resolution),sunDir=sunDirection();
  float horizonT;vec3 background=horizonClouds(rd,sky(rd),horizonT);vec3 eye=vec3(0.,camera.w,0.);float mist=fogExtinction(rd);
  if(cloudKind==1){

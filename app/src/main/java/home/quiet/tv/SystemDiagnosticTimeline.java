@@ -5,30 +5,37 @@ import android.content.pm.*;
 import android.database.ContentObserver;
 import android.os.*;
 import android.provider.Settings;
+import java.util.concurrent.*;
 
 /** Reads observed configuration only. It never applies HOME, package or accessibility changes. */
 final class SystemDiagnosticTimeline {
     private static SystemDiagnosticTimeline instance;
+    private static final ExecutorService worker=createWorker();
     private final Context context;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final SharedPreferences preferences;
     private String previous="unknown";
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
-        if(key!=null&&java.util.Arrays.asList("mode","configured","observeHome","directHomeKeys","home","relaySource","adbGuardEnabled","keepAdb").contains(key))record("preference_"+key);
+        if(key!=null&&java.util.Arrays.asList("mode","configured","observeHome","directHomeKeys","home","relaySource","adbGuardEnabled","keepAdb").contains(key))scheduleRecord("preference_"+key);
     };
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,15L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-diag-timeline");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private SystemDiagnosticTimeline(Context context){this.context=context.getApplicationContext();preferences=new HomeGuardState(context,false).preferences;}
     static synchronized void init(Context context){
         if(instance!=null)return;
         try{instance=new SystemDiagnosticTimeline(context);instance.start();}catch(RuntimeException failure){DiagnosticLog.info("system.configuration.result","status=observer_unavailable type="+failure.getClass().getSimpleName());}
     }
     private void start(){
-        preferences.registerOnSharedPreferenceChangeListener(changed);record("process_start");
-        ContentObserver observer=new ContentObserver(main){@Override public void onChange(boolean self){record("accessibility_settings");}};
+        preferences.registerOnSharedPreferenceChangeListener(changed);scheduleRecord("process_start");
+        ContentObserver observer=new ContentObserver(main){@Override public void onChange(boolean self){scheduleRecord("accessibility_settings");}};
         context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),false,observer);
         context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.ACCESSIBILITY_ENABLED),false,observer);
         IntentFilter filter=new IntentFilter(Intent.ACTION_PACKAGE_CHANGED);filter.addAction(Intent.ACTION_PACKAGE_REPLACED);filter.addDataScheme("package");
-        androidx.core.content.ContextCompat.registerReceiver(context,new BroadcastReceiver(){@Override public void onReceive(Context c,Intent intent){record("package_broadcast");}},filter,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        androidx.core.content.ContextCompat.registerReceiver(context,new BroadcastReceiver(){@Override public void onReceive(Context c,Intent intent){scheduleRecord("package_broadcast");}},filter,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
     }
+    private void scheduleRecord(String reason){worker.execute(()->record(reason));}
     private synchronized void record(String reason){
         if(!DiagnosticLog.recording())return;
         String current=read(context);if(current.equals(previous)&&!reason.equals("process_start"))return;

@@ -15,12 +15,16 @@ final class PhoneSettingsGeneral {
     JSONObject weather()throws JSONException{
         WeatherStore store=new WeatherStore(context);WeatherData data=store.cached(true);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
     }
-    JSONObject weatherInfo()throws JSONException{
+    JSONObject weatherInfo(DesktopSettingsStore desktop)throws JSONException{
         WeatherData data=new WeatherStore(context).cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
         JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
         value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
         WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
+        if(desktop.showForecast(WallpaperStore.get(context).weatherEnabled())){
+            WeatherForecast pair=store.forecast(data,now);
+            if(pair!=null)value.put("forecast",pair.json());
+        }
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
         value.put("weatherSceneLabel",WeatherWallpaperScene.name((data==null?"cloudy":WeatherWallpaperScene.key(data)),true))
@@ -102,7 +106,7 @@ final class PhoneSettingsGeneral {
             return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认系统设置是否正常打开");
         },active);
     }
-    JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut());}
+    JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut()).put("developerSettingsAvailable",new SystemSettingsRouter(context).hasDirectDeveloperSettings());}
     JSONObject inputs()throws IOException{try{SourcePairing pairing=SourcePairing.get(context);JSONObject state=pairing.snapshot();return state.put("busy",pairing.blocksExternalInput()).put("owned",scope.equals(state.optString("owner"))).put("startupTarget",new BootAppStore(context).target());}catch(Exception e){throw new IOException("信号源状态无法读取",e);}}
     void closed(){SourcePairing pairing=SourcePairing.existing();if(pairing!=null&&scope.equals(pairing.owner()))pairing.cancel(scope,true);}
     JSONObject write(String domain,String field,Object value,PhoneSettingsServer.Active active)throws IOException{
@@ -131,8 +135,14 @@ final class PhoneSettingsGeneral {
                 if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
             }
             if(domain.equals("management")){
-                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check").contains(field))throw new IllegalArgumentException();
+                if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings").contains(field))throw new IllegalArgumentException();
                 return actions.onMain(()->{
+                    if(field.equals("developerSettings")){
+                        if(!new SystemSettingsRouter(context).openDirectDeveloperSettings())
+                            throw new PhoneSettingsServer.Rejected("无法直接打开电视开发者选项，可能被系统限制");
+                        changed.run();
+                        return new JSONObject().put("message","已尝试在电视打开开发者选项，请在电视上查看并开启调试。").put("state","waitingTelevision");
+                    }
                     ManagementAdb management=ManagementAdb.get(context);String message;
                     if(field.equals("connect")){management.requestAuthorization();message="正在连接当前电视，如出现系统调试授权弹窗，请在电视允许。";}
                     else if(field.equals("disconnect")){management.pause();message="已断开连接，自动重连已暂停。";}

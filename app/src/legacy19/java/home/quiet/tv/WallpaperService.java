@@ -12,7 +12,7 @@ public class WallpaperService extends Service {
     @android.annotation.SuppressLint("StaticFieldLeak") // Retains application context only.
     private static DiagnosticSession diagnosticSession;
     static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
-    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19;
+    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
     static final long OPERATION_TIMEOUT_MS=2500;
     static WallpaperPlayback.LocalPlayer localPlayer(Context source,Handler worker,Surface surface,android.net.Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events){return null;}
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -51,6 +51,7 @@ public class WallpaperService extends Service {
         if(message.arg1!=session){closeInput(data);return;}
         switch(message.what){
             case OPEN:guarded("open",()->open(data));break;
+            case REPORT_LOOP:guarded("loop",()->{if(player!=null)player.setLooping(!data.getBoolean("reportLoop"));});break;
             case VOLUME:guarded("volume",()->{volume=data.getInt("volume");if(software!=null)software.setSound(volume>0);updateFocus();});break;
             case PAUSE:guarded("pause",()->{paused=data.getBoolean("enabled");updateFocus();if(software!=null)software.setPaused(paused);else if(prepared){if(paused)player.pause();else{player.start();applyVolume();}}});break;
             case RELEASE:
@@ -85,6 +86,7 @@ public class WallpaperService extends Service {
             if(data.getBoolean("softwareOnly")){
                 if(!softwareSupported(Build.VERSION.SDK_INT)){send(FAILED,VideoWallpaperPlayer.Failure.UNSUPPORTED.ordinal(),null);return;}
                 software=Api16.create(this,worker,output,data,new VideoWallpaperPlayer.PlaybackEvents(){
+                    @Override public void looped(){send(openedSession,LOOP,0,null);}
                     @Override public void ready(){send(openedSession,FRAME,0,null);}
                     @Override public void failed(VideoWallpaperPlayer.Failure reason){send(openedSession,FAILED,reason.ordinal(),null);}
                     @Override public void size(int width,int height,float ratio){Bundle size=new Bundle();size.putInt("width",width);size.putInt("height",height);size.putFloat("pixelRatio",ratio);send(openedSession,SIZE,0,size);}
@@ -98,7 +100,13 @@ public class WallpaperService extends Service {
             send(SOFTWARE_AVAILABLE,softwareAvailable?1:0,null);
             player=new MediaPlayer();MediaPlayer owner=player;
             audioFocus=change->guarded("audio_focus",()->{if(player==owner){focus=change==AudioManager.AUDIOFOCUS_GAIN;applyVolume();}});
-            player.setSurface(output);player.setScreenOnWhilePlaying(false);player.setLooping(true);
+            player.setSurface(output);player.setScreenOnWhilePlaying(false);player.setLooping(!data.getBoolean("reportLoop"));
+            player.setOnCompletionListener(p->{
+                if(p!=player)return;
+                send(openedSession,LOOP,0,null);
+                // Keep playing if the client stays on the only remaining playable item.
+                guarded("loop_restart",()->{if(p==player&&!paused)p.start();});
+            });
             updateFocus();
             player.setOnPreparedListener(p->{
                 // A prepared decoder is not a rendered frame on API17+.
@@ -136,7 +144,7 @@ public class WallpaperService extends Service {
         if(audio!=null)audio.abandonAudioFocus(audioFocus);focus=false;
         Runnable retired=()->{prepared=false;if(output!=null){output.release();output=null;}completed.run();};
         if(software!=null){SoftwarePlayer old=software;software=null;old.release(retired);return;}
-        if(player!=null){player.setOnPreparedListener(null);player.setOnInfoListener(null);player.setOnVideoSizeChangedListener(null);player.setOnErrorListener(null);player.release();player=null;}
+        if(player!=null){player.setOnCompletionListener(null);player.setOnPreparedListener(null);player.setOnInfoListener(null);player.setOnVideoSizeChangedListener(null);player.setOnErrorListener(null);player.release();player=null;}
         retired.run();
     }
     private void diagnostic(int expected,boolean error,String event,String detail){

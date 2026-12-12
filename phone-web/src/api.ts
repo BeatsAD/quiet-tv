@@ -72,7 +72,7 @@ export class PhoneClient {
     if(this.frame&&['catalog','icons'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
     if(this.frame&&['inputs','boot'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
     if(this.frame&&frame.domains.wallpaper&&['wallMode','wallVideo','dailySource','previewKey'].some(key=>frame.domains.wallpaper[key]!==this.frame!.domains.wallpaper?.[key]))this.needsMetadata=true;
-    if(this.frame&&frame.domains.screensaver&&['saverContent','saverMedia'].some(key=>frame.domains.screensaver[key]!==this.frame!.domains.screensaver?.[key]))this.needsMetadata=true;
+    if(this.frame&&frame.domains.screensaver&&['saverContent','saverMedia','saverHasVideo'].some(key=>frame.domains.screensaver[key]!==this.frame!.domains.screensaver?.[key]))this.needsMetadata=true;
     if(this.frame&&frame.domains.greeting&&frame.domains.greeting.avatar!==this.frame.domains.greeting?.avatar)this.needsMetadata=true;
     this.frame={...frame,domains:frame.complete?frame.domains:{...this.frame?.domains,...frame.domains}};
     this.reportTasks();this.reportDeferred();
@@ -300,6 +300,9 @@ export class PhoneClient {
   tasks():Task[]{return (this.frame?.domains.tasks?.jobs||[]) as unknown as Task[];}
   about(kind:'device'|'runtime',signal:AbortSignal){
     return this.fetchNow(`api/about/${kind}`,undefined,signal,kind==='runtime'?25000:undefined);
+  }
+  holidayDate(form:Record<string,unknown>,signal:AbortSignal):Promise<{date:string}>{
+    return this.fetchNow('api/holiday/date',form,signal);
   }
   async places(query:string){const result=await this.fetch(`api/places?q=${encodeURIComponent(query)}`);return result.places as {code:string;name:string;area:string}[];}
   async connectMovieWall(provider:'feiniu'|'plex'|'smb',address:string,username:string,password:string){

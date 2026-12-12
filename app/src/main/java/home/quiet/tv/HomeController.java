@@ -78,6 +78,62 @@ final class HomeController {
         return state;
     }
     static String parseComponent(String output){for(String line:output.split("\\r?\\n")){String value=line.trim();if(value.matches("(?:android|[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+)/[A-Za-z0-9_.$]+"))return value;}return "";}
+    static String parseSettingValue(String output){
+        if(output==null)return "";
+        for(String line:output.split("\\r?\\n")){
+            String value=line.trim();
+            if(value.isEmpty())continue;
+            return "null".equalsIgnoreCase(value)?"":value;
+        }
+        return "";
+    }
+    static boolean validComponentString(String value){
+        if(value==null)return false;
+        String trimmed=value.trim();
+        return !trimmed.startsWith("android/") && trimmed.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+");
+    }
+    private static String shellQuote(String value){return "'"+value.replace("'","'\\''")+"'";}
+    static void applyTclBootLauncher(Context context,AdbController adb,SetupStore store) throws Exception {
+        if(adb==null || !adb.connected())return;
+        String origComp,origMode="";
+        try{
+            origComp=parseSettingValue(adb.shell("settings get system boot_app_componentname"));
+            origMode=parseSettingValue(adb.shell("settings get system boot_app_mode"));
+        }catch(IOException unavailable){return;}
+        String own=new ComponentName(context,HomeActivity.class).flattenToString();
+        if(validComponentString(origComp) && !own.equals(origComp))store.tclBootBaseline(origMode,origComp);
+        org.json.JSONObject tcl=store.tclBoot();
+        if(tcl==null || !validComponentString(tcl.optString("originalComponent")))return;
+        String recordedMode=tcl.optString("originalMode"),recordedComp=tcl.optString("originalComponent");
+        adb.shell("settings put system boot_app_mode boot_launcher");
+        adb.shell("settings put system boot_app_componentname "+shellQuote(own));
+        String readMode=parseSettingValue(adb.shell("settings get system boot_app_mode"));
+        String readComp=parseSettingValue(adb.shell("settings get system boot_app_componentname"));
+        if(!"boot_launcher".equals(readMode) || !own.equals(readComp)){
+            try{
+                if(!recordedMode.isEmpty())adb.shell("settings put system boot_app_mode "+shellQuote(recordedMode));
+                adb.shell("settings put system boot_app_componentname "+shellQuote(recordedComp));
+            }catch(IOException ignored){}
+            throw new IOException("TCL 开机进入设置写入校验失败，已尝试还原原厂值");
+        }
+        store.tclBootActive(true);
+        for(String op:new String[]{"APP_AUTO_START","APP_ASSOC_START"}){
+            try{adb.shell("appops set "+context.getPackageName()+" "+op+" allow");}catch(IOException ignored){}
+        }
+    }
+    static boolean restoreTclBootLauncher(AdbController adb,SetupStore store) throws Exception {
+        org.json.JSONObject tcl=store.tclBoot();
+        if(tcl==null)return false;
+        String origComp=tcl.optString("originalComponent"),origMode=tcl.optString("originalMode");
+        if(!validComponentString(origComp))return false;
+        adb.validateUser();
+        adb.shell("settings put system boot_app_componentname "+shellQuote(origComp));
+        if(!origMode.isEmpty())adb.shell("settings put system boot_app_mode "+shellQuote(origMode));
+        String readComp=parseSettingValue(adb.shell("settings get system boot_app_componentname"));
+        if(!origComp.equals(readComp))throw new IOException("TCL 开机进入设置未确认还原，请勿卸载 Quiet TV");
+        store.tclBootActive(false);
+        return true;
+    }
     static String homeProblem(String component){
         if(component.startsWith("android/"))return "系统尚未选定默认桌面，请在电视确认；不会自动禁用候选应用";
         if(component.startsWith("com.google.android.tungsten.setupwraith/"))return "Google TV 设置向导正在接管 HOME；当前固件需单独适配，不会自动禁用";

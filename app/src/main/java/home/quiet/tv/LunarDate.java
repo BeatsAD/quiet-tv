@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import java.util.*;
+import java.time.LocalDate;
 
 /** Offline Gregorian-date lookup, shared by all Android compatibility profiles.
  * Month starts are factual dates from the Hong Kong Observatory's 1901–2100 tables:
@@ -39,6 +40,28 @@ final class LunarDate {
         final int offset;try{offset=(int)((utc(year,month,day)-START)/86400000L);}catch(IllegalArgumentException invalid){return "";}
         int entry=STARTS[entryIndex(offset)],date=offset-(entry>>5);
         return "农历"+((entry&16)!=0?"闰":"")+MONTHS[entry&15]+DAYS[date];
+    }
+    /** Converts a numbered lunar month without going through the localized display string. */
+    static LocalDate resolve(int year,int month,int day,boolean leap,boolean useLastDay){
+        if(year<1901||year>2100||month<1||month>12||day<1||day>30)return null;
+        LocalDate epoch=LocalDate.of(1901,1,1);
+        int january=(int)(LocalDate.of(year,1,1).toEpochDay()-epoch.toEpochDay());
+        int index=Math.max(0,entryIndex(january));
+        while(index<STARTS.length&&(STARTS[index]&31)!=0)index++;
+        if(index==STARTS.length||epoch.plusDays(STARTS[index]>>5).getYear()!=year)return null;
+        int target=(month-1)|(leap?16:0);
+        for(int i=index;i<STARTS.length&&(i==index||(STARTS[i]&31)!=0);i++){
+            if((STARTS[i]&31)!=target)continue;
+            int start=STARTS[i]>>5;
+            if(i+1<STARTS.length){
+                int length=(STARTS[i+1]>>5)-start;
+                if(day>length&&!useLastDay)return null;
+                day=Math.min(day,length);
+            }
+            LocalDate resolved=epoch.plusDays(start+day-1);
+            return resolved.getYear()>2100?null:resolved;
+        }
+        return null;
     }
     private static long utc(int year,int month,int day){GregorianCalendar date=new GregorianCalendar(TimeZone.getTimeZone("UTC"),Locale.US);date.clear();date.setLenient(false);date.set(year,month-1,day);return date.getTimeInMillis();}
     private static final int[] STARTS={

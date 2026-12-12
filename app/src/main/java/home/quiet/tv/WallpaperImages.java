@@ -67,6 +67,7 @@ final class WallpaperImages {
         int sample=1;
         while(options.outWidth/(sample*2)>=width && options.outHeight/(sample*2)>=height) sample*=2;
         options.inJustDecodeBounds=false;options.inSampleSize=sample;
+        if("image/jpeg".equals(options.outMimeType))options.inPreferredConfig=Bitmap.Config.RGB_565;
         try(InputStream input=open(context,store,entry)) {
             Bitmap bitmap=BitmapFactory.decodeStream(input,null,options);
             if(bitmap==null) throw new IOException("Invalid wallpaper image"); return bitmap;
@@ -104,7 +105,11 @@ final class WallpaperImages {
     }
     private static int memoryEdge(Context context){
         android.app.ActivityManager memory=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
-        return memory==null||UiCompat.lowRam(memory)||memory.getMemoryClass()<256?1920:3840;
+        if(memory==null||UiCompat.lowRam(memory)||memory.getMemoryClass()<256)return 1920;
+        android.app.ActivityManager.MemoryInfo info=new android.app.ActivityManager.MemoryInfo();
+        memory.getMemoryInfo(info);
+        if(Build.VERSION.SDK_INT>=16&&info.totalMem>0&&info.totalMem<=2_600_000_000L)return 1920;
+        return 3840;
     }
     static int[] prepare(File input,File output) throws IOException {return prepare(input,output,1920);}
     static int[] prepare(File input,File output,int maximum) throws IOException {
@@ -256,6 +261,7 @@ final class WallpaperImages {
         targetWidth=Math.max(1,Math.round(targetWidth*sourceFit));targetHeight=Math.max(1,Math.round(targetHeight*sourceFit));
         options.inJustDecodeBounds=false;
         options.inSampleSize=displaySample(orientedWidth,orientedHeight,targetWidth,targetHeight,memoryEdge);
+        if("image/jpeg".equals(options.outMimeType))options.inPreferredConfig=Bitmap.Config.RGB_565;
         if(Build.VERSION.SDK_INT>=28&&(orientedWidth/options.inSampleSize<targetWidth||orientedHeight/options.inSampleSize<targetHeight)){
             double scale=Math.max(targetWidth/(double)orientedWidth,targetHeight/(double)orientedHeight);
             int scaledWidth=Math.max(targetWidth,(int)Math.round(orientedWidth*scale));
@@ -270,18 +276,28 @@ final class WallpaperImages {
         Bitmap source=BitmapFactory.decodeFile(input.getPath(),options);
         if(source==null)throw new IOException("无法读取图片 / Cannot decode image");
         Bitmap display=null;
+        boolean ownsSource=true;
         try {
-            Matrix matrix=orientation(exif);RectF rectangle=new RectF(0,0,source.getWidth(),source.getHeight());matrix.mapRect(rectangle);
+            Matrix matrix=orientation(exif);
+            if(matrix.isIdentity()&&!source.hasAlpha()
+                    &&source.getWidth()<=Math.round(targetWidth*1.25f)
+                    &&source.getHeight()<=Math.round(targetHeight*1.25f)
+                    &&Math.max(source.getWidth(),source.getHeight())<=memoryEdge){
+                ownsSource=false;
+                return source;
+            }
+            RectF rectangle=new RectF(0,0,source.getWidth(),source.getHeight());matrix.mapRect(rectangle);
             float sampledFit=Math.min(1f,Math.min(rectangle.width()/targetWidth,rectangle.height()/targetHeight));
             targetWidth=Math.max(1,Math.round(targetWidth*sampledFit));targetHeight=Math.max(1,Math.round(targetHeight*sampledFit));
             float scale=Math.max(targetWidth/rectangle.width(),targetHeight/rectangle.height());
             matrix.postTranslate(-rectangle.left,-rectangle.top);matrix.postScale(scale,scale);
             matrix.postTranslate((targetWidth-rectangle.width()*scale)/2,(targetHeight-rectangle.height()*scale)/2);
-            display=Bitmap.createBitmap(targetWidth,targetHeight,Bitmap.Config.ARGB_8888);
+            Bitmap.Config config=source.hasAlpha()?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
+            display=Bitmap.createBitmap(targetWidth,targetHeight,config);
             Canvas canvas=new Canvas(display);canvas.drawColor(Color.BLACK);canvas.drawBitmap(source,matrix,new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG));
             return display;
         }catch(RuntimeException|OutOfMemoryError failure){if(display!=null)display.recycle();throw failure;}
-        finally{source.recycle();}
+        finally{if(ownsSource)source.recycle();}
     }
     static void ensureVideoPoster(WallpaperStore store,WallpaperCatalog.Entry entry){
         if(store==null||entry==null||!entry.custom()||!entry.video()||store.hasVideoPoster(entry.id))return;

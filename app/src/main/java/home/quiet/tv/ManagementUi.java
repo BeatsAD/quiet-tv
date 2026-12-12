@@ -89,7 +89,6 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         stage=new FrameLayout(this);stage.setBackgroundColor(0xff000000);setContentView(stage);
         operationFeedback=OperationFeedback.get(this);
         stage.getViewTreeObserver().addOnScrollChangedListener(this::scrollSettingsGlass);
-        stage.getViewTreeObserver().addOnGlobalFocusChangeListener((previous,next)->scrollSettingsGlass());
         if(unifiedSettings()){stage.setClipChildren(false);SettingsFocusMotion.attach(stage);}
         if(!managementChrome()){root=column();return;}
         if(loadWallpaper())prepareBackdrop();
@@ -850,7 +849,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             box.addView(header,0,new LinearLayout.LayoutParams(-1,px(26.88f)));
             actions.getLayoutParams().height=px(34.56f);settingsActions(true);scroll.setVerticalScrollBarEnabled(false);scroll.setClipChildren(false);scroll.setClipToPadding(false);body.setClipChildren(false);body.setClipToPadding(false);
             BackNavigation.install(dialog,()->{if(box.isEnabled())close.run();});
-            overlay.setClipChildren(false);View dim=new View(ManagementUi.this);dim.setBackgroundColor(0x35000000);dim.setOnClickListener(v->{if(box.isEnabled())close.run();});overlay.addView(dim,new FrameLayout.LayoutParams(-1,-1));((ViewGroup)box.getParent()).removeView(box);overlay.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));dialog.setContentView(overlay);dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);return navigation;
+            overlay.setClipChildren(false);View dim=new View(ManagementUi.this);dim.setBackgroundColor(0x35000000);dim.setOnClickListener(v->{if(box.isEnabled())close.run();});dim.setFocusable(false);dim.setFocusableInTouchMode(false);overlay.addView(dim,new FrameLayout.LayoutParams(-1,-1));((ViewGroup)box.getParent()).removeView(box);overlay.addView(box,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));dialog.setContentView(overlay);dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);return navigation;
         }
         void settingsActions(boolean visible){
             actions.setVisibility(visible?View.VISIBLE:View.GONE);

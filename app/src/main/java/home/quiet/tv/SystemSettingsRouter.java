@@ -205,6 +205,23 @@ final class SystemSettingsRouter {
         }catch(RuntimeException unavailable){DiagnosticLog.error("settings.inspect.failed",unavailable);}
         return false;
     }
+    private Intent directDeveloperSettingsIntent(){
+        Intent query=new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
+        try{
+            for(ComponentInfo info:targets(query)){
+                if(rejection(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS,query,info).isEmpty())
+                    return new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).setComponent(new ComponentName(info.packageName,info.name));
+            }
+        }catch(RuntimeException unavailable){DiagnosticLog.error("settings.developer.inspect_failed",unavailable);}
+        return null;
+    }
+    boolean hasDirectDeveloperSettings(){return directDeveloperSettingsIntent()!=null;}
+    boolean openDirectDeveloperSettings(){
+        Intent launch=directDeveloperSettingsIntent();
+        if(launch==null)return false;
+        if(!(context instanceof android.app.Activity))launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return ExternalActivityLauncher.open(context,"settings.developer",launch);
+    }
 
     static final class Route {
         final Intent template,launch;

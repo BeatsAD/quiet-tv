@@ -12,7 +12,7 @@ final class AdbManagementSheet {
     private final ManagementAdb.Listener changed=this::render;
     private ManagementUi.Sheet sheet;
     private TextView status,description,debugging,port;
-    private Button primary,check,close;
+    private Button developer,primary,check,close;
     private ImageView icon;
     private boolean listening;
     AdbManagementSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;connection=ManagementAdb.get(ui);}
@@ -32,10 +32,25 @@ final class AdbManagementSheet {
         debugging=info(info,"系统调试");View divider=new View(ui);divider.setBackgroundColor(UiPalette.EDGE);info.addView(divider,new LinearLayout.LayoutParams(-1,ui.px(.5f)));port=info(info,"连接端口");sheet.body.addView(info);
         ui.gap(sheet.body,18);TextView note=ui.muted("断开后暂停自动重连，需要时可再次连接。",12);note.setLineSpacing(ui.px(4),1);sheet.body.addView(note);
         check=sheet.action("检查状态",()->{connection.check();render();});identify(check,"adb-check");
+        if(new SystemSettingsRouter(ui).hasDirectDeveloperSettings()){
+            developer=sheet.action("开发者选项",this::openDeveloperSettings);identify(developer,"adb-developer");
+        }
         primary=sheet.action("连接 ADB",()->{if(connection.state()!=AdbConnectionKeeper.State.DISCONNECTED)connection.pause();else connection.requestAuthorization();render();});identify(primary,"adb-primary");
-        close.setNextFocusDownId(primary.getId());check.setNextFocusUpId(close.getId());primary.setNextFocusUpId(close.getId());check.setNextFocusDownId(check.getId());primary.setNextFocusDownId(primary.getId());check.setNextFocusLeftId(check.getId());check.setNextFocusRightId(primary.getId());primary.setNextFocusLeftId(check.getId());primary.setNextFocusRightId(primary.getId());
+        close.setNextFocusDownId(primary.getId());check.setNextFocusUpId(close.getId());primary.setNextFocusUpId(close.getId());check.setNextFocusDownId(check.getId());primary.setNextFocusDownId(primary.getId());
+        check.setNextFocusLeftId(check.getId());primary.setNextFocusRightId(primary.getId());
+        if(developer!=null){
+            developer.setNextFocusUpId(close.getId());developer.setNextFocusDownId(developer.getId());
+            check.setNextFocusRightId(developer.getId());developer.setNextFocusLeftId(check.getId());
+            developer.setNextFocusRightId(primary.getId());primary.setNextFocusLeftId(developer.getId());
+        }else{
+            check.setNextFocusRightId(primary.getId());primary.setNextFocusLeftId(check.getId());
+        }
         sheet.dialog.setOnDismissListener(dialog->{pause();sheet=null;closed.run();});
         render();sheet.show(primary);resume();
+    }
+    private void openDeveloperSettings(){
+        if(new SystemSettingsRouter(ui).openDirectDeveloperSettings())ui.feedback("已尝试打开开发者选项，请在电视上查看并开启调试。");
+        else ui.error("无法直接打开开发者选项，可能被电视系统限制。");
     }
     private TextView info(LinearLayout group,String title){
         LinearLayout row=ui.row();row.setGravity(Gravity.CENTER_VERTICAL);row.addView(ui.label(title,13),new LinearLayout.LayoutParams(0,-2,1));TextView value=ui.label("",13);value.setGravity(Gravity.END);row.addView(value,new LinearLayout.LayoutParams(-2,-2));group.addView(row,new LinearLayout.LayoutParams(-1,ui.px(34)));return value;

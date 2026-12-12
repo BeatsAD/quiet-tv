@@ -10,6 +10,11 @@ import org.json.JSONObject;
 final class WeatherStore {
     private static final String METEO_FALLBACK="meteo-fallback";
     private static final String FALLBACK_INITIALIZED="meteo-fallback-initialized";
+    private static volatile String cachedKey="";
+    private static volatile String cachedRaw="";
+    private static volatile WeatherData cachedData;
+    private String lastForecastRaw;
+    private WeatherForecast lastForecast;
     private final SharedPreferences preferences;
     private final Context context;
     WeatherStore(Context context){this.context=context;preferences=context.getSharedPreferences("weather",0);}
@@ -78,11 +83,41 @@ final class WeatherStore {
         return data!=null?data:cached(false);
     }
     WeatherData cached(boolean chinese){
-        if(!key(chinese).equals(preferences.getString("cache-key","")))return null;
-        try{return WeatherData.read(new JSONObject(preferences.getString("cache","")));}catch(JSONException e){return null;}
+        String k=key(chinese);
+        if(!k.equals(preferences.getString("cache-key","")))return null;
+        String raw=preferences.getString("cache","");
+        if(k.equals(cachedKey)&&raw.equals(cachedRaw)&&cachedData!=null)return cachedData;
+        try{
+            WeatherData data=WeatherData.read(new JSONObject(raw));
+            cachedKey=k;cachedRaw=raw;cachedData=data;
+            return data;
+        }catch(JSONException e){return null;}
+    }
+    // The automatic weather key alone does not distinguish a move to a different city.
+    private String forecastKey(WeatherData data){
+        return preferences.getString("cache-key","")+"|"+data.placeCode+"|"+data.adcode+"|"+data.city;
+    }
+    WeatherForecast forecast(WeatherData data,long now){
+        if(data==null||!data.usable(now)||!forecastKey(data).equals(preferences.getString("forecast-key","")))return null;
+        try{
+            String raw=preferences.getString("forecast","");
+            if(!raw.equals(lastForecastRaw)){
+                lastForecast=WeatherForecast.read(new JSONObject(raw));
+                lastForecastRaw=raw;
+            }
+            return lastForecast.usable(now)?lastForecast:null;
+        }catch(JSONException invalid){return null;}
+    }
+    void saveForecast(WeatherData data,WeatherForecast pair){
+        try{
+            preferences.edit().putString("forecast-key",forecastKey(data)).putString("forecast",pair.json().toString()).apply();
+        }catch(JSONException invalid){throw new IllegalStateException("Invalid forecast snapshot",invalid);}
     }
     void save(boolean chinese,WeatherData data){
-        try{preferences.edit().putString("cache-key",key(chinese)).putString("cache",data.json().toString()).apply();}
-        catch(JSONException e){throw new IllegalStateException("Invalid weather snapshot",e);}
+        try{
+            String k=key(chinese),raw=data.json().toString();
+            preferences.edit().putString("cache-key",k).putString("cache",raw).apply();
+            cachedKey=k;cachedRaw=raw;cachedData=data;
+        }catch(JSONException e){throw new IllegalStateException("Invalid weather snapshot",e);}
     }
 }

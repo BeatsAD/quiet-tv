@@ -7,14 +7,14 @@ final class QuickGlassContrast {
     // Only the few sheets with dark ink need the lightening table.
     private static final class DarkInk {
         private static final float[] LINEAR = new float[256];
-        private static final byte[] CORRECTION = new byte[32768];
+        private static final byte[] CORRECTION = new byte[1024];
         static {
             for (int i = 0; i < 256; i++) {
                 double c = i / 255.0;
                 LINEAR[i] = (float)(c <= .04045 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4));
             }
             for (int i = 0; i < CORRECTION.length; i++) {
-                int r = (i >> 10) * 8, g = ((i >> 5) & 31) * 8, b = (i & 31) * 8;
+                int r = Math.min(255, (i >> 7) * 36), g = Math.min(255, ((i >> 3) & 15) * 17), b = Math.min(255, (i & 7) * 36);
                 CORRECTION[i] = (byte)required(r, g, b);
             }
         }
@@ -108,7 +108,7 @@ final class QuickGlassContrast {
         material.getPixels(pixels,0,w,0,0,w,h);
         for (int i=0;i<pixels.length;i++) {
             int c = pixels[i];
-            int key=((c>>9)&0x7c00) | ((c>>6)&0x03e0) | ((c>>3)&31);
+            int key=((c>>14)&0x380) | ((c>>9)&0x078) | ((c>>5)&7);
             pixels[i] = DarkInk.CORRECTION[key] & 255;
         }
         // Android filters the mask and background separately. Cover adjacent texels

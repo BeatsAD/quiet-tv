@@ -253,8 +253,13 @@ final class WeatherSettingsSheet {
     void permissionResult(int request){if(request==LOCATION_REQUEST&&sheet!=null&&active){controller.resume();controller.settingsChanged();}}
     boolean isOpen(){return sheet!=null;}
     void settingsChanged(){if(sheet!=null){manualRefresh=false;controller.settingsChanged();refresh();}}
-    private void updateDemand(){controller.wallpaperWeather(sheet!=null||wallpaperPreview);if(active&&(sheet!=null||wallpaperPreview))controller.resume();else controller.pause();}
-    void wallpaperPreview(boolean value){if(wallpaperPreview==value)return;wallpaperPreview=value;updateDemand();}
+    private void updateDemand(){
+        boolean needed=sheet!=null||wallpaperPreview;
+        boolean forecast=wallpaperPreview&&new DesktopSettingsStore(ui).showForecast(WallpaperStore.get(ui).weatherEnabled());
+        controller.wallpaperWeather(needed,forecast?changed:null);
+        if(active&&needed)controller.resume();else controller.pause();
+    }
+    void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}
     void pause(){active=false;manualRefresh=false;weatherLoading=false;controller.pause();cities.pause();if(sheet!=null)sheet.dialog.hide();}
     private void close(){if(sheet!=null)sheet.dialog.dismiss();}

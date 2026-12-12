@@ -31,7 +31,11 @@ final class WallpaperWallView extends View {
     private static final long FLIP_INTERVAL_MS=5000L;
     private final WallpaperStore store;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService decoder=Executors.newSingleThreadExecutor();
+    private final ExecutorService decoder=createDecoder();
+    private static ExecutorService createDecoder(){
+        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->new Thread(r,"quiet-wallpaper-wall"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final Random random=new Random();
     private final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Rect rect=new Rect();
@@ -82,13 +86,20 @@ final class WallpaperWallView extends View {
         }
     }
 
+    private static void recycleBitmap(Bitmap bitmap){
+        if(bitmap!=null&&!bitmap.isRecycled())bitmap.recycle();
+    }
+    private void recycleTiles(){
+        if(tiles!=null){for(int i=0;i<tiles.length;i++){recycleBitmap(tiles[i]);tiles[i]=null;}}
+        recycleBitmap(replacement);replacement=null;
+    }
     void clear(){
         active(false);
         ++generation;
         if(task!=null)task.cancel(false);
         grid=null;
+        recycleTiles();
         tiles=null;
-        replacement=null;
         loading=false;
         unreadable.clear();
         ids=Collections.emptyList();
@@ -106,7 +117,7 @@ final class WallpaperWallView extends View {
         main.removeCallbacks(advance);
         stopFlip();
         loading=false;
-        replacement=null;
+        recycleTiles();
         grid=null;
         tiles=null;
         invalidate();
@@ -190,7 +201,13 @@ final class WallpaperWallView extends View {
         flip.start();
     }
 
-    private void swap(){tiles[cell]=replacement;replacement=null;grid.show(cell);}
+    private void swap(){
+        Bitmap previous=tiles[cell];
+        tiles[cell]=replacement;
+        replacement=null;
+        if(previous!=tiles[cell])recycleBitmap(previous);
+        grid.show(cell);
+    }
 
     private void stopFlip(){
         if(flip==null)return;

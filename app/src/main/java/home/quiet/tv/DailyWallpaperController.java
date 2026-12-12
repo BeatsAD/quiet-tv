@@ -16,7 +16,11 @@ final class DailyWallpaperController {
     private final boolean chinese;
     private final Runnable changed;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-daily-wallpaper");t.setDaemon(true);return t;});
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final DailyWallpaperClient client;
     private final DailyWallpaperLoader loader;
     private Future<?> task,prefetchTask;
@@ -89,21 +93,30 @@ final class DailyWallpaperController {
         task=worker.submit(()->{
             try{
                 trace.stage("LOAD_CACHE_OR_NETWORK");DailyWallpaperLoader.Check check=()->valid(attempt,lease);DailyWallpaperLoader.Result result=apply&&!force?loader.select(source,check,requestedDay):loader.load(source,force,check,requestedDay);
-                main.post(()->{
-                    try{
-                        valid(attempt,lease);
-                        if(crossedDay(source,requestedDay,System.currentTimeMillis())){
-                            if(store.manualVersion()!=expected)throw new InterruptedIOException("背景已变化，请重新选择");
-                            trace.finish("CANCELLED","crossed_day");cancel();start(source,apply,force,completed);return;
-                        }
-                        trace.stage("COMMIT");if(!store.commitDailyIfCurrent(result.image,result.prepared,apply,expected,lease))throw new InterruptedIOException("背景已变化，请重新选择");
-                        String contentDay=result.image.dateLabel();DiagnosticLog.info("wallpaper.daily.context","attempt="+trace.id+" contentDay="+(contentDay.matches("[0-9-]{8,10}")?contentDay:"unknown"));trace.finish("COMPLETED",result.offline?"offline_cache":"committed");store.dailyRetry(source,0);store.finishDaily(lease);busy=false;task=null;
+                try{
+                    valid(attempt,lease);
+                    if(crossedDay(source,requestedDay,System.currentTimeMillis())){
+                        if(store.manualVersion()!=expected)throw new InterruptedIOException("背景已变化，请重新选择");
+                        main.post(()->{
+                            if(attempt!=generation)return;
+                            trace.finish("CANCELLED","crossed_day");cancel();start(source,apply,force,completed);
+                        });
+                        return;
+                    }
+                    trace.stage("COMMIT");
+                    if(!store.commitDailyIfCurrent(result.image,result.prepared,apply,expected,lease))throw new InterruptedIOException("背景已变化，请重新选择");
+                    String contentDay=result.image.dateLabel();
+                    main.post(()->{
+                        if(attempt!=generation)return;
+                        DiagnosticLog.info("wallpaper.daily.context","attempt="+trace.id+" contentDay="+(contentDay.matches("[0-9-]{8,10}")?contentDay:"unknown"));
+                        trace.finish("COMPLETED",result.offline?"offline_cache":"committed");
+                        store.dailyRetry(source,0);store.finishDaily(lease);busy=false;task=null;
                         finish(source,result.offline?tr("电视离线，正在使用缓存","TV offline. Using cached wallpaper"):!apply&&WallpaperCatalog.MOVIE.equals(source)&&!DailyWallpaperLoader.current(source,today(source),result.image)?tr("暂未获取到今日电影，沿用上一张","Today's movie is not available yet. Keeping the previous image"):force&&result.unchanged?tr("暂无新图片，保留当前背景","No new image. Current background kept"):tr("壁纸已保存到本地  断网可用","Wallpaper cached  Available offline"),true,completed);
                         if(WallpaperCatalog.MOVIE.equals(source))prefetch(today(source));
                         if(apply&&!force)environmentChanged();
-                    }catch(IOException error){failed(attempt,lease,source,error,completed);}
-                    finally{result.close();store.finishDaily(lease);}
-                });
+                    });
+                }catch(IOException error){main.post(()->failed(attempt,lease,source,error,completed));}
+                finally{result.close();store.finishDaily(lease);}
             }catch(IOException|OutOfMemoryError error){main.post(()->failed(attempt,lease,source,error,completed));}
         });
     }

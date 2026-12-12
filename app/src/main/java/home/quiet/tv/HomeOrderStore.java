@@ -27,6 +27,9 @@ final class HomeOrderStore {
         }
     }
     ArrayList<String> order(List<String> defaults){
+        return order(defaults,null);
+    }
+    ArrayList<String> order(List<String> defaults,Set<String> installedPackages){
         synchronized(LOCK){
             if(new DesktopSettingsStore(context).recentApps())return project(displayOrder(),defaults);
             if(!custom())return new ArrayList<>(defaults);
@@ -40,6 +43,10 @@ final class HomeOrderStore {
                     continue;
                 }
                 if(id.startsWith("quiet:"))continue;
+                if(installedPackages!=null){
+                    if(!installedPackages.contains(id))items.remove();
+                    continue;
+                }
                 try{if(!AppAvailability.installed(context.getPackageManager(),context.getPackageManager().getApplicationInfo(id,0)))items.remove();}
                 catch(PackageManager.NameNotFoundException e){items.remove();}
             }

@@ -19,7 +19,7 @@ final class AdbConnectionKeeper {
     private final Runnable changed;
     private ScheduledFuture<?> next;
     private boolean running,connecting,settingsPending,authorizationPending;
-    private volatile boolean paused;
+    private volatile boolean paused,screenInteractive=true;
     private int generation,bootPortFailures;
     private volatile State state=State.DISCONNECTED;
     private volatile String detail="";
@@ -60,6 +60,15 @@ final class AdbConnectionKeeper {
         }
     }
     boolean paused(){return paused;}
+    synchronized void setScreenInteractive(boolean interactive){
+        if(screenInteractive==interactive)return;
+        screenInteractive=interactive;
+        if(!interactive){
+            if(next!=null){next.cancel(false);next=null;}
+        }else if(!paused&&!running&&next==null){
+            next=worker.schedule(()->request("screen_on"),500L,TimeUnit.MILLISECONDS);
+        }
+    }
     synchronized void pause(){paused=true;disconnect();}
     synchronized void checkConnected(){if(client.connected())requestConnection(false,"connected_check");}
     private synchronized void requestConnection(boolean requestAuthorization,String trigger){
@@ -119,7 +128,7 @@ final class AdbConnectionKeeper {
             settingsPending=false;
             if(authorize){
                 requestConnection(true,"user_authorization_pending");
-            }else if(retry){
+            }else if(retry&&screenInteractive){
                 delay=retryDelayMs(failed,bootPortFailures,uptimeMs());
                 next=worker.schedule(()->request("periodic_retry"),delay,TimeUnit.MILLISECONDS);
             }

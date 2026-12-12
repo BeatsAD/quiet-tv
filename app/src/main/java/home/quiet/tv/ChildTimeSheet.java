@@ -30,7 +30,8 @@ final class ChildTimeSheet {
     private final Consumer<ChildModePolicy.Rule> saved;
     private final Button[] modes = new Button[MODES.length], days = new Button[DAYS.length];
     private final Button close, cancel, save, finishDates;
-    private final TextView status, connector, notice;
+    private final TextView status, connector, notice, balance;
+    private final int initialMode;
     private final LinearLayout values, dateEditor, timeEditor;
     private final TvOptionWheel date, duration, hours, minutes;
     private int customDays, customMinutes;
@@ -39,11 +40,12 @@ final class ChildTimeSheet {
                    Function<ChildModePolicy.Rule, String> saveRule, Consumer<ChildModePolicy.Rule> saved) {
         this.ui = ui;
         this.draft = initial;
+        initialMode = initial.mode;
         this.saveRule = saveRule;
         this.saved = saved;
         sheet = ui.new Sheet("使用时长");
         close = sheet.settingsLayout("关闭", sheet.dialog::dismiss);
-        sheet.fixedSize(448, 286);
+        sheet.fixedSize(448, initial.limited() ? 312 : 286);
         sheet.box.setTag("child-time-sheet");
         sheet.scroll.setFocusable(false);
         LinearLayout.LayoutParams viewport = (LinearLayout.LayoutParams) sheet.scroll.getLayoutParams();
@@ -128,6 +130,11 @@ final class ChildTimeSheet {
         finishDates = pill("完成", this::finishDates);
         dateEditor.addView(finishDates, new LinearLayout.LayoutParams(ui.px(64), ui.px(30)));
 
+        balance = ui.muted(initial.limited() ? ChildModePanel.usage(initial) : "", 12);
+        if (initial.limited()) {
+            balance.setGravity(Gravity.CENTER);
+            sheet.box.addView(balance, sheet.box.indexOfChild(sheet.actions), new LinearLayout.LayoutParams(-1, -2));
+        }
         notice = ui.muted("", 12);
         notice.setMaxLines(2);
         notice.setVisibility(View.GONE);
@@ -185,6 +192,7 @@ final class ChildTimeSheet {
             modes[i].setSelected(draft.mode == i);
             modes[i].setTypeface(ui.navigationTypeface(draft.mode == i));
         }
+        balance.setVisibility(draft.mode == initialMode ? View.VISIBLE : View.GONE);
         status.setVisibility(draft.limited() ? View.GONE : View.VISIBLE);
         values.setVisibility(draft.limited() ? View.VISIBLE : View.GONE);
         date.setVisibility(draft.mode == ChildModePolicy.DAILY ? View.VISIBLE : View.GONE);

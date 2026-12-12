@@ -24,14 +24,20 @@ SYSTEM_LABELS = {
 }
 
 
-def apk_names(version, min_sdk, packaged_abis, home_mode='standard', build_number=None):
+def apk_status(home_mode, variant):
+    if home_mode == 'relay':
+        return '实验版', 'Experimental'
+    return ('正式版', 'Release') if variant == 'release' else ('测试版', 'Test')
+
+
+def apk_names(version, min_sdk, packaged_abis, home_mode='standard', build_number=None, variant='debug'):
     if not isinstance(build_number, int) or build_number < 1:
         raise ValueError('安装包须指定递增构建号')
     version += '-' + str(build_number)
     abi_names = {'armeabi-v7a': 'ARM32', 'arm64-v8a': 'ARM64', 'x86': 'x86', 'x86_64': 'x86_64'}
     architecture = abi_names[packaged_abis[0]] if len(packaged_abis) == 1 else ''
     suffix = '_' + architecture if architecture else ''
-    statuses = ('实验版', 'Experimental') if home_mode == 'relay' else ('测试版', 'Test')
+    statuses = apk_status(home_mode, variant)
     return tuple(f'QuietTV_{version}_{system}{suffix}_{status}.apk'
                  for system, status in zip(SYSTEM_LABELS[min_sdk], statuses))
 
@@ -151,11 +157,14 @@ def archive_apk(summary, built_at=None, output_dir=None, abi='universal', archiv
     if compatibility not in COMPATIBILITY or (compatibility == 'legacy14' and min_sdk != 14) or (compatibility == 'legacy19' and min_sdk != 19) or (compatibility == 'standard' and min_sdk < 21):
         raise ValueError('兼容档位与 APK 最低系统不符')
     system = SYSTEM_LABELS[min_sdk][0]
-    status = '实验版' if home_mode == 'relay' else '测试版'
+    variant = metadata['variantName']
+    status = apk_status(home_mode, variant)[0]
     local_test = actual['version_name'].endswith('.1') and actual['version_name'].count('.') == 3
+    if variant == 'release' and local_test:
+        raise ValueError('本地过渡测试版不可作为 release 归档')
     if local_test_base is not None and actual['version_name'] != local_test_base + '.1':
         raise ValueError('实际 APK 版本与本地测试指定版本不符，停止归档')
-    name, public_name = apk_names(actual['version_name'], min_sdk, packaged_abis, home_mode, actual['version_code'])
+    name, public_name = apk_names(actual['version_name'], min_sdk, packaged_abis, home_mode, actual['version_code'], variant)
     destination = Path(archive_dir or ROOT / 'dist/apk') / name
     receipt = destination.with_suffix('.json')
     checksum = destination.with_name(destination.name + '.sha256')
@@ -226,6 +235,8 @@ def build_apk(summary, variant='debug', abi='universal', min_sdk=None, compatibi
     allowed = (14,) if compatibility == 'legacy14' else (19,) if compatibility == 'legacy19' else (21,23,26,31)
     if variant not in ('debug', 'benchmark', 'release') or abi not in ABIS or min_sdk not in allowed:
         raise ValueError('不支持的构建类型或 ABI')
+    if variant == 'release' and local_test:
+        raise ValueError('release 不能与本地过渡测试模式共用')
     if build_number is not None and (not isinstance(build_number, int) or build_number < 1):
         raise ValueError('构建号必须为正整数')
     configuration = f'{compatibility}-{home_mode}-{variant}-{abi}-api{min_sdk}-local{int(local_test)}'

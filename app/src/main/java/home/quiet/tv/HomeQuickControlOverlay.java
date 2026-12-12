@@ -17,7 +17,12 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     private final HomeQuickControlView controls;
     private final DockBackdropDrawable.Background background;
     private final SettingsSheetBackdrop.SourceState backdropState;
-    private final ExecutorService worker=Executors.newFixedThreadPool(2);
+    private static final ExecutorService SHARED_WORKER=createWorker();
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,2,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-quick-overlay"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
+    private final ExecutorService worker=SHARED_WORKER;
     private final int desktopFocus,volumeStream;
     private final long opened=SystemClock.uptimeMillis();
     private Runnable contentDraw,frameWindow;
@@ -117,7 +122,7 @@ final class HomeQuickControlOverlay implements HomeQuickControlView.Host {
     void destroy(){
         closed=true;cancelOpenEvidence();if(contentDraw!=null){contentDraw.run();contentDraw=null;}controls.destroy();controls.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);controls.setFocusable(false);controls.setFocusableInTouchMode(false);controls.clearFocus();
         for(TextView pill:header.pills){pill.setOnFocusChangeListener(null);pill.setOnTouchListener(null);pill.setFocusable(false);pill.setFocusableInTouchMode(false);pill.setLongClickable(true);pill.setSelected(false);pill.setActivated(false);SettingsFocusMotion.update(pill,false);}
-        header.controlVisibility();desktop.setDescendantFocusability(desktopFocus);home.setVolumeControlStream(volumeStream);worker.shutdown();
+        header.controlVisibility();desktop.setDescendantFocusability(desktopFocus);home.setVolumeControlStream(volumeStream);
         if(home.isFinishing()||UiCompat.destroyed(home))root.removeView(layer);else UiMotion.exit(controls,-6*home.getResources().getDisplayMetrics().widthPixels/960f,()->root.removeView(layer));
     }
     @Override public boolean quickPanelFocusAllowed(){return !closed&&!header.buttons.hasFocus()&&controls.isShown();}

@@ -29,7 +29,9 @@ final class WeatherCloudField {
     void reset(){ready=false;lastTime=Double.NaN;}
     void resume(){rebase=true;lastTime=Double.NaN;}
     final WeatherWind wind=new WeatherWind();
-    final int seed=new java.util.Random().nextInt();
+    final int seed;
+    WeatherCloudField(){this(new java.util.Random().nextInt());}
+    WeatherCloudField(int seed){this.seed=seed;}
     private double random(int slot,int cycle,int channel){int h=seed^(slot+1)*0x9e3779b1^cycle*0x85ebca6b^channel*0xc2b2ae35;h=(h^(h>>>16))*0x85ebca6b;h=(h^(h>>>13))*0xc2b2ae35;return ((long)(h^(h>>>16))&0xffffffffL)/4294967296d;}
     private static double smooth(double a,double b,double n){double t=Math.max(0,Math.min(1,(n-a)/(b-a)));return t*t*(3-2*t);}
     private void create(int i,float eye,double dx,double dz,boolean initial){

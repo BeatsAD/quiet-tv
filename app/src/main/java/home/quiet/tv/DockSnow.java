@@ -11,8 +11,8 @@ import java.util.Random;
 
 /** Snow depth stays attached to the Dock as it moves. Lengths are in 1080p display units. */
 final class DockSnow {
-    static final int SAMPLES=640;
-    private static final int ROWS=62, BASE=50, SEGMENTS=128;
+    static final int SAMPLES=320;
+    private static final int ROWS=62, BASE=50, SEGMENTS=48;
     // Visual depths and flake radii are in 1080p pixels.
     enum Fall {
         LIGHT(10, 1.3f, 3.2f, 1f, .40f, 5),
@@ -40,6 +40,10 @@ final class DockSnow {
     private float skyLight=.8f;
     private float lightSide;
     private long lastBake;
+    private boolean dirty=true;
+    private float pendingDelta;
+    private volatile Bitmap[] preparedFlakes;
+    private boolean preparingFlakes;
 
     DockSnow(float[] depth){
         this.depth=depth;
@@ -50,32 +54,43 @@ final class DockSnow {
     }
 
     private void prepare(){
-        if(bank!=null)return;
-        bank=Bitmap.createBitmap(SAMPLES,ROWS,Bitmap.Config.ARGB_8888);
-        Random shape=new Random(8523);
-        int size=28;
-        for(int i=0;i<flakes.length;i++){
-            int[] crystal=new int[size*size];
-            double a=shape.nextDouble()*6.28,b=shape.nextDouble()*6.28,c=shape.nextDouble()*6.28;
-            for(int y=0;y<size;y++)for(int x=0;x<size;x++){
-                double u=(x+.5-size*.5)/(size*.45),v=(y+.5-size*.5)/(size*.45);
-                double angle=Math.atan2(v,u);
-                double edge=.66+.13*Math.cos(3*angle+a)+.11*Math.sin(5*angle+b)+.08*Math.cos(7*angle+c);
-                double coverage=Math.max(0,Math.min(1,(edge-Math.hypot(u,v))/.20+.5));
-                int tone=(int)Math.min(251,230-9*v+shape.nextInt(19)-9);
-                crystal[y*size+x]=Color.argb((int)(coverage*243),tone-6,tone,Math.min(255,tone+6));
+        if(bank==null)bank=Bitmap.createBitmap(SAMPLES,ROWS,Bitmap.Config.ARGB_8888);
+        if(preparedFlakes!=null||preparingFlakes)return;
+        preparingFlakes=true;
+        Thread worker=new Thread(()->{
+            Bitmap[] built=new Bitmap[flakes.length];
+            Random shape=new Random(8523);
+            int size=28;
+            for(int i=0;i<built.length;i++){
+                int[] crystal=new int[size*size];
+                double a=shape.nextDouble()*6.28,b=shape.nextDouble()*6.28,c=shape.nextDouble()*6.28;
+                for(int y=0;y<size;y++)for(int x=0;x<size;x++){
+                    double u=(x+.5-size*.5)/(size*.45),v=(y+.5-size*.5)/(size*.45);
+                    double angle=Math.atan2(v,u);
+                    double edge=.66+.13*Math.cos(3*angle+a)+.11*Math.sin(5*angle+b)+.08*Math.cos(7*angle+c);
+                    double coverage=Math.max(0,Math.min(1,(edge-Math.hypot(u,v))/.20+.5));
+                    int tone=(int)Math.min(251,230-9*v+shape.nextInt(19)-9);
+                    crystal[y*size+x]=Color.argb((int)(coverage*243),tone-6,tone,Math.min(255,tone+6));
+                }
+                built[i]=Bitmap.createBitmap(crystal,size,size,Bitmap.Config.ARGB_8888);
             }
-            flakes[i]=Bitmap.createBitmap(crystal,size,size,Bitmap.Config.ARGB_8888);
-        }
+            preparedFlakes=built;
+            preparingFlakes=false;
+        },"quiet-snow-flakes");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     void light(Bitmap sky){
         int left=sky.getPixel(sky.getWidth()/4,sky.getHeight()/3);
         int right=sky.getPixel(3*sky.getWidth()/4,sky.getHeight()/3);
-        skyLight=(Color.green(left)+Color.green(right))/510f;
+        float nextSky=(Color.green(left)+Color.green(right))/510f;
+        float nextSide=(Color.green(right)-Color.green(left))/255f;
+        if(Math.abs(nextSky-skyLight)>0.01f||Math.abs(nextSide-lightSide)>0.01f)dirty=true;
+        skyLight=nextSky;
         // The illuminated Dock still lights nearby snow after sunset.
         int light=Math.min(255,Math.round(164+116*skyLight));
-        lightSide=(Color.green(right)-Color.green(left))/255f;
+        lightSide=nextSide;
         paint.setColorFilter(new LightingColorFilter(Color.rgb(light,light,Math.min(light+6,255)),0));
     }
 
@@ -83,13 +98,15 @@ final class DockSnow {
 
     void flake(Canvas canvas,int variant,float x,float y,float r,float angle,float flatten,int alpha){
         prepare();
+        Bitmap[] ready=preparedFlakes;
+        if(ready==null)return;
         int save=canvas.save();
         canvas.translate(x,y);
         canvas.scale(1,flatten);
         canvas.rotate(angle);
         flakeBounds.set(-r,-r,r,r);
         paint.setAlpha(alpha);
-        canvas.drawBitmap(flakes[variant%flakes.length],null,flakeBounds,paint);
+        canvas.drawBitmap(ready[variant%ready.length],null,flakeBounds,paint);
         canvas.restoreToCount(save);
     }
 
@@ -119,9 +136,11 @@ final class DockSnow {
             float limit=fall.depthLimit*(.84f+.16f*exposure[i])*(1-.27f*Math.abs(drift)+.27f*shelter);
             float room=Math.max(0,limit-depth[i]);
             float added=radius*fall.deposit*kernel*kernel*fraction*(1+.58f*shelter+.22f*exposure[i]);
-            // A lighter snowfall can add to bare spots while earlier, deeper drifts remain in place.
-            depth[i]+=Math.min(room,added*Math.min(1,room/(limit*.28f)));
+            float delta=Math.min(room,added*Math.min(1,room/(limit*.28f)));
+            depth[i]+=delta;
+            pendingDelta+=delta;
         }
+        if(pendingDelta>=0.06f){dirty=true;pendingDelta=0;}
     }
 
     boolean thaw(float degrees,float dt,float[] water){
@@ -140,10 +159,12 @@ final class DockSnow {
             if(depth[i]<=0)continue;
             float melt=Math.min(depth[i],erosion);
             depth[i]-=melt;
+            pendingDelta+=melt;
             water[i*water.length/SAMPLES]+=melt*area;
-            if(degrees>0&&depth[i]<.01f){water[i*water.length/SAMPLES]+=depth[i]*area;depth[i]=0;}
+            if(degrees>0&&depth[i]<.01f){water[i*water.length/SAMPLES]+=depth[i]*area;depth[i]=0;dirty=true;}
             remains|=depth[i]>.01f;
         }
+        if(pendingDelta>=0.06f){dirty=true;pendingDelta=0;}
         return remains;
     }
 
@@ -177,14 +198,18 @@ final class DockSnow {
         bank.setPixels(pixels,0,SAMPLES,0,0,SAMPLES,ROWS);
     }
 
+    private float lastMeshLeft=Float.NaN,lastMeshTop,lastMeshRight,lastMeshBottom,lastMeshCorner;
     void draw(Canvas canvas,RectF bounds,float corner,long now){
         prepare();
-        if(now-lastBake>=75){bake();lastBake=now;}
-        for(int i=0;i<=SEGMENTS;i++){
-            float x=bounds.left+bounds.width()*i/SEGMENTS;
-            float y=WeatherGlassView.edge(bounds,x,corner);
-            int top=i*2,bottom=2*(SEGMENTS+1)+top;
-            mesh[top]=mesh[bottom]=x;mesh[top+1]=y-BASE;mesh[bottom+1]=y+ROWS-BASE;
+        if(dirty&&now-lastBake>=120){bake();lastBake=now;dirty=false;}
+        if(bounds.left!=lastMeshLeft||bounds.top!=lastMeshTop||bounds.right!=lastMeshRight||bounds.bottom!=lastMeshBottom||corner!=lastMeshCorner){
+            lastMeshLeft=bounds.left;lastMeshTop=bounds.top;lastMeshRight=bounds.right;lastMeshBottom=bounds.bottom;lastMeshCorner=corner;
+            for(int i=0;i<=SEGMENTS;i++){
+                float x=bounds.left+bounds.width()*i/SEGMENTS;
+                float y=WeatherGlassView.edge(bounds,x,corner);
+                int top=i*2,bottom=2*(SEGMENTS+1)+top;
+                mesh[top]=mesh[bottom]=x;mesh[top+1]=y-BASE;mesh[bottom+1]=y+ROWS-BASE;
+            }
         }
         paint.setAlpha(255);
         canvas.drawBitmapMesh(bank,SEGMENTS,1,mesh,0,null,0,paint);

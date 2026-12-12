@@ -58,14 +58,25 @@ final class IconLibraryFrame {
         request.check();Bitmap image=render(context,pkg,label,style,shape,form,"rectangle".equals(shape)?720:512);try{request.check();IconLibraryArtwork.write(image,file);}finally{image.recycle();}
     }
     static int background(Bitmap icon){
-        int left=icon.getWidth(),top=icon.getHeight(),right=-1,bottom=-1;
-        for(int y=0;y<icon.getHeight();y++)for(int x=0;x<icon.getWidth();x++)if(Color.alpha(icon.getPixel(x,y))>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
+        int sw=icon.getWidth(),sh=icon.getHeight();
+        if(sw<=0||sh<=0)return AppArtwork.NEUTRAL;
+        Bitmap sampled=icon;
+        if(sw>64||sh>64){
+            float scale=Math.min(64f/sw,64f/sh);
+            sampled=Bitmap.createScaledBitmap(icon,Math.max(1,Math.round(sw*scale)),Math.max(1,Math.round(sh*scale)),true);
+        }
+        int w=sampled.getWidth(),h=sampled.getHeight();
+        int[] pixels=new int[w*h];
+        sampled.getPixels(pixels,0,w,0,0,w,h);
+        if(sampled!=icon)sampled.recycle();
+        int left=w,top=h,right=-1,bottom=-1;
+        for(int y=0;y<h;y++)for(int x=0;x<w;x++)if(Color.alpha(pixels[y*w+x])>=128){left=Math.min(left,x);top=Math.min(top,y);right=Math.max(right,x);bottom=Math.max(bottom,y);}
         if(right<left)return AppArtwork.NEUTRAL;
         int edge=Math.max(1,Math.min(right-left+1,bottom-top+1)/12);int[] weight=new int[4096];long[] red=new long[4096],green=new long[4096],blue=new long[4096];
         // Sample the visible perimeter, including white and black; the center is usually the logo.
         for(int y=top;y<=bottom;y++)for(int x=left;x<=right;x++){
             if(x>=left+edge&&x<=right-edge&&y>=top+edge&&y<=bottom-edge)continue;
-            int color=icon.getPixel(x,y),alpha=Color.alpha(color);if(alpha<128)continue;int r=Color.red(color),g=Color.green(color),b=Color.blue(color),bin=(r>>4<<8)|(g>>4<<4)|(b>>4);
+            int color=pixels[y*w+x],alpha=Color.alpha(color);if(alpha<128)continue;int r=Color.red(color),g=Color.green(color),b=Color.blue(color),bin=(r>>4<<8)|(g>>4<<4)|(b>>4);
             weight[bin]+=alpha;red[bin]+=(long)r*alpha;green[bin]+=(long)g*alpha;blue[bin]+=(long)b*alpha;
         }
         int best=0;for(int i=1;i<weight.length;i++)if(weight[i]>weight[best])best=i;int count=weight[best];

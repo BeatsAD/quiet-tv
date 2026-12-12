@@ -20,14 +20,20 @@ final class WallpaperBlur {
     private float dissolveFraction;
     private int filteredGeneration=-1;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=createWorker();
+    private int[] blurPixels;
+    private static final Paint SNAPSHOT_PAINT=new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static ExecutorService createWorker(){
+        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-wallpaper-blur"));
+        pool.allowCoreThreadTimeOut(true);return pool;
+    }
     private final Runnable capture=this::capture;
     private int amount,generation,firstAmount,secondAmount,sourceVersion;
     private float progress;
     private boolean active,scheduled,busy,dirty,destroyed,nativeVideo,suspended;
     private boolean liveWeather;
     private int weatherRetries;
-    private long capturedAt=-1000;
+    private long capturedAt=-1000,interactionUntil;
     private final String trace=Integer.toHexString(System.identityHashCode(this));
     private long captures,nullFrames,discarded,submitted,lastSuccess=-1;
     WallpaperBlur(FrameLayout host,Snapshot source){
@@ -83,7 +89,7 @@ final class WallpaperBlur {
     void dissolve(float fraction){
         dissolveFraction=fraction;
         blendOverlay(overlay);blendOverlay(secondOverlay);
-        if(fraction==1f){dissolveSource=null;++generation;}
+        if(fraction==1f){dissolveSource=null;++generation;filteredGeneration=generation;}
     }
     private void blendOverlay(ImageView view){
         if(!(view.getDrawable() instanceof LayerDrawable))return;
@@ -118,16 +124,17 @@ final class WallpaperBlur {
     }catch(RuntimeException unavailable){}}
     private String invalidReason(int version,boolean nativeFrame){return destroyed?"destroyed":!active?"inactive":suspended?"suspended":version!=generation?"generation_changed":nativeFrame!=nativeVideo?"backend_changed":"capture_disabled";}
     private void cancelCapture(){main.removeCallbacks(capture);scheduled=false;}
-    // Input and page motion must keep refreshing the visible video cache.
-    void interaction(){if(nativeVideo){cancelCapture();invalidate();}}
+    // Input and page motion defer video readback until navigation settles.
+    void interaction(){interactionUntil=SystemClock.uptimeMillis()+500;if(nativeVideo){cancelCapture();invalidate();}}
     void suspended(boolean value){if(suspended==value)return;suspended=value;++generation;record("invalidate","reason=suspension_changed");cancelCapture();if(!value)invalidate();}
     void active(boolean value){boolean changed=active!=value;active=value;if(changed)record("state","reason=activity_changed");if(!value){++generation;cancelCapture();}else invalidate();}
     private boolean canCapture(){return !destroyed&&active&&!suspended&&bitmapOutput()&&(nativeVideo?(firstAmount>0&&progress<1||secondAmount>0&&progress>0):firstAmount>0||secondAmount>0);}
     void invalidate(){
         if(!canCapture()||dissolveSource!=null&&filteredGeneration==generation)return;
         dirty=true;if(scheduled||busy)return;scheduled=true;
-        int interval=nativeVideo?(amount>0?300:1000):66;
-        long delay=Math.max(0,capturedAt+interval-SystemClock.uptimeMillis());
+        int interval=nativeVideo?(amount>0?1200:1500):66;
+        long target=Math.max(capturedAt+interval,nativeVideo?interactionUntil:0);
+        long delay=Math.max(0,target-SystemClock.uptimeMillis());
         main.postDelayed(capture,delay);
     }
     private void capture(){
@@ -144,8 +151,11 @@ final class WallpaperBlur {
     }
     private void completed(){busy=false;if(dirty||nativeVideo&&Build.VERSION.SDK_INT>=24)invalidate();}
     private boolean valid(int version,boolean nativeFrame){return canCapture()&&version==generation&&nativeFrame==nativeVideo;}
-    private static void blur(Bitmap image,int width,int height,int strength){
-        int[] pixels=new int[width*height];image.getPixels(pixels,0,width,0,0,width,height);DockBackdropDrawable.blurPixels(pixels,width,height,Math.max(1,Math.round(strength*width/2000f)));image.setPixels(pixels,0,width,0,0,width,height);
+    private void blur(Bitmap image,int width,int height,int strength){
+        int size=width*height;
+        int[] pixels=blurPixels;
+        if(pixels==null||pixels.length<size){pixels=new int[size];blurPixels=pixels;}
+        image.getPixels(pixels,0,width,0,0,width,height);DockBackdropDrawable.blurPixels(pixels,width,height,Math.max(1,Math.round(strength*width/2000f)));image.setPixels(pixels,0,width,0,0,width,height);
     }
     private void filter(Bitmap image,int version,int width,int height,int first,int second,boolean nativeFrame,long captureId,long started){
         if(image==null){
@@ -185,7 +195,7 @@ final class WallpaperBlur {
     /** Each layer occupies the viewport; View.draw alone does not apply its alpha. */
     static Bitmap snapshot(int width,int height,Bitmap video,View... layers){
         Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.drawColor(Color.BLACK);
-        if(video!=null){float scale=Math.max(width/(float)video.getWidth(),height/(float)video.getHeight()),w=video.getWidth()*scale,h=video.getHeight()*scale;canvas.drawBitmap(video,null,new RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),new Paint(Paint.FILTER_BITMAP_FLAG));}
+        if(video!=null){float scale=Math.max(width/(float)video.getWidth(),height/(float)video.getHeight()),w=video.getWidth()*scale,h=video.getHeight()*scale;canvas.drawBitmap(video,null,new RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),SNAPSHOT_PAINT);}
         if(layers.length==0||layers[0].getWidth()==0||layers[0].getHeight()==0)return image;
         canvas.scale(width/(float)layers[0].getWidth(),height/(float)layers[0].getHeight());
         for(View layer:layers){if(layer.getVisibility()!=View.VISIBLE||layer.getAlpha()==0)continue;int save=canvas.saveLayerAlpha(0,0,layer.getWidth(),layer.getHeight(),Math.round(layer.getAlpha()*255),Canvas.ALL_SAVE_FLAG);layer.draw(canvas);canvas.restoreToCount(save);}

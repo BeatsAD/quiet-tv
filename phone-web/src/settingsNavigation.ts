@@ -9,9 +9,9 @@ export type View = {
 };
 
 const pages = new Set([
-  'app', 'desktop-fields', 'app-icons', 'app-icon-batch', 'about', 'child-time', 'daily', 'media',
+  'app', 'desktop-fields', 'app-icons', 'app-icon-batch', 'about', 'child-time', 'daily', 'media', 'media-rotation',
   'memo-edit', 'about-release', 'about-license', 'quiz-edit', 'quiz-questions', 'quiz-settings', 'screensaver',
-  'update', 'upload-options', 'wallpaper', 'weather-component',
+  'update', 'upload-options', 'weather-component',
 ]);
 
 export function isPage(view: View) {

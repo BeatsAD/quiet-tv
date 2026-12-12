@@ -45,7 +45,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     private final float unit,screenWidth,screenHeight;
     private final int[] position=new int[2];
     private final Handler main=new Handler(Looper.getMainLooper());
-    private boolean followFocus,watchingFocus,windowFocused,refreshOnHostBlur;
+    private boolean followFocus,watchingFocus,windowFocused,refreshOnHostBlur,liquidBusy,liquidPending;
     private final ViewTreeObserver.OnPreDrawListener focus=this::windowFrame;
     // Legacy controls may not invalidate on window focus; keep the first capture pending until it arrives.
     private boolean windowFrame(){
@@ -77,7 +77,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
     // Plain dialogs and AlertDialogs keep their layouts/listeners; observe their window through the panel.
     void followWindowFocus(){followFocus=true;if(panel.getWindowToken()!=null)watchFocus();}
     private void watchFocus(){if(watchingFocus)return;watchingFocus=true;windowFocused=false;if(background!=null&&image==null&&sampling())panel.setAlpha(0f);panel.getViewTreeObserver().addOnPreDrawListener(focus);panel.invalidate();}
-    void release(){if(glass!=null)glass.source(null,false);++generation;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;edgeLens=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
+    void release(){if(glass!=null)glass.source(null,false);++generation;liquidBusy=false;liquidPending=false;firstFrameReady=null;pendingReady=null;refreshOnHostBlur=false;shaderImage=null;imageShader=null;edgeLens=null;paint.setShader(null);if(image!=null){image.recycle();image=null;}prepared=false;}
     @Override public void glassChanged(boolean samplingChanged){
         if(alertDialog)ControlStyle.alertMessageColor(panel,glassStyle.mode()==GlassStyle.Mode.LIQUID);
         boolean nextRefracting=glassStyle.refracting();
@@ -151,20 +151,71 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
         }
         if(image!=null&&!refresh){Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         boolean hostFocused=host!=null&&host.hasWindowFocus();
-        Bitmap page=glassStyle.mode()==GlassStyle.Mode.LIQUID && settingsPage!=null && !light
+        boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
+        Bitmap page=liquidPanel && settingsPage!=null && !light
                 ? settingsPage.visiblePageBackdrop() : null;
+        if(liquidPanel&&page==null&&refresh&&image!=null&&filter!=null&&pendingReady==null){
+            if(liquidBusy){liquidPending=true;return;}
+            Bitmap captured;
+            try{captured=snapshot();}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;return;}
+            refreshOnHostBlur=hostFocused;
+            liquidBusy=true;liquidPending=false;
+            final int version=++generation;
+            final boolean refract=refractingSample;
+            filter.execute(()->{
+                if(version!=generation)return;
+                QuickControlGlass.Prepared preparedFrame=QuickControlGlass.prepare(captured,refract,320,false,false);
+                main.post(()->{
+                    liquidBusy=false;
+                    if(version!=generation||panel.getWindowToken()==null||glassStyle.mode()!=GlassStyle.Mode.LIQUID)return;
+                    shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
+                    if(glass==null)glass=QuickControlGlass.settings(null);
+                    glass.applyPrepared(preparedFrame);
+                    prepared=true;
+                    invalidateSelf();
+                    if(liquidPending){
+                        liquidPending=false;
+                        prepare(true,null);
+                    }
+                });
+            });
+            return;
+        }
         Bitmap captured;
         // Sheets own and recycle their snapshots. Keep the page texture owned by the page.
         try{captured=page==null?snapshot():page.copy(Bitmap.Config.ARGB_8888,false);}catch(RuntimeException|OutOfMemoryError error){refreshOnHostBlur=false;prepared=true;Runnable notify=pendingReady;pendingReady=null;if(notify!=null)notify.run();return;}
         refreshOnHostBlur=hostFocused;
-        boolean liquidPanel=glassStyle.mode()==GlassStyle.Mode.LIQUID;
         if(refractingSample||liquidPanel||sourceState!=null&&sourceState.preblurred()){
+            if(liquidPanel&&page==null){
+                int version=++generation;
+                Bitmap snapshot=captured;
+                filter.execute(()->{
+                    if(version!=generation){snapshot.recycle();return;}
+                    QuickControlGlass.Prepared preparedData=QuickControlGlass.prepare(snapshot,refractingSample,160,true,false);
+                    main.post(()->{
+                        if(version!=generation||panel.getWindowToken()==null){
+                            if(preparedData.sharp!=null)preparedData.sharp.recycle();
+                            if(preparedData.soft!=null)preparedData.soft.recycle();
+                            if(preparedData.bevel!=null)preparedData.bevel.recycle();
+                            return;
+                        }
+                        Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=preparedData.sharp;
+                        if(glass==null)glass=QuickControlGlass.settings(null);
+                        glass.applyPrepared(preparedData);
+                        if(previous!=null&&previous!=image)previous.recycle();
+                        prepared=true;
+                        invalidateSelf();
+                        Runnable notify=pendingReady;pendingReady=null;
+                        if(notify!=null)notify.run();
+                    });
+                });
+                return;
+            }
             ++generation;
             Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=captured;
             if(liquidPanel){
                 if(glass==null)glass=QuickControlGlass.settings(null);
-                if(page!=null)glass.preparedSource(captured,refractingSample);
-                else glass.source(captured,refractingSample);
+                glass.preparedSource(captured,refractingSample);
             }
             if(previous!=null)previous.recycle();
             prepared=true;

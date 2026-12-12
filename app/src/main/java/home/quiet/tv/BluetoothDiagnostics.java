@@ -24,6 +24,7 @@ final class BluetoothDiagnostics {
         String saved=prefs.getString("salt","");if(saved.isEmpty()){saved=UUID.randomUUID().toString();prefs.edit().putString("salt",saved).apply();}salt=saved;
     }
     static synchronized void init(Context context){
+        if(!DiagnosticProbe.active())return;
         try{if(instance==null)instance=new BluetoothDiagnostics(context);instance.start();}
         catch(RuntimeException unavailable){DiagnosticLog.info("bluetooth.observer","status=unavailable type="+unavailable.getClass().getSimpleName());}
     }
