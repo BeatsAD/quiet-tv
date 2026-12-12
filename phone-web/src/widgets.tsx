@@ -114,10 +114,10 @@ export function FormDialog({title,busy=false,onClose,children,actions,className=
     <h2 id={titleId}>{title}</h2><div id={descriptionId}>{children}</div>{actions}
   </dialog>;
 }
-export function ConfirmDialog({title,busy,disabled,confirmLabel='确认删除',busyLabel='正在删除…',destructive=true,onCancel,onConfirm,children}:{title:string;busy:boolean;disabled?:boolean;confirmLabel?:string;busyLabel?:string;destructive?:boolean;onCancel:()=>void;onConfirm:()=>void;children:ReactNode}){
+export function ConfirmDialog({title,busy,disabled,cancelLabel='取消',confirmLabel='确认删除',busyLabel='正在删除…',destructive=true,onCancel,onConfirm,children}:{title:string;busy:boolean;disabled?:boolean;cancelLabel?:string;confirmLabel?:string;busyLabel?:string;destructive?:boolean;onCancel:()=>void;onConfirm:()=>void;children:ReactNode}){
   return <FormDialog title={title} busy={busy} onClose={onCancel} confirm actions={
     <div className="confirmation-dialog-actions">
-      <button type="button" autoFocus disabled={busy} onClick={onCancel}>取消</button>
+      <button type="button" autoFocus disabled={busy} onClick={onCancel}>{cancelLabel}</button>
       <button type="button" className={destructive?'danger-button':'confirm-button'} disabled={busy||disabled} onClick={onConfirm}>{busy?busyLabel:confirmLabel}</button>
     </div>
   }>{children}</FormDialog>;

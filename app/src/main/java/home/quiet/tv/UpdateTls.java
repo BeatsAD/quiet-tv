@@ -8,8 +8,8 @@ import java.security.cert.*;
 import javax.net.ssl.*;
 
 /** API14-25 update-only TLS 1.2 with platform roots and bundled DigiCert / ISRG roots. */
-final class UpdateTls {
-    static SSLSocketFactory create(Context context)throws IOException{
+public final class UpdateTls {
+    public static SSLSocketFactory create(Context context)throws IOException{
         try(InputStream digicert=context.getAssets().open("certificates/digicert-global-root-g2.pem");
             InputStream isrg=context.getAssets().open("certificates/isrg-root-x1.pem")){
             return socketFactory(digicert,isrg);

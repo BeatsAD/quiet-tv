@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import fi.iki.elonen.NanoHTTPD;
+import home.quiet.components.ComponentRepository;
 import java.io.*;
 import java.net.*;
 import java.security.SecureRandom;
@@ -46,11 +47,29 @@ final class DesktopBackupServer extends NanoHTTPD {
         if(session.getMethod()==Method.GET&&(route.isEmpty()||route.equals("app.js")||route.equals("styles.css")))return newChunkedResponse(Response.Status.OK,route.endsWith("js")?"text/javascript; charset=utf-8":route.endsWith("css")?"text/css; charset=utf-8":"text/html; charset=utf-8",assets.open(route.isEmpty()?"index.html":route));
         if(!authorized)return error(Response.Status.NOT_FOUND,"页面不存在");touched=System.nanoTime();
         if(session.getMethod()==Method.GET&&route.equals("info")){JSONObject info=new JSONObject().put("mode",download==null?"import":"export").put("name",name).put("bytes",download==null?0:download.length()).put("media",media).put("maximum",maximum);return json(info);}
-        if((session.getMethod()==Method.GET||session.getMethod()==Method.HEAD)&&route.equals("download")&&download!=null){DesktopBackupRecord.require(download.isFile()&&download.length()>0,"备份文件已不可用，请重新导出");InputStream stream=session.getMethod()==Method.HEAD?new ByteArrayInputStream(new byte[0]):new FilterInputStream(new FileInputStream(download)){@Override public int read(byte[] bytes,int offset,int count)throws IOException{if(closed)throw new IOException("连接已结束");touched=System.nanoTime();return super.read(bytes,offset,count);}@Override public int read()throws IOException{if(closed)throw new IOException("连接已结束");touched=System.nanoTime();return super.read();}};Response response=newFixedLengthResponse(Response.Status.OK,"application/octet-stream",stream,download.length());response.addHeader("Content-Disposition","attachment; filename=\""+name.replace("备份","backup")+"\"; filename*=UTF-8''"+URLEncoder.encode(name,"UTF-8").replace("+","%20"));return response;}
+        if((session.getMethod()==Method.GET||session.getMethod()==Method.HEAD)&&route.equals("download")&&download!=null){DesktopBackupRecord.require(download.isFile()&&download.length()>0,"备份文件已不可用，请重新导出");InputStream stream=session.getMethod()==Method.HEAD?new ByteArrayInputStream(new byte[0]):backupStream();Response response=newFixedLengthResponse(Response.Status.OK,"application/octet-stream",stream,download.length());response.addHeader("Content-Disposition","attachment; filename=\""+name.replace("备份","backup")+"\"; filename*=UTF-8''"+URLEncoder.encode(name,"UTF-8").replace("+","%20"));return response;}
         if(session.getMethod()!=Method.POST||!route.equals("upload")||importer==null)return error(Response.Status.METHOD_NOT_ALLOWED,"不支持此操作");
         if(imported)return error(Response.Status.CONFLICT,"备份已接收，请在电视确认；如需再次传入，请重新开启连接");
-        if(session.getHeaders().containsKey("transfer-encoding"))return error(Response.Status.BAD_REQUEST,"需要明确文件长度");long length;try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(Exception missing){return error(Response.Status.LENGTH_REQUIRED,"需要文件长度");}if(length<=0||length>maximum)return error(Response.Status.PAYLOAD_TOO_LARGE,"备份文件超过电视可用空间");String encoded=session.getHeaders().get("x-file-name");if(encoded==null||encoded.length()>2048)return error(Response.Status.BAD_REQUEST,"文件名无效");String name=FileTransferPolicy.name(URLDecoder.decode(encoded,"UTF-8"));if(!name.toLowerCase(Locale.ROOT).matches(".*\\.(json|zip)$"))return error(Response.Status.BAD_REQUEST,"请选择 JSON 或 ZIP 桌面备份");if(!busy.compareAndSet(false,true))return error(Response.Status.CONFLICT,"已有备份正在传输");listener.started(name,length);String failure="";
-        try{InputStream stream=new FilterInputStream(session.getInputStream()){@Override public void close(){}long bytes;@Override public int read(byte[] buffer,int offset,int count)throws IOException{if(closed)throw new IOException("连接已结束");int read=super.read(buffer,offset,count);if(read>0){bytes+=read;touched=System.nanoTime();listener.progress(bytes,length);}return read;}@Override public int read()throws IOException{byte[] value=new byte[1];return read(value,0,1)<0?-1:value[0]&255;}};JSONObject received=importer.read(stream,length,name,()->!closed);DesktopBackupRecord.require(!closed,"连接已结束");imported=true;return newFixedLengthResponse(Response.Status.CREATED,"application/json; charset=utf-8",received.toString());}catch(IOException invalid){failure=invalid.getMessage();throw invalid;}finally{busy.set(false);touched=System.nanoTime();listener.finished(failure);}
+        if(session.getHeaders().containsKey("transfer-encoding"))return error(Response.Status.BAD_REQUEST,"需要明确文件长度");long length;try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(Exception missing){return error(Response.Status.LENGTH_REQUIRED,"需要文件长度");}if(length<=0||length>maximum)return error(Response.Status.PAYLOAD_TOO_LARGE,"备份文件超过电视可用空间");String encoded=session.getHeaders().get("x-file-name");if(encoded==null||encoded.length()>2048)return error(Response.Status.BAD_REQUEST,"文件名无效");String name=FileTransferPolicy.name(URLDecoder.decode(encoded,"UTF-8"));if(!name.toLowerCase(Locale.ROOT).matches(".*\\.(json|zip)$"))return error(Response.Status.BAD_REQUEST,"请选择 JSON 或 ZIP 桌面备份");if(!busy.compareAndSet(false,true))return error(Response.Status.CONFLICT,"已有备份正在传输");ComponentRepository.beginForegroundTransfer();String failure="";
+        try{listener.started(name,length);InputStream stream=new FilterInputStream(session.getInputStream()){@Override public void close(){}long bytes;@Override public int read(byte[] buffer,int offset,int count)throws IOException{if(closed)throw new IOException("连接已结束");int read=super.read(buffer,offset,count);if(read>0){bytes+=read;touched=System.nanoTime();listener.progress(bytes,length);}return read;}@Override public int read()throws IOException{byte[] value=new byte[1];return read(value,0,1)<0?-1:value[0]&255;}};JSONObject received=importer.read(stream,length,name,()->!closed);DesktopBackupRecord.require(!closed,"连接已结束");imported=true;return newFixedLengthResponse(Response.Status.CREATED,"application/json; charset=utf-8",received.toString());}catch(IOException invalid){failure=invalid.getMessage();throw invalid;}finally{ComponentRepository.endForegroundTransfer();busy.set(false);touched=System.nanoTime();listener.finished(failure);}
+    }
+    private InputStream backupStream()throws IOException{
+        FileInputStream file=new FileInputStream(download);
+        ComponentRepository.beginForegroundTransfer();
+        return new FilterInputStream(file){
+            private boolean released;
+            private void active()throws IOException{
+                if(closed)throw new IOException("连接已结束");
+                touched=System.nanoTime();
+            }
+            @Override public int read(byte[] bytes,int offset,int count)throws IOException{active();return super.read(bytes,offset,count);}
+            @Override public int read()throws IOException{active();return super.read();}
+            @Override public synchronized void close()throws IOException{
+                if(released)return;
+                released=true;
+                try{super.close();}finally{ComponentRepository.endForegroundTransfer();}
+            }
+        };
     }
     private synchronized Response connect(IHTTPSession session)throws IOException,JSONException{
         long now=System.nanoTime();if(now<blocked)return error(Response.Status.FORBIDDEN,"尝试过多，请稍后重试");if(!"6".equals(session.getHeaders().get("content-length"))||session.getHeaders().containsKey("transfer-encoding"))return error(Response.Status.BAD_REQUEST,"请输入六位连接码");byte[] bytes=new byte[6];new DataInputStream(session.getInputStream()).readFully(bytes);if(!code.equals(new String(bytes,Charsets.US_ASCII))){if(++failures>=5){blocked=now+30_000_000_000L;failures=0;}return error(Response.Status.FORBIDDEN,"连接码不正确");}failures=0;touched=System.nanoTime();return json(new JSONObject().put("path","/"+token+"/"));

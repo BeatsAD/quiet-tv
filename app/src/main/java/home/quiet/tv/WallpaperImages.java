@@ -74,6 +74,30 @@ final class WallpaperImages {
     }
     // Display limits depend on the UI and memory class; the saved import has a separate 4K cap.
     static int importLimit(Context context){return screenLimit(context,memoryEdge(context));}
+    static boolean staticWeatherLowMemory(Context context){
+        android.app.ActivityManager manager=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+        return Build.VERSION.SDK_INT<21||manager==null||UiCompat.lowRam(manager)||manager.getMemoryClass()<96;
+    }
+    static int staticWeatherEdge(android.app.Activity activity){
+        int edge=staticWeatherLowMemory(activity)?1280:memoryEdge(activity);
+        int limit=screenLimit(activity,edge);
+        if(Build.VERSION.SDK_INT>=23){
+            android.view.Display.Mode mode=activity.getWindowManager().getDefaultDisplay().getMode();
+            if(mode!=null)limit=Math.min(edge,Math.max(mode.getPhysicalWidth(),mode.getPhysicalHeight()));
+        }
+        return limit;
+    }
+    static Bitmap staticWeather(File file,int limit)throws IOException{
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inPreferredConfig=Bitmap.Config.RGB_565;
+        options.inMutable=true;
+        options.inScaled=false;
+        options.inSampleSize=1;
+        while(3840/options.inSampleSize>limit)options.inSampleSize*=2;
+        Bitmap decoded=BitmapFactory.decodeFile(file.getPath(),options);
+        if(decoded==null)throw new IOException("静态天气图片无法解码");
+        return decoded;
+    }
     private static int screenLimit(Context context,int memoryEdge){
         android.util.DisplayMetrics screen=context.getResources().getDisplayMetrics();
         return Math.max(1,Math.min(memoryEdge,Math.max(screen.widthPixels,screen.heightPixels)));

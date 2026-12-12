@@ -138,7 +138,9 @@ public final class HomeToolsActivity extends ManagementUi implements HomeQuickCo
     }
     private String currentWallpaperBackdropKey(){
         WallpaperStore store=WallpaperStore.get(this);WallpaperCatalog state=store.snapshot();
-        if(state.weather&&home.quiet.components.ComponentRepository.get(this).isReady("weather")){
+        String staticKey=HomeActivity.staticWeatherPreviewKey();
+        if(state.weather&&!staticKey.isEmpty())return "static-weather:"+staticKey;
+        if(state.weather&&WeatherWallpaperMode.gpuReady(this)){
             WeatherData data=new WeatherStore(this).cached(chinese());
             return "weather:"+state.weatherDayNight+":"+new WeatherStore(this).key(chinese())+":"+(data==null?0:data.fetchedAt)+":"+state.weatherDayNight+":"+(data!=null&&data.usable(System.currentTimeMillis()));
         }

@@ -126,7 +126,7 @@ final class ScreensaverController {
     private void prepareBackground(WallpaperCatalog catalog,Runnable prepared){
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
         if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared);
-        else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WallpaperGpuSupport.available(activity),
+        else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WeatherWallpaperMode.ready(activity),
             catalog.weatherDayNight,videoVolume(catalog),prepared);
     }
     private int videoVolume(WallpaperCatalog catalog){

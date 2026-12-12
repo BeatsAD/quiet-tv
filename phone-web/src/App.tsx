@@ -14,7 +14,7 @@ import { useOperationFeedback } from './OperationFeedback';
 import { taskNotice } from './operationResults';
 import { DesktopSwitch, DesktopManagementStatus } from './DesktopSwitch';
 import { TopShelfSupport } from './TopShelfSupport';
-import { WeatherComponentRow, WeatherComponent, OpenAssistant, weatherComponent } from './Components';
+import { StaticWeatherDownload, WeatherComponentRow, WeatherComponent, OpenAssistant, weatherComponent, preferredWeatherComponent, weatherComponentTitle, weatherComponents } from './Components';
 import { IconLibrary } from './IconLibrary';
 import { desktopIconShape, type IconCatalog } from './IconLibraryPicker';
 import { MediaRename } from './MediaRename';
@@ -70,7 +70,7 @@ const BUILTIN_WALLPAPER='yosemite-valley';
 type Theme='system'|'light'|'dark';
 const themeLabels:Record<Theme,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 const shortForms=new Set(['text']);
-const confirmViews=new Set(['quick-reset','tool-confirm','app-confirm','remove-media']);
+const confirmViews=new Set(['static-weather','quick-reset','tool-confirm','app-confirm','remove-media']);
 const syncLabels={synced:'已同步',saving:'正在保存',checking:'结果未确认',offline:'正在重连',failed:'保存未完成',conflict:'设置有冲突',ended:'连接已结束'};
 export function App(){
   const feedback=useOperationFeedback();
@@ -402,14 +402,16 @@ export function App(){
     const childSetting=field.domain==='child'||field.domain==='quiz';
     if(childSetting&&!client.childManaging)return false;
     if(key==='wallMode'){
-      if(returnAfterSave&&client.value(key)===value){close();return true;}
-      if(value==='weather'&&!weatherComponent(client).ready){
-        const component:View={kind:'weather-component',title:'动态天气壁纸组件'};
+      const id=preferredWeatherComponent(client);
+      if(value==='weather'&&!weatherComponent(client,id).ready&&!weatherComponent(client,'weather-static').ready){
+        const component:View=id==='weather-static'?{kind:'static-weather',title:'下载静态天气壁纸？'}:
+          {kind:'weather-component',id,title:weatherComponentTitle(id)};
         const current=nav.current;
         if(returnAfterSave)navigate(current.tab,[...current.trail.slice(0,-1),component],true);
         else open(component,true);
         return false;
       }
+      if(returnAfterSave&&client.value(key)===value){close();return true;}
     }
     if(returnAfterSave){
       const epoch=viewEpoch.current;
@@ -962,13 +964,18 @@ export function App(){
         disabled={busy||!!field.disabledReason||view.id==='wallMode'&&!canWrite} hint={field.disabledReason}
         onChange={value=>void selectValue(view.id!,value,true)}/>;
     }
-    case 'weather-component':return <WeatherComponent client={client} disabled={busy||!canWrite}
-      actionsHost={pageActionsHost} run={action=>perform('components',action,'weather')}/>;
+    case 'weather-component':{
+      const id=view.id==='weather-static'?'weather-static':'weather';
+      return <WeatherComponent key={id} client={client} id={id} disabled={busy||!canWrite}
+        actionsHost={pageActionsHost} offerStatic={()=>open({kind:'static-weather',title:'下载静态天气壁纸？'},true)}
+        run={action=>perform('components',action,id)}/>;
+    }
     case 'remote-assistant':return <OpenAssistant/>;
     case 'wallpaper':return <>
       <Group>
         {metadata?.fields.wallMode?.options&&controls(['wallMode'])}
-        <WeatherComponentRow client={client} onClick={()=>open({kind:'weather-component',title:'动态天气壁纸组件'},true)}/>
+        {weatherComponents.map(id=><WeatherComponentRow key={id} client={client} id={id}
+          onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)},true)}/>)}
         {['fixed','rotation'].includes(String(v.wallMode))&&<Row title="选择壁纸" icon="ImageIcon"
           value={metadata?.wallpapers.find(item=>item.id===v.wallpaper)?.name} navigate
           onClick={()=>open({kind:'media',title:'壁纸素材'},true)}/>}
@@ -990,7 +997,7 @@ export function App(){
       {v.wallMode==='weather'&&<Group>
         <WeatherSummary client={client}/>
         {inlineControls(['dayNight'])}
-        {controls(['weatherQuality'])}
+        {preferredWeatherComponent(client)==='weather'&&weatherComponent(client,'weather').ready&&controls(['weatherQuality'])}
         <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
           navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},true)}/>
         <Row title="来源与服务" icon="LayersIcon" navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},true)}/>
@@ -1242,6 +1249,8 @@ export function App(){
     const returnToPage=()=>{if(viewEpoch.current===epoch)back();};
     const blocked=!canWrite||!!upload;
     const detail=error&&<p className="form-error" role="alert">{error}</p>;
+    if(item.kind==='static-weather')return <StaticWeatherDownload client={client} busy={busy} disabled={blocked}
+      onClose={back} error={error} run={action=>perform('components',action,'weather-static')}/>;
     if(item.kind==='app-confirm'&&appConfirmation){
       const {app,action}=appConfirmation;
       return <AppActionConfirmation request={appConfirmation} current={allApps.find(target=>target.id===app.id)}

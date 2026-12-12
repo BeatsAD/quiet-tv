@@ -99,6 +99,15 @@ final class HomeHeaderView extends FrameLayout {
         quote=new DailyQuoteView(context,unit,false);
         avatar.changed=this::apply;apply();
     }
+    private boolean brightWallpaper;
+    void wallpaperContrast(float luminance){
+        boolean bright=luminance>=.62f;
+        if(bright==brightWallpaper)return;
+        brightWallpaper=bright;
+        for(TextView text:new TextView[]{greeting,weather,date,lunarDate})
+            text.setShadowLayer((bright?4f:2.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
+        clock.setShadowLayer((bright?5f:3.25f)*unit,0,unit,bright?0xff000000:UiPalette.INK);
+    }
     boolean hasTopShelf(){return shelfCaption.getVisibility()==VISIBLE;}
     void topShelf(TopShelfContent.Card card){
         if(card==null&&!hasTopShelf())return;
