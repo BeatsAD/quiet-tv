@@ -21,7 +21,7 @@ final class WeatherSettingsPanel extends ManagementPanel {
     private String focusTag;
     private final boolean general;
     private final Runnable backupChanged=this::refreshBackup;
-    private final Runnable guardChanged=this::refreshGuard;
+    private final Runnable guardChanged=()->{refreshGuard();if(timerSheet!=null)timerSheet.refresh();};
     private final ManagementAdb.Listener adbChanged=()->{refreshAdb();refreshBootAds();if(timerSheet!=null)timerSheet.refresh();};
     WeatherSettingsPanel(AppManagementActivity activity,boolean general){super(activity);this.general=general;systemSettingsTrial=new SystemSettingsTrial(activity);networkSettingsTrial=new SystemSettingsTrial(activity,android.provider.Settings.ACTION_WIFI_SETTINGS);}
     @Override public void onCreate(Bundle state){

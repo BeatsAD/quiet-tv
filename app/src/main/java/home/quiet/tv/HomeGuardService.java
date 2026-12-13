@@ -433,7 +433,7 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         }
     };
     @Override protected void onServiceConnected(){
-        super.onServiceConnected();DiagnosticLog.info("home_guard.service","connected");instance=this;state=new HomeGuardState(this);allowStock=state.originalVisit();HomeGuardForceStopDetector.recordConnected(state);
+        super.onServiceConnected();DiagnosticLog.info("home_guard.service","connected");setConnected(true);state=new HomeGuardState(this);allowStock=state.originalVisit();HomeGuardForceStopDetector.recordConnected(state);
         BootAppLifecycle.observe(this);HomeGuardAdb.watch(this);
         state.preferences.registerOnSharedPreferenceChangeListener(this);
         if(!registered){IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_USER_PRESENT);filter.addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
@@ -448,7 +448,20 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         if(state.patchwallRecovery())scheduleRecovery("服务恢复后原桌面复查");
         else if(SystemClock.elapsedRealtime()<HomeGuardPolicy.BOOT_WINDOW_MS || HomeGuardRecovery.unknownAllowed(this))schedule("服务连接");
     }
+    private void setConnected(boolean connected){
+        if(!connected && instance!=this)return;
+        instance=connected?this:null;
+        DesktopSwitch.guardConnectionChanged();
+    }
     static boolean connected(){return instance!=null;}
+    @androidx.annotation.ChecksSdkIntAtLeast(api=28)
+    static boolean supportsStandby(){return !BuildConfig.LEGACY_19 && Build.VERSION.SDK_INT>=28;}
+    static boolean requestStandby(){
+        HomeGuardService service=instance;
+        if(service==null || !supportsStandby())return false;
+        try{return service.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);}
+        catch(RuntimeException unavailable){return false;}
+    }
     static void dreamChanged(){HomeGuardService service=instance;if(service!=null){service.stopBootSource("dream_changed");service.cancel();service.policy.ignoreUsageThrough(System.currentTimeMillis());service.updateKeyFilter();service.refreshUsageWatch();}}
     static boolean keyFiltering(){HomeGuardService service=instance;return service!=null && service.keyFiltering;}
     static String keyFilterReason(){return instance==null?"service_disconnected":instance.keyFilterReason;}
@@ -563,14 +576,14 @@ public final class HomeGuardService extends AccessibilityService implements Shar
         if(instance==this)HomeGuardRecovery.cancelRetry();
         handler.removeCallbacks(remoteKeysExpiry);if(inputDevices!=null)inputDevices.stop();homeKeys.reset();
         DiagnosticLog.info("home_guard.service","unbound");
-        cancel();cancelRecoveryChecks();handler.removeCallbacks(usageCheck);if(instance==this)instance=null;
+        cancel();cancelRecoveryChecks();handler.removeCallbacks(usageCheck);setConnected(false);
         if(state!=null && state.enabled())state.status("无障碍已断开，等待系统恢复");
         return super.onUnbind(intent);
     }
     @Override public void onDestroy(){
         if(instance==this)HomeGuardRecovery.cancelRetry();
         handler.removeCallbacks(remoteKeysExpiry);if(inputDevices!=null)inputDevices.stop();homeKeys.reset();
-        cancel();cancelRecoveryChecks();handler.removeCallbacks(usageCheck);if(instance==this)instance=null;
+        cancel();cancelRecoveryChecks();handler.removeCallbacks(usageCheck);setConnected(false);
         if(state!=null)state.preferences.unregisterOnSharedPreferenceChangeListener(this);
         if(registered){unregisterReceiver(lifecycle);unregisterReceiver(packageChanges);}super.onDestroy();
     }

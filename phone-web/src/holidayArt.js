@@ -1,5 +1,5 @@
 // Geometry follows the television's HolidayTheme timeline. Both paths decode the same files.
-const W=1280,H=720;
+const W=1280;
 const asset=name=>'assets/holiday-'+name+'.webp';
 export const themes=[
   {id:"spring",name:"春节",title:"新春快乐",wish:"迎春接福　万事如意",titlePos:[794,336],still:4.98,metal:['#fff6c6','#f7a545','#b8381b'],images:["crackers","envelopes"]},
@@ -21,7 +21,9 @@ export const themes=[
 export function icon(theme){return asset(theme.images[theme.id==='lantern'?1:0]);}
 
 // Keep the still and sheet independent. Only the selected theme is decoded for playback.
-export function showGreeting(canvas,id,title,wish,simple,play,bar){
+export function showGreeting(canvas,id,title,wish,simple,play,bar,placement){
+  const H=W*canvas.height/canvas.width;
+  const layout={x:placement.x*W,y:placement.y*H,scale:placement.scale*W};
   const ctx=canvas.getContext('2d');
   if(!ctx)return ()=>{};
   const selected=themes.findIndex(item=>item.id===id);
@@ -82,9 +84,11 @@ export function showGreeting(canvas,id,title,wish,simple,play,bar){
   }
   function wash(top,bottom,amount=1){
     alpha(amount,()=>{
-      const g=ctx.createLinearGradient(0,0,0,H);
+      // The tint covers the entire desktop, independent of the space between the clock and Dock.
+      ctx.resetTransform();
+      const g=ctx.createLinearGradient(0,0,0,canvas.height);
       g.addColorStop(0,top);g.addColorStop(.46,'transparent');g.addColorStop(1,bottom);
-      ctx.fillStyle=g;ctx.fillRect(-220,-220,W+440,H+440);
+      ctx.fillStyle=g;ctx.fillRect(0,0,canvas.width,canvas.height);
     });
   }
   function flares(time,x,y,at,r,colors,seed){
@@ -125,17 +129,20 @@ export function showGreeting(canvas,id,title,wish,simple,play,bar){
     }
   }
   function water(time){
+    // Keep the waterline anchored to the boat, but extend the waves to both screen edges.
+    const left=640-layout.x/layout.scale,right=left+W/layout.scale;
+    const bottom=352+(H-layout.y)/layout.scale;
     alpha(rise(time,0,.85),()=>{
       const tide=ctx.createLinearGradient(0,390,0,680);
       tide.addColorStop(0,'#017f8b00');tide.addColorStop(.65,'#08696db3');tide.addColorStop(1,'#053b48d9');
-      ctx.fillStyle=tide;ctx.fillRect(-200,350,W+400,600);
+      ctx.fillStyle=tide;ctx.fillRect(left,350,right-left,bottom-350);
     });
     for(let i=0;i<5;i++){
       const y=431+i*29,off=time*(.9+i*.2);
       ctx.beginPath();
-      for(let x=-190;x<W+200;x+=14){
+      for(let x=left;x<right+14;x+=14){
         const py=y+wind(x*.012-off)*10+wind(x*.025-off*1.7)*4;
-        if(x===-190)ctx.moveTo(x,py);else ctx.lineTo(x,py);
+        if(x===left)ctx.moveTo(x,py);else ctx.lineTo(x,py);
       }
       ctx.strokeStyle=['#9ce6df7a','#40bbcca0','#d5fcf18b','#4eaba86b','#2df1cc38'][i];
       ctx.lineWidth=1+i*.38;ctx.stroke();
@@ -725,22 +732,8 @@ export function showGreeting(canvas,id,title,wish,simple,play,bar){
       else{renderers[selected](sec);greeting(scene,sec);}
     });
   }
-  const layout={};
-  const parent=canvas.parentElement;
-  function measure(){
-    const info=parent.querySelector('.tv-information'),dock=parent.querySelector('.tv-app-title,.tv-dock');
-    const unit=H/Math.max(1,parent.clientHeight);
-    const top=info?Math.max(88,(info.offsetTop+info.offsetHeight)*unit+5):88;
-    const bottom=dock?dock.offsetTop*unit-8:H-24;
-    const narrow=bottom-top<197;
-    layout.x=narrow?(info?.querySelector('.tv-forecast')?1014:266):640;
-    layout.y=narrow?Math.max(160,(90+bottom)/2):(top+bottom)/2;
-    layout.scale=narrow?Math.min(.4,Math.max(.24,(bottom-90)/520)):Math.min(.81,(bottom-top)/510);
-  }
-  let observer;
   function begin(){
     if(disposed)return;
-    measure();
     const start=performance.now();
     function frame(now){
       if(disposed)return;
@@ -749,11 +742,7 @@ export function showGreeting(canvas,id,title,wish,simple,play,bar){
       if(play&&elapsed<9)raf=requestAnimationFrame(frame);
     }
     frame(start);
-    observer=new ResizeObserver(()=>{measure();if(!play)paint(scene.still);});
-    observer.observe(parent);
-    const info=parent.querySelector('.tv-information');
-    if(info)observer.observe(info);
   }
   Promise.all(ready).then(begin,()=>{simple=true;begin();});
-  return ()=>{disposed=true;cancelAnimationFrame(raf);observer?.disconnect();};
+  return ()=>{disposed=true;cancelAnimationFrame(raf);};
 }

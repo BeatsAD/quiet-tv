@@ -24,6 +24,13 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         ManagementAdb manager = ManagementAdb.existing();
         return manager != null && !manager.paused() && manager.adb.connected();
     }
+    static boolean guardStandbyAvailable() {
+        return HomeGuardService.supportsStandby() && HomeGuardService.connected();
+    }
+    static String standbyRequirement(boolean zh) {
+        if (!HomeGuardService.supportsStandby()) return zh ? "请先在电视上连接本机 ADB" : "Connect local ADB on the TV first";
+        return zh ? "请开启桌面守护无障碍服务或连接本机 ADB" : "Enable Home Guard accessibility or connect local ADB";
+    }
     static Boolean shutdownAvailable() {
         return available() ? ManagementAdb.existing().shutdownAvailable() : Boolean.FALSE;
     }
@@ -44,7 +51,9 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
     static JSONObject state(Context c) throws JSONException {
         PowerTimer timer = read(c);
         Boolean shutdown = shutdownAvailable();
-        return new JSONObject().put("timerAvailable", available()).put("clipboardAvailable", true)
+        boolean adb = available();
+        return new JSONObject().put("adbAvailable", adb).put("timerAvailable", adb || guardStandbyAvailable())
+            .put("standbyRequirement", standbyRequirement(true)).put("clipboardAvailable", true)
             .put("shutdownAvailable", Boolean.TRUE.equals(shutdown)).put("checkingShutdown", shutdown == null)
             .put("sleepAt", timer.once).put("dailySleepMinute", timer.daily).put("sleepMinutes", timer.delay)
             .put("onceShutdown", timer.onceShutdown).put("dailyShutdown", timer.dailyShutdown)
@@ -60,7 +69,8 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         PowerTimer current = read(c);
         if (expected >= 0 && current.revision != expected) throw new PhoneSettingsServer.Rejected("定时已变化，请重新打开设置");
         boolean cancel = minutes == (daily ? -1 : 0);
-        if (!cancel && !available()) throw new PhoneSettingsServer.Rejected("请先在电视上连接本机 ADB");
+        if (!cancel && !available() && (shutdown || !guardStandbyAvailable()))
+            throw new PhoneSettingsServer.Rejected(shutdown ? "关机需连接本机 ADB" : standbyRequirement(true));
         if (!cancel && shutdown && !Boolean.TRUE.equals(shutdownAvailable()))
             throw new PhoneSettingsServer.Rejected("当前电视无法确认支持彻底关机");
         SharedPreferences.Editor edit = prefs(c).edit().putString("result", "").putLong("revision", current.revision + 1);
@@ -124,10 +134,19 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
             return new JSONObject().put("message", message);
         } catch (JSONException error) { throw new IOException(error); }
     }
-    private static void standby(Context c, AdbController adb) throws Exception {
+    private static boolean interactive(Context c) {
         PowerManager pm = (PowerManager)c.getSystemService(Context.POWER_SERVICE);
-        boolean on = Build.VERSION.SDK_INT >= 20 ? pm.isInteractive() : pm.isScreenOn();
-        if (on) adb.shell(Build.VERSION.SDK_INT >= 20 ? "input keyevent 223" : "input keyevent 26");
+        return Build.VERSION.SDK_INT >= 20 ? pm.isInteractive() : pm.isScreenOn();
+    }
+    private static boolean standbyWithGuard(Context c) throws InterruptedException {
+        if (!interactive(c)) return true;
+        if (!HomeGuardService.requestStandby()) return false;
+        // Some TVs acknowledge a lock request but stay awake. Allow the transition before trying ADB.
+        if (interactive(c)) Thread.sleep(800);
+        return !interactive(c);
+    }
+    private static void standby(Context c, AdbController adb) throws Exception {
+        if (interactive(c)) adb.shell(Build.VERSION.SDK_INT >= 20 ? "input keyevent 223" : "input keyevent 26");
     }
     private static PendingIntent alarm(Context c, long at) {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
@@ -184,10 +203,18 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
         }
         PendingResult pending = goAsync();
         new Thread(() -> {
-            String result = "本机 ADB 不可用，本次定时未完成";
-            AdbController adb = new AdbController(c, ignored -> {});
-            ScheduledExecutorService deadline = Executors.newSingleThreadScheduledExecutor();
+            String result = !shutdown && HomeGuardService.supportsStandby()
+                    ? "待机未完成，请检查无障碍服务或本机 ADB" : "本机 ADB 不可用，本次定时未完成";
+            AdbController adb = null;
+            ScheduledExecutorService deadline = null;
             try {
+                if (prefs(c).getLong("revision", 0) != revision) return;
+                if (!shutdown && standbyWithGuard(c)) {
+                    result = "电视已息屏";
+                    return;
+                }
+                adb = new AdbController(c, ignored -> {});
+                deadline = Executors.newSingleThreadScheduledExecutor();
                 deadline.schedule(adb::close, 7, TimeUnit.SECONDS);
                 SharedPreferences management = c.getSharedPreferences("adb", 0);
                 if (!management.getBoolean("managementPaused", false)) {
@@ -210,8 +237,8 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
                 }
             } catch (Exception ignored) { /* Preserve the last confirmed stage. */ }
             finally {
-                adb.close();
-                deadline.shutdownNow();
+                if (adb != null) adb.close();
+                if (deadline != null) deadline.shutdownNow();
                 synchronized (PhonePowerReceiver.class) {
                     if (prefs(c).getLong("revision", 0) == revision) prefs(c).edit().putString("result", result).apply();
                 }

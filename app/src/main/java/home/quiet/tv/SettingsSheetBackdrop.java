@@ -189,9 +189,13 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
             if(liquidPanel&&page==null){
                 int version=++generation;
                 Bitmap snapshot=captured;
+                // The quick panel needs its own bevel, while settings sheets sample the diffused image.
+                if(glass==null)glass=QuickControlGlass.settings(null);
+                QuickControlGlass target=glass;
+                boolean refract=refractingSample;
                 filter.execute(()->{
                     if(version!=generation){snapshot.recycle();return;}
-                    QuickControlGlass.Prepared preparedData=QuickControlGlass.prepare(snapshot,refractingSample,160,true,false);
+                    QuickControlGlass.Prepared preparedData=target.prepare(snapshot,refract);
                     main.post(()->{
                         if(version!=generation||panel.getWindowToken()==null){
                             if(preparedData.sharp!=null)preparedData.sharp.recycle();
@@ -200,8 +204,7 @@ final class SettingsSheetBackdrop extends Drawable implements GlassStyle.Listene
                             return;
                         }
                         Bitmap previous=image;shaderImage=null;imageShader=null;paint.setShader(null);image=preparedData.sharp;
-                        if(glass==null)glass=QuickControlGlass.settings(null);
-                        glass.applyPrepared(preparedData);
+                        target.applyPrepared(preparedData);
                         if(previous!=null&&previous!=image)previous.recycle();
                         prepared=true;
                         invalidateSelf();

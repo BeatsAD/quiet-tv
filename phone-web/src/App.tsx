@@ -1,4 +1,4 @@
-import { HolidayEntry, HolidayLayer, HolidayPreview, HolidayBuiltins, MyHolidays, HolidayEditor, type HolidayState } from './HolidaySettings';
+import { HolidayEntry, HolidayDesktop, HolidayPreview, HolidayBuiltins, MyHolidays, HolidayEditor, type HolidayState } from './HolidaySettings';
 import { MediaRotation } from './MediaRotation';
 import { AppFolderSettings, folderState } from './AppFolderSettings';
 import { isPage, lastPage, readSettingsHistory, viewKey, writeSettingsHistory, type View } from './settingsNavigation';
@@ -1443,10 +1443,11 @@ export function App(){
         </div>}
       </div>
       {previewOnPage&&<ResourceImageRefresh.Provider value={desktopPreviewVersion}>
-        {saverPreviewOnPage?<SaverPreview client={client} suspended={!!upload}/>:<Preview client={client} page={page} suspended={!!upload}>
-          {holidayExpanded&&desktopCategory==='home'&&page!=='second'&&holidayState?.next&&
-            <HolidayLayer theme={holidayState.next.theme} title={holidayState.next.title} wish={holidayState.next.wish} simple={holidayState.simple}/>}
-        </Preview>}
+        {saverPreviewOnPage?<SaverPreview client={client} suspended={!!upload}/>:
+          holidayExpanded&&desktopCategory==='home'&&page!=='second'&&holidayState?
+            <HolidayDesktop key={desktopPreviewVersion} client={client} theme={holidayState.next?.theme}
+              title={holidayState.next?.title} wish={holidayState.next?.wish} simple={holidayState.simple}/>:
+            <Preview client={client} page={page} suspended={!!upload}/>}
       </ResourceImageRefresh.Provider>}
       {showDesktopTabs&&<div className="desktop-category-tabs">
         <div className="desktop-category-track" role="tablist" aria-label="桌面显示分组">

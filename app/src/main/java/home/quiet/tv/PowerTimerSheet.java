@@ -15,7 +15,8 @@ final class PowerTimerSheet {
     private final ManagementUi.Sheet sheet;
     private final boolean zh;
     private final Button close, single, repeat, standby, off, cancel, apply;
-    private final LinearLayout countdown, clock, hour, minute;
+    private final LinearLayout hour, minute;
+    private final TextView timeLabel, hourUnit, minuteUnit;
     private final TextView status, hint, precision, summary, result;
     private PowerTimer saved;
     private boolean daily, shutdown;
@@ -39,12 +40,15 @@ final class PowerTimerSheet {
         divider();
         ui.gap(sheet.body, 12);
 
-        countdown = stepper(sheet.body, ui.tr("倒计时", "Countdown"), 0);
-        clock = line(50);
-        clock.addView(ui.label(ui.tr("执行时间", "Time"), 14), new LinearLayout.LayoutParams(0, -1, 1));
-        hour = stepper(clock, null, 1);
-        clock.addView(ui.label(" : ", 15));
-        minute = stepper(clock, null, 2);
+        LinearLayout clock = line(50);
+        timeLabel = ui.label("", 14);
+        clock.addView(timeLabel, new LinearLayout.LayoutParams(0, -1, 1));
+        hour = stepper(clock, true);
+        hourUnit = ui.label("", 14);
+        clock.addView(hourUnit);
+        minute = stepper(clock, false);
+        minuteUnit = ui.label(ui.tr(" 分钟", " min"), 14);
+        clock.addView(minuteUnit);
         LinearLayout action = line(54);
         action.addView(ui.label(ui.tr("到时执行", "Action"), 14), new LinearLayout.LayoutParams(0, -1, 1));
         standby = choice(action, false);
@@ -64,7 +68,7 @@ final class PowerTimerSheet {
         sheet.actions.getLayoutParams().height = ui.px(40);
         apply.setPadding(ui.px(18), 0, ui.px(18), 0);
         apply.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(14));
-        for (View v : new View[]{close, single, repeat, countdown, hour, minute, standby, off, cancel, apply})
+        for (View v : new View[]{close, single, repeat, hour, minute, standby, off, cancel, apply})
             v.setOnKeyListener(this::key);
         sheet.dialog.setOnDismissListener(dialog -> {
             summary.removeCallbacks(tick);
@@ -73,7 +77,7 @@ final class PowerTimerSheet {
         });
         saved = PhonePowerReceiver.read(ui);
         select(saved.isDaily());
-        sheet.show(first());
+        sheet.show(hour);
     }
 
     private LinearLayout line(int height) {
@@ -98,7 +102,7 @@ final class PowerTimerSheet {
         String name = repeating ? ui.tr("每日定时", "Daily") : ui.tr("单次定时", "Once");
         SettingsTabBar.Tab b = ui.settingsTab(row, name, () -> {
             if (daily != repeating) select(repeating);
-            first().requestFocusFromTouch();
+            hour.requestFocusFromTouch();
         });
         b.underlineSelection();
         b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, ui.px(14));
@@ -118,21 +122,15 @@ final class PowerTimerSheet {
         return b;
     }
     // Each field is one D-pad stop. The chevrons also accept direct taps.
-    private LinearLayout stepper(LinearLayout parent, String title, int part) {
+    private LinearLayout stepper(LinearLayout parent, boolean hours) {
         LinearLayout row = ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(ui.px(title == null ? 1 : 10), 0, ui.px(3), 0);
+        row.setPadding(ui.px(1), 0, ui.px(3), 0);
         ui.focusable(row, 9);
         row.setFocusableInTouchMode(true);
         row.setOnClickListener(v -> move(v, 1));
         SettingsTouchClick.attach(row);
-        parent.addView(row, title == null ? -2 : -1, ui.px(title == null ? 44 : 50));
-        if (title != null) {
-            TextView name = ui.label(title, 14);
-            name.setDuplicateParentStateEnabled(true);
-            name.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));
-            row.addView(name, new LinearLayout.LayoutParams(0, -1, 1));
-        }
+        parent.addView(row, -2, ui.px(44));
         for (int d = -1; d <= 1; d++) {
             final int direction = d;
             TextView text = ui.label(d == 0 ? "" : d < 0 ? "‹" : "›", d == 0 ? 15 : 21);
@@ -140,20 +138,16 @@ final class PowerTimerSheet {
             text.setDuplicateParentStateEnabled(true);
             text.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));
             if (direction != 0) {
-                text.setOnClickListener(v -> { row.requestFocusFromTouch(); adjust(part, direction); });
+                text.setOnClickListener(v -> { row.requestFocusFromTouch(); adjust(hours, direction); });
                 text.setFocusable(false);
                 text.setContentDescription(direction < 0 ? ui.tr("减少", "Decrease") : ui.tr("增加", "Increase"));
             }
-            row.addView(text, ui.px(d == 0 ? (part == 0 ? 87 : 30) : 27), -1);
+            row.addView(text, ui.px(d == 0 ? 30 : 27), -1);
         }
         return row;
     }
-    private void adjust(int part, int delta) {
-        if (part == 0) {
-            int[] choices = {15, 30, 60};
-            int index = minutes == 15 ? 0 : minutes == 30 ? 1 : 2;
-            minutes = choices[(index + delta + 3) % 3];
-        } else if (part == 1) minutes = (minutes / 60 + delta + 24) % 24 * 60 + minutes % 60;
+    private void adjust(boolean hours, int delta) {
+        if (hours) minutes = (minutes / 60 + delta + 24) % 24 * 60 + minutes % 60;
         else minutes = minutes / 60 * 60 + (minutes % 60 + delta + 60) % 60;
         render();
     }
@@ -164,11 +158,9 @@ final class PowerTimerSheet {
         shutdown = saved.action(daily);
         render();
     }
-    private View first() { return daily ? hour : countdown; }
     private View selectedAction() { return shutdown && off.isEnabled() ? off : standby; }
     private void move(View from, int delta) {
-        View[] path = daily ? new View[]{close, repeat, hour, minute, selectedAction(), apply}
-                : new View[]{close, single, countdown, selectedAction(), apply};
+        View[] path = {close, daily ? repeat : single, hour, minute, selectedAction(), apply};
         if (from == cancel) from = apply;
         if (from == standby || from == off) from = selectedAction();
         for (int i = 0; i < path.length; i++) if (path[i] == from) {
@@ -189,7 +181,7 @@ final class PowerTimerSheet {
         else if (from == single || from == repeat) {
             if (daily != (delta > 0)) select(delta > 0);
             (daily ? repeat : single).requestFocus();
-        } else if (from == countdown || from == hour || from == minute) adjust(from == countdown ? 0 : from == hour ? 1 : 2, delta);
+        } else if (from == hour || from == minute) adjust(from == hour, delta);
         else if (from == standby || from == off) {
             if (delta < 0 || off.isEnabled()) {
                 shutdown = delta > 0;
@@ -210,30 +202,27 @@ final class PowerTimerSheet {
     private final Runnable tick = this::refresh;
     private void render() {
         boolean enabled = saved.enabled(daily);
-        boolean available = PhonePowerReceiver.available();
+        boolean adb = PhonePowerReceiver.available();
+        boolean available = adb || PhonePowerReceiver.guardStandbyAvailable();
         Boolean support = PhonePowerReceiver.shutdownAvailable();
         boolean supported = Boolean.TRUE.equals(support);
         single.setSelected(!daily);
         repeat.setSelected(daily);
         status.setText(!enabled ? ui.tr("未开启", "Off") : changed() ? ui.tr("修改中", "Editing") : ui.tr("已开启", "On"));
-        countdown.setVisibility(daily ? View.GONE : View.VISIBLE);
-        clock.setVisibility(daily ? View.VISIBLE : View.GONE);
-        if (daily) {
-            ((TextView)hour.getChildAt(1)).setText(String.format(Locale.US, "%02d", minutes / 60));
-            ((TextView)minute.getChildAt(1)).setText(String.format(Locale.US, "%02d", minutes % 60));
-            hour.setContentDescription(String.format(Locale.US, ui.tr("%d 时", "Hour %d"), minutes / 60));
-            minute.setContentDescription(String.format(Locale.US, ui.tr("%d 分", "Minute %d"), minutes % 60));
-        } else {
-            String value = String.format(Locale.US, ui.tr("%d 分钟", "%d min"), minutes);
-            ((TextView)countdown.getChildAt(2)).setText(value);
-            countdown.setContentDescription(ui.tr("倒计时 ", "Countdown ") + value);
-        }
+        timeLabel.setText(daily ? ui.tr("执行时间", "Time") : ui.tr("倒计时", "Countdown"));
+        hourUnit.setText(daily ? " : " : ui.tr(" 小时 ", " h "));
+        minuteUnit.setVisibility(daily ? View.GONE : View.VISIBLE);
+        ((TextView)hour.getChildAt(1)).setText(String.format(Locale.US, "%02d", minutes / 60));
+        ((TextView)minute.getChildAt(1)).setText(String.format(Locale.US, "%02d", minutes % 60));
+        hour.setContentDescription(String.format(Locale.US, ui.tr("%d 时", "Hour %d"), minutes / 60));
+        minute.setContentDescription(String.format(Locale.US, ui.tr("%d 分", "Minute %d"), minutes % 60));
         standby.setSelected(!shutdown);
         off.setSelected(shutdown);
         off.setEnabled(supported);
         standby.setText(SettingsSelectionMark.label(PowerTimer.label(false, zh), !shutdown, ui.unit));
         off.setText(SettingsSelectionMark.label(PowerTimer.label(true, zh), shutdown, ui.unit));
-        hint.setText(!available ? ui.tr("请先在「ADB 管理」连接本机", "Connect local ADB in ADB management first")
+        hint.setText(!available ? PhonePowerReceiver.standbyRequirement(zh)
+                : !adb ? ui.tr("待机可用，关机需连接本机 ADB", "Standby available. Shutdown requires local ADB.")
                 : support == null ? ui.tr("正在检查关机支持情况", "Checking shutdown support")
                 : !supported ? ui.tr("无法确认支持彻底关机，仅可设置待机", "Shutdown unavailable. Only standby can be scheduled.")
                 : shutdown ? ui.tr("彻底关机后，下次使用需重新开机", "After shutdown, power on the TV to use it again.")
@@ -244,11 +233,13 @@ final class PowerTimerSheet {
         long now = System.currentTimeMillis();
         String when = daily ? ui.tr("每天 ", "Daily ") + PowerTimer.clock(minutes) : PowerTimer.when(saved.deadline(minutes, now), zh);
         String format = enabled && !changed() ? "%s  %s" : ui.tr("预计%s  %s", "%s  %s");
-        summary.setText(String.format(Locale.US, format, when, PowerTimer.label(shutdown, zh)));
+        boolean valid = daily || minutes > 0;
+        summary.setText(valid ? String.format(Locale.US, format, when, PowerTimer.label(shutdown, zh))
+                : ui.tr("倒计时至少为 1 分钟", "Set at least 1 minute"));
         cancel.setVisibility(enabled ? View.VISIBLE : View.GONE);
         cancel.setText(daily ? ui.tr("关闭每日定时", "Turn off") : ui.tr("取消本次定时", "Cancel timer"));
         apply.setText(!enabled ? ui.tr("开启定时", "Start timer") : changed() ? ui.tr("保存修改", "Save") : ui.tr("完成", "Done"));
-        apply.setEnabled(enabled && !changed() || available && (!shutdown || supported));
+        apply.setEnabled(valid && (enabled && !changed() || available && (!shutdown || supported)));
         summary.removeCallbacks(tick);
         summary.postDelayed(tick, 60000 - now % 60000);
     }

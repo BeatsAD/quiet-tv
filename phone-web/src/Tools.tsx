@@ -54,13 +54,13 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
   const confirm=(title:string,domain:string,field:string,value:Value,message:string)=>open({kind:'tool-confirm',title,id:domain,keys:[field],message:JSON.stringify({value,message})},true);
   if(view.id==='power'){
     const power=client.frame?.domains.power;
-    const enabled=power?.timerAvailable===true&&!busy;
+    const enabled=power?.adbAvailable===true&&!busy;
     return <>
       <Group>
         <Row title="待机" disabled={!enabled} onClick={()=>confirm('电视待机？','power','standby',true,'待机后网页连接可能中断。')}/>
         <Row title="重启" disabled={!enabled} onClick={()=>confirm('重启电视？','power','restart',true,'重启后需要重新连接电视。')}/>
       </Group>
-      {!power?.timerAvailable&&<p className="section-note">请在电视上连接本机 ADB。</p>}
+      {!power?.adbAvailable&&<p className="section-note">请在电视上连接本机 ADB。</p>}
     </>;
   }
   if(view.id==='city')return <>

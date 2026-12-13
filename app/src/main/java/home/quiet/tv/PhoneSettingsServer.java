@@ -26,6 +26,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
         default void connectionEnded(){}
         default Download previewFile(String id)throws IOException{throw new BadInput();}
         default Download previewVideo(String id)throws IOException{throw new BadInput();}
+        default byte[] holidayDesktop(HolidayScene.Placement placement)throws IOException{throw new BadInput();}
         default byte[] previewImage(String id)throws IOException{throw new BadInput();}
         default Download download(String route)throws IOException{throw new BadInput();}
         default JSONObject about(boolean runtime)throws IOException{throw new BadInput();}
@@ -166,6 +167,16 @@ final class PhoneSettingsServer extends NanoHTTPD {
             public String childManagement(){return managementToken==null?"":managementToken;}
         };
         try{
+            if(session.getMethod()==Method.GET&&route.equals("api/holiday/desktop")){
+                HolidayScene.Placement placement=new HolidayScene.Placement();
+                byte[] image;
+                try{image=backend.holidayDesktop(placement);}
+                catch(IOException unavailable){return error(Response.Status.SERVICE_UNAVAILABLE,"请让电视回到 Quiet TV 首屏后重试");}
+                if(!authorized(browser,expected))throw new Ended();
+                Response response=newFixedLengthResponse(Response.Status.OK,"image/jpeg",new ByteArrayInputStream(image),image.length);
+                response.addHeader("X-Quiet-Greeting",placement.x+","+placement.y+","+placement.scale);
+                return secure(response);
+            }
             if(session.getMethod()==Method.GET&&route.startsWith("api/preview-image/")){
                 String id=java.net.URLDecoder.decode(route.substring("api/preview-image/".length()),"UTF-8");byte[] image=backend.previewImage(id);if(!authorized(browser,expected))throw new Ended();return secure(newFixedLengthResponse(Response.Status.OK,"image/jpeg",new ByteArrayInputStream(image),image.length));
             }

@@ -33,8 +33,8 @@ final class PowerTimer {
     }
 
     static boolean valid(boolean repeating, int minutes) {
-        return repeating ? minutes >= -1 && minutes < 1440 :
-                minutes == 0 || minutes == 15 || minutes == 30 || minutes == 60;
+        // Cancellation is encoded as -1 for daily plans and 0 for countdowns.
+        return minutes >= (repeating ? -1 : 0) && minutes < 24 * 60;
     }
 
     static String clock(int minutes) {

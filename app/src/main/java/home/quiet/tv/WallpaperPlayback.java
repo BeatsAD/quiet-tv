@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class WallpaperPlayback {
     interface LocalPlayer {
         void prepare()throws IOException;
+        default boolean switchSource(Uri uri,String context,int volume,boolean paused)throws IOException{return false;}
         void setVolume(int volume);
         void setPaused(boolean paused);
         void release(Runnable completed);
@@ -21,10 +22,11 @@ final class WallpaperPlayback {
     private final Context source;
     private final Handler worker;
     private final Surface surface;
-    private final File file;
-    private final WallpaperCatalog.Entry entry;
-    private final String context;
-    private final VideoWallpaperPlayer.PlaybackEvents events;
+    private File file;
+    private WallpaperCatalog.Entry entry;
+    private String context;
+    private VideoWallpaperPlayer.PlaybackEvents events;
+    private int switchId=1;
     private final Messenger replies;
     private Messenger remote;
     private IBinder binder;
@@ -77,9 +79,12 @@ final class WallpaperPlayback {
     }
     private Uri uri(){return file!=null?Uri.fromFile(file):Uri.parse("asset:///wallpapers/"+entry.id+".mp4");}
     private void localEvent(int what,int reason,Bundle data){
+        final int eventSwitchId=switchId;
         // Codec discovery can call back on the renderer thread. Serialize with controls/release.
         worker.post(()->{
-            Message message=Message.obtain(null,what,session,reason);if(data!=null)message.setData(data);
+            Bundle payload=data!=null?new Bundle(data):new Bundle();
+            payload.putInt("switchId",eventSwitchId);
+            Message message=Message.obtain(null,what,session,reason);message.setData(payload);
             try{receive(message);}finally{message.recycle();}
         });
     }
@@ -91,7 +96,7 @@ final class WallpaperPlayback {
             Bundle data=new Bundle();data.putParcelable("surface",surface);data.putParcelable("file",input);
             data.putString("uri",uri().toString());
             data.putBoolean("reportLoop",reportLoop);
-            data.putBoolean("softwareOnly",softwareOnly);data.putInt("rotation",entry.rotation);data.putString("context",context);
+            data.putBoolean("softwareOnly",softwareOnly);data.putInt("rotation",entry.rotation);data.putString("context",context);data.putInt("switchId",switchId);
             data.putLong("offset",offset);data.putLong("length",length);data.putInt("volume",volume);data.putBoolean("paused",paused);
             opened=true;send(WallpaperService.OPEN,data);
             DiagnosticLog.info("wallpaper.video.remote",context+" phase=bound session="+session);
@@ -111,6 +116,8 @@ final class WallpaperPlayback {
             DiagnosticLog.info("wallpaper.video.remote",message.getData().getString("diagnosticOrigin","originRole=unknown")+" "+context+" session="+session+" phase="+VideoDiagnostics.token(message.getData().getString("phase")));return;
         }
         if(released)return;
+        int eventSwitchId=message.getData().getInt("switchId",0);
+        if(eventSwitchId!=0&&eventSwitchId!=switchId)return;
         switch(message.what){
             case WallpaperService.SOFTWARE_AVAILABLE:softwareAvailable=message.arg2!=0;break;
             case WallpaperService.RETRY_SOFTWARE:
@@ -167,6 +174,29 @@ final class WallpaperPlayback {
             catch(IOException|RuntimeException e){DiagnosticLog.error("wallpaper.video.fallback_failed",context+" "+VideoDiagnostics.failureDetails(e),e);events.failed(e instanceof IOException?VideoWallpaperPlayer.Failure.FILE:VideoWallpaperPlayer.Failure.DECODE);}
         });
         return true;
+    }
+    boolean canReuse(int nextRotation){
+        if(BuildConfig.LEGACY_19||released||terminal||cancelled||softwareOnly||fallback!=null||!opened)return false;
+        if(VideoGeometry.manualRotation(Build.VERSION.SDK_INT,entry.rotation)!=VideoGeometry.manualRotation(Build.VERSION.SDK_INT,nextRotation))return false;
+        return local!=null||(remote!=null&&binder!=null&&binder.isBinderAlive());
+    }
+    boolean switchSource(File nextFile,WallpaperCatalog.Entry nextEntry,String nextContext,int nextVolume,boolean nextPaused,VideoWallpaperPlayer.PlaybackEvents nextEvents)throws IOException{
+        if(!canReuse(nextEntry.rotation))return false;
+        file=nextFile;entry=nextEntry;context=nextContext;events=nextEvents;volume=nextVolume;paused=nextPaused;softwareAvailable=false;
+        int nextSwitch=++switchId;
+        if(local!=null){
+            if(!local.switchSource(uri(),nextContext,nextVolume,nextPaused))return false;
+            DiagnosticLog.info("wallpaper.video.local",nextContext+" phase=switch session="+session+" switchId="+nextSwitch);
+            return true;
+        }
+        Bundle data=new Bundle();
+        data.putString("uri",uri().toString());data.putString("context",nextContext);
+        data.putInt("volume",nextVolume);data.putBoolean("paused",nextPaused);data.putInt("switchId",nextSwitch);
+        try{
+            send(WallpaperService.SWITCH,data);
+            DiagnosticLog.info("wallpaper.video.remote",nextContext+" phase=switch session="+session+" switchId="+nextSwitch);
+            return true;
+        }catch(RemoteException e){remoteFailure("switch_failed");return false;}
     }
     boolean detachOutput(){return false;}
     void release(Runnable completed){

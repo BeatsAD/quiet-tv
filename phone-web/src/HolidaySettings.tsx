@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import { ConfirmDialog, Group, Icon, Row, Switch } from './widgets';
-import { Preview } from './preview';
-import { icon, showGreeting, themes } from './holidayArt.js';
+import { icon, showGreeting, themes, type GreetingPlacement } from './holidayArt.js';
 
 type Scheduled={id:string;name:string;date:string;minute:number;theme:string};
 type Event=Scheduled & {
@@ -31,15 +30,48 @@ function schedule(event:Scheduled){
   return Number(month)+'月'+Number(day)+'日  '+hhmm(event.minute);
 }
 
-export function HolidayLayer({theme,title,wish,simple,play=false}:{
-  theme:string;title?:string;wish?:string;simple:boolean;play?:boolean;
+type DesktopFrame=GreetingPlacement & {url:string;width:number;height:number};
+
+export function HolidayDesktop({client,theme,title,wish,simple,play=false}:{
+  client:PhoneClient;theme?:string;title?:string;wish?:string;simple:boolean;play?:boolean;
 }){
   const canvas=useRef<HTMLCanvasElement>(null),progress=useRef<HTMLSpanElement>(null);
-  useEffect(()=>showGreeting(canvas.current!,theme,title,wish,simple,play,progress.current),[theme,title,wish,simple,play]);
-  return <>
-    <canvas ref={canvas} width={960} height={540} className="holiday-layer" aria-hidden="true"/>
-    {play&&<span className="holiday-track"><span ref={progress}/></span>}
-  </>;
+  const [frame,setFrame]=useState<DesktopFrame>(),[failed,setFailed]=useState(false),[reload,setReload]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    let url='';
+    const timeout=setTimeout(()=>{controller.abort();setFailed(true);},8000);
+    const refresh=()=>{if(!document.hidden)setReload(n=>n+1);};
+    document.addEventListener('visibilitychange',refresh);
+    setFrame(undefined);setFailed(false);
+    async function load(){
+      const response=await fetch(client.resource('api/holiday/desktop'),{cache:'no-store',signal:controller.signal});
+      const [x,y,scale]=(response.headers.get('X-Quiet-Greeting')||'').split(',').map(Number);
+      if(!response.ok||![x,y,scale].every(Number.isFinite)||scale<=0)throw new Error();
+      const blob=await response.blob();
+      if(controller.signal.aborted)return;
+      const image=new Image();
+      image.src=url=URL.createObjectURL(blob);
+      await image.decode();
+      if(!controller.signal.aborted)setFrame({url,x,y,scale,width:image.naturalWidth,height:image.naturalHeight});
+    }
+    load().catch(()=>{if(!controller.signal.aborted)setFailed(true);}).finally(()=>clearTimeout(timeout));
+    return ()=>{
+      document.removeEventListener('visibilitychange',refresh);
+      clearTimeout(timeout);controller.abort();
+      if(url)URL.revokeObjectURL(url);
+    };
+  },[client,reload]);
+  useEffect(()=>{
+    if(frame&&theme)return showGreeting(canvas.current!,theme,title,wish,simple,play,progress.current,frame);
+  },[frame,theme,title,wish,simple,play]);
+  return <div className="tv-preview holiday-desktop" aria-label="电视首屏预览" style={frame?{aspectRatio:frame.width+'/'+frame.height}:undefined}>
+    {frame?<>
+      <img src={frame.url} alt="电视当前首屏"/>
+      {theme&&<canvas ref={canvas} width={960} height={Math.round(960*frame.height/frame.width)} className="holiday-layer" aria-hidden="true"/>}
+      {play&&<span className="holiday-track"><span ref={progress}/></span>}
+    </>:<div role="status">{failed?<>请将电视切回首屏<button type="button" className="text-action" onClick={()=>setReload(n=>n+1)}>重试</button></>:'正在读取电视首屏…'}</div>}
+  </div>;
 }
 
 export function HolidayEntry({state,disabled,run,open,expanded,toggle}:Props & {open:Route;expanded:boolean;toggle:()=>void}){
@@ -68,9 +100,7 @@ export function HolidayPreview({client,state,disabled,run}:Props & {client:Phone
   const [sample,setSample]=useState(themes[0]),[replay,setReplay]=useState(0);
   return <>
     <div ref={movie} className="holiday-movie">
-      <Preview client={client} page="home">
-        <HolidayLayer key={replay} theme={sample.id} simple={state.simple} play/>
-      </Preview>
+      <HolidayDesktop key={replay} client={client} theme={sample.id} simple={state.simple} play/>
       <div className="holiday-actions">
         <span>{sample.name}</span>
         <button type="button" className="text-action" onClick={()=>setReplay(old=>old+1)}>重播</button>
@@ -78,7 +108,7 @@ export function HolidayPreview({client,state,disabled,run}:Props & {client:Phone
       </div>
     </div>
     <div className="holiday-gallery">{themes.map(theme=>
-      <button key={theme.id} type="button" aria-pressed={sample===theme} onClick={()=>{setSample(theme);setReplay(n=>n+1);movie.current?.scrollIntoView({block:'nearest'});}}>
+      <button key={theme.id} type="button" aria-pressed={sample===theme} onClick={()=>{if(sample===theme)setReplay(n=>n+1);else setSample(theme);movie.current?.scrollIntoView({block:'nearest'});}}>
         <img alt="" src={icon(theme)} width="32" height="32"/>{theme.name}
       </button>)}</div>
   </>;

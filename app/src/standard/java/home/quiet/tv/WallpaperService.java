@@ -9,7 +9,7 @@ import java.io.IOException;
 
 /** Bound-only Media3 process. Its main Looper can retire a blocked codec without stopping HOME. */
 public class WallpaperService extends Service {
-    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
+    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4,SWITCH=6;
     static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
     static final long OPERATION_TIMEOUT_MS=2500;
     static boolean localPlayback(int sdk,String manufacturer,String model,String device){
@@ -30,6 +30,7 @@ public class WallpaperService extends Service {
     private Messenger endpoint;
     private volatile Messenger reply;
     private volatile int session;
+    private volatile int switchId=1;
     private boolean releasing,terminating,destroyed;
     // Only the codec Looper owns these fields.
     private WallpaperEngine player;
@@ -48,6 +49,7 @@ public class WallpaperService extends Service {
         if(message.arg1!=session)return;
         switch(message.what){
             case OPEN:guarded("open",done->{open(data);done.run();});break;
+            case SWITCH:guarded("switch",done->{switchSource(data);done.run();});break;
             case VOLUME:guarded("volume",done->{if(player!=null)player.setVolume(data.getInt("volume"));done.run();});break;
             case PAUSE:guarded("pause",done->{if(player!=null)player.setPaused(data.getBoolean("enabled"));done.run();});break;
             case RELEASE:
@@ -78,15 +80,28 @@ public class WallpaperService extends Service {
         output=data.getParcelable("surface");
         if(output==null||!output.isValid())throw new IOException("Missing playback output");
         final int openedSession=session;
+        switchId=data.getInt("switchId",1);
         player=new WallpaperEngine(this,worker,output,Uri.parse(data.getString("uri")),data.getInt("rotation"),data.getString("context"),data.getBoolean("softwareOnly"),new VideoWallpaperPlayer.PlaybackEvents(){
-            @Override public void looped(){send(openedSession,LOOP,0,null);}
-            @Override public void ready(){send(openedSession,FRAME,0,null);}
-            @Override public void softwareDecoderAvailable(boolean available){send(openedSession,SOFTWARE_AVAILABLE,available?1:0,null);}
-            @Override public void retrySoftware(){send(openedSession,RETRY_SOFTWARE,0,null);}
-            @Override public void failed(VideoWallpaperPlayer.Failure reason){send(openedSession,FAILED,reason.ordinal(),null);}
-            @Override public void size(int width,int height,float ratio){Bundle size=new Bundle();size.putInt("width",width);size.putInt("height",height);size.putFloat("pixelRatio",ratio);send(openedSession,SIZE,0,size);}
+            @Override public void looped(){sendEvent(openedSession,LOOP,0,null);}
+            @Override public void ready(){sendEvent(openedSession,FRAME,0,null);}
+            @Override public void softwareDecoderAvailable(boolean available){sendEvent(openedSession,SOFTWARE_AVAILABLE,available?1:0,null);}
+            @Override public void retrySoftware(){sendEvent(openedSession,RETRY_SOFTWARE,0,null);}
+            @Override public void failed(VideoWallpaperPlayer.Failure reason){sendEvent(openedSession,FAILED,reason.ordinal(),null);}
+            @Override public void size(int width,int height,float ratio){Bundle size=new Bundle();size.putInt("width",width);size.putInt("height",height);size.putFloat("pixelRatio",ratio);sendEvent(openedSession,SIZE,0,size);}
         },(error,event,detail)->diagnostic(openedSession,error,event,detail));
         player.setVolume(data.getInt("volume"));player.setPaused(data.getBoolean("paused"));player.prepare();
+    }
+    private void switchSource(Bundle data)throws IOException{
+        if(player==null)throw new IOException("No active player");
+        String uri=data.getString("uri");
+        if(uri==null||uri.isEmpty())throw new IOException("Missing switch uri");
+        switchId=data.getInt("switchId",switchId+1);
+        player.switchSource(Uri.parse(uri),data.getString("context",""),data.getInt("volume"),data.getBoolean("paused"));
+    }
+    private void sendEvent(int expected,int what,int reason,Bundle data){
+        if(data==null)data=new Bundle();
+        data.putInt("switchId",switchId);
+        send(expected,what,reason,data);
     }
     private void diagnostic(boolean error,String event,String detail){diagnostic(session,error,event,detail);}
     private void diagnostic(int expected,boolean error,String event,String detail){
