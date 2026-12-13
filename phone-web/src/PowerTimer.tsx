@@ -26,7 +26,11 @@ export function PowerTimer({client,busy,run,close}:Props) {
   const enabled=daily?repeat>=0:once>0;
   const initial=daily?(repeat<0?23*60:repeat):Number(power.sleepMinutes);
   const action=(daily?power.dailyShutdown:power.onceShutdown)===true;
-  const [minutes,setMinutes]=useState(initial);
+  const [parts,setParts]=useState(()=>clock(initial).split(':'));
+  const [hours,mins]=parts.map(Number);
+  const minutes=hours*60+mins;
+  const problem=daily?'':!parts.every(part=>/^\d{1,2}$/.test(part))||hours>23||mins>59
+    ?'小时可填 0 至 23，分钟可填 0 至 59':minutes===0?'倒计时至少为 1 分钟':'';
   const [shutdown,setShutdown]=useState(action);
   const [time,setTime]=useState(Date.now);
   const now=time+Number(client.metadata?.clockOffsetMs||0);
@@ -39,7 +43,7 @@ export function PowerTimer({client,busy,run,close}:Props) {
   function select(repeating:boolean) {
     if(repeating===daily)return;
     setDaily(repeating);
-    setMinutes(repeating?(repeat<0?23*60:repeat):Number(power.sleepMinutes));
+    setParts(clock(repeating?(repeat<0?23*60:repeat):Number(power.sleepMinutes)).split(':'));
     setShutdown((repeating?power.dailyShutdown:power.onceShutdown)===true);
     setTime(Date.now());
   }
@@ -48,10 +52,12 @@ export function PowerTimer({client,busy,run,close}:Props) {
   const connected=power.timerAvailable===true;
   const supported=power.shutdownAvailable===true;
   const at=once&&minutes===initial?once:now+minutes*60000;
-  const when=daily?'每天 '+clock(minutes):projectedTime(at,now,client.metadata?.timeZone||'UTC');
-  const hint=!connected?'请先在电视的「ADB 管理」连接本机':power.checkingShutdown?'正在检查关机支持情况':
+  const when=problem?'':daily?'每天 '+clock(minutes):projectedTime(at,now,client.metadata?.timeZone||'UTC');
+  const hint=!connected?String(power.standbyRequirement):!power.adbAvailable?'待机可用，关机需连接本机 ADB':
+    power.checkingShutdown?'正在检查关机支持情况':
     !supported?'无法确认支持彻底关机，仅可设置待机':shutdown?'彻底关机后，下次使用需重新开机':'按遥控器电源键可唤醒电视';
   async function save(cancel=false) {
+    if(!cancel&&problem)return;
     if(!cancel&&done){close();return;}
     const plan={daily,minutes:cancel?(daily?-1:0):minutes,shutdown:!cancel&&shutdown,revision:power.timerRevision};
     if(await run('power','timer',plan))close();
@@ -65,16 +71,26 @@ export function PowerTimer({client,busy,run,close}:Props) {
     <Group>
       {daily?<Row title="执行时间" hint="电视当地时间">
         <input aria-label="执行时间" type="time" disabled={busy} value={clock(minutes)}
-          onChange={e=>{if(e.target.value){const [h,m]=e.target.value.split(':').map(Number);setMinutes(h*60+m);}}}/>
-      </Row>:<ChoiceField title="倒计时" options={[15,30,60].map(value=>({value,title:value+' 分钟'}))}
-        disabled={busy} value={minutes} onChange={n=>{setMinutes(Number(n));setTime(Date.now());}}/>}
+          onChange={e=>{if(e.target.value)setParts(e.target.value.split(':'));}}/>
+      </Row>:<Row title="倒计时">
+        {['小时','分钟'].map((unit,i)=><label key={unit} className="timer-part">
+          <input type="text" inputMode="numeric" aria-label={'倒计时'+unit} disabled={busy}
+            value={parts[i]} onFocus={e=>e.currentTarget.select()} onChange={e=>{
+              const value=e.target.value;
+              if(/^\d{0,2}$/.test(value)){
+                setParts(i===0?[value,parts[1]]:[parts[0],value]);
+                setTime(Date.now());
+              }
+            }}/>{unit}
+        </label>)}
+      </Row>}
       <ChoiceField title="到时执行" options={[{value:0,title:'待机'},{value:1,title:'关机',disabled:!supported}]}
         disabled={busy} value={Number(shutdown)} onChange={v=>setShutdown(v===1)} hint={hint}/>
     </Group>
     {connected&&power.exactTimer===false&&<p className="section-note">未开启精确定时，后台执行可能延迟</p>}
     {!!power.lastSleepResult&&<p className="section-note">{String(power.lastSleepResult)}</p>}
-    <p className="timer-preview" aria-live="polite">{done?'':'预计'}{when}  {shutdown?'关机':'待机'}</p>
-    <button type="button" className="primary-button" disabled={busy||!done&&(!connected||shutdown&&!supported)}
+    <p className="timer-preview" aria-live="polite">{problem||<>{done?'':'预计'}{when}  {shutdown?'关机':'待机'}</>}</p>
+    <button type="button" className="primary-button" disabled={busy||!!problem||!done&&(!connected||shutdown&&!supported)}
       onClick={()=>void save()}>{!enabled?'开启定时':changed?'保存修改':'完成'}</button>
     {enabled&&<button type="button" className="secondary-button" disabled={busy}
       onClick={()=>void save(true)}>{daily?'关闭每日定时':'取消本次定时'}</button>}

@@ -22,12 +22,15 @@ import androidx.media3.exoplayer.*;
 final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
     interface Diagnostics {void record(boolean error,String event,String detail);}
     private final Diagnostics log;
+    private final VideoWallpaperPlayer.PlaybackEvents events;
     private final ExoPlayer player;
     private final Handler worker;
-    private final String context;
+    private volatile String context;
     private boolean releasing,releaseTimedOut;
     private String decoder="unknown";
-    private boolean rendered;
+    private volatile boolean rendered;
+    private volatile int sourceVersion=1;
+    private volatile boolean formatChangedForSource;
     private int loops;
     private volatile boolean softwareAvailable;
     private volatile java.util.Set<String> softwareNames=java.util.Collections.emptySet();
@@ -36,7 +39,7 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
     private int softwareDropStreak;
     private Format currentFormat;
     WallpaperEngine(Context source,Handler worker,Surface surface,Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events,Diagnostics log){
-        this.worker=worker;this.context=context;this.log=log;
+        this.worker=worker;this.context=context;this.events=events;this.log=log;
         boolean manualRotation=VideoGeometry.manualRotation(android.os.Build.VERSION.SDK_INT,rotation);
         DefaultRenderersFactory renderers=new DefaultRenderersFactory(source){
             @Override protected void buildVideoRenderers(Context context,int extensions,MediaCodecSelector selector,boolean fallback,Handler handler,VideoRendererEventListener listener,long joiningMs,ArrayList<Renderer> output){
@@ -73,35 +76,42 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO,true).build());
         player.setVolume(0);player.setRepeatMode(Player.REPEAT_MODE_ONE);player.setVideoSurface(surface);
         player.setVideoScalingMode(C.VIDEO_SCALING_MODE_SCALE_TO_FIT);
+        player.setVideoFrameMetadataListener((presentationTimeUs,releaseTimeNs,format,mediaFormat)->{
+            if(!rendered&&formatChangedForSource){
+                int version=sourceVersion;
+                worker.post(()->{if(!releasing&&version==sourceVersion&&formatChangedForSource)markRendered();});
+            }
+        });
         player.addAnalyticsListener(new AnalyticsListener(){
             @Override public void onVideoInputFormatChanged(EventTime time,Format format,DecoderReuseEvaluation reuse){
-                currentFormat=format;
-                info("wallpaper.video.input_format",context+" mime="+VideoDiagnostics.mime(format.sampleMimeType)+" codecs="+VideoDiagnostics.token(format.codecs)
-                    +" size="+format.width+"x"+format.height+" fps="+format.frameRate+" averageBitrate="+format.averageBitrate+" peakBitrate="+format.peakBitrate);
+                currentFormat=format;formatChangedForSource=true;
+                info("wallpaper.video.input_format",WallpaperEngine.this.context+" mime="+VideoDiagnostics.mime(format.sampleMimeType)+" codecs="+VideoDiagnostics.token(format.codecs)
+                    +" size="+format.width+"x"+format.height+" fps="+format.frameRate+" averageBitrate="+format.averageBitrate+" peakBitrate="+format.peakBitrate
+                    +(reuse!=null?" reuse="+reuse.result:""));
             }
             @Override public void onVideoDecoderInitialized(EventTime time,String name,long initializedAt,long durationMs){
                 decoder=VideoDiagnostics.token(name);softwareDecoder=softwareNames.contains(name);
                 events.softwareDecoderAvailable(!softwareOnly&&!softwareDecoder&&softwareAvailable);
-                info("wallpaper.video.decoder",context+" backend=media3 codec="+decoder+" mode="+(softwareDecoder?"software":"hardware")+" initMs="+durationMs);
+                info("wallpaper.video.decoder",WallpaperEngine.this.context+" backend=media3 codec="+decoder+" mode="+(softwareDecoder?"software":"hardware")+" initMs="+durationMs);
             }
             @Override public void onVideoDisabled(EventTime time,androidx.media3.exoplayer.DecoderCounters counters){
-                info("wallpaper.video.counters",context+" rendered="+counters.renderedOutputBufferCount+" dropped="+counters.droppedBufferCount+" skipped="+counters.skippedOutputBufferCount+" evidence=decoder_counters_not_presentation");
+                info("wallpaper.video.counters",WallpaperEngine.this.context+" rendered="+counters.renderedOutputBufferCount+" dropped="+counters.droppedBufferCount+" skipped="+counters.skippedOutputBufferCount+" evidence=decoder_counters_not_presentation");
             }
         });
         player.addListener(new Player.Listener(){
-            @Override public void onPlaybackStateChanged(int state){info("wallpaper.video.playback",context+" state="+state+" playWhenReady="+player.getPlayWhenReady()+" isPlaying="+player.isPlaying()+" suppression="+player.getPlaybackSuppressionReason()+" positionMs="+player.getCurrentPosition());}
+            @Override public void onPlaybackStateChanged(int state){info("wallpaper.video.playback",WallpaperEngine.this.context+" state="+state+" playWhenReady="+player.getPlayWhenReady()+" isPlaying="+player.isPlaying()+" suppression="+player.getPlaybackSuppressionReason()+" positionMs="+player.getCurrentPosition());}
             @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,Player.PositionInfo newPosition,int reason){
                 if(reason==Player.DISCONTINUITY_REASON_AUTO_TRANSITION){
                     events.looped();
                     androidx.media3.exoplayer.DecoderCounters counters=player.getVideoDecoderCounters();
                     if(counters!=null)counters.ensureUpdated();
-                    info("wallpaper.video.loop",context+" count="+(++loops)+" fromMs="+oldPosition.positionMs+" toMs="+newPosition.positionMs
+                    info("wallpaper.video.loop",WallpaperEngine.this.context+" count="+(++loops)+" fromMs="+oldPosition.positionMs+" toMs="+newPosition.positionMs
                         +" rendered="+(counters==null?-1:counters.renderedOutputBufferCount)+" dropped="+(counters==null?-1:counters.droppedBufferCount)+" evidence=player_timeline_transition_and_decoder_counters");
                     if(softwareDecoder&&counters!=null){
                         int total=counters.renderedOutputBufferCount+counters.droppedBufferCount;
                         if(total>=30&&counters.droppedBufferCount*10>total*4){
                             if(++softwareDropStreak>=2){
-                                info("wallpaper.video.software_overload",context+" dropped="+counters.droppedBufferCount+" total="+total);
+                                info("wallpaper.video.software_overload",WallpaperEngine.this.context+" dropped="+counters.droppedBufferCount+" total="+total);
                                 events.failed(VideoWallpaperPlayer.Failure.UNSUPPORTED);
                             }
                         }else softwareDropStreak=0;
@@ -109,11 +119,11 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
                 }
             }
             @Override public void onVideoSizeChanged(VideoSize size){events.size(size.width,size.height,size.pixelWidthHeightRatio);}
-            @Override public void onRenderedFirstFrame(){rendered=true;events.ready();}
+            @Override public void onRenderedFirstFrame(){if(sourceVersion==1||formatChangedForSource)markRendered();}
             @Override public void onPlayerError(PlaybackException error){
-                error("wallpaper.video.player_error",context+" backend=media3 stage="+(releasing?"release":rendered?"playback":"prepare")+" codec="+decoder+" error="+VideoDiagnostics.token(error.getErrorCodeName())+" code="+error.errorCode
+                error("wallpaper.video.player_error",WallpaperEngine.this.context+" backend=media3 stage="+(releasing?"release":rendered?"playback":"prepare")+" codec="+decoder+" error="+VideoDiagnostics.token(error.getErrorCodeName())+" code="+error.errorCode
                     +" state="+player.getPlaybackState()+" positionMs="+player.getCurrentPosition()+" "+VideoDiagnostics.causes(error),error);
-                logDecoderCauses(context,error);
+                logDecoderCauses(WallpaperEngine.this.context,error);
                 if(releasing){releaseTimedOut=true;return;}
                 if(retrySoftware(error,softwareAvailable&&softwareAllowedFor(currentFormat),softwareOnly||softwareDecoder)){
                     events.retrySoftware();return;
@@ -135,7 +145,7 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
                 events.failed(reason);
             }
         });
-        player.setMediaItem(MediaItem.fromUri(uri));
+        player.setMediaItem(new MediaItem.Builder().setUri(uri).setMediaId(String.valueOf(sourceVersion)).build());
     }
     static boolean softwareAllowedFor(Format format){
         if(format==null)return true;
@@ -202,9 +212,25 @@ final class WallpaperEngine implements WallpaperPlayback.LocalPlayer {
         }
     }
     @android.annotation.TargetApi(23) private static final class Api23 {static int code(MediaCodec.CodecException e){return e.getErrorCode();}}
+    private void markRendered(){
+        if(rendered)return;
+        rendered=true;
+        events.ready();
+    }
     private void info(String event,String detail){log.record(false,event,detail);}
     private void error(String event,String detail,Throwable error){log.record(true,event,detail+" "+DiagnosticLog.trace(error));}
     @Override public void prepare()throws java.io.IOException{player.prepare();}
+    @Override public boolean switchSource(Uri uri,String nextContext,int volume,boolean paused){
+        if(releasing)return false;
+        this.context=nextContext;
+        int nextVersion=++sourceVersion;
+        rendered=false;formatChangedForSource=false;loops=0;softwareDropStreak=0;currentFormat=null;
+        setVolume(volume);setPaused(paused);
+        player.setRepeatMode(Player.REPEAT_MODE_ONE);
+        player.setMediaItem(new MediaItem.Builder().setUri(uri).setMediaId(String.valueOf(nextVersion)).build(),true);
+        player.prepare();
+        return true;
+    }
     @Override public void setVolume(int volume){
         player.setVolume(volume/100f);
         boolean enabled=volume>0;

@@ -2601,7 +2601,33 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
     static Bitmap previewArtwork(Context context,String pkg){HomeActivity home=liveHome.get();if(home==null||home.previewCatalogRevision!=home.packageRevision||UiCompat.destroyed(home))return null;App app=home.previewCatalog.get(pkg);return app!=null&&!app.trialArtwork&&(app.members!=null||AppCoverStore.get(context).key(pkg).equals(app.coverKey))&&!app.banner.isRecycled()?app.banner:null;}
     static byte[] phoneBackground()throws java.io.IOException {HomeActivity home=liveHome.get();if(home==null||home.root==null||home.root.getWidth()<1)throw new java.io.IOException("背景预览不可用");Bitmap image=Bitmap.createBitmap(320,Math.max(1,Math.round(320f*home.root.getHeight()/home.root.getWidth())),Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);canvas.scale(image.getWidth()/(float)home.root.getWidth(),image.getHeight()/(float)home.root.getHeight());home.wallpapers.drawDockBackground(canvas,new Paint(Paint.FILTER_BITMAP_FLAG));java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();image.compress(Bitmap.CompressFormat.JPEG,85,output);image.recycle();return output.toByteArray();}
     static String staticWeatherPreviewKey(){HomeActivity home=liveHome.get();return home==null||home.wallpapers==null?"":home.wallpapers.staticWeatherKey();}
-    static void capturePhoneBackground(WallpaperGpuView.Capture callback){HomeActivity home=liveHome.get();if(home==null||home.wallpapers==null||home.waitingForUnlock||UiCompat.destroyed(home)){callback.ready(null);return;}home.wallpapers.phoneBackground(callback);}
+    private boolean phoneFirstPage(){
+        return ready&&!waitingForUnlock&&!isFinishing()&&!UiCompat.destroyed(this)&&root.getWidth()>0&&root.getHeight()>0
+            &&list.getVisibility()==View.VISIBLE&&list.getScrollState()==RecyclerView.SCROLL_STATE_IDLE
+            &&layout.findViewByPosition(0)!=null&&!list.canScrollVertically(-1)&&movingPackage.isEmpty()&&tileDrag==null;
+    }
+    static void capturePhoneBackground(HolidayScene.Placement placement,WallpaperGpuView.Capture callback){
+        HomeActivity home=liveHome.get();
+        if(home==null||home.wallpapers==null||home.waitingForUnlock||UiCompat.destroyed(home)){callback.ready(null);return;}
+        if(placement==null){home.wallpapers.phoneBackground(callback);return;}
+        if(!home.phoneFirstPage()){callback.ready(null);return;}
+        // Draw only HOME's wallpaper and actual first page. Never copy a QR panel, dialog or running greeting.
+        home.wallpapers.phoneDesktopBackground(image->{
+            if(image==null){callback.ready(null);return;}
+            try{
+                if(home!=liveHome.get()||!home.phoneFirstPage()){image.recycle();callback.ready(null);return;}
+                int width=home.root.getWidth(),height=home.root.getHeight();
+                Canvas canvas=new Canvas(image);
+                canvas.scale(image.getWidth()/(float)width,image.getHeight()/(float)height);
+                canvas.translate(home.list.getLeft(),home.list.getTop());
+                home.drawSnapshotView(home.list,canvas);
+                HomeHeaderView header=home.homeHeader;
+                placement.measure(width,height,header.greetingTop(),header.greetingBottom(),header.hasForecastCard());
+                placement.x/=width;placement.y/=height;placement.scale/=width;
+            }catch(RuntimeException|OutOfMemoryError unavailable){image.recycle();callback.ready(null);return;}
+            callback.ready(image);
+        });
+    }
     static void previewQuickAdjustment(String id,Integer value){HomeActivity home=liveHome.get();if(home==null)return;home.main.post(()->{if(UiCompat.destroyed(home)||home.waitingForUnlock)return;switch(id){case "brightness":home.brightnessDraft=value;home.updateWallpaperBlur();break;case "homeBlur":home.blurDraft=value;home.updateWallpaperBlur();break;case "dockScale":home.dockScaleDraft=value;home.updateDock(false);break;case "dockMagnification":home.dockMagnificationDraft=value;home.updateDock(false);break;}});}
     static int maximumQuickDockScale(Context context){HomeActivity home=liveHome.get();DesktopSettingsStore settings=new DesktopSettingsStore(context);int count=home!=null&&!UiCompat.destroyed(home)?home.dock.size():Math.min(new DockStore(context).load().size(),settings.appearance("dock-limit"));if(home!=null&&home.dock.size()==1&&ADD_DOCK_ENTRY.equals(home.dock.get(0).pkg))count=0;return DockLayout.maximumScale(count,settings.iconSize(),settings.iconShape(),settings.dockMagnify(),settings.appearance("dock-magnification"),settings.appTitlePosition());}
     private void openRemoteHomeTools(boolean buttons,String id){

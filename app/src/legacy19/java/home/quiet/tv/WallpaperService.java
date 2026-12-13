@@ -11,7 +11,7 @@ import java.io.IOException;
 public class WallpaperService extends Service {
     @android.annotation.SuppressLint("StaticFieldLeak") // Retains application context only.
     private static DiagnosticSession diagnosticSession;
-    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4;
+    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4,SWITCH=6;
     static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
     static final long OPERATION_TIMEOUT_MS=2500;
     static WallpaperPlayback.LocalPlayer localPlayer(Context source,Handler worker,Surface surface,android.net.Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events){return null;}

@@ -157,6 +157,21 @@ final class WallpaperBlur {
         if(pixels==null||pixels.length<size){pixels=new int[size];blurPixels=pixels;}
         image.getPixels(pixels,0,width,0,0,width,height);DockBackdropDrawable.blurPixels(pixels,width,height,Math.max(1,Math.round(strength*width/2000f)));image.setPixels(pixels,0,width,0,0,width,height);
     }
+    // Use the same serial worker and scratch buffer as the desktop, without touching its page caches.
+    void preparePreview(Bitmap source,int strength,Result result){
+        if(source==null){result.ready(null);return;}
+        if(destroyed){source.recycle();result.ready(null);return;}
+        if(strength==0&&source.isMutable()){result.ready(source);return;}
+        worker.execute(()->{
+            Bitmap image=source;
+            try{
+                if(!source.isMutable()){image=source.copy(Bitmap.Config.ARGB_8888,true);source.recycle();}
+                if(strength>0)blur(image,image.getWidth(),image.getHeight(),strength);
+            }catch(RuntimeException|OutOfMemoryError unavailable){if(image!=null)image.recycle();image=null;}
+            Bitmap ready=image;
+            main.post(()->result.ready(ready));
+        });
+    }
     private void filter(Bitmap image,int version,int width,int height,int first,int second,boolean nativeFrame,long captureId,long started){
         if(image==null){
             if(liveWeather&&!nativeFrame&&valid(version,nativeFrame)&&weatherRetries>0){--weatherRetries;dirty=true;}

@@ -250,11 +250,14 @@ final class PhoneSettingsSession {
         long now=SystemClock.uptimeMillis();
         String key=HomeActivity.staticWeatherPreviewKey();
         if(cachedBgBytes!=null&&now-cachedBgAt<10000L&&key.equals(cachedBgKey))return cachedBgBytes;
+        cachedBgBytes=captureImage(null);cachedBgAt=SystemClock.uptimeMillis();cachedBgKey=key;return cachedBgBytes;
+    }
+    private synchronized byte[] captureImage(HolidayScene.Placement placement)throws IOException{
         CountDownLatch done=new CountDownLatch(1);java.util.concurrent.atomic.AtomicReference<Bitmap> captured=new java.util.concurrent.atomic.AtomicReference<>();java.util.concurrent.atomic.AtomicBoolean waiting=new java.util.concurrent.atomic.AtomicBoolean(true);
-        main.post(()->{try{HomeActivity.capturePhoneBackground(image->{synchronized(waiting){if(waiting.get())captured.set(image);else if(image!=null)image.recycle();done.countDown();}});}catch(RuntimeException|OutOfMemoryError unavailable){done.countDown();}});
+        main.post(()->{try{HomeActivity.capturePhoneBackground(placement,image->{synchronized(waiting){if(waiting.get())captured.set(image);else if(image!=null)image.recycle();done.countDown();}});}catch(RuntimeException|OutOfMemoryError unavailable){done.countDown();}});
         try{done.await(3,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}finally{synchronized(waiting){waiting.set(false);}}
         Bitmap image=captured.get();if(Thread.currentThread().isInterrupted()){if(image!=null)image.recycle();throw new IOException("背景预览已中断");}if(image==null)throw new IOException("电视当前背景暂不可用，请返回 QuietTV 桌面后重试");
-        try{ByteArrayOutputStream output=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");cachedBgBytes=output.toByteArray();cachedBgAt=SystemClock.uptimeMillis();cachedBgKey=key;return cachedBgBytes;}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
+        try{ByteArrayOutputStream output=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");return output.toByteArray();}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
     }
     private final class BrowserBackend implements PhoneSettingsServer.Backend {
         private final PhoneSettingsConfiguration configuration;private final PhoneSettingsState protocol;
@@ -288,6 +291,9 @@ final class PhoneSettingsSession {
                 }
                 configurationChanged();return PhoneSettingsSession.this.snapshot();
             }}
+        }
+        public byte[] holidayDesktop(HolidayScene.Placement placement)throws IOException{
+            return captureImage(placement);
         }
         public byte[] previewImage(String id)throws IOException {
             if(WallpaperCatalog.DEFAULT.equals(id))return currentBackground();

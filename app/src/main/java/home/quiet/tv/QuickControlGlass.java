@@ -84,6 +84,10 @@ final class QuickControlGlass {
         }
     }
 
+    Prepared prepare(Bitmap source, boolean lens) {
+        return prepare(source, lens, page ? 160 : 320, page, header);
+    }
+
     static Prepared prepare(Bitmap source, boolean lens, int diffuseWidth, boolean page, boolean header) {
         if (source == null || source.isRecycled()) return new Prepared(null, null, null, lens, false, 0);
         int gen = source.getGenerationId();
@@ -273,7 +277,9 @@ final class QuickControlGlass {
                     DiagnosticLog.info("home.quick.glass_shader", "using mesh lens");
                 }
             }
-            edge.draw(canvas,bevel,bounds,radius,unit,left,top,width,height,255);
+            if (bevel != null && !bevel.isRecycled()) {
+                edge.draw(canvas,bevel,bounds,radius,unit,left,top,width,height,255);
+            }
         }
     }
 

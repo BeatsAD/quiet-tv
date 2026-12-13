@@ -25,6 +25,9 @@ final class DesktopSwitch {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Runnable> listeners=new CopyOnWriteArrayList<>();
     private DesktopSwitch(Context context){this.context=context;}
+    static synchronized void guardConnectionChanged(){
+        if(instance!=null && !instance.listeners.isEmpty())instance.changed();
+    }
     void listen(Runnable listener){listeners.addIfAbsent(listener);}
     void forget(Runnable listener){listeners.remove(listener);}
     private void changed(){main.post(()->{PhoneSettingsSession.get(context).configurationChanged();for(Runnable listener:listeners)listener.run();});}
