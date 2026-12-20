@@ -58,13 +58,13 @@ final class KeySounds {
             }
         }catch(RuntimeException failure){pool.release();throw failure;}
     }
-    private static KeySounds prepareOnWorker(Context app){
+    private static KeySounds prepareOnWorker(Context app,KeySoundTheme choice){
         if(instance!=null)return instance;
         long started=SystemClock.uptimeMillis();
         try{
             if(!HomeGuardState.unlocked(app))return null;
             DesktopSettingsStore settings=new DesktopSettingsStore(app);
-            if(settings.keySounds())instance=new KeySounds(app,settings);
+            if(choice!=null||settings.keySounds())instance=new KeySounds(app,settings);
         }
         catch(RuntimeException failure){DiagnosticLog.error("input.sound.unavailable",failure);}
         finally{
@@ -76,7 +76,7 @@ final class KeySounds {
     static void prepare(Context context){
         if(instance!=null)return;
         Context app=context.getApplicationContext();
-        worker.execute(()->prepareOnWorker(app));
+        worker.execute(()->prepareOnWorker(app,null));
     }
     static void play(Context context,int sound){
         queue(context,sound,null,stopGeneration.get());
@@ -103,7 +103,7 @@ final class KeySounds {
         worker.execute(()->{
             try{
                 if(generation!=stopGeneration.get()||SystemClock.uptimeMillis()-requested>MAX_CUE_AGE_MS)return;
-                KeySounds ready=prepareOnWorker(app);
+                KeySounds ready=prepareOnWorker(app,theme);
                 if(ready!=null&&generation==stopGeneration.get())ready.play(sound,generation,requested,theme);
             }finally{if(move)movePending.set(false);}
         });
@@ -112,7 +112,8 @@ final class KeySounds {
         long start=SystemClock.uptimeMillis(),playback=start;
         try{
             if(generation!=stopGeneration.get()||start-requested>MAX_CUE_AGE_MS)return;
-            boolean enabled=settings.keySounds();
+            // An explicit tone can be auditioned before saving. Navigation passes no theme.
+            boolean enabled=theme!=null||settings.keySounds();
             if(!enabled){skipped("disabled");return;}
             int ordinal=(theme==null?settings.keySoundTheme():theme).ordinal();
             int sample=ordinal*3+sound;
