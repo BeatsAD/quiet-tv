@@ -65,7 +65,7 @@ final class DailyWallpaperClient {
             alive(attempt);if(now()>=deadline)break;
             try(ByteArrayOutputStream output=new ByteArrayOutputStream()){
                 String fresh=address+(address.contains("?")?"&":"?")+"quietCheck="+System.currentTimeMillis();
-                transfer(fresh,output,256*1024,"application/json",WallpaperCatalog.MOVIE,deadline);alive(attempt);
+                transfer(fresh,output,256*1024,"application/json",WallpaperCatalog.MOVIE,MovieWallpaperSources.deadline(address,deadline));alive(attempt);
                 Candidate candidate=movie(MovieWallpaperFeed.verify(output.toByteArray(),key),previous);
                 if(day!=null&&!day.equals(candidate.movie.contentDate))throw new IOException("Cinema response has a different content date");
                 if(best!=null&&best.movie.revision==candidate.movie.revision&&!best.movie.sameContent(candidate.movie))throw new IOException("Cinema revision conflicts");
@@ -139,7 +139,7 @@ final class DailyWallpaperClient {
             int attempt=generation;long deadline=now()+40000;IOException last=null;
             for(String address:MovieWallpaperSources.addresses(candidate.url)){
                 alive(attempt);if(now()>=deadline)break;
-                try{String hash=download(candidate,file,address,deadline);alive(attempt);return hash;}
+                try{String hash=download(candidate,file,address,MovieWallpaperSources.deadline(address,deadline));alive(attempt);return hash;}
                 catch(IOException error){alive(attempt);last=error;movieFailed(address,"image",error);}
             }
             throw new IOException("All cinema image sources failed",last);

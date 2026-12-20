@@ -14,8 +14,6 @@ import static home.quiet.tv.SaverLibraryCatalog.*;
 
 /** TV and paired browsers share one selection, one download and independent on-disk packs. */
 final class SaverLibrary {
-    private static final String BASE="https://raw.githubusercontent.com/BeatsAD/quiet-tv-screensavers/main/";
-    private static final String PAGES="https://beatsad.github.io/quiet-tv-screensavers/";
     private static volatile SaverLibrary instance;
     static synchronized SaverLibrary get(Context context){
         if(instance==null)instance=new SaverLibrary(context.getApplicationContext());
@@ -111,7 +109,7 @@ final class SaverLibrary {
         });
     }
     private static List<String> sources(String path){
-        return IconLibrarySources.addresses(BASE,PAGES,path);
+        return OnlineSources.SAVERS.addresses(path);
     }
     private void awaitReady()throws IOException{
         try{initialized.await();}catch(InterruptedException e){Thread.currentThread().interrupt();throw new InterruptedIOException();}
