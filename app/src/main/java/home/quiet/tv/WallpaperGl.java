@@ -25,7 +25,7 @@ final class WallpaperGl {
         if(componentResources==null)componentResources=home.quiet.components.ComponentRepository.get(context).resources("weather");
         if(asset.equals("moon/lroc.png")){
             // Installed 1.0.0 archives predate the lunar map.
-            if(!componentResources.contains("lroc.png"))return context.getAssets().open("weather-gpu/"+asset);
+            if(!componentResources.contains("lroc.png"))return context.getAssets().open("weather-gpu/moon/lroc.webp");
             asset="lroc.png";
         }
         return new FileInputStream(componentResources.file(asset));

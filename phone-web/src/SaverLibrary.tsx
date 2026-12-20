@@ -1,7 +1,8 @@
 import {Fragment,useEffect,useRef,useState} from 'react';
 import type {PhoneClient} from './api';
+import {mediaPack} from './MediaPacks';
 import {cachedResourceImage} from './ResourceImageCache';
-import {ConfirmDialog,Icon,ResourceImage,fileSize} from './widgets';
+import {ConfirmDialog,Icon,MediaThumbnail,ResourceImage,fileSize} from './widgets';
 import './saver-library.css';
 
 type Item={id:string;name:string;bytes:number;version:number;installed:number;ready:boolean;update:boolean;hdHash?:string};
@@ -62,7 +63,8 @@ export function LibraryPreview({client}:{client:PhoneClient}){
   return <>{preview}{broken&&<p className="preview-status" role="status">作品不可用，请重新下载</p>}</>;
 }
 
-export function SaverContentPicker({client,options,disabled,hint,onChange,onClose}:{
+export function SaverContentPicker({client,options,disabled,hint,onChange,onClose,media}:{
+  media:React.ReactNode;
   client:PhoneClient;options:{value:string|number;title:string}[];disabled:boolean;hint?:string;
   onChange:(value:string|number)=>void;onClose:()=>void;
 }){
@@ -80,7 +82,7 @@ export function SaverContentPicker({client,options,disabled,hint,onChange,onClos
             {current===value&&<Icon name="CheckIcon" className="choice-check selected"/>}
             {greeting&&<Icon name="ChevronDownIcon" className="chevron"/>}
           </button>
-          {greeting&&expanded&&<SaverLibrary client={client} disabled={disabled} onClose={onClose}/>}
+          {greeting&&expanded&&<SaverLibrary media={media} client={client} disabled={disabled} onClose={onClose}/>}
         </Fragment>;
       })}
     </div>
@@ -88,7 +90,7 @@ export function SaverContentPicker({client,options,disabled,hint,onChange,onClos
   </div>;
 }
 
-function SaverLibrary({client,disabled,onClose}:{client:PhoneClient;disabled:boolean;onClose:()=>void}){
+function SaverLibrary({client,disabled,onClose,media}:{media:React.ReactNode;client:PhoneClient;disabled:boolean;onClose:()=>void}){
   const state=library(client);
   const section=useRef<HTMLElement>(null);
   const [selection,select]=useState(()=>preferred(client,state)?.id||'');
@@ -129,6 +131,7 @@ function SaverLibrary({client,disabled,onClose}:{client:PhoneClient;disabled:boo
   }
   const problem=error||state?.error||(broken&&!busy?'作品不可用，请重新下载':'');
   return <section ref={section} className="saver-library" aria-label="节日祝福作品">
+    {media}
     <div className="library-panel">
       {preview}
       <div className="library-bar">
@@ -152,7 +155,9 @@ function SaverLibrary({client,disabled,onClose}:{client:PhoneClient;disabled:boo
             if(event.detail===0&&it.id===item?.id)useItem();
             else select(it.id);
           }}>
-        <ResourceImage src={source(client,it)} alt="" loading="lazy"/>
+        <div style={{position:'relative'}}>
+          <MediaThumbnail key={String(mediaPack(client,'previews')?.ready)} src={source(client,it)}/>
+        </div>
         <span>{it.name}</span>
         <small>{it.id===state.busy?`下载中  ${state.percent}%`:it.ready?it.id===state.selected?'使用中':'已下载':fileSize(it.bytes)}
           {it.update&&it.id!==state.busy?'  有更新':''}</small>

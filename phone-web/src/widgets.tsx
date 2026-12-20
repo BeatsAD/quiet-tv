@@ -154,6 +154,14 @@ export function ResourceImage({src,onLoad,onError,...props}:ResourceImageProps){
   return <img {...props} ref={image} src={src?ready?.url:undefined} onLoad={()=>{if(current)callbacks.current.onLoad?.();}} onError={()=>{if(current)callbacks.current.onError?.();}}/>;
 }
 
+export function MediaThumbnail({src}:{src:string}){
+  const [state,setState]=useState('加载中…');
+  return <>
+    <ResourceImage key={src} src={src} alt="" loading="lazy" onLoad={()=>setState('')} onError={()=>setState('暂不可用')}/>
+    {state&&<small style={{position:'absolute',inset:0,display:'grid',placeItems:'center',pointerEvents:'none'}}>{state}</small>}
+  </>;
+}
+
 export function AppImage({app,client}:{app:App;client:PhoneClient}){
   const [failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[app.icon]);
   return app.icon&&!failed?<ResourceImage src={client.resource(app.icon)} alt={`${app.name}图标`} onError={()=>setFailed(true)}/>:<span className="system-app-icon" role="img" aria-label={`${app.name}图标不可用`}><Icon name={app.protected?'GearIcon':'DashboardIcon'}/></span>;

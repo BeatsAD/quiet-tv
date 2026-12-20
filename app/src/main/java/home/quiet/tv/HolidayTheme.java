@@ -47,7 +47,13 @@ enum HolidayTheme {
         if(this==MOON)return new String[]{art(),id+"-words","change"};
         return new String[]{art(),id+"-words"};
     }
-    static String asset(String name){return "phone-settings/assets/holiday-"+name+".png";}
+    static String phoneAsset(String path){
+        // The phone keeps the same preview URLs across TV upgrades.
+        if(path.startsWith("assets/holiday-") && path.endsWith(".png") && !"legacy14".equals(BuildConfig.UPDATE_COMPATIBILITY))
+            return path.substring(0,path.length()-4)+".webp";
+        return path;
+    }
+    static String asset(String name){return "phone-settings/"+phoneAsset("assets/holiday-"+name+".png");}
 
     String title(boolean chinese){
         if(chinese)return name;

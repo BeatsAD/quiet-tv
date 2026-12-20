@@ -21,10 +21,25 @@ final class ComponentTransfer {
     private volatile boolean cancelled;private volatile HttpURLConnection active;
     ComponentTransfer(ComponentFiles.Active check,Listener listener){this(url->(HttpURLConnection)url.openConnection(),()->System.nanoTime()/1000000,check,listener);}
     ComponentTransfer(Connection factory,Clock clock,ComponentFiles.Active check,Listener listener){this.factory=factory;this.clock=clock;this.check=check;this.listener=listener;}
+    boolean cancelled(){return cancelled;}
     void cancel(){cancelled=true;HttpURLConnection request=active;if(request!=null)request.disconnect();}
     private void alive()throws IOException{if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException("下载已取消");check.check();}
-    private static String name(int source){String prefix=DownloadSources.values()[source];return prefix.isEmpty()?"github_direct":prefix.substring(8,prefix.length()-1);}
-    private static boolean allowed(URL url,boolean manifest){String host=url.getHost().toLowerCase(Locale.ROOT);return "https".equals(url.getProtocol())&&url.getUserInfo()==null&&(url.getPort()==-1||url.getPort()==443)&&url.getRef()==null&&(DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host)||manifest&&host.equals("raw.githubusercontent.com")&&url.getPath().equals("/BeatsAD/quiet-tv-components/main/feeds/weather-static.json")&&url.getQuery()==null);}
+    private static String[] sources(String origin){
+        return MediaFeed.INDEX.equals(origin)||origin.startsWith(MediaFeed.BASE+"media/")
+                ?DownloadSources.media():DownloadSources.values();
+    }
+    private static String name(String prefix){return prefix.isEmpty()?"github_direct":prefix.substring(8,prefix.length()-1);}
+    private static boolean allowed(URL url,boolean manifest){
+        String host=url.getHost().toLowerCase(Locale.ROOT);
+        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null||(url.getPort()!=-1&&url.getPort()!=443)||url.getRef()!=null)return false;
+        if(host.equals("raw.githubusercontent.com")&&url.getQuery()==null){
+            String path=url.getPath();
+            return manifest?path.equals("/BeatsAD/quiet-tv-components/main/feeds/weather-static.json")
+                    ||path.equals("/BeatsAD/quiet-tv-components/main/feeds/desktop-media.json")
+                    :path.matches("/BeatsAD/quiet-tv-components/main/media/QuietTV_(holiday|rest|ambience|previews)_[a-f0-9]{16}[.]zip");
+        }
+        return DownloadSources.mirror(host)||Arrays.asList("github.com","release-assets.githubusercontent.com","objects.githubusercontent.com").contains(host);
+    }
     static final class HttpFailure extends IOException {final int status;HttpFailure(int status){super("HTTP "+status);this.status=status;}}
     private static final class VerificationFailure extends IOException {VerificationFailure(IOException cause){super("组件清单校验失败",cause);}}
     private static final class Response implements Closeable {
@@ -56,10 +71,10 @@ final class ComponentTransfer {
         throw new IOException("组件下载重定向过多");
     }
     byte[] manifest(String origin,int limit,Verifier verifier)throws IOException{
-        long end=clock.now()+40000,revision=-1;IOException last=null,invalid=null;byte[] best=null;int accepted=0;String[] sources=DownloadSources.values();
+        long end=clock.now()+40000,revision=-1;IOException last=null,invalid=null;byte[] best=null;int accepted=0;String[] sources=sources(origin);
         try{
             for(int attempt=0;attempt<sources.length*2&&clock.now()<end;attempt++){
-                alive();int source=attempt%sources.length;String name=name(source);listener.source("manifest",name,attempt,attempt>0);
+                alive();int source=attempt%sources.length;String name=name(sources[source]);listener.source("manifest",name,attempt,attempt>0);
                 try(Response response=connect(sources[source]+origin,0,end-clock.now(),true)){
                     if(response.status!=200)throw new HttpFailure(response.status);ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int count;
                     while((count=response.input.read(buffer))!=-1){alive();if(clock.now()>=end)throw new SocketTimeoutException("组件清单读取超时");if(out.size()+count>limit)throw new IOException("组件清单过大");out.write(buffer,0,count);}
@@ -70,10 +85,10 @@ final class ComponentTransfer {
         }finally{active=null;}
     }
     void download(String origin,long total,String sha,File target)throws IOException{
-        String[] sources=DownloadSources.values();IOException last=null;
+        String[] sources=sources(origin);IOException last=null;
         try{
             for(int attempt=0;attempt<sources.length*2;attempt++){
-                alive();int source=attempt%sources.length;String name=name(source);long offset=target.isFile()?target.length():0;
+                alive();int source=attempt%sources.length;String name=name(sources[source]);long offset=target.isFile()?target.length():0;
                 if(offset==total){if(sha.equals(ComponentFiles.sha256(target))){alive();listener.progress(total,total);return;}truncate(target);offset=0;}
                 if(offset>total){truncate(target);offset=0;}
                 listener.source("download",name,attempt,attempt>0);listener.progress(offset,total);

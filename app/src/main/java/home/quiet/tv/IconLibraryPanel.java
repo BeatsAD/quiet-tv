@@ -526,7 +526,7 @@ final class IconLibraryPanel extends ManagementPanel {
     private final class Tile extends IconGridTile {
         IconLibraryTransfer.Request request;
         Tile(){
-            super(IconLibraryPanel.this.activity,new ImageView(IconLibraryPanel.this.activity));
+            super(IconLibraryPanel.this.activity,new DesktopMedia.Thumbnail(IconLibraryPanel.this.activity));
             setOnKeyListener((v,key,event)->{
                 if(event.getAction()!=KeyEvent.ACTION_DOWN||!(getTag() instanceof String))return false;
                 int position=adapter.position((String)getTag());
@@ -544,15 +544,19 @@ final class IconLibraryPanel extends ManagementPanel {
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){return new RecyclerView.ViewHolder(new Tile()){};}
         @Override public int getItemCount(){return items.size();}
         @Override public void onBindViewHolder(RecyclerView.ViewHolder holder,int position){
-            Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.setEnabled(!busy&&target!=null);tile.squareArt(!"rectangle".equals(shape));IconLibraryCatalog.Item item=items.get(position);int available=Math.max(library.getWidth(),library.getMeasuredWidth())-library.getPaddingLeft()-library.getPaddingRight(),artWidth=Math.max(1,(available-px(4)*(PICKER_COLUMNS-1))/PICKER_COLUMNS-px(12)),width="rectangle".equals(shape)?Math.min(720,artWidth):Math.min(512,Math.round(artWidth*9/16f));String key=catalog.revision+":"+item.style+":"+item.id+":"+shape+":"+form+":"+width+":"+activity.chinese();tile.setTag("icon-item-"+item.id);tile.setContentDescription(item.label(activity.chinese()));tile.name.setText(item.label(activity.chinese()));tile.name.setTypeface(activity.navigationTypeface(tile.isFocused()));tile.name.setVisibility("text".equals(form)?View.INVISIBLE:View.VISIBLE);tile.setOnFocusChangeListener((v,focused)->{if(focused)select(item);});tile.setOnClickListener(v->{if(!theme.equals(item.id))select(item);apply();});tile.image.setTag(key);tile.image.setImageBitmap(thumbs.get(key));tile.requestLayout();
-            if(thumbs.get(key)==null){int run=thumbnails;String selectedShape=shape,selectedForm=form;IconLibraryTransfer.Request request=new IconLibraryTransfer.Request();tile.request=request;artworkRequests.add(request);
+            Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.setEnabled(!busy&&target!=null);tile.squareArt(!"rectangle".equals(shape));IconLibraryCatalog.Item item=items.get(position);int available=Math.max(library.getWidth(),library.getMeasuredWidth())-library.getPaddingLeft()-library.getPaddingRight(),artWidth=Math.max(1,(available-px(4)*(PICKER_COLUMNS-1))/PICKER_COLUMNS-px(12)),width="rectangle".equals(shape)?Math.min(720,artWidth):Math.min(512,Math.round(artWidth*9/16f));String key=catalog.revision+":"+item.style+":"+item.id+":"+shape+":"+form+":"+width+":"+activity.chinese();tile.setTag("icon-item-"+item.id);tile.setContentDescription(item.label(activity.chinese()));tile.name.setText(item.label(activity.chinese()));tile.name.setTypeface(activity.navigationTypeface(tile.isFocused()));tile.name.setVisibility("text".equals(form)?View.INVISIBLE:View.VISIBLE);tile.setOnFocusChangeListener((v,focused)->{if(focused)select(item);});tile.setOnClickListener(v->{if(!theme.equals(item.id))select(item);apply();});tile.image.setTag(key);Bitmap cached=thumbs.get(key);if(cached==null)tile.image.setImageDrawable(null);else tile.image.setImageBitmap(cached);tile.requestLayout();
+            ((DesktopMedia.Thumbnail)tile.image).failed(false);
+            if(cached==null){int run=thumbnails;String selectedShape=shape,selectedForm=form;IconLibraryTransfer.Request request=new IconLibraryTransfer.Request();tile.request=request;artworkRequests.add(request);
                 thumbnailWorkers.execute(()->{try{request.check();if(run!=thumbnails||destroyed)return;
                     Bitmap image=IconLibraryArtwork.render(activity,item,selectedShape,selectedForm,width,activity.chinese(),true,request);
-                    ui(()->{if(run!=thumbnails){image.recycle();return;}thumbs.put(key,image);if(key.equals(tile.image.getTag()))tile.image.setImageBitmap(image);});
-                }catch(IOException|RuntimeException failure){/* Opening confirmation exposes download errors. */}finally{artworkRequests.remove(request);}});
+                    ui(()->{if(run!=thumbnails){image.recycle();return;}thumbs.put(key,image);if(tile.request==request&&key.equals(tile.image.getTag()))tile.image.setImageBitmap(image);});
+                }catch(IOException|RuntimeException failure){
+                    ui(()->{if(run==thumbnails&&tile.request==request&&key.equals(tile.image.getTag()))
+                        ((DesktopMedia.Thumbnail)tile.image).failed(true);});
+                }finally{artworkRequests.remove(request);}});
             }
         }
-        @Override public void onViewRecycled(RecyclerView.ViewHolder holder){Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.image.setImageDrawable(null);}
+        @Override public void onViewRecycled(RecyclerView.ViewHolder holder){Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.request=null;tile.image.setImageDrawable(null);}
     }
 
 }

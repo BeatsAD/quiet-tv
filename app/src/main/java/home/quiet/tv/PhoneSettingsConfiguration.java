@@ -171,6 +171,14 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         return route.startsWith("icon-library/")?icons.resource(route.substring(13)):preview.resource(route);
     }
     JSONObject task(String id)throws IOException{PhoneSettingsTasks.Job job=tasks.find(id);if(job==null||!job.key.startsWith(scope+"/"))throw new PhoneSettingsServer.BadInput();try{return job.json();}catch(JSONException e){throw new IOException(e);}}
+    void importMedia(String id,java.io.InputStream in,long length,PhoneSettingsServer.Active active)throws IOException{
+        requireRestoreIdle();
+        if(!active.valid())throw new PhoneSettingsServer.Ended();
+        home.quiet.components.MediaPacks.get(context).upload(id,in,length,()->{
+            if(!active.valid())throw new PhoneSettingsServer.Ended();
+        });
+        changed.run();
+    }
     JSONObject upload(String id,java.io.InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{requireRestoreIdle();return media.upload(id,input,length,active);}
     private JSONArray library(WallpaperCatalog catalog)throws JSONException{
         WallpaperStore store=WallpaperStore.get(context);JSONArray entries=new JSONArray();
@@ -321,6 +329,10 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 HolidaySettings.Greeting greeting=value instanceof String?snapshot.greeting((String)value,chinese)
                     :value instanceof JSONObject?HolidaySettings.draft((JSONObject)value,chinese):null;
                 if(greeting==null)throw new PhoneSettingsServer.BadInput();
+                if(greeting.theme!=null&&!home.quiet.components.MediaPacks.get(context).ready("holiday")){
+                    DesktopMedia.use(context,"holiday");
+                    throw new PhoneSettingsServer.Rejected("请等待祝福素材就绪后再预览");
+                }
                 PhoneSettingsTasks.Job job=tasks.begin(scope+"/holiday/preview","节日祝福预览","preview",active,"holiday","open");
                 tasks.start(job,task->{
                     if(!HomeActivity.phoneHolidayPreview(greeting,task::active))
@@ -338,6 +350,9 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         catch(JSONException e){throw new IOException(e);}
     }
     @Override public boolean requiresRevision(String domain,String field){
+        // Download progress can advance between a phone poll and a click. Keep removal revision-checked.
+        if("components".equals(domain)&&("auto".equals(field)||"startAll".equals(field)||
+                "mediaStart".equals(field)||"mediaCancel".equals(field)||"later".equals(field)))return false;
         if("saverLibrary".equals(domain)&&("cancel".equals(field)||"browse".equals(field)))return false;
         // Advancing the wallpaper changes the domain revision, but not the interval being edited.
         return !("wallpaper".equals(domain)&&"rotationSeconds".equals(field)||"cache".equals(domain)&&"clear".equals(field));
@@ -374,6 +389,16 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
         }
         if(domain.equals("desktopSwitch"))return new PhoneSettingsState.Result(read(domain),general.desktopSwitch(field,value,active));
         if(domain.equals("components")){
+            home.quiet.components.MediaPacks mediaPacks=home.quiet.components.MediaPacks.get(context);
+            boolean all="startAll".equals(field)&&"media".equals(value);
+            if(all||value instanceof String && mediaPacks.supported((String)value)){
+                try{
+                    if(all)mediaPacks.startAll();
+                    else mediaPacks.action((String)value,"mediaStart".equals(field)?"start":"mediaCancel".equals(field)?"cancel":field);
+                }
+                catch(IOException e){throw new PhoneSettingsServer.Rejected(e.getMessage());}
+                return new PhoneSettingsState.Result(read("components"));
+            }
             if(!(value instanceof String)||!home.quiet.components.ComponentRepository.isWeather((String)value))throw new PhoneSettingsServer.Rejected("组网功能请在手机助手App中使用");
             String id=(String)value;
             home.quiet.components.ComponentRepository repository=home.quiet.components.ComponentRepository.get(context);
@@ -671,6 +696,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
 
     private JSONObject componentSnapshot()throws org.json.JSONException{
         JSONObject result=home.quiet.components.ComponentRepository.get(context).snapshot();
+        result.put("mediaPacks",home.quiet.components.MediaPacks.get(context).snapshot());
         result.getJSONObject("weather-static")
             .put("preferred","weather-static".equals(WeatherWallpaperMode.downloadId(context)))
             .put("applyWhenReady",WeatherComponentActions.pending());

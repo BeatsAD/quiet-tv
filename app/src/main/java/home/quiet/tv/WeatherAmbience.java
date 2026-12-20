@@ -22,10 +22,11 @@ final class WeatherAmbience implements AudioManager.OnAudioFocusChangeListener {
         this.context=context.getApplicationContext();
         audio=(AudioManager)this.context.getSystemService(Context.AUDIO_SERVICE);
     }
+    static final int RAIN=1,STORM=2;
     static int track(String scene){
         switch(scene){
-            case "storm":return R.raw.weather_storm;
-            case "lightRain":case "rain":case "heavyRain":case "torrentialRain":return R.raw.weather_rain;
+            case "storm":return STORM;
+            case "lightRain":case "rain":case "heavyRain":case "torrentialRain":return RAIN;
             default:return 0;
         }
     }
@@ -38,7 +39,7 @@ final class WeatherAmbience implements AudioManager.OnAudioFocusChangeListener {
         // Leave other audio undisturbed and retry when the weather refreshes.
         if(!changing&&audio.isMusicActive())return;
         track=wanted;
-        try(AssetFileDescriptor file=context.getResources().openRawResourceFd(wanted)){
+        try(AssetFileDescriptor file=home.quiet.components.MediaPacks.get(context).sound(wanted==STORM?"weather_storm.ogg":"weather_rain.ogg")){
             player=new MediaPlayer();
             player.setAudioStreamType(AudioManager.STREAM_MUSIC);
             player.setDataSource(file.getFileDescriptor(),file.getStartOffset(),file.getLength());

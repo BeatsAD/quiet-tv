@@ -90,10 +90,11 @@ final class PhoneSettingsPreview {
         String cacheKey=null;
         try{
             if("child-rest".equals(kind)){
+                if(!home.quiet.components.MediaPacks.get(context).ready("rest"))throw new IOException("请先下载休息背景");
                 if(!Arrays.asList("cloud","forest","space").contains(id))throw new PhoneSettingsServer.BadInput();
                 cacheKey=resourceCacheKey(kind,id);
                 byte[] cached=resourceCache.get(cacheKey);if(cached!=null)return cached;
-                try(InputStream input=context.getAssets().open("child-rest/"+id+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image=BitmapFactory.decodeStream(input,null,sample);}
+                try(InputStream input=DesktopMedia.image(context,"child-rest/"+id+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image=BitmapFactory.decodeStream(input,null,sample);}
             }else if("avatar".equals(kind)){
                 String current=new DesktopSettingsStore(context).avatarFile();if(!id.equals(current))throw new PhoneSettingsServer.BadInput();
                 cacheKey=resourceCacheKey(kind,id);

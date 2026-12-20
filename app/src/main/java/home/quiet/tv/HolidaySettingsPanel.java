@@ -47,19 +47,22 @@ final class HolidaySettingsPanel {
         options.setPadding(ui.px(5),ui.px(4),ui.px(5),ui.px(4));options.setClipChildren(false);
         first.addView(options,new LinearLayout.LayoutParams(-1,-2));
         options.setVisibility(View.GONE);entry.tail("down");
+        options.addView(DesktopMedia.notice(ui,"holiday"),new LinearLayout.LayoutParams(-1,ui.px(34)));
         previewRow=link(options,tr("祝福预览","Greeting preview"),"holiday-preview","",this::previewGreetings);
         builtins=link(options,tr("内置节日","Built-in holidays"),"holiday-builtin","",()->showList(false));
         mine=link(options,tr("我的节日","My holidays"),"holiday-mine","",()->showList(true));
         refresh();
     }
 
-    private void previewGreetings(){preview.open(previewRow);}
+    private void previewGreetings(){
+        preview.open(previewRow);
+    }
     boolean expanded(){return options.getVisibility()==View.VISIBLE;}
     private void expand(boolean open){
         entry.tail(open?"settings-up":"down");
         if(!open&&options.hasFocus())entry.requestFocusFromTouch();
         options.setVisibility(open?View.VISIBLE:View.GONE);
-        if(open)previewRow.requestFocusFromTouch();
+        if(open){DesktopMedia.use(ui,"holiday");previewRow.requestFocusFromTouch();}
         if(open)options.post(()->{
             if(expanded())options.requestRectangleOnScreen(new android.graphics.Rect(0,0,options.getWidth(),options.getHeight()+ui.px(20)),true);
         });

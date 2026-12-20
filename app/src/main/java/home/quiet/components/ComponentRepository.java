@@ -181,6 +181,7 @@ public final class ComponentRepository {
         return false;
     }
 
+    static boolean mediaIdle(){return foregroundTransfers.get()==0&&SystemClock.elapsedRealtime()>=foregroundQuietAfter;}
     private synchronized boolean staticIdle(){
         if(foregroundTransfers.get()>0||SystemClock.elapsedRealtime()<foregroundQuietAfter||!refreshing.isEmpty())return false;
         for(String id:IDS){

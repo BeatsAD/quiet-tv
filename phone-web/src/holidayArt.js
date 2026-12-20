@@ -75,7 +75,7 @@ function lettering(g,images,theme,title,wish,alpha,offset){
   g.restore();
 }
 
-export function showGreeting(canvas,id,title,wish,play,bar,placement){
+export function showGreeting(canvas,id,title,wish,play,bar,placement,onError){
   const g=canvas.getContext('2d'),theme=themes.find(t=>t.id===id);
   if(!g||!theme)return ()=>{};
   const images={};
@@ -94,7 +94,7 @@ export function showGreeting(canvas,id,title,wish,play,bar,placement){
   if(bar)bar.style.transform='scaleX(0)';
   Promise.allSettled(ready).then(results=>{
     if(disposed)return;
-    if(results.some(r=>r.status!=='fulfilled')){delete images.words;delete images.art;}
+    if(results.some(r=>r.status!=='fulfilled')){onError?.();return;}
     const move=images.art&&theme.still?holidayMotion(g,images,id,placement.textOffset):null;
     const start=performance.now();
     function frame(now){

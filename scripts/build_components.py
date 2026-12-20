@@ -3,6 +3,7 @@
 import argparse
 import base64
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -14,6 +15,49 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def media(profile, output):
+    """Pin immutable, stored ZIPs in the APK. No network or signing credentials needed."""
+    source = ROOT / 'app/src/main'
+    assets = source / 'assets'
+    holidays = assets / 'phone-settings/assets'
+    png = sorted(holidays.glob('holiday-*.png'))
+    if len(png) != 57:
+        raise ValueError('Expected all 27 holiday scenes and 3 motion layers')
+    packs = {'previews': sorted((assets / 'saver-library/previews').glob('*.jpg')),
+             'holiday': png if profile == 'legacy14' else [p.with_suffix('.webp') for p in png],
+             'rest': [assets / 'child-rest' / (name + '.webp') for name in ('cloud', 'forest', 'space')]}
+    if profile == 'standard':
+        packs['ambience'] = [source / 'res/raw' / ('weather_' + name + '.ogg') for name in ('rain', 'storm')]
+    catalog = {}
+    for kind, paths in packs.items():
+        stream = io.BytesIO()
+        audio = {}
+        with zipfile.ZipFile(stream, 'w', compression=zipfile.ZIP_STORED) as archive:
+            for path in paths:
+                entry = zipfile.ZipInfo(path.name, (1980, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                entry.external_attr = 0o100400 << 16
+                data = path.read_bytes()
+                archive.writestr(entry, data)
+                if kind == 'ambience':
+                    # MediaPlayer reads a bounded descriptor directly, without another disk copy.
+                    audio[path.name] = [stream.tell() - len(data), len(data)]
+        data = stream.getvalue()
+        digest = sha(data)
+        name = f'QuietTV_{kind}_{digest[:16]}.zip'
+        catalog[kind] = dict(file=name, bytes=len(data), sha256=digest, audio=audio)
+        target = output / 'archives' / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            with target.open('xb') as out:
+                out.write(data)
+        if target.read_bytes() != data:
+            raise ValueError('Mismatched existing media pack ' + name)
+    dest = output / 'assets' / 'media-packs.json'
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(catalog, separators=(',', ':')) + '\n', encoding='utf-8')
 
 
 def main():
@@ -32,7 +76,12 @@ def main():
     index.add_argument('--key', type=Path, required=True)
     index.add_argument('--revision', type=int, required=True)
     index.add_argument('--output', type=Path, required=True)
+    resources = sub.add_parser('media')
+    resources.add_argument('--profile', required=True, choices=('standard', 'legacy14', 'legacy19'))
+    resources.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
+    if args.action == 'media':
+        return media(args.profile, args.output)
     if args.action == 'pack':
         if not all(re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', v) for v in (args.version, args.release)):
             parser.error('Invalid version')

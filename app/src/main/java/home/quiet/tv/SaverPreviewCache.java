@@ -18,13 +18,13 @@ final class SaverPreviewCache {
     private File file(String hash){return new File(directory,hash+".webp");}
 
     synchronized void index(){
-        File[] files=directory.listFiles((dir,name)->name.matches("[a-f0-9]{64}\\.webp"));
+        File[] files=directory.listFiles((dir,name)->name.matches("[a-f0-9]{64}\\.(webp|jpg)"));
         if(files==null){known.clear();return;}
         Set<String> present=new HashSet<>();
         long bytes=0;
         for(File f:files){
             bytes+=f.length();
-            present.add(f.getName().substring(0,64));
+            if(f.getName().endsWith(".webp"))present.add(f.getName().substring(0,64));
         }
         known.retainAll(present);
         known.addAll(present);
@@ -35,7 +35,7 @@ final class SaverPreviewCache {
             long size=f.length();
             if(f.delete()){
                 bytes-=size;
-                known.remove(f.getName().substring(0,64));
+                if(f.getName().endsWith(".webp"))known.remove(f.getName().substring(0,64));
             }
         }
     }
@@ -53,8 +53,19 @@ final class SaverPreviewCache {
             return null;
         }
     }
-    synchronized void put(Item item,byte[] data){
-        AtomicFile target=new AtomicFile(file(item.hdHash));
+    synchronized byte[] thumbnail(Item item){
+        try{
+            byte[] bytes=ComponentFiles.read(new FileInputStream(new File(directory,item.previewHash+".jpg")),item.previewBytes);
+            item.check(bytes,true);
+            return bytes;
+        }catch(IOException unavailable){return null;}
+    }
+    synchronized void saveThumbnail(Item item,byte[] bytes){
+        save(new File(directory,item.previewHash+".jpg"),bytes);
+    }
+    synchronized void put(Item item,byte[] data){save(file(item.hdHash),data);}
+    private void save(File destination,byte[] data){
+        AtomicFile target=new AtomicFile(destination);
         FileOutputStream output=null;
         try{
             output=target.startWrite();

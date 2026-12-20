@@ -204,6 +204,7 @@ final class DesktopSettingsStore {
                 if(!WallpaperStore.get(app).weatherEnabled()||!"weather".equals(WeatherWallpaperMode.selected(app)))
                     throw new PhoneSettingsServer.Rejected("请先选择动态天气壁纸");
                 saveValue(key,value);
+                if(Boolean.TRUE.equals(value))DesktopMedia.use(app,"ambience");
             }else if(FORECAST_DAYS.equals(key)){
                 if(!showForecast(WallpaperStore.get(app).weatherEnabled()))throw new PhoneSettingsServer.Rejected("请先开启预报卡片");
                 saveValue(key,value);
