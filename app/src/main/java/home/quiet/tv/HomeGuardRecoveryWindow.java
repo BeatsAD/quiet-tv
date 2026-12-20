@@ -14,7 +14,7 @@ final class HomeGuardRecoveryWindow {
     private static final long[] OFFSETS={5000,10000,20000,35000,65000,125000};
     private final Host host;
     private final Runnable tick=this::tick;
-    private boolean started,active,destroyed,connectionChecked,waitingForUnlock;
+    private boolean started,active,destroyed;
     private long began;
     private int next,attempts;
     HomeGuardRecoveryWindow(Host host){this.host=host;}
@@ -23,18 +23,8 @@ final class HomeGuardRecoveryWindow {
     void request(){if(destroyed)return;if(!started)start();else check();}
     void restart(){
         if(destroyed)return;
-        host.remove(tick);started=true;active=true;connectionChecked=false;waitingForUnlock=false;
+        host.remove(tick);started=true;active=true;
         began=host.now();next=0;attempts=0;check();schedule();
-    }
-    void connected(){
-        if(destroyed || connectionChecked)return;
-        start();connectionChecked=true;
-        if(active)check();
-    }
-    void unlocked(){
-        // Unlock after expiry permits one immediate check, not another two-minute window.
-        if(destroyed || !waitingForUnlock)return;
-        waitingForUnlock=false;check();
     }
     void changed(){
         if(!started || destroyed)return;
@@ -49,8 +39,7 @@ final class HomeGuardRecoveryWindow {
     }
     private void check(){
         String state=host.state();host.note(state,attempts);
-        if("locked".equals(state)){waitingForUnlock=true;return;}
-        if("recovering".equals(state))return;
+        if("locked".equals(state)||"recovering".equals(state))return;
         if(!"ready".equals(state)){stop(state);return;}
         attempts++;host.note("request",attempts);host.recover();
     }

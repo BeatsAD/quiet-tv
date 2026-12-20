@@ -58,8 +58,7 @@ final class PhoneSettingsFiles {
             if(!id.startsWith("source-"))return openInstaller(id,active);
             Node node=sourceFile(id.substring(7));
             if(!FileTransferPolicy.apk(node.item.name))throw new PhoneSettingsServer.BadInput();
-            PhoneSettingsTasks.Job job=tasks.begin(scope+"/files/install/"+id,"在电视安装应用",id,active,"files","install");
-            tasks.start(job,work->{
+            return tasks.begin(scope+"/files/install/"+id,"在电视安装应用",id,active,"files","install").submit(work->{
                 JSONObject received=copySource(node,work);
                 work.check();
                 try{openInstaller(received.getString("id"),work::active);}
@@ -67,7 +66,6 @@ final class PhoneSettingsFiles {
                 work.stage("已保存安装包，请在电视确认安装",100);
                 return new JSONObject().put("waitingTelevision",true);
             });
-            return tasks.receipt(job);
         }
         if(field.equals("remove")&&value instanceof String){if(!active.valid())throw new PhoneSettingsServer.Ended();store().remove((String)value);context.getSharedPreferences("file-transfer-wallpapers",0).edit().remove((String)value).apply();changed.run();return null;}
         if(field.equals("permission")){
@@ -91,19 +89,17 @@ final class PhoneSettingsFiles {
             },active);
         }
         if(field.equals("browse")&&value instanceof JSONObject){JSONObject request=(JSONObject)value;if(request.length()!=2||!(request.opt("source") instanceof String)||!(request.opt("id") instanceof String))throw new PhoneSettingsServer.BadInput();String nextSource=request.optString("source"),id=request.optString("id");if(!Arrays.asList("received","local","usb").contains(nextSource))throw new PhoneSettingsServer.BadInput();
-            PhoneSettingsTasks.Job job=tasks.begin(scope+"/files/browse","读取电视文件",request.toString(),active);tasks.start(job,work->{
+            return tasks.begin(scope+"/files/browse","读取电视文件",request.toString(),active).submit(work->{
                 try{browse(nextSource,id,work);}
                 catch(InterruptedIOException cancelled){throw cancelled;}
                 catch(BrowseIssue issue){publishBrowseIssue(nextSource,id,issue.status,work);}
                 catch(IOException|SecurityException failure){publishBrowseIssue(nextSource,id,"failed",work);}
                 changed.run();work.stage("目录状态已更新",100);return new JSONObject();
-            });return tasks.receipt(job);
+            });
         }
         if(field.equals("receive")&&value instanceof String){
             Node node=sourceFile((String)value);
-            PhoneSettingsTasks.Job job=tasks.begin(scope+"/files/receive/"+value,"保存电视文件",(String)value,active,"files","receive");
-            tasks.start(job,work->{JSONObject result=copySource(node,work);work.stage("已保存到已接收",100);return result;});
-            return tasks.receipt(job);
+            return tasks.begin(scope+"/files/receive/"+value,"保存电视文件",(String)value,active,"files","receive").submit(work->{JSONObject result=copySource(node,work);work.stage("已保存到已接收",100);return result;});
         }
         throw new PhoneSettingsServer.BadInput();
     }
@@ -173,14 +169,5 @@ final class PhoneSettingsFiles {
         work.check();
         if(!source.equals(nextSource)||id.isEmpty())nodes.clear();
         listing=new JSONArray();source=nextSource;folder="";parent="";folderId=id;browseStatus=status;
-    }
-    MemoStore memos(){return new MemoStore(new File(context.getFilesDir(),"memos"));}
-    JSONObject notes()throws IOException{try{JSONArray out=new JSONArray();for(MemoStore.Note note:memos().list())out.put(new JSONObject().put("id",note.id).put("text",note.text).put("done",note.done));return new JSONObject().put("notes",out);}catch(JSONException e){throw new IOException(e);}}
-    void note(String field,Object value,PhoneSettingsServer.Active active)throws IOException{
-        if(!active.valid())throw new PhoneSettingsServer.Ended();
-        if(field.equals("save")&&value instanceof JSONObject){JSONObject note=(JSONObject)value;if(note.length()!=2||!(note.opt("id") instanceof String)||!(note.opt("text") instanceof String))throw new PhoneSettingsServer.BadInput();String id=note.optString("id"),text=note.optString("text").trim();if(!FileTransferPolicy.id(id)||text.isEmpty()||text.length()>MemoStore.MAX_TEXT)throw new PhoneSettingsServer.BadInput();memos().save(id,text);}
-        else if(field.equals("toggle")&&value instanceof String)memos().toggle((String)value);
-        else if(field.equals("remove")&&value instanceof String)memos().remove((String)value);
-        else throw new PhoneSettingsServer.BadInput();changed.run();
     }
 }

@@ -4,16 +4,18 @@ import android.content.SharedPreferences;
 import java.util.Calendar;
 import java.util.Locale;
 
-/** A snapshot of both plans. Existing timers without an action are standby only. */
+/** Wake is independent from the countdown and daily sleep plans. */
 final class PowerTimer {
-    final long once, armed, revision;
-    final int delay, daily;
+    final long once, armed, wakeAt, revision;
+    final int delay, daily, wake;
     final boolean onceShutdown, dailyShutdown;
     final String result;
 
     PowerTimer(SharedPreferences p) {
         once = p.getLong("once", 0);
         armed = p.getLong("armed", 0);
+        wakeAt = p.getLong("wakeAt", 0);
+        wake = p.getInt("wake", -1);
         revision = p.getLong("revision", 0);
         long remaining = once - System.currentTimeMillis();
         delay = once == 0 ? 30 : p.getInt("delay", remaining > 1800000 ? 60 : remaining > 900000 ? 30 : 15);
@@ -24,6 +26,9 @@ final class PowerTimer {
     }
 
     boolean isDaily() { return armed != 0 && armed != once; }
+    boolean wakeFirst() { return wakeAt > 0 && (armed == 0 || wakeAt < armed); }
+    boolean wakeDueLast(long now) { return wakeAt > 0 && wakeAt <= now && (armed > now || wakeAt >= armed); }
+    int wakeMinutes() { return wake < 0 ? 7 * 60 : wake; }
     boolean shutdown() { return isDaily() ? dailyShutdown : onceShutdown; }
     boolean enabled(boolean repeating) { return repeating ? daily >= 0 : once > 0; }
     int minutes(boolean repeating) { return repeating ? (daily < 0 ? 23 * 60 : daily) : delay; }
@@ -53,6 +58,7 @@ final class PowerTimer {
         return shutdown ? (zh ? "关机" : "Shut down") : (zh ? "待机" : "Standby");
     }
     String summary(boolean zh) {
+        if (wakeFirst()) return when(wakeAt, zh) + (zh ? "  唤醒" : "  Wake");
         if (armed == 0) return zh ? "未开启" : "Off";
         return when(armed, zh) + "  " + label(shutdown(), zh);
     }

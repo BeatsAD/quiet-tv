@@ -1,5 +1,7 @@
 package home.quiet.tv;
 
+import home.quiet.tv.core.QuietExecutors;
+
 import android.content.Context;
 import android.content.pm.*;
 import android.graphics.drawable.Drawable;
@@ -35,7 +37,7 @@ final class AppRepository {
     static Set<String> parsePackages(String output){
         LinkedHashSet<String> result=new LinkedHashSet<>();
         for(String line:output.split("\\r?\\n"))if(line.startsWith("package:")){
-            String pkg=line.substring(8).trim();if(pkg.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+" )||pkg.equals("android"))result.add(pkg);
+            String pkg=line.substring(8).trim();if(AppCoverStore.packageName(pkg)||pkg.equals("android"))result.add(pkg);
         }
         return result;
     }
@@ -59,29 +61,36 @@ final class AppRepository {
             system=parsePackages(adb.shell("pm list packages -s -u"+user));
             if(!all.contains(context.getPackageName()) || !installed.contains(context.getPackageName()))throw new java.io.IOException("应用列表查询不完整，未确认任何卸载结果");
         }else all=metadata.keySet();
-        ArrayList<App> apps=new ArrayList<>();
-        for(String pkg:all){
-            App app=new App();app.pkg=pkg;app.label=pkg;app.verified=online;if(online)app.commands=adb.capabilities;
-            PackageInfo info=metadata.get(pkg);
-            if(info!=null && info.applicationInfo!=null){
-                ApplicationInfo ai=info.applicationInfo;app.applicationInfo=ai;App old=cached.get(pkg);app.updatedAt=info.lastUpdateTime;app.versionCode=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
-                boolean reusable=old!=null&&old.metadataKnown&&old.versionCode==app.versionCode&&old.updatedAt==app.updatedAt;
-                app.label=reusable?old.originalName:ai.loadLabel(pm).toString();app.genericIcon=ai.icon==0;if(loadIcons)app.icon=reusable&&old.icon!=null?old.icon:app.genericIcon?new QuickControlIcon("app-window"):ai.loadIcon(pm);app.version=info.versionName==null?String.valueOf(app.versionCode):info.versionName;
-                app.metadataKnown=true;app.apkSizeBytes=reusable?old.apkSizeBytes:apkSize(ai);
-                app.versionCode=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
-                app.system=(ai.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;app.installed=AppAvailability.installed(pm,ai);app.enabled=ai.enabled;
-                try{app.enabledSetting=pm.getApplicationEnabledSetting(app.pkg);}catch(IllegalArgumentException ignored){}
-                app.recoverable=app.system && ai.sourceDir!=null && new java.io.File(ai.sourceDir).isFile();
-            }
-            if(online){app.installed=installed.contains(pkg);app.enabled=app.installed && !disabled.contains(pkg);app.system=system.contains(pkg);}
-            // Only retained system APKs are candidates; operation always rechecks before install-existing.
-            if(app.system && !app.installed && info!=null && info.applicationInfo!=null){String source=info.applicationInfo.sourceDir;app.recoverable=source!=null && new java.io.File(source).isFile();}
-            app.originalName=app.label;app.label=new AppNameStore(context).display(pkg,app.originalName);
-            if(loadIcons&&app.icon==null){app.genericIcon=true;app.icon=new QuickControlIcon("app-window");}apps.add(app);
-        }
+        ArrayList<String> allList=new ArrayList<>(all);
+        AppNameStore names=new AppNameStore(context);
+        App[] built=new App[allList.size()];
+        ShellCapabilities caps=online?adb.capabilities:ShellCapabilities.NONE;
+        Set<String> userInstalled=installed,userDisabled=disabled,userSystem=system;
+        QuietExecutors.forEachIndex(loadIcons||allList.size()<16?null:METADATA,allList.size(),idx->{
+            String pkg=allList.get(idx);
+            built[idx]=loadOne(pm,names,pkg,metadata.get(pkg),cached.get(pkg),loadIcons,online,caps,userInstalled,userDisabled,userSystem);
+        });
+        ArrayList<App> apps=new ArrayList<>(built.length);
+        for(App app:built)if(app!=null)apps.add(app);
         if(online)adb.validateUser();
-        Collections.sort(apps,(a,b)->java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE).compare(a.label,b.label));return apps;
+        sortAppsByLabel(apps);return apps;
     }
+    private App loadOne(PackageManager pm,AppNameStore names,String pkg,PackageInfo info,App old,boolean loadIcons,boolean online,ShellCapabilities commands,Set<String> installed,Set<String> disabled,Set<String> system){
+        App app=buildApp(pm,names,pkg,info,old,loadIcons,online,commands);
+        if(online){app.installed=installed.contains(pkg);app.enabled=app.installed && !disabled.contains(pkg);app.system=system.contains(pkg);}
+        // Only retained system APKs are candidates; operation always rechecks before install-existing.
+        if(app.system && !app.installed && info!=null && info.applicationInfo!=null){String source=info.applicationInfo.sourceDir;app.recoverable=source!=null && new java.io.File(source).isFile();}
+        return app;
+    }
+    private static void sortAppsByLabel(List<App> apps){
+        if(apps.size()<2)return;
+        java.text.Collator collator=java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
+        final Map<App,java.text.CollationKey> keys=new IdentityHashMap<>(apps.size());
+        for(App app:apps)keys.put(app,collator.getCollationKey(app.label));
+        Collections.sort(apps,(a,b)->keys.get(a).compareTo(keys.get(b)));
+    }
+    private static final java.util.concurrent.ThreadPoolExecutor METADATA=QuietExecutors.foregroundPool("quiet-app-metadata");
+
     Drawable loadIcon(App app){
         if(app.icon!=null)return app.icon;
         PackageManager pm=context.getPackageManager();
@@ -94,13 +103,48 @@ final class AppRepository {
         return new QuickControlIcon("app-window");
     }
     App find(AdbController adb,String pkg) throws Exception {
-        for(App app:load(adb))if(app.pkg.equals(pkg)){
-            if(adb!=null && adb.connected()){
+        if(pkg==null||pkg.isEmpty())return null;
+        PackageManager pm=context.getPackageManager();
+        PackageInfo info=null;
+        try{info=pm.getPackageInfo(pkg,HomeController.METADATA);}catch(PackageManager.NameNotFoundException ignored){}
+        boolean online=adb!=null&&adb.connected();
+        if(!online){
+            if(info==null||info.applicationInfo==null)return null;
+            return buildApp(pm,new AppNameStore(context),pkg,info,null,false,false,null);
+        }
+        if(info==null||info.applicationInfo==null){
+            for(App app:load(adb,Collections.emptyList(),false))if(app.pkg.equals(pkg)){
                 AppPackageState state=AppPackageState.parse(adb.shell("dumpsys package "+pkg),adb.user);
                 if(state.version!=app.versionCode || state.installed!=app.installed || state.enabled!=app.enabledSetting)throw new java.io.IOException("系统包状态与列表不一致，请刷新");
+                return app;
             }
-            return app;
+            return null;
         }
-        return null;
+        adb.validateUser();
+        App app=buildApp(pm,new AppNameStore(context),pkg,info,null,false,true,adb.capabilities);
+        AppPackageState state=AppPackageState.parse(adb.shell("dumpsys package "+pkg),adb.user);
+        if(state.version!=app.versionCode || state.enabled!=app.enabledSetting)throw new java.io.IOException("系统包状态与列表不一致，请刷新");
+        app.installed=state.installed;
+        app.enabled=state.installed && state.enabled!=2 && state.enabled!=3 && state.enabled!=4;
+        if(app.system && !app.installed && info.applicationInfo.sourceDir!=null)app.recoverable=new java.io.File(info.applicationInfo.sourceDir).isFile();
+        adb.validateUser();
+        return app;
+    }
+    private App buildApp(PackageManager pm,AppNameStore names,String pkg,PackageInfo info,App old,boolean loadIcons,boolean verified,ShellCapabilities commands){
+        App app=new App();app.pkg=pkg;app.label=pkg;app.verified=verified;if(verified&&commands!=null)app.commands=commands;
+        if(info!=null&&info.applicationInfo!=null){
+            ApplicationInfo ai=info.applicationInfo;app.applicationInfo=ai;app.updatedAt=info.lastUpdateTime;app.versionCode=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+            boolean reusable=old!=null&&old.metadataKnown&&old.versionCode==app.versionCode&&old.updatedAt==app.updatedAt;
+            app.label=reusable?old.originalName:ai.loadLabel(pm).toString();app.genericIcon=ai.icon==0;
+            if(loadIcons)app.icon=reusable&&old.icon!=null?old.icon:app.genericIcon?new QuickControlIcon("app-window"):ai.loadIcon(pm);
+            app.version=info.versionName==null?String.valueOf(app.versionCode):info.versionName;
+            app.metadataKnown=true;app.apkSizeBytes=reusable?old.apkSizeBytes:apkSize(ai);
+            app.system=(ai.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0;app.installed=AppAvailability.installed(pm,ai);app.enabled=ai.enabled;
+            try{app.enabledSetting=pm.getApplicationEnabledSetting(app.pkg);}catch(IllegalArgumentException ignored){}
+            app.recoverable=app.system && !app.installed && ai.sourceDir!=null && new java.io.File(ai.sourceDir).isFile();
+        }
+        app.originalName=app.label;app.label=names.display(pkg,app.originalName);
+        if(loadIcons&&app.icon==null){app.genericIcon=true;app.icon=new QuickControlIcon("app-window");}
+        return app;
     }
 }

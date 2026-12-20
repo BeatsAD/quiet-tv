@@ -9,11 +9,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.*;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /** Small, local-only incident reports. The regular journal and manual enhanced probe are independent. */
 final class AutoIncidentStore {
@@ -34,14 +31,6 @@ final class AutoIncidentStore {
         JSONObject json()throws JSONException {
             JSONObject item=new JSONObject().put("elapsedMs",time).put("operationId",id).put("kind",kind).put("phase",phase);
             return metric==null?item:item.put("metric",metric).put("value",value);
-        }
-    }
-    static final class Incident {
-        final String id,summary;
-        final long atMs;
-        Incident(JSONObject report){
-            id=report.optString("id");atMs=report.optLong("atMs");
-            summary=title(report.optString("kind"),report.optString("reason"));
         }
     }
     private static final class Pending {
@@ -144,21 +133,6 @@ final class AutoIncidentStore {
         if(item!=null)item.resolved=true;
     }
 
-    static void markRecent(Context context)throws Exception{
-        String operation="manual-"+UUID.randomUUID();
-        String id=capture(operation,"manual","user_report");
-        io.submit(()->{requireDirectory();read(file(id));return null;}).get(5,TimeUnit.SECONDS);
-    }
-
-    static List<Incident> recent(Context context)throws Exception{
-        return io.submit(()->{
-            requireDirectory();prune();List<Incident> result=new ArrayList<>();
-            for(File file:reports())try{result.add(new Incident(read(file)));}catch(IOException|JSONException ignored){}
-            Collections.sort(result,(a,b)->a.atMs>b.atMs?-1:a.atMs==b.atMs?0:1);
-            return result;
-        }).get(5,TimeUnit.SECONDS);
-    }
-
     static JSONArray recentEvidence()throws Exception{
         return io.submit(()->{
             JSONArray evidence=new JSONArray();
@@ -168,25 +142,6 @@ final class AutoIncidentStore {
             }
             return evidence;
         }).get(5,TimeUnit.SECONDS);
-    }
-
-    static File export(Context context,String id)throws Exception{
-        requireDirectory();
-        if(id==null||!id.matches("[0-9a-f-]{36}"))throw new IOException("Invalid diagnostic report");
-        return io.submit(()->{
-            prune();
-            JSONObject report=read(file(id));
-            File output=File.createTempFile("quiet-incident-",".zip",context.getCacheDir());
-            try(ZipOutputStream zip=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(output)))){
-                entry(zip,"summary.txt",summary(report).getBytes(Charsets.UTF_8));
-                entry(zip,"incident.json",report.toString().getBytes(Charsets.UTF_8));
-            }catch(IOException failure){output.delete();throw failure;}
-            return output;
-        }).get(5,TimeUnit.SECONDS);
-    }
-
-    private static void entry(ZipOutputStream zip,String name,byte[] content)throws IOException{
-        zip.putNextEntry(new ZipEntry(name));zip.write(content);zip.closeEntry();
     }
 
     private static File file(String id){return new File(directory,id+".json");}
@@ -266,62 +221,6 @@ final class AutoIncidentStore {
 
     static String bounded(String value,int limit){return value==null?"":value.substring(0,Math.min(limit,value.length()));}
 
-    private static String title(String kind,String reason){
-        String name=kind.startsWith("input_")?"遥控按键":kind.equals("home_resume")?"返回桌面或唤醒":kind.equals("home_wake")?"亮屏后应用回调":kind.equals("home_intent")?"HOME 请求回调":
-            kind.equals("settings_enter")?"进入设置":kind.equals("settings_tab")?"设置切页":
-            kind.equals("quick_controls")?"快捷控制":kind.equals("app_launch")?"应用启动请求":kind.equals("process_exit")?"QuietTV 异常退出":"用户标记";
-        String finding=reason.equals("input_delivery_late")?"应用收到时已延迟":reason.equals("input_handler_slow")?"应用回调耗时较长":
-            reason.equals("input_delivery_and_handler_slow")?"送达和应用回调均较慢":reason.equals("main_callback_slow")?"已在应用回调期间采样":
-            reason.equals("user_report")?"保存最近已观测事件":kind.equals("process_exit")?"Android 退出记录":"操作阶段超时";
-        return name+"  "+finding;
-    }
-
-    private static String summary(JSONObject data){
-        StringBuilder result=new StringBuilder("QuietTV 最近异常\n").append(title(data.optString("kind"),data.optString("reason")))
-            .append("\n发生时间：").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z",Locale.ROOT).format(new Date(data.optLong("atMs"))))
-            .append("\n构建：").append(data.optString("version")).append(" / ").append(data.optInt("build"))
-            .append("\n设备：").append(data.optString("model")).append("  Android API ").append(data.optInt("sdk"))
-            .append("\n固件：").append(data.optString("firmware"))
-            .append("\n触发：").append(data.optString("reason")).append("  次数：").append(data.optInt("count"))
-            .append("\n记录：").append("partial".equals(data.optString("state"))?"已保存的现场片段，后续窗口尚未合并":"已封存")
-            .append("\n现场主线程栈：").append(data.has("stack")?"已观测":"未取得")
-            .append("\n资源：").append(data.has("resource")?"触发后采样，并非发生时峰值":"未取得")
-            .append("\n限制：窗口焦点和绘制回调不代表画面已上屏。未观察外部播放器内部、系统合成或 HDMI 输出。\n");
-        JSONObject exit=data.optJSONObject("exit");
-        if(exit!=null)result.append("系统退出原因：").append(exit.optString("reason")).append("  关联：").append(exit.optString("match")).append('\n');
-        JSONArray timeline=data.optJSONArray("events");
-        String operation=data.optString("operationId");
-        long start=Long.MIN_VALUE;
-        if(timeline!=null)for(int i=0;i<timeline.length();i++){
-            JSONObject event=timeline.optJSONObject(i);
-            if(event==null||!operation.equals(event.optString("operationId")))continue;
-            long t=event.optLong("elapsedMs");
-            if(start==Long.MIN_VALUE)start=t;
-            result.append(label(event.optString("phase"))).append(" +").append(t-start).append("ms");
-            if(event.has("metric"))result.append("  ").append(label(event.optString("metric"))).append('=').append(event.optLong("value"));
-            result.append('\n');
-        }
-        return result.toString();
-    }
-
-    private static String label(String key){
-        switch(key){
-            case "start":return "开始";
-            case "complete":return "操作结束";
-            case "cancelled":return "操作取消";
-            case "SCREEN_ON_CALLBACK":return "应用收到亮屏回调（不等于面板已经点亮）";
-            case "FIRST_DRAW_CALLBACK":return "首个绘制回调（不等于上屏）";
-            case "WINDOW_FOCUS_CALLBACK":return "应用收到窗口焦点";
-            case "FOCUSED_READY_DRAW":return "内容绘制回调与窗口焦点均已收到";
-            case "RESUME_CALLBACK_COMPLETE":return "首页恢复回调完成";
-            case "DISPATCHED_UNVERIFIED":return "启动请求已发出，外部应用是否已显示未核实";
-            case "delivery_age_ms":return "收到按键时已等待（ms）";
-            case "handler_ms":return "应用处理按键（ms）";
-            case "duration_ms":return "操作耗时（ms）";
-            case "frame_sample":return "应用窗口帧统计（不等于上屏）";
-            default:return key;
-        }
-    }
     private static void failed(){DiagnosticLog.info("diagnostic.auto_incident","storage_or_exit_evidence_unavailable");}
     private AutoIncidentStore(){}
 }

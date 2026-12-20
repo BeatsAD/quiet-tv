@@ -21,8 +21,9 @@ export class PhoneClient {
   frame:Frame|null=null;metadata:Metadata|null=null;status:ConnectionStatus='waiting';
   private connectionProblem='';private writeProblem='';private pending=new Map<string,Pending>();
   onOperation?:(notice:OperationNotice)=>void;private resultTasks=new Map<string,{label:string;state:string}>();private deferredResults=new Set<string>();
-  private listeners=new Set<()=>void>();private timer?:ReturnType<typeof setTimeout>;private sequence=0;private version=0;private running=false;private polling=false;private stopped=false;private requestCount=0;private readCount=0;private appliedRead=0;private needsMetadata=false;
+  private listeners=new Set<()=>void>();private timer?:ReturnType<typeof setTimeout>;private sequence=0;private version=0;private running?:Promise<void>;private polling=false;private stopped=false;private requestCount=0;private needsMetadata=false;
   private reads:Promise<unknown>=Promise.resolve();
+  private queuedRefresh?:{version:number;full:boolean;read:Promise<void>};
   private waitingCommands=0;private attempt?:Attempt;
   private childManagementToken='';
   reconnecting=false;
@@ -45,9 +46,11 @@ export class PhoneClient {
   subscribe=(listener:()=>void)=>{this.listeners.add(listener);return()=>{this.listeners.delete(listener);};};
   private publish(){this.listeners.forEach(listener=>listener());}
   resource(path:string){return new URL(path,this.base).href;}
+  private enqueueRead<T>(read:()=>Promise<T>){
+    const request=this.reads.then(read);this.reads=request.catch(()=>{});return request;
+  }
   private fetch(path:string,body?:unknown):Promise<any>{
-    if(body!==undefined)return this.fetchNow(path,body);
-    const request=this.reads.then(()=>this.fetchNow(path));this.reads=request.catch(()=>{});return request;
+    return body===undefined?this.enqueueRead(()=>this.fetchNow(path)):this.fetchNow(path,body);
   }
   private async fetchNow(path:string,body?:unknown,signal?:AbortSignal,timeoutMs=10000,childManagement?:string){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -64,16 +67,22 @@ export class PhoneClient {
     }catch(error){if(error instanceof ApiError)throw error;throw new Error(controller.signal.aborted?'电视响应超时，正在重连并查询结果':'暂时无法连接电视，正在重连，请保持手机与电视处于同一局域网');}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
   }
   private merge(frame:Frame){
-    if(this.frame&&this.frame.generation!==frame.generation){this.endChildManagement();this.status='ended';this.connectionProblem='连接已更换，请重新打开收藏的网址';this.publish();throw new ApiError(410,this.connectionProblem);}
+    if(this.frame&&this.frame.generation!==frame.generation){this.endChildManagement();this.status='ended';this.connectionProblem='连接已更换，请重新打开收藏的网址';throw new ApiError(410,this.connectionProblem);}
     if(this.frame&&frame.lastSequence<this.frame.lastSequence)return;
-    if(this.frame&&frame.domains.quiz?.quizGrade!==undefined&&frame.domains.quiz.quizGrade!==this.frame.domains.quiz?.quizGrade)this.needsMetadata=true;
-    if(this.frame&&frame.domains.tasks){const old=this.tasks();const next=(frame.domains.tasks.jobs||[]) as unknown as Task[];if(next.some(task=>task.state==='completed'&&old.find(previous=>previous.id===task.id)?.state!=='completed'))this.needsMetadata=true;}
-    if(this.frame&&frame.revisions.apps!==this.frame.revisions.apps)this.needsMetadata=true;
-    if(this.frame&&['catalog','icons'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
-    if(this.frame&&['inputs','boot'].some(domain=>frame.revisions[domain]!==this.frame!.revisions[domain]))this.needsMetadata=true;
-    if(this.frame&&frame.domains.wallpaper&&['wallMode','wallVideo','dailySource','previewKey'].some(key=>frame.domains.wallpaper[key]!==this.frame!.domains.wallpaper?.[key]))this.needsMetadata=true;
-    if(this.frame&&frame.domains.screensaver&&['saverContent','saverMedia','saverHasVideo'].some(key=>frame.domains.screensaver[key]!==this.frame!.domains.screensaver?.[key]))this.needsMetadata=true;
-    if(this.frame&&frame.domains.greeting&&frame.domains.greeting.avatar!==this.frame.domains.greeting?.avatar)this.needsMetadata=true;
+    const previous=this.frame;
+    if(previous&&!frame.metadata&&!this.needsMetadata){
+      const {domains,revisions}=frame;
+      const changed=(name:string,keys:string[])=>domains[name]&&keys.some(k=>domains[name][k]!==previous.domains[name]?.[k]);
+      this.needsMetadata=['apps','catalog','icons','inputs','boot'].some(name=>revisions[name]!==previous.revisions[name])
+        ||changed('appearance',['layout'])||changed('wallpaper',['wallMode','wallVideo','dailySource','previewKey'])
+        ||changed('screensaver',['saverContent','saverMedia','saverHasVideo'])
+        ||changed('greeting',['avatar'])
+        ||(domains.quiz?.quizGrade!==undefined&&changed('quiz',['quizGrade']));
+      if(!this.needsMetadata&&domains.tasks){
+        const completed=new Set(this.tasks().filter(task=>task.state==='completed').map(task=>task.id));
+        this.needsMetadata=((domains.tasks.jobs||[]) as unknown as Task[]).some(task=>task.state==='completed'&&!completed.has(task.id));
+      }
+    }
     this.frame={...frame,domains:frame.complete?frame.domains:{...this.frame?.domains,...frame.domains}};
     this.reportTasks();this.reportDeferred();
     this.sequence=Math.max(this.sequence,frame.lastSequence);if(frame.metadata){this.metadata={...frame.metadata,clockOffsetMs:Number(frame.metadata.serverTimeMs)-Date.now()};this.needsMetadata=false;}
@@ -97,8 +106,8 @@ export class PhoneClient {
     if(domain!=='components'||field!=='downloadAndUse')this.onOperation?.(completedNotice(label,operation,domain,field));
     this.reportDeferred();
   }
-  private currentRead(read:number,version:number){return read>=this.appliedRead&&version===this.version&&!this.running&&this.status!=='ended';}
-  private acceptRead(frame:Frame|null,read:number,version:number){if(!this.currentRead(read,version))return;this.appliedRead=read;if(frame)this.merge(frame);this.status='connected';this.connectionProblem='';this.writeProblem='';}
+  private currentRead(version:number){return version===this.version&&!this.running&&this.status!=='ended';}
+  private acceptRead(frame:Frame|null,version:number){if(!this.currentRead(version))return;if(frame)this.merge(frame);this.status='connected';this.connectionProblem='';this.writeProblem='';}
   value(key:string):Value|undefined{
     const pending=this.pending.get(key);if(pending)return pending.value;
     const field=this.metadata?.fields[key];return field?this.frame?.domains[field.domain]?.[key]:undefined;
@@ -109,7 +118,7 @@ export class PhoneClient {
   private visibility=()=>{clearTimeout(this.timer);if(!document.hidden&&!this.stopped)void this.poll();};
   private async poll(){
     if(this.polling||this.stopped||document.hidden||this.status==='ended')return;this.polling=true;
-    try{await this.refresh(false);}finally{this.polling=false;this.publish();if(!this.stopped&&(this.status as ConnectionStatus)!=='ended')this.timer=setTimeout(()=>void this.poll(),1000);}
+    try{await this.refresh(false);}finally{this.polling=false;if(!this.stopped&&(this.status as ConnectionStatus)!=='ended')this.timer=setTimeout(()=>void this.poll(),1000);}
   }
   private handleConnectionError(error:unknown){
     this.endChildManagement();
@@ -142,14 +151,21 @@ export class PhoneClient {
   flush(key:string){const pending=this.pending.get(key);if(pending){clearTimeout(pending.timer);pending.ready=true;void this.drain();}}
   private acceptReceipt(result:Receipt,attempt:Attempt){
     const request=attempt.request;const lastRestore=this.frame?.domains.backup?.lastRestore;
-    if(result.generation!==this.frame?.generation)throw new ApiError(410,'连接已更换，请重新打开收藏的网址');
+    if(this.status==='ended'||result.generation!==this.frame?.generation)throw new ApiError(410,'连接已更换，请重新打开收藏的网址');
     if(result.requestStatus==='rejected')throw new ApiError(result.errorStatus||400,result.message||'电视未接受此操作，请查看当前设置');
+    // A stored unknown outcome is final. Keep the draft for review on reconnect.
+    if(result.requestStatus==='unknown'){
+      this.status='ended';this.connectionProblem='操作结果未确认，请重新连接后核对电视当前设置，避免重复操作';
+      throw new Error(this.connectionProblem);
+    }
     if(result.requestStatus!=='completed')throw new ApiError(500,'电视尚未返回操作结果，请查看当前设置');
     // Older TVs return a full frame; new receipts carry only the committed domain.
     if('domains' in result)this.merge(result as Frame);
     else if(this.frame){
       if(result.committedState&&result.committedDomain&&result.committedRevision&&(result.sequence??result.lastSequence)===result.lastSequence&&result.lastSequence>=this.frame.lastSequence){
-        this.merge({...this.frame,metadata:undefined,lastSequence:result.lastSequence,domains:{...this.frame.domains,[result.committedDomain]:result.committedState},revisions:{...this.frame.revisions,[result.committedDomain]:result.committedRevision}});
+        // A changed domain invalidates the previous snapshot as a delta base.
+        const revision=this.frame.revisions[result.committedDomain]===result.committedRevision?this.frame.revision:'';
+        this.merge({...this.frame,revision,complete:false,metadata:undefined,lastSequence:result.lastSequence,domains:{[result.committedDomain]:result.committedState},revisions:{...this.frame.revisions,[result.committedDomain]:result.committedRevision}});
       }
       this.sequence=Math.max(this.sequence,result.lastSequence);
     }
@@ -182,55 +198,80 @@ export class PhoneClient {
     try{return await this.fetch(`api/requests/${attempt.request.requestId}`) as Receipt;}
     catch(error){
       // Absence permits only the identical request: the TV deduplicates its ID/sequence.
-      if(error instanceof ApiError&&error.status===404)return await this.submit(attempt);
+      if(error instanceof ApiError&&error.status===404&&this.status!=='ended'&&attempt.request.generation===this.frame?.generation)return await this.submit(attempt);
       throw error;
     }
   }
   private submit(attempt:Attempt):Promise<Receipt>{
     return this.fetchNow('api/settings',attempt.request,undefined,10000,attempt.childManagement);
   }
-  private async send(attempt:Attempt){
+  private async send(attempt:Attempt,reconcile=false){
+    // One writer owns the sequence until its receipt settles, including recovery after a timeout.
+    let release!:()=>void;
+    this.running=new Promise<void>(done=>{release=done;});
+    this.version++;
     this.attempt=attempt;
-    this.publish();
     try{
+      this.publish();
       let result:Receipt;
-      try{result=await this.submit(attempt);}catch(error){if(error instanceof ApiError&&error.status<500)throw error;attempt.uncertain=true;this.publish();result=await this.receipt(attempt);}
+      if(reconcile)result=await this.receipt(attempt);
+      else try{result=await this.submit(attempt);}catch(error){
+        if(error instanceof ApiError&&error.status<500)throw error;
+        attempt.uncertain=true;this.publish();result=await this.receipt(attempt);
+      }
       this.acceptReceipt(result,attempt);return result;
     }catch(error){this.rejectAttempt(error,attempt);throw error;}
-  }
-  private async reconcile(){
-    const attempt=this.attempt;if(!attempt||this.running||this.status==='ended')return;
-    this.running=true;this.version++;
-    try{this.acceptReceipt(await this.receipt(attempt),attempt);}catch(error){this.rejectAttempt(error,attempt);}
-    finally{this.running=false;this.publish();}
+    finally{
+      this.running=undefined;release();this.publish();
+      if(!reconcile)void this.drain();
+    }
   }
   private async drain(){
     if(this.running||this.attempt||this.waitingCommands||!this.frame||this.status!=='connected'||this.restoring)return;
     const pending=[...this.pending.values()].find(item=>item.ready&&!item.error);if(!pending)return;
-    this.running=true;this.version++;
     const request={requestId:`phone_${Date.now().toString(36)}_${++this.requestCount}`,generation:this.frame.generation,sequence:++this.sequence,domain:pending.domain,field:pending.key,revision:pending.base,value:pending.value};
-    try{await this.send({request,version:pending.version});}catch{}finally{this.running=false;this.publish();void this.drain();}
+    try{await this.send({request,version:pending.version});}catch{}
   }
   refreshClockMetadata(){
     this.needsMetadata=true;
     void this.refresh(false);
   }
   async refresh(full=true){
-    if(this.attempt)await this.reconcile();if(this.running||this.status==='ended')return;
-    const read=++this.readCount,version=this.version;
+    if(this.attempt&&!this.running&&this.status!=='ended')try{await this.send(this.attempt,true);}catch{}
+    if(this.running||this.attempt||this.status==='ended')return;
+    // Merge only reads that have not started. A refresh requested during a read needs a newer snapshot.
+    const version=this.version,queued=this.queuedRefresh;
+    if(queued?.version===version){queued.full||=full;return queued.read;}
+    const read=this.enqueueRead(()=>{
+      if(this.queuedRefresh?.version!==version)return Promise.resolve();
+      const {full}=this.queuedRefresh;
+      this.queuedRefresh=undefined;
+      return this.readState(full,version);
+    });
+    this.queuedRefresh={version,full,read};
+    return read;
+  }
+  private async readState(full:boolean,version:number){
+    if(!this.currentRead(version))return;
+    const before=this.frame,oldStatus=this.status,problem=this.problem;
     try{
       if(!this.frame){
-        const status=await this.fetch('status');
+        const status=await this.fetchNow('status');
+        if(!this.currentRead(version))return;
         if(status.state!=='connected'){
-          if(this.currentRead(read,version)){this.status='pairing';this.metadata=null;this.connectionProblem='';}
+          this.status='pairing';this.metadata=null;this.connectionProblem='';
           return;
         }
       }
-      const frame:Frame|null=await this.fetch(full||!this.frame||this.needsMetadata?'api/bootstrap':`api/state?since=${encodeURIComponent(this.frame.revision)}`);
-      this.acceptRead(frame,read,version);
-      if(this.needsMetadata&&this.currentRead(read,version))this.acceptRead(await this.fetch('api/bootstrap'),read,version);
-    }catch(error){if(this.currentRead(read,version))this.handleConnectionError(error);}
-    finally{this.publish();void this.drain();}
+      const path=full||!this.frame||this.needsMetadata?'api/bootstrap':
+        this.frame.revision?`api/state?since=${encodeURIComponent(this.frame.revision)}`:'api/state';
+      this.acceptRead(await this.fetchNow(path),version);
+      if(this.needsMetadata&&this.currentRead(version))this.acceptRead(await this.fetchNow('api/bootstrap'),version);
+    }catch(error){if(this.currentRead(version))this.handleConnectionError(error);}
+    finally{
+      if(before!==this.frame||oldStatus!==this.status||problem!==this.problem)this.publish();
+      void this.drain();
+    }
   }
   async reconnect(){
     if(this.reconnecting||this.running)return;
@@ -290,12 +331,12 @@ export class PhoneClient {
   async command(domain:string,field:string,value:Value,expected?:string,announce=true){
     const scoped=(domain==='child'||domain==='quiz')&&field!=='permission';
     const childManagement=scoped?this.childManagementToken:undefined;
-    this.waitingCommands++;try{while(this.running)await new Promise(resolve=>setTimeout(resolve,50));}finally{this.waitingCommands--;}
+    this.waitingCommands++;try{while(this.running)await this.running;}finally{this.waitingCommands--;}
     if(scoped&&(!childManagement||childManagement!==this.childManagementToken||!this.childManaging))
       throw new Error('家长管理已锁定，请重新解锁');
-    const problem=!this.frame||this.status==='ended'?'连接已结束':this.status!=='connected'?'暂未连接电视，请重连后操作':this.attempt?'上次操作结果未确认，请刷新操作结果':this.restoring?'桌面正在恢复，请等待完成后查看结果':'';if(problem){if(announce&&domain!=='icons')this.onOperation?.({kind:'info',title:'操作尚未提交',detail:problem});throw new Error(problem);}this.running=true;this.version++;
+    const problem=!this.frame||this.status==='ended'?'连接已结束':this.status!=='connected'?'暂未连接电视，请重连后操作':this.attempt?'上次操作结果未确认，请刷新操作结果':this.restoring?'桌面正在恢复，请等待完成后查看结果':'';if(problem){if(announce&&domain!=='icons')this.onOperation?.({kind:'info',title:'操作尚未提交',detail:problem});throw new Error(problem);}
     const request={requestId:`action_${Date.now().toString(36)}_${++this.requestCount}`,generation:this.frame!.generation,sequence:++this.sequence,domain,field,revision:expected??this.frame!.revisions[domain],value};
-    try{return await this.send({request,announce,childManagement});}finally{this.running=false;this.publish();void this.drain();}
+    return this.send({request,announce,childManagement});
   }
   tasks():Task[]{return (this.frame?.domains.tasks?.jobs||[]) as unknown as Task[];}
   about(kind:'device'|'runtime',signal:AbortSignal){
@@ -346,7 +387,7 @@ export class PhoneClient {
         xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve():reject(new ApiError(xhr.status,'上传结果未确认'));
         xhr.onerror=()=>reject(new Error('上传连接中断'));xhr.ontimeout=()=>reject(new Error('上传结果未确认'));xhr.onabort=()=>reject(new Error('已请求取消上传'));xhr.send(file);
       });
-    }catch(error){const task:Task=await this.fetch(`api/tasks/${id}`);await this.refresh();if(task.state==='completed')return task;throw new UploadError(task);}
+    }catch{ /* The TV task is authoritative even after a transport failure. */ }
     const task:Task=await this.fetch(`api/tasks/${id}`);await this.refresh();if(task.state!=='completed')throw new UploadError(task);return task;
   }
   get sync(){
@@ -363,7 +404,7 @@ export class PhoneClient {
         televisionValue:this.frame?.domains[draft.domain]?.[draft.key]};
     });
     const connection={state:this.status,message:this.connectionProblem};
-    const saving=this.running||drafts.some(draft=>draft.state==='queued'||draft.state==='sending');
+    const saving=!!this.running||drafts.some(draft=>draft.state==='queued'||draft.state==='sending');
     return {connection,receipt,drafts,saving,
       canRefresh:!this.running&&this.status!=='ended',
       canDiscard:drafts.length>0&&!this.running&&(!attempt||this.status==='ended'),

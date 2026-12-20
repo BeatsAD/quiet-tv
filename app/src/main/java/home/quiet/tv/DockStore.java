@@ -3,7 +3,6 @@ package home.quiet.tv;
 import android.content.Context;
 import android.content.SharedPreferences;
 import org.json.*;
-import java.io.*;
 import java.util.*;
 
 /** An explicit empty array is a user choice and must never re-import bundled defaults. */
@@ -33,13 +32,11 @@ final class DockStore {
     }
     private synchronized void ensureInitialized(){
         if(preferences.contains("packages"))return;
-        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream output=new ByteArrayOutputStream()){
-            byte[] bytes=new byte[4096];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);
-            JSONArray defaults=new JSONObject(output.toString("UTF-8")).getJSONArray("dock");
-            ArrayList<String> preferred=new ArrayList<>();for(int i=0;i<defaults.length();i++)preferred.add(defaults.getString(i));
-            List<Candidate> candidates=new HomeAppCatalog(context).initialDockCandidates(preferred);
-            save(selectInitialPackages(preferred,candidates,INITIAL_DEFAULT_LIMIT));
-        }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled Dock",e);}
+        List<String> preferred;
+        try{preferred=HomeAppCatalog.defaults(context).dock();}
+        catch(JSONException e){throw new IllegalStateException("Invalid bundled Dock",e);}
+        List<Candidate> candidates=new HomeAppCatalog(context).initialDockCandidates(preferred);
+        save(selectInitialPackages(preferred,candidates,INITIAL_DEFAULT_LIMIT));
     }
 
     /** Picks matching bundled favorites first, then fills remaining slots with installed TV/user apps. */

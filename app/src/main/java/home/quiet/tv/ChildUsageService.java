@@ -6,6 +6,7 @@ import android.content.*;
 import android.os.*;
 import android.view.accessibility.AccessibilityEvent;
 import org.json.JSONObject;
+import java.util.Calendar;
 
 /** Observes package/window identity only; never reads screen contents or accessibility text. */
 public final class ChildUsageService extends AccessibilityService {
@@ -19,15 +20,19 @@ public final class ChildUsageService extends AccessibilityService {
     private ChildModeStore store;
     private ChildQuizStore learning;
     private String target="",foreground="",blocking="",usageDay="";
-    private volatile String observed="";
+    private volatile String observed="",running="";
+    static boolean watching(String pkg){
+        ChildUsageService service=instance;
+        return service!=null&&!pkg.isEmpty()&&pkg.equals(service.running);
+    }
     // A parent may open one locked app once. No durable unlock or change to its budget.
     private String parentApp="";
     private boolean parentEntered;
     private long parentLaunchUntil;
     private boolean lastBlockedQuiz;
     private volatile String pendingRemoteQuiz="",rejectedQuizRequest="";
-    private long last,pending,lastBlock;
-    private long cachedRuleRemaining=-1L,cachedQuizDue=-1L,cachedAtElapsed=-1L;
+    private long last=-1,pending,lastBlock;
+    private long cachedRuleRemaining=-1L,cachedQuizDue=-1L;
     private boolean cachedRuleLimited,cachedQuestions;
     private String cachedTarget="";
     private boolean registered;
@@ -36,11 +41,11 @@ public final class ChildUsageService extends AccessibilityService {
         store.fault("系统未确认到时限制页，请检查儿童模式服务");blocking="";
     };
     private final Runnable tick=new Runnable(){@Override public void run(){
-        if(target.isEmpty() || !target.equals(foreground))return;
-        if(!interactive()){last=0;flush();return;}
-        long now=SystemClock.elapsedRealtime();pending+=Math.max(0,now-last);last=now;
+        if(last<0||target.isEmpty()||!target.equals(foreground))return;
+        if(!interactive()){pause();return;}
+        long now=SystemClock.uptimeMillis();pending+=Math.max(0,now-last);last=now;
         try{
-            if(pending<5000&&target.equals(cachedTarget)&&cachedAtElapsed>0){
+            if(pending<5000&&target.equals(cachedTarget)){
                 boolean ruleSafe=!cachedRuleLimited||(pending<cachedRuleRemaining-1500);
                 boolean quizSafe=!cachedQuestions||(pending<cachedQuizDue-1500);
                 if(ruleSafe&&quizSafe){
@@ -49,17 +54,30 @@ public final class ChildUsageService extends AccessibilityService {
                 }
             }
             ChildModePolicy.Rule r=store.effectiveRule(target);
-            if(r.hidden || r.locked){flush();block();return;}
+            if(r.hidden || r.locked){block();return;}
             ChildQuizState quiz=quiz();if(!store.appEnabled(target,quiz.enabled(target)||quiz.pending(target))){stopSession();return;}boolean questions=quiz.enabled(target)||quiz.pending(target);
             if(!r.limited()&&!questions){stopSession();return;}
-            cachedTarget=target;cachedRuleLimited=r.limited();cachedRuleRemaining=r.remaining();
-            cachedQuestions=questions;cachedQuizDue=questions?quiz.untilDue(target):Long.MAX_VALUE;cachedAtElapsed=now;
-            if(pending>=r.remaining()){flush();block();return;}
+            // A scheduled viewing window must be checked on each tick, even with ample daily time.
+            cachedTarget=r.mode==ChildModePolicy.DAILY&&r.endMinute!=0?"":target;
+            cachedRuleLimited=r.limited();cachedRuleRemaining=r.remaining();
+            cachedQuestions=questions;cachedQuizDue=questions?quiz.untilDue(target):Long.MAX_VALUE;
+            long left=r.remaining()-pending;
+            if(left<=0){block();return;}
             if((pending>=5000||questions&&pending>=quiz.untilDue(target))&&!flush())return;
             if(questions&&quiz().pending(target)){block(true);return;}
-            handler.postDelayed(this,1000);
+            handler.postDelayed(this,Math.min(1000,left));
         }catch(java.io.IOException e){store.fault("学习数据无法读取，请检查儿童模式设置");block(true);}catch(RuntimeException e){store.fault("计时数据无法读取，请检查儿童模式设置");stopSession();}
     }};
+    private void resumeWatching(ChildModePolicy.Rule rule){
+        cachedTarget="";
+        if(last<0){
+            usageDay=ChildModeStore.today();
+            last=SystemClock.uptimeMillis();
+            running=target;
+        }
+        handler.removeCallbacks(tick);
+        handler.postDelayed(tick,Math.max(1,Math.min(1000,rule.remaining()-pending)));
+    }
     private final Runnable reconcile=()->{
         if(store==null)return;if(!store.enabled()){stopSession();return;}
         String pkg=observed;if(!store.eligible(pkg)||!interactive()||!store.fault().isEmpty())return;
@@ -77,8 +95,7 @@ public final class ChildUsageService extends AccessibilityService {
             cachedTarget="";
             if(rule.hidden||rule.locked||rule.remaining()<=0){block();return;}
             if(state.pending(pkg)){block(true);return;}
-            last=SystemClock.elapsedRealtime();
-            handler.postDelayed(tick,1000);
+            resumeWatching(rule);
         }catch(java.io.IOException|RuntimeException e){store.fault("儿童模式状态无法读取，请检查设置");}
     };
     static void parentLaunch(String pkg){
@@ -139,26 +156,25 @@ public final class ChildUsageService extends AccessibilityService {
         changed();
     }
     private final BroadcastReceiver screen=new BroadcastReceiver(){
-        private boolean checkAfterWake;
         @Override public void onReceive(Context c,Intent i){
-        if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){
-            checkAfterWake=checkAfterWake||!parentApp.isEmpty();
-            last=0;parentApp="";
+            String action=i.getAction();
+            if(Intent.ACTION_SCREEN_OFF.equals(action)||Intent.ACTION_SHUTDOWN.equals(action)){
+                handler.removeCallbacks(reconcile);
+                parentApp="";
+                pause();
+                return;
+            }
+            // The app may already be in front on wake. Re-evaluate the saved break before
+            // charging any time, even if Android sends no new window event.
+            if(interactive()){
+                handler.removeCallbacks(reconcile);
+                handler.post(reconcile);
+            }
         }
-        pause();
-        if(checkAfterWake&&!Intent.ACTION_SCREEN_OFF.equals(i.getAction())&&interactive()){
-            checkAfterWake=false;
-            handler.removeCallbacks(reconcile);
-            handler.post(reconcile);
-            return;
-        }
-        if(!Intent.ACTION_SCREEN_OFF.equals(i.getAction()) && !target.isEmpty() && target.equals(foreground) && interactive()){
-            last=SystemClock.elapsedRealtime();handler.postDelayed(tick,1000);
-        }
-    }};
+    };
     @Override protected void onServiceConnected(){
         super.onServiceConnected();store=new ChildModeStore(this);instance=this;DiagnosticLog.info("child.timer.service","state=connected");
-        IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_USER_PRESENT);
+        IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);filter.addAction(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_USER_PRESENT);filter.addAction(Intent.ACTION_SHUTDOWN);
         if(!registered){if(Build.VERSION.SDK_INT>=33)registerReceiver(screen,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screen,filter);registered=true;}
         // Clear stale failure only after a fresh explicit service connection.
         store.fault("");
@@ -194,29 +210,46 @@ public final class ChildUsageService extends AccessibilityService {
         try{if(parentWatching(pkg))return;}
         catch(RuntimeException unavailable){parentApp="";store.fault("儿童模式状态无法读取，请检查设置");return;}
         if(target.isEmpty()||!pkg.equals(target)&&store.eligible(pkg)){pause();handler.removeCallbacks(reconcile);handler.post(reconcile);return;}
-        if(pkg.equals(foreground))return;
+        if(pkg.equals(foreground)&&(!pkg.equals(target)||last>=0))return;
         pause();foreground=pkg;
         if(!pkg.equals(target) || !interactive())return;
-        try{ChildQuizState state=quiz();if(!store.appEnabled(target,state.enabled(target)||state.pending(target))){stopSession();return;}ChildModePolicy.Rule rule=store.effectiveRule(target);if(rule.hidden||rule.locked||rule.remaining()<=0){block();return;}if(state.pending(target)){block(true);return;}}
+        try{
+            ChildQuizState state=quiz();
+            if(!store.appEnabled(target,state.enabled(target)||state.pending(target))){stopSession();return;}
+            ChildModePolicy.Rule rule=store.effectiveRule(target);
+            if(rule.hidden||rule.locked||rule.remaining()<=0){block();return;}
+            if(state.pending(target)){block(true);return;}
+            resumeWatching(rule);
+        }
         catch(java.io.IOException e){store.fault("学习数据无法读取");block(true);return;}catch(RuntimeException e){store.fault("计时数据无法读取");return;}
-        last=SystemClock.elapsedRealtime();handler.postDelayed(tick,1000);
     }
     private boolean flush(){
         if(pending==0 || target.isEmpty())return true;
-        long watched=pending;pending=0;String today=ChildModeStore.today();
+        long watched=pending;pending=0;cachedTarget="";String today=ChildModeStore.today();
         // A rule read may already have persisted midnight's reset. Split pending time independently.
-        boolean nextDay=!usageDay.isEmpty()&&today.compareTo(usageDay)>0;usageDay=today;
+        String watchingDay=usageDay;usageDay=today;
         try{
-            ChildModePolicy.Rule rule=store.effectiveRule(target);long qualifying=Math.min(watched,rule.remaining());long amount=ChildModePolicy.pendingUsage(rule.mode,qualifying,nextDay,ChildModeStore.sinceMidnight());
-            if(rule.limited()&&!store.consume(target,amount)){store.fault("使用时长保存失败，请检查存储空间");handler.removeCallbacks(tick);return false;}
+            ChildModePolicy.Rule rule=store.effectiveRule(target);
+            long qualifying;
+            if(rule.mode==ChildModePolicy.DAILY&&rule.endMinute!=0){
+                Calendar now=Calendar.getInstance();
+                long localTime=((now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE))*60+
+                        now.get(Calendar.SECOND))*1000L+now.get(Calendar.MILLISECOND);
+                qualifying=rule.chargeable(watched,localTime);
+            }else qualifying=Math.min(watched,rule.remaining());
+            if(rule.limited()&&!store.consume(target,qualifying,watchingDay)){store.fault("使用时长保存失败，请检查存储空间");handler.removeCallbacks(tick);return false;}
             if(store.enabled()&&!rule.hidden&&!rule.locked){ChildQuizState quiz=quiz();if(quiz.enabled(target)&&store.appEnabled(target,true)){boolean mayStart=store.effectiveRule(target).remaining()>0;learning.change(value->value.watch(target,qualifying,today,mayStart));}}
             return true;
         }catch(java.io.IOException|RuntimeException e){store.fault("学习或计时记录保存失败，请检查存储空间");handler.removeCallbacks(tick);return false;}
     }
     private void pause(){
         handler.removeCallbacks(tick);
-        if(!target.isEmpty() && target.equals(foreground) && last>0 && interactive())pending+=Math.max(0,SystemClock.elapsedRealtime()-last);
-        last=0;if(store!=null)flush();
+        // SCREEN_OFF commonly arrives after isInteractive() has become false. Charge the
+        // final foreground fraction once, using uptime so suspend is never debited.
+        if(last>=0)pending+=Math.max(0,SystemClock.uptimeMillis()-last);
+        last=-1;
+        if(store!=null)flush();
+        running="";
     }
     private void stopSession(){pause();parentApp="";cachedTarget="";target="";foreground="";pending=0;blocking="";handler.removeCallbacks(checkBlock);}
     private ChildQuizState quiz()throws java.io.IOException{if(learning==null)learning=ChildQuizStore.get(this);return learning.read();}
@@ -235,11 +268,11 @@ public final class ChildUsageService extends AccessibilityService {
                 changed();
                 return;
             }
-            handler.removeCallbacks(tick);
+            pause();
             long now=SystemClock.elapsedRealtime();
             if(!remote&&quiz==lastBlockedQuiz&&now-lastBlock<1500&&pkg.equals(blocking))return;
             lastBlockedQuiz=quiz;lastBlock=now;
-            if(remote&&!pkg.equals(target)){pause();target=pkg;usageDay=ChildModeStore.today();}
+            if(remote&&!pkg.equals(target)){target=pkg;usageDay=ChildModeStore.today();}
             if(!pkg.equals(blocking))DiagnosticLog.info("child.block.request","app="+DiagnosticLog.anonymous("app",pkg)+" kind="+(quiz?"quiz":"limit"));
             blocking=pkg;
             startActivity((quiz?ChildQuizActivity.intent(this,pkg):ChildBlockActivity.intent(this,pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));

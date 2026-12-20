@@ -4,6 +4,7 @@ export type QuickItem={id:string;title:string;shortTitle?:string;glyph?:string};
 type QuickIconSpec={path:string;size:number;outline:boolean;strokeWidth?:number;solidSun?:boolean;offPath?:string};
 export type QuickIcons=Record<string,QuickIconSpec>;
 export function quickSoundOn(id:string,values:Record<string,Value>):boolean|undefined {
+  if(id==='mute'&&values.wallMode==='weather')return values.weatherComponent==='weather'&&!!values.weatherSound;
   const field=id==='keySounds'?'keySounds':id==='mute'?'wallSound':id==='saverSound'?'saverSoundActive':undefined;
   const value=field===undefined?undefined:values[field];
   return typeof value==='boolean'?value:undefined;

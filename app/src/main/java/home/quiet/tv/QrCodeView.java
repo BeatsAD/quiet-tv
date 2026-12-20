@@ -35,6 +35,14 @@ final class QrCodeView extends ImageView {
             pixels[y*size+x]=matrix.get(x/8,y/8)?Color.BLACK:Color.WHITE;
         return Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);
     }
+    static Bitmap encode(String address,int size,int margin)throws WriterException{
+        BitMatrix matrix=new QRCodeWriter().encode(address,BarcodeFormat.QR_CODE,size,size,
+                Collections.singletonMap(EncodeHintType.MARGIN,margin));
+        int[] pixels=new int[size*size];
+        for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
+        return Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);
+    }
     @Override public void setImageBitmap(Bitmap bitmap){
         super.setImageBitmap(bitmap);
         if(getDrawable() instanceof BitmapDrawable)((BitmapDrawable)getDrawable()).setFilterBitmap(false);

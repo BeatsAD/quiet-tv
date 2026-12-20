@@ -21,11 +21,15 @@ function projectedTime(at:number,now:number,timeZone:string) {
 
 export function PowerTimer({client,busy,run,close}:Props) {
   const power=client.frame!.domains.power;
-  const [daily,setDaily]=useState(power.nextDaily===true);
-  const once=Number(power.sleepAt),repeat=Number(power.dailySleepMinute);
-  const enabled=daily?repeat>=0:once>0;
-  const initial=daily?(repeat<0?23*60:repeat):Number(power.sleepMinutes);
-  const action=(daily?power.dailyShutdown:power.onceShutdown)===true;
+  const [plan,setPlan]=useState(power.nextWake?'wake':power.nextDaily?'daily':'once');
+  const wake=plan==='wake',daily=plan!=='once';
+  const once=Number(power.sleepAt),repeat=Number(power.dailySleepMinute),rise=Number(power.dailyWakeMinute??-1);
+  const enabled=wake?rise>=0:daily?repeat>=0:once>0;
+  function savedMinutes(key:string){
+    return key==='wake'?(rise<0?7*60:rise):key==='daily'?(repeat<0?23*60:repeat):Number(power.sleepMinutes);
+  }
+  const initial=savedMinutes(plan);
+  const action=!wake&&(daily?power.dailyShutdown:power.onceShutdown)===true;
   const [parts,setParts]=useState(()=>clock(initial).split(':'));
   const [hours,mins]=parts.map(Number);
   const minutes=hours*60+mins;
@@ -40,16 +44,16 @@ export function PowerTimer({client,busy,run,close}:Props) {
     return ()=>window.clearTimeout(timer);
   },[daily,once,minutes,initial,now]);
 
-  function select(repeating:boolean) {
-    if(repeating===daily)return;
-    setDaily(repeating);
-    setParts(clock(repeating?(repeat<0?23*60:repeat):Number(power.sleepMinutes)).split(':'));
-    setShutdown((repeating?power.dailyShutdown:power.onceShutdown)===true);
+  function select(key:string) {
+    if(key===plan)return;
+    setPlan(key);
+    setParts(clock(savedMinutes(key)).split(':'));
+    setShutdown(key!=='wake'&&(key==='daily'?power.dailyShutdown:power.onceShutdown)===true);
     setTime(Date.now());
   }
   const changed=initial!==minutes||action!==shutdown;
   const done=enabled&&!changed;
-  const connected=power.timerAvailable===true;
+  const connected=wake?power.wakeProblem==='':power.timerAvailable===true;
   const supported=power.shutdownAvailable===true;
   const at=once&&minutes===initial?once:now+minutes*60000;
   const when=problem?'':daily?'每天 '+clock(minutes):projectedTime(at,now,client.metadata?.timeZone||'UTC');
@@ -59,13 +63,14 @@ export function PowerTimer({client,busy,run,close}:Props) {
   async function save(cancel=false) {
     if(!cancel&&problem)return;
     if(!cancel&&done){close();return;}
-    const plan={daily,minutes:cancel?(daily?-1:0):minutes,shutdown:!cancel&&shutdown,revision:power.timerRevision};
-    if(await run('power','timer',plan))close();
+    const request={minutes:cancel?(daily?-1:0):minutes,revision:power.timerRevision};
+    if(await run('power',wake?'wakeTimer':'timer',wake?request:{...request,daily,shutdown:!cancel&&shutdown}))close();
   }
   return <div className="power-timer">
     <div className="timer-tabs" role="group" aria-label="定时类型">
-      <button type="button" aria-pressed={!daily} disabled={busy} onClick={()=>select(false)}>单次定时</button>
-      <button type="button" aria-pressed={daily} disabled={busy} onClick={()=>select(true)}>每日定时</button>
+      <button type="button" aria-pressed={!daily} disabled={busy} onClick={()=>select('once')}>单次定时</button>
+      <button type="button" aria-pressed={daily&&!wake} disabled={busy} onClick={()=>select('daily')}>每日定时</button>
+      {power.dailyWakeMinute!==undefined&&<button type="button" aria-pressed={wake} disabled={busy} onClick={()=>select('wake')}>每日唤醒</button>}
       <span>{!enabled?'未开启':changed?'修改中':'已开启'}</span>
     </div>
     <Group>
@@ -84,15 +89,16 @@ export function PowerTimer({client,busy,run,close}:Props) {
             }}/>{unit}
         </label>)}
       </Row>}
-      <ChoiceField title="到时执行" options={[{value:0,title:'待机'},{value:1,title:'关机',disabled:!supported}]}
-        disabled={busy} value={Number(shutdown)} onChange={v=>setShutdown(v===1)} hint={hint}/>
+      {!wake&&<ChoiceField title="到时执行" options={[{value:0,title:'待机'},{value:1,title:'关机',disabled:!supported}]}
+        disabled={busy} value={Number(shutdown)} onChange={v=>setShutdown(v===1)} hint={hint}/>}
     </Group>
+    {wake&&<p className="section-note">{String(power.wakeProblem||'仅可从待机唤醒。彻底关机或断电后无法自动开机。')}</p>}
     {connected&&power.exactTimer===false&&<p className="section-note">未开启精确定时，后台执行可能延迟</p>}
     {!!power.lastSleepResult&&<p className="section-note">{String(power.lastSleepResult)}</p>}
-    <p className="timer-preview" aria-live="polite">{problem||<>{done?'':'预计'}{when}  {shutdown?'关机':'待机'}</>}</p>
+    <p className="timer-preview" aria-live="polite">{problem||<>{done?'':'预计'}{when}  {wake?'唤醒':shutdown?'关机':'待机'}</>}</p>
     <button type="button" className="primary-button" disabled={busy||!!problem||!done&&(!connected||shutdown&&!supported)}
       onClick={()=>void save()}>{!enabled?'开启定时':changed?'保存修改':'完成'}</button>
     {enabled&&<button type="button" className="secondary-button" disabled={busy}
-      onClick={()=>void save(true)}>{daily?'关闭每日定时':'取消本次定时'}</button>}
+      onClick={()=>void save(true)}>{wake?'关闭每日唤醒':daily?'关闭每日定时':'取消本次定时'}</button>}
   </div>;
 }

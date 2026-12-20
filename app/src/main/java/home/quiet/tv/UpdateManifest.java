@@ -11,6 +11,7 @@ import java.util.*;
 /** Signed public release data. No download decision is made from a filename. */
 final class UpdateManifest {
     private static boolean sameProfile(String a,String b){return a.equals(b)||((a.equals("legacy14")||a.equals("legacy19"))&&(b.equals("legacy14")||b.equals("legacy19")));}
+    private static final java.util.regex.Pattern HEX64=java.util.regex.Pattern.compile("[a-f0-9]{64}");
     static final int MAX_BYTES=256*1024;
     static final String REPOSITORY="https://github.com/BeatsAD/quiet-tv/";
     final long revision;
@@ -38,8 +39,8 @@ final class UpdateManifest {
             compatibility=json.getString("compatibility");homeMode=json.getString("homeMode");sha256=json.getString("sha256");url=json.getString("url");
             code=json.getLong("versionCode");bytes=json.getLong("bytes");minSdk=json.getInt("minSdk");
             abis=strings(json.getJSONArray("abis"));signers=strings(json.getJSONArray("signerSha256"));
-            if(id.isEmpty()||batch.isEmpty()||code<1||bytes<1||minSdk<14||!sha256.matches("[a-f0-9]{64}")||signers.isEmpty())throw new IOException("Invalid APK metadata");
-            for(String signer:signers)if(!signer.matches("[a-f0-9]{64}"))throw new IOException("Invalid APK signer");
+            if(id.isEmpty()||batch.isEmpty()||code<1||bytes<1||minSdk<14||!HEX64.matcher(sha256).matches()||signers.isEmpty())throw new IOException("Invalid APK metadata");
+            for(String signer:signers)if(!HEX64.matcher(signer).matches())throw new IOException("Invalid APK signer");
             if(!Arrays.asList("home.quiet.tv","com.coocaa.quiettv","home.quiet.tv.scopeqa").contains(pkg)||!Arrays.asList("standard","legacy14","legacy19").contains(compatibility)
                     ||!Arrays.asList("standard","relay").contains(homeMode))throw new IOException("Unknown APK profile");
             if("independent".equals(release.channel)!=pkg.equals("home.quiet.tv.scopeqa"))throw new IOException("Independent update identity mismatch");
@@ -67,10 +68,12 @@ final class UpdateManifest {
         }
         boolean preferredTo(Artifact current,Device device){
             int version=compare(version(),current.version());if(version!=0)return version>0;
-            boolean independent="independent".equals(device.channel);
-            if(independent&&!batch.equals(current.batch))return code>current.code;
             int rank=architectureRank(device),other=current.architectureRank(device);
-            return rank<other||independent&&rank==other&&code>current.code;
+            if(rank!=other)return rank<other;
+            return newerBuild(current);
+        }
+        boolean newerBuild(Artifact current){
+            return code==current.code?id.compareTo(current.id)<0:code>current.code;
         }
     }
     static final class Device {
@@ -103,9 +106,18 @@ final class UpdateManifest {
         catch(RuntimeException e){throw new IOException("Invalid signed update manifest",e);}
     }
     Artifact select(Device device){
-        Artifact best=null;
+        // Resolve architecture within each independent batch before comparing its winning build.
+        boolean independent="independent".equals(device.channel);
+        Map<String,Artifact> winners=new HashMap<>();
         for(Release release:releases)for(Artifact value:release.artifacts)if(value.matches(device)){
-            if(best==null||value.preferredTo(best,device))best=value;
+            String group=independent?value.batch:"";
+            Artifact current=winners.get(group);
+            if(current==null||value.preferredTo(current,device))winners.put(group,value);
+        }
+        Artifact best=null;
+        for(Artifact value:winners.values()){
+            int version=best==null?1:compare(value.version(),best.version());
+            if(version>0||version==0&&value.newerBuild(best))best=value;
         }
         return best;
     }

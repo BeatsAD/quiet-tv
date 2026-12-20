@@ -21,7 +21,7 @@ final class InputSourceObservation {
     private final boolean raw;
     private final String id=UUID.randomUUID().toString();
     private final long started=SystemClock.elapsedRealtime(),wall=System.currentTimeMillis();
-    private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService worker=home.quiet.tv.core.QuietExecutors.scheduled("quiet-input-source-observation-sched");
     private final Handler main=new Handler(Looper.getMainLooper());
     private final List<SourceSearch.Candidate> known;
     private final JSONObject report=new JSONObject();

@@ -22,13 +22,10 @@ DEFAULT_BASELINE_DIR = Path(__file__).resolve().parents[1] / "output" / "tcl-bas
 
 
 def parse_setting(output: str) -> str:
-    if not output:
-        return ""
-    for line in output.splitlines():
+    for line in (output or "").splitlines():
         value = line.strip()
-        if not value:
-            continue
-        return "" if value.lower() == "null" else value
+        if value:
+            return "" if value.lower() == "null" else value
     return ""
 
 
@@ -41,41 +38,45 @@ def valid_component(value: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+", value))
 
 
+def canonical_home(value: str) -> str:
+    package, _, name = value.strip().partition("/")
+    return f"{package}/{package if name.startswith('.') else ''}{name}"
+
+
+def resolved_home(adb, user: int) -> str:
+    return adb.shell(
+        f"cmd package resolve-activity --components --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME"
+    ).strip()
+
+
+def accessibility_services(current: str) -> dict[str, None]:
+    services = dict.fromkeys(map(str.strip, parse_setting(current).split(":")))
+    services.pop("", None)
+    return services
+
+
 def append_accessibility_service(current: str, service: str) -> str:
-    cleaned = parse_setting(current)
-    items = []
-    for entry in cleaned.split(":"):
-        part = entry.strip()
-        if part and part not in items:
-            items.append(part)
-    if service and service not in items:
-        items.append(service)
-    return ":".join(items)
+    services = accessibility_services(current)
+    if service:
+        services[service] = None
+    return ":".join(services)
 
 
 def remove_accessibility_service(current: str, service: str) -> str:
-    cleaned = parse_setting(current)
-    items = []
-    for entry in cleaned.split(":"):
-        part = entry.strip()
-        if part and part != service and part not in items:
-            items.append(part)
-    return ":".join(items)
+    services = accessibility_services(current)
+    services.pop(service, None)
+    return ":".join(services)
 
 
 def evaluate_reboot_samples(samples: list[str], target_pkg: str, original_pkg: str) -> tuple[bool, str]:
     if not samples:
         return False, "未采集到前台窗口样本"
-    seen_target = False
     for index, sample in enumerate(samples, start=1):
-        if original_pkg and original_pkg in sample:
+        packages = re.findall(r"(?:^|\s)([\w.]+)/[\w.$]+(?=\s|\}|$)", sample)
+        if original_pkg and original_pkg in packages:
             return False, f"第 {index} 次采样检测到原厂桌面 {original_pkg}: {sample}"
-        if target_pkg in sample:
-            seen_target = True
-        else:
+        if packages != [target_pkg]:
             return False, f"第 {index} 次采样前台非 {target_pkg}: {sample or '<空>'}"
-    if not seen_target:
-        return False, f"未检测到 {target_pkg}"
     return True, f"连续 {len(samples)} 次采样前台持续为 {target_pkg}，未出现原厂桌面"
 
 
@@ -86,10 +87,7 @@ def sanitize_serial(serial: str) -> str:
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
-        while True:
-            chunk = handle.read(65536)
-            if not chunk:
-                break
+        for chunk in iter(lambda: handle.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
@@ -202,7 +200,6 @@ def cmd_install(args: argparse.Namespace) -> int:
     print(f"推送 APK 到 {REMOTE_TMP_APK} ...")
     adb.run(["push", str(apk_path), REMOTE_TMP_APK], timeout=120)
 
-    installed_ok = False
     try:
         print(f"临时禁用校验器 {VERIFIER_PKG} (user={user}) ...")
         adb.shell(f"pm disable-user --user {user} {VERIFIER_PKG}")
@@ -211,7 +208,6 @@ def cmd_install(args: argparse.Namespace) -> int:
         print(out)
         if "Success" not in out:
             raise RuntimeError(f"安装未返回 Success: {out}")
-        installed_ok = True
     finally:
         try:
             print(f"恢复校验器 {VERIFIER_PKG} ...")
@@ -224,15 +220,9 @@ def cmd_install(args: argparse.Namespace) -> int:
         finally:
             adb.shell(f"rm {shlex.quote(REMOTE_TMP_APK)}", check=False)
 
-    if not installed_ok:
-        return 1
-
     pkg_path_out = adb.shell(f"pm path {PACKAGE_NAME}")
-    remote_apk = ""
-    for line in pkg_path_out.splitlines():
-        if line.startswith("package:"):
-            remote_apk = line.split("package:", 1)[1].strip()
-            break
+    remote_apk = next((line.partition(":")[2].strip() for line in pkg_path_out.splitlines()
+                       if line.startswith("package:")), "")
     if not remote_apk:
         print("错误: 安装后未能通过 pm path 读取到已安装 APK 路径", file=sys.stderr)
         return 1
@@ -265,10 +255,8 @@ def cmd_configure(args: argparse.Namespace) -> int:
 
     print(f"1. 设置系统默认 HOME -> {HOME_COMPONENT} (user={user}) ...")
     adb.shell(f"cmd package set-home-activity --user {user} {shlex.quote(HOME_COMPONENT)}")
-    resolved = adb.shell(
-        f"cmd package resolve-activity --brief --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1"
-    )
-    if HOME_COMPONENT not in resolved:
+    resolved = resolved_home(adb, user)
+    if canonical_home(resolved) != HOME_COMPONENT:
         print(f"错误: 默认 HOME 回读未指向 Quiet TV: {resolved}", file=sys.stderr)
         return 1
     print(f"默认 HOME 已确认: {resolved}")
@@ -340,18 +328,15 @@ def cmd_verify_reboot(args: argparse.Namespace) -> int:
     print(f"等待 {args.initial_wait} 秒后开始重连探测...")
     time.sleep(args.initial_wait)
 
-    booted = False
     for attempt in range(1, 21):
         if ":" in args.serial:
             adb.connect()
         res = adb.run(["shell", "getprop sys.boot_completed"], check=False)
         if res.returncode == 0 and res.stdout.strip() == "1":
-            booted = True
             print(f"第 {attempt} 次探测: sys.boot_completed=1，开始连续采样...")
             break
         time.sleep(4)
-
-    if not booted:
+    else:
         print("错误: 重启超时，未能等到 sys.boot_completed=1。", file=sys.stderr)
         return 1
 
@@ -371,23 +356,31 @@ def cmd_verify_reboot(args: argparse.Namespace) -> int:
 def cmd_restore(args: argparse.Namespace) -> int:
     baseline_path = default_baseline_path(args.serial, args.baseline)
     baseline = load_baseline(baseline_path) or {}
-    orig_comp = args.original_component or baseline.get("boot_app_componentname", "")
+    orig_comp = args.original_component or baseline.get("boot_app_componentname") or ""
     orig_mode = args.original_mode or baseline.get("boot_app_mode", "")
     orig_home = args.original_home or baseline.get("home") or orig_comp
 
-    if not valid_component(orig_comp) and not valid_component(orig_home):
-        print("错误: 缺少可靠的原厂桌面基线记录，请传入 --original-component，绝不盲猜原值。", file=sys.stderr)
+    if (not valid_component(orig_home)
+            or any(c.strip().startswith(PACKAGE_NAME + "/") for c in (orig_comp, orig_home))):
+        print("错误: 缺少可靠的原厂桌面记录，请核对 --original-home 和 --original-component。", file=sys.stderr)
         return 2
 
     adb = AdbClient(args.adb, args.serial)
     probe = collect_probe(adb)
     user = probe["user"]
 
+    if not valid_component(orig_comp) and probe["boot_app_componentname"].startswith(PACKAGE_NAME + "/"):
+        print("错误: 开机进入仍指向 Quiet TV，请提供 --original-component，严禁卸载！", file=sys.stderr)
+        return 2
+
     if valid_component(orig_comp):
         print(f"1. 还原开机进入 -> {orig_comp} ...")
         adb.shell(f"settings put system boot_app_componentname {shlex.quote(orig_comp)}")
         if orig_mode:
             adb.shell(f"settings put system boot_app_mode {shlex.quote(orig_mode)}")
+            if parse_setting(adb.shell("settings get system boot_app_mode")) != orig_mode:
+                print("错误: 开机模式回读不匹配，严禁卸载 Quiet TV！", file=sys.stderr)
+                return 1
         read_comp = parse_setting(adb.shell("settings get system boot_app_componentname"))
         if read_comp != orig_comp:
             print(f"错误: boot_app_componentname 回读不匹配 ({read_comp} != {orig_comp})，严禁卸载 Quiet TV！", file=sys.stderr)
@@ -396,14 +389,13 @@ def cmd_restore(args: argparse.Namespace) -> int:
     else:
         print("1. 跳过还原 boot_app_componentname（无原值记录）。")
 
-    if valid_component(orig_home):
-        print(f"2. 恢复默认 HOME -> {orig_home} (user={user}) ...")
-        adb.shell(f"cmd package set-home-activity --user {user} {shlex.quote(orig_home)}")
-        resolved = adb.shell(
-            f"cmd package resolve-activity --brief --user {user} -a android.intent.action.MAIN -c android.intent.category.HOME | tail -1",
-            check=False,
-        )
-        print(f"当前默认 HOME: {resolved}")
+    print(f"2. 恢复默认 HOME -> {orig_home} (user={user}) ...")
+    adb.shell(f"cmd package set-home-activity --user {user} {shlex.quote(orig_home)}")
+    resolved = resolved_home(adb, user)
+    if canonical_home(resolved) != canonical_home(orig_home):
+        print(f"错误: 默认 HOME 回读不匹配 ({resolved} != {orig_home})，严禁卸载 Quiet TV！", file=sys.stderr)
+        return 1
+    print(f"当前默认 HOME: {resolved}")
 
     print("3. 从无障碍服务列表中移除 Quiet TV (保留系统原有服务) ...")
     current_services = adb.shell("settings get secure enabled_accessibility_services", check=False)
@@ -416,7 +408,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
         time.sleep(3)
         print("已更新无障碍服务列表并重新绑定。")
 
-    print("\n安全检查完成: 原厂开机进入与默认 HOME 已还原。现在可以安全使用 pm uninstall 卸载 Quiet TV（如需卸载）。")
+    print("\n已核对默认 HOME 及有记录的开机设置。卸载前请在电视上确认原厂桌面能正常启动。")
     return 0
 
 

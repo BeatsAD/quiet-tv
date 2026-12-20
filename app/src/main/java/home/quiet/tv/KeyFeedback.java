@@ -66,7 +66,9 @@ final class KeyFeedback {
     static boolean isDirectionPress(){
         return input!=null&&direction(input.key.getKeyCode())&&input.key.getAction()==KeyEvent.ACTION_DOWN;
     }
-    static void moved(Context context){if(isDirectionPress())KeySounds.play(context,KeySoundPolicy.MOVE);}
+    // A setting that plays its own sample consumes this key's usual move/confirm sound.
+    static void ownSound(){if(input!=null)input.action=true;}
+    static void moved(Context context){if(isDirectionPress()&&!input.action)KeySounds.play(context,KeySoundPolicy.MOVE);}
     // The input method may receive the release after a field opens the keyboard.
     static void confirmOnPress(Context context){
         if(input!=null&&confirmKey(input.key.getKeyCode())&&input.key.getAction()==KeyEvent.ACTION_DOWN

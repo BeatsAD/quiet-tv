@@ -20,13 +20,9 @@ final class WallpaperBlur {
     private float dissolveFraction;
     private int filteredGeneration=-1;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=createWorker();
+    private final ExecutorService worker=SerialWorker.create("quiet-wallpaper-blur",30);
     private int[] blurPixels;
     private static final Paint SNAPSHOT_PAINT=new Paint(Paint.FILTER_BITMAP_FLAG);
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-wallpaper-blur"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
     private final Runnable capture=this::capture;
     private int amount,generation,firstAmount,secondAmount,sourceVersion;
     private float progress;
@@ -41,11 +37,10 @@ final class WallpaperBlur {
         host.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol||b-t!=ob-ot){++generation;if(!bitmapOutput())Api31.apply(host,amount);invalidate();}});
     }
     private ImageView image(){
-        ImageView image=new ImageView(host.getContext());image.setScaleType(ImageView.ScaleType.FIT_XY);image.setVisibility(View.GONE);image.setFocusable(false);androidx.core.view.ViewCompat.setImportantForAccessibility(image,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);host.addView(image,new FrameLayout.LayoutParams(-1,-1));return image;
+        ImageView image=new ImageView(host.getContext());image.setScaleType(ImageView.ScaleType.FIT_XY);image.setVisibility(View.INVISIBLE);image.setFocusable(false);androidx.core.view.ViewCompat.setImportantForAccessibility(image,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);host.addView(image,new FrameLayout.LayoutParams(-1,-1));return image;
     }
     // Fixed page caches avoid compiling a different GPU blur kernel on every scroll frame.
     private boolean bitmapOutput(){return Build.VERSION.SDK_INT<31||nativeVideo||firstAmount!=secondAmount;}
-    void nativeVideo(boolean value){nativeVideo(value,0);}
     void nativeVideo(boolean value,int version){
         if(destroyed||nativeVideo==value&&sourceVersion==version)return;
         nativeVideo=value;sourceVersion=version;++generation;
@@ -68,7 +63,8 @@ final class WallpaperBlur {
         if(bitmapOutput()){
             if(strength){++generation;}
             if(moved&&nativeVideo)cancelCapture();
-            renderBitmap();if(first==0&&second==0){cancelCapture();clear();}else if(strength||nativeVideo)invalidate();
+            if(first==0&&second==0){cancelCapture();clear();return;}
+            renderBitmap();if(strength||nativeVideo)invalidate();
             return;
         }
         if(changed&&!switched){++generation;Api31.apply(host,amount);record("native_submit","backend=render_effect evidence=api_return_not_presentation");}
@@ -76,11 +72,19 @@ final class WallpaperBlur {
     private void renderBitmap(){
         boolean same=firstAmount==secondAmount;
         float first=firstAmount==0?0:same?1:secondAmount>0?(progress<1?1:0):1-progress;
-        overlay.setAlpha(first);overlay.setVisibility(first>0&&overlay.getDrawable()!=null?View.VISIBLE:View.GONE);
-        secondOverlay.setAlpha(progress);secondOverlay.setVisibility(!same&&secondAmount>0&&progress>0&&secondOverlay.getDrawable()!=null?View.VISIBLE:View.GONE);
+        show(overlay,first);
+        show(secondOverlay,same||secondAmount==0?0:progress);
+    }
+    // Keep both full-screen layers measured at the page boundary. GONE would request
+    // layout on the first moving frame and again when the user returned home.
+    private static void show(ImageView view,float alpha){
+        boolean visible=alpha>0&&view.getDrawable()!=null;
+        if(visible&&view.getAlpha()!=alpha)view.setAlpha(alpha);
+        int visibility=visible?View.VISIBLE:View.INVISIBLE;
+        if(view.getVisibility()!=visibility)view.setVisibility(visibility);
     }
     // ImageView.setAlpha(int) changes drawable opacity on a 0-255 scale; use View's float overload.
-    private void clear(){overlay.setVisibility(View.GONE);overlay.setImageDrawable(null);overlay.setAlpha(1f);secondOverlay.setVisibility(View.GONE);secondOverlay.setImageDrawable(null);}
+    private void clear(){overlay.setVisibility(View.INVISIBLE);overlay.setImageDrawable(null);overlay.setAlpha(1f);secondOverlay.setVisibility(View.INVISIBLE);secondOverlay.setImageDrawable(null);}
     void sourceChanged(){++generation;record("invalidate","reason=source_changed");clear();invalidate();}
     // Blur each endpoint once. The two page overlays keep their own scroll opacity.
     void beginDissolve(ImageView next){
@@ -123,7 +127,7 @@ final class WallpaperBlur {
         if(DiagnosticProbe.allow("wallpaper.blur."+phase,1000))DiagnosticProbe.observed("wallpaper.blur.stage","trace="+trace+" phase="+phase+" "+detail+" "+diagnostics()+" active="+active+" suspended="+suspended+" destroyed="+destroyed+" evidence=view_state_not_presentation");
     }catch(RuntimeException unavailable){}}
     private String invalidReason(int version,boolean nativeFrame){return destroyed?"destroyed":!active?"inactive":suspended?"suspended":version!=generation?"generation_changed":nativeFrame!=nativeVideo?"backend_changed":"capture_disabled";}
-    private void cancelCapture(){main.removeCallbacks(capture);scheduled=false;}
+    private void cancelCapture(){if(scheduled){main.removeCallbacks(capture);scheduled=false;}}
     // Input and page motion defer video readback until navigation settles.
     void interaction(){interactionUntil=SystemClock.uptimeMillis()+500;if(nativeVideo){cancelCapture();invalidate();}}
     void suspended(boolean value){if(suspended==value)return;suspended=value;++generation;record("invalidate","reason=suspension_changed");cancelCapture();if(!value)invalidate();}
@@ -213,7 +217,14 @@ final class WallpaperBlur {
         if(video!=null){float scale=Math.max(width/(float)video.getWidth(),height/(float)video.getHeight()),w=video.getWidth()*scale,h=video.getHeight()*scale;canvas.drawBitmap(video,null,new RectF((width-w)/2,(height-h)/2,(width+w)/2,(height+h)/2),SNAPSHOT_PAINT);}
         if(layers.length==0||layers[0].getWidth()==0||layers[0].getHeight()==0)return image;
         canvas.scale(width/(float)layers[0].getWidth(),height/(float)layers[0].getHeight());
-        for(View layer:layers){if(layer.getVisibility()!=View.VISIBLE||layer.getAlpha()==0)continue;int save=canvas.saveLayerAlpha(0,0,layer.getWidth(),layer.getHeight(),Math.round(layer.getAlpha()*255),Canvas.ALL_SAVE_FLAG);layer.draw(canvas);canvas.restoreToCount(save);}
+        for(View layer:layers){
+            if(layer.getVisibility()!=View.VISIBLE)continue;
+            int alpha=Math.round(layer.getAlpha()*255);
+            if(alpha==0)continue;
+            // Only fractional opacity needs an isolated layer for group blending.
+            int save=alpha==255?canvas.save():canvas.saveLayerAlpha(0,0,layer.getWidth(),layer.getHeight(),alpha,Canvas.ALL_SAVE_FLAG);
+            layer.draw(canvas);canvas.restoreToCount(save);
+        }
         return image;
     }
     @androidx.annotation.RequiresApi(31) private static final class Api31 {

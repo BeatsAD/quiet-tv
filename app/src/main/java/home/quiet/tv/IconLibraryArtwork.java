@@ -7,9 +7,6 @@ import java.io.*;
 /** Composes supplied artwork; it does not invent the deferred icon designs. */
 final class IconLibraryArtwork {
     private IconLibraryArtwork(){}
-    static Bitmap render(Context context,IconLibraryCatalog.Item item,String shape,String form,int width,boolean chinese)throws IOException{
-        return render(context,item,shape,form,width,chinese,false,new IconLibraryTransfer.Request());
-    }
     static Bitmap render(Context context,IconLibraryCatalog.Item item,String shape,String form,int width,boolean chinese,boolean thumbnail,IconLibraryTransfer.Request request)throws IOException{
         if(item.online()){
             if(width<1||width>("rectangle".equals(shape)?720:512))throw new IOException("图标尺寸无效");

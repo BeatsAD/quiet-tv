@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import struct
 import zlib
-from build_icon_library import validate as validate_online
+from build_icon_library import validate as validate_online, validate_matches
 
 MAX_SOURCE_BYTES = 512 * 1024
 
@@ -73,19 +73,7 @@ def validate(assets):
     rules_path = assets / 'icon-library/matches.json'
     if rules_path.stat().st_size > 256 * 1024:
         raise ValueError('Icon matching rules exceed 256 KiB')
-    rules = json.loads(rules_path.read_text(encoding='utf-8'))
-    if rules.get('version') != 1 or type(rules.get('revision')) is not int or rules['revision'] < 1:
-        raise ValueError('Invalid icon matching rules revision')
-    seen = set()
-    for row in rules['items']:
-        identity = row['id']
-        if not re.fullmatch(r'[a-z][a-z0-9-]{0,47}', identity) or identity in seen or type(row['autoMatch']) is not bool:
-            raise ValueError(f'Invalid matching identity: {identity!r}')
-        seen.add(identity)
-        if not isinstance(row['aliases'], list) or not row['aliases'] or any(not isinstance(name, str) or not name.strip() or len(name) > 100 for name in row['aliases']):
-            raise ValueError(f'Invalid aliases: {identity}')
-        if not isinstance(row['packages'], list) or any(not isinstance(pkg, str) or not re.fullmatch(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+', pkg) for pkg in row['packages']):
-            raise ValueError(f'Invalid package mapping: {identity}')
+    validate_matches(json.loads(rules_path.read_text(encoding='utf-8')))
     return len(checked)
 
 

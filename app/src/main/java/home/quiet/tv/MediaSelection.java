@@ -44,7 +44,10 @@ final class MediaSelection {
             if(item.video()==video&&selected.contains(item.id))return true;
         return false;
     }
-    boolean includesCurrent(String id){return enabled||ids.size()==1&&ids.get(0).equals(id);}
+    // A lone built-in image is hidden, never deleted. Its normal visibility fallback still applies.
+    boolean needsFallback(String id){
+        return enabled||ids.size()==1&&ids.get(0).equals(id)&&!WallpaperCatalog.BUILTIN.equals(id);
+    }
     void write(JSONObject json)throws JSONException{
         if(!ids.isEmpty())json.put("rotationIds",new JSONArray(ids)).put("useRotationIds",enabled);
     }

@@ -22,8 +22,8 @@ final class DesktopMediaImportPanel {
     private static final int USB_DIRECTORY_REQUEST=7316,USB_INSTALL_REQUEST=7317;
     interface Target {void saved(String target,String id,boolean apply)throws IOException;}
     private final ManagementUi ui;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final ExecutorService previews=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-desktop-media-import-panel",30);
+    private final ExecutorService previews=home.quiet.tv.core.QuietExecutors.serial("quiet-desktop-media-import-panel",30);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AtomicBoolean receiving=new AtomicBoolean();
     private ManagementUi.Sheet sheet;
@@ -74,7 +74,7 @@ final class DesktopMediaImportPanel {
     private Button button(String label,String tag,Runnable action){Button b=ui.button(label,action);b.setTag(tag);b.setId(androidx.core.view.ViewCompat.generateViewId());b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,p(16));b.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));b.setPadding(p(12),p(8),p(12),p(8));b.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,12,UiPalette.CONTROL,false,UiPalette.EDGE));return b;}
     void show(String target,String type,Target callback){if(sheet!=null||destroyed)return;this.target=target;this.type=type;this.callback=callback;source="phone";name="";nameDirty=false;notice="";savedId="";localFileTag="";expired=false;pending=null;receivedIds.clear();browsing=false;boundary=folder=null;retaining=false;open();startPhone();}
     private void open(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet(wallpaperUpload()?tr("上传壁纸","Upload wallpaper"):tr("导入素材","Import media"));closeButton=sheet.settingsLayout(tr("返回","Back"),this::back);sheet.settingsActions(true);ManagementUi.Sheet current=sheet;
+        origin=ui.getCurrentFocus();sheet=ui.new Sheet(wallpaperUpload()?tr("上传","Upload"):tr("导入素材","Import media"));closeButton=sheet.settingsLayout(tr("返回","Back"),this::back);sheet.settingsActions(true);ManagementUi.Sheet current=sheet;
         if(wallpaperUpload()){
             ((FrameLayout.LayoutParams)sheet.box.getLayoutParams()).width=ui.px(480);
             sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,22*ui.unit);
@@ -94,7 +94,7 @@ final class DesktopMediaImportPanel {
         sheet.bodyOwnsScroll(wallpaperFiles());
         sheet.body.setPadding(0,0,0,0);
         if(wallpaper){
-            sheet.heading.setText(wallpaperUsb()?tr("U 盘文件","USB files"):tr("上传壁纸","Upload wallpaper"));
+            sheet.heading.setText(wallpaperUsb()?tr("U 盘文件","USB files"):tr("上传","Upload"));
             if(wallpaperFiles())sheet.fixedSize(672,442);
             else sheet.contentSize(480,440);
         }
@@ -106,8 +106,7 @@ final class DesktopMediaImportPanel {
         if(wallpaper){
             for(Button tab:sourceButtons)if(tab.isSelected())closeButton.setNextFocusDownId(tab.getId());
         }
-        if(wallpaperUsb()){usbContent(focus);return;}
-        if(wallpaperLocal()){localContent(focus);return;}
+        if(wallpaperFiles()){storageContent(focus);return;}
         if(wallpaper&&source.equals("phone")){sheet.settingsActions(false);wallpaperPhoneContent();updateState();restoreFocus(focus);return;}
         if(expired){TextView title=text(tr("上传会话已过期","Upload session expired"),19.2f,UiPalette.TEXT);title.setPadding(0,p(19.2f),0,0);sheet.body.addView(title);sheet.body.addView(text(tr("文件名和类型已保留，重新开启后继续。","Name and media type are retained."),15.36f,UiPalette.SECONDARY));sheet.body.addView(button(tr("重新开启","Start again"),"import-restart",()->{expired=false;notice="";render();startPhone();}));return;}
         if(source.equals("phone")){phoneContent();savedContent();}else{fileContent();
@@ -328,33 +327,105 @@ final class DesktopMediaImportPanel {
             });
         });
     }
-    private void localContent(String focus){
-        if(boundary==null)boundary=Environment.getExternalStorageDirectory();
-        if(folder==null)folder=boundary;
-        sheet.settingsActions(false);
-        sheet.body.setPadding(0,0,0,ui.px(18.75f));
-
-        LinearLayout toolbar=ui.row();
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams toolbarSize=new LinearLayout.LayoutParams(-1,ui.px(27));
-        toolbarSize.topMargin=ui.px(12);
-        toolbarSize.bottomMargin=ui.px(10);
-        sheet.body.addView(toolbar,toolbarSize);
-        if(localHasParent()){
-            storageUp=button("←","import-local-up",this::localParent);
+    private View storageToolbar(LinearLayout bar,boolean usb){
+        if(!usb){
+            if(boundary==null)boundary=Environment.getExternalStorageDirectory();
+            if(folder==null)folder=boundary;
+            sheet.settingsActions(false);
+            sheet.body.setPadding(0,0,0,ui.px(18.75f));
+        }
+        Button sourceTab=sourceButtons.get(usb?2:1);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        if(usb)bar.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,999));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,ui.px(27));
+        size.topMargin=ui.px(usb?10:12);
+        size.bottomMargin=ui.px(usb?11:10);
+        sheet.body.addView(bar,size);
+        if(hasParent(usb)){
+            storageUp=button(usb?"‹":"←",usb?"usb-up":"import-local-up",this::storageParent);
             storageUp.setContentDescription(tr("上一级","Parent folder"));
             storageUp.setPadding(0,0,0,0);
-            storageUp.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,999,Color.TRANSPARENT));
-            toolbar.addView(storageUp,new LinearLayout.LayoutParams(ui.px(20),-1));
+            if(usb)storageUp.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(20));
+            else storageUp.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,999,Color.TRANSPARENT));
+            bar.addView(storageUp,new LinearLayout.LayoutParams(ui.px(usb?34:20),-1));
+            storageUp.setNextFocusUpId(sourceTab.getId());
+            storageUp.setOnKeyListener(this::storageHeaderKey);
         }
-        String path=localHasParent()?folder.getPath().substring(boundary.getPath().length()):
-                tr("本地存储/","Local storage/");
-        TextView location=ui.label(path,10);
+        String path=usb?tr("U 盘","USB drive")+usbPath():storageUp==null?
+                tr("本地存储/","Local storage/"):folder.getPath().substring(boundary.getPath().length());
+        TextView location=ui.label(path,usb?12:10);
         location.setSingleLine(true);
-        location.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        location.setTextColor(UiPalette.SECONDARY);
-        toolbar.addView(location,new LinearLayout.LayoutParams(0,-2,1));
+        location.setEllipsize(usb?TextUtils.TruncateAt.START:TextUtils.TruncateAt.MIDDLE);
+        if(usb){
+            location.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(13));
+            location.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+            location.setPadding(ui.px(11),0,ui.px(4),0);
+        }else location.setTextColor(UiPalette.SECONDARY);
+        bar.addView(location,new LinearLayout.LayoutParams(0,usb?-1:-2,1));
 
+        View filter=usb?null:localFilters(bar,sourceTab);
+        storageMore=button("⋯",usb?"usb-more":"import-local-more",()->storageOptions(usb));
+        storageMore.setContentDescription(optionsTitle(usb));
+        storageMore.setPadding(0,0,0,0);
+        LinearLayout.LayoutParams menu=new LinearLayout.LayoutParams(ui.px(usb?40:36),-1);
+        if(usb){
+            storageMore.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(17));
+            if(storageUp!=null){
+                storageUp.setNextFocusRightId(storageMore.getId());
+                storageMore.setNextFocusLeftId(storageUp.getId());
+            }
+        }else{
+            storageMore.setBackgroundDrawable(ui.settingsControl(999,UiPalette.CONTROL,UiPalette.EDGE,false));
+            menu.leftMargin=ui.px(6);
+        }
+        bar.addView(storageMore,menu);
+        storageMore.setNextFocusUpId(sourceTab.getId());
+        storageMore.setOnKeyListener(this::storageHeaderKey);
+        View header=storageUp!=null?storageUp:usb?storageMore:filter;
+        sourceTab.setNextFocusDownId(usb?storageMore.getId():header.getId());
+        return header;
+    }
+
+    private void storageContent(String focus){
+        boolean usb=wallpaperUsb();
+        LinearLayout bar=ui.row();
+        View header=storageToolbar(bar,usb);
+        FrameLayout viewport=null;
+        TextView empty=null;
+        if(usb){
+            status=ui.emptyListMessage("",13);
+            sheet.body.addView(status,new LinearLayout.LayoutParams(-1,0,1));
+            usbPreview=sheet.action("",this::viewUsbSelection);
+            usbPreview.setTag("usb-preview");
+            saveOnly=sheet.action("",this::useUsbSelection);
+            saveOnly.setTag("usb-action");
+            saveOnly.setMinWidth(ui.px(96));
+            updateUsbState();
+        }else{
+            // Clip scrolling rows between the toolbar and the save form.
+            viewport=new FrameLayout(ui);
+            sheet.body.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
+            empty=ui.emptyListMessage(tr("正在读取…","Reading…"),13);
+            viewport.addView(OperationFeedback.loading(empty,true),new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+            status=text(notice,15.36f,UiPalette.TEXT);
+            sheet.body.addView(status,new LinearLayout.LayoutParams(-1,-2));
+            createLocalFooter();
+            updateState();
+        }
+        View.OnKeyListener returnToGrid=(view,key,event)->{
+            if(key!=KeyEvent.KEYCODE_DPAD_UP||storageGrid==null||usb&&usbSelection==null)return false;
+            if(event.getAction()==KeyEvent.ACTION_DOWN)storageGrid.focus(usb?UsbFileGrid.tag(usbSelection):
+                    localFileTag.isEmpty()?UsbFileGrid.FIRST:localFileTag);
+            return true;
+        };
+        (usb?usbPreview:nameField).setOnKeyListener(returnToGrid);
+        saveOnly.setOnKeyListener(returnToGrid);
+        restoreFocus(focus);
+        listStorage(focus,bar,header,viewport,empty);
+    }
+
+    private View localFilters(LinearLayout bar,Button sourceTab){
+        sourceTab.setOnKeyListener((view,key,event)->wallpaperLocal()&&storageHeaderKey(view,key,event));
         SettingsTabBar filters=ui.settingsTabs();
         filters.setPadding(ui.px(2),ui.px(2),ui.px(2),ui.px(2));
         filters.setBackgroundDrawable(ui.surface(0x4d000000,0x4d000000,UiPalette.EDGE,999));
@@ -363,52 +434,20 @@ final class DesktopMediaImportPanel {
             Button tab=ui.settingsTab(filters,image?tr("图片","Image"):tr("视频","Video"),()->{
                 if(kind.equals(type)||committing||receiving.get())return;
                 type=kind;
-                localNavigate("");
+                storageNavigate("");
             });
             tab.setId(androidx.core.view.ViewCompat.generateViewId());
             tab.setTag("import-local-type-"+kind);
             tab.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.5f*ui.unit);
             tab.setPadding(0,0,0,0);
             tab.setSelected(kind.equals(type));
+            tab.setNextFocusUpId(sourceTab.getId());
+            tab.setOnKeyListener(this::storageHeaderKey);
             filters.addView(tab,new LinearLayout.LayoutParams(ui.px(50),-1));
         }
         typeChoice=filters;
-        toolbar.addView(filters,new LinearLayout.LayoutParams(-2,-1));
-        storageMore=button("⋯","import-local-more",this::localOptions);
-        storageMore.setContentDescription(tr("本机文件选项","Local file options"));
-        storageMore.setPadding(0,0,0,0);
-        storageMore.setBackgroundDrawable(ui.settingsControl(999,UiPalette.CONTROL,UiPalette.EDGE,false));
-        LinearLayout.LayoutParams menuSize=new LinearLayout.LayoutParams(ui.px(36),-1);
-        menuSize.leftMargin=ui.px(6);
-        toolbar.addView(storageMore,menuSize);
-
-        Button sourceTab=sourceButtons.get(1);
-        View gridHeader=storageUp==null?filters.getChildAt("video".equals(type)?1:0):storageUp;
-        sourceTab.setNextFocusDownId(gridHeader.getId());
-        sourceTab.setOnKeyListener((view,key,event)->wallpaperLocal()&&storageHeaderKey(view,key,event));
-        if(storageUp!=null){
-            storageUp.setNextFocusUpId(sourceTab.getId());
-            storageUp.setOnKeyListener(this::storageHeaderKey);
-        }
-        for(int index=0;index<filters.getChildCount();index++){
-            View filter=filters.getChildAt(index);
-            filter.setNextFocusUpId(sourceTab.getId());
-            filter.setOnKeyListener(this::storageHeaderKey);
-        }
-        storageMore.setNextFocusUpId(sourceTab.getId());
-        storageMore.setOnKeyListener(this::storageHeaderKey);
-
-        // Only the grid scrolls. Its frame keeps clipped rows away from the toolbar and save form.
-        FrameLayout viewport=new FrameLayout(ui);
-        sheet.body.addView(viewport,new LinearLayout.LayoutParams(-1,0,1));
-        TextView empty=ui.emptyListMessage(tr("正在读取…","Reading…"),13);
-        viewport.addView(empty,new FrameLayout.LayoutParams(-1,-1));
-        status=text(notice,15.36f,UiPalette.TEXT);
-        sheet.body.addView(status,new LinearLayout.LayoutParams(-1,-2));
-        createLocalFooter();
-        updateState();
-        restoreFocus(focus);
-        listLocalFiles(viewport,empty,gridHeader,focus);
+        bar.addView(filters,new LinearLayout.LayoutParams(-2,-1));
+        return filters.getChildAt("video".equals(type)?1:0);
     }
 
     private void createLocalFooter(){
@@ -444,156 +483,6 @@ final class DesktopMediaImportPanel {
         saveOnly.setBackgroundDrawable(ui.settingsControl(999,UiPalette.CONTROL,UiPalette.EDGE,false));
         saveOnly.setNextFocusLeftId(nameField.getId());
         localFooter.addView(saveOnly,new LinearLayout.LayoutParams(-2,-1));
-        View.OnKeyListener returnToGrid=(view,key,event)->{
-            if(key!=KeyEvent.KEYCODE_DPAD_UP||storageGrid==null)return false;
-            if(event.getAction()==KeyEvent.ACTION_DOWN)storageGrid.focus(localFileTag.isEmpty()?UsbFileGrid.FIRST:localFileTag);
-            return true;
-        };
-        nameField.setOnKeyListener(returnToGrid);
-        saveOnly.setOnKeyListener(returnToGrid);
-    }
-
-    private void listLocalFiles(FrameLayout viewport,TextView empty,View gridHeader,String focus){
-        int request=generation;
-        File directory=folder;
-        boolean videos="video".equals(type);
-        worker.execute(()->{
-            List<FileTransferSource.Item> files=new ArrayList<>();
-            String failure="";
-            try{
-                for(FileTransferSource.Item item:FileTransferSource.children(directory)){
-                    if(item.directory||WallpaperImport.media(item.name)&&WallpaperImport.video(item.name,null)==videos)files.add(item);
-                }
-            }catch(IOException|RuntimeException error){
-                failure=tr("无法读取本机目录，请重新读取存储","Can't read this folder. Refresh storage.");
-            }
-            String error=failure;
-            main.post(()->{
-                if(sheet==null||request!=generation||viewport.getParent()!=sheet.body)return;
-                String next=storageFocus.isEmpty()?focus:storageFocus;
-                storageFocus="";
-                if(files.isEmpty()){
-                    empty.setText(!error.isEmpty()?error:FileTransferSource.partialMediaAccess(ui)?
-                            tr("当前没有已授权的照片和视频，请重新选择","No selected photos or videos. Reselect media."):
-                            tr("此目录没有符合类型的文件","This folder has no matching files"));
-                    if(UsbFileGrid.focusTag(next))gridHeader.requestFocusFromTouch();
-                    return;
-                }
-                storageGrid=new UsbFileGrid(ui,previews,files,gridHeader.getId(),item->{
-                    if(!item.directory){choose(item);return;}
-                    folder=item.file;
-                    localNavigate(UsbFileGrid.FIRST);
-                });
-                storageGrid.setFooterAction(saveOnly);
-                viewport.removeView(empty);
-                viewport.addView(storageGrid,new FrameLayout.LayoutParams(-1,-1));
-                updateState();
-                if(UsbFileGrid.focusTag(next))storageGrid.focus(next);
-            });
-        });
-    }
-
-    private boolean localHasParent(){return folder!=null&&boundary!=null&&!folder.equals(boundary);}
-    private void localParent(){
-        if(!localHasParent()||committing||receiving.get())return;
-        Uri previous=Uri.fromFile(folder);
-        folder=folder.getParentFile();
-        localNavigate(UsbFileGrid.tag(previous));
-    }
-
-    private void discardLocalDraft(){
-        if(pending!=null)worker.execute(pending::discard);
-        pending=null;
-        savedId="";
-        localFileTag="";
-        name="";
-        nameDirty=false;
-        nameField=null;
-    }
-
-    private void localNavigate(String focus){
-        discardLocalDraft();
-        notice="";
-        storageFocus=focus;
-        render();
-    }
-
-    private void localOptions(){
-        if(committing||receiving.get())return;
-        ManagementUi.Sheet options=ui.new Sheet(tr("本机文件选项","Local file options"),sheet);
-        options.settingsLayout(tr("返回","Back"),options.dialog::dismiss);
-        options.settingsActions(false);
-        Button picker=options.option(tr("系统选择文件","System file picker"),()->{
-            options.dialog.dismiss();
-            systemPicker();
-        });
-        String refresh=FileTransferSource.partialMediaAccess(ui)?
-                tr("重新选择照片和视频","Reselect photos and videos"):tr("重新读取存储","Refresh storage");
-        options.option(refresh,()->{
-            options.dialog.dismiss();
-            notice="";
-            if(!FileTransferSource.requestPermission(ui,READ_REQUEST,true))render();
-        });
-        options.show(picker);
-    }
-
-    private void usbContent(String focus){
-        LinearLayout bar=ui.row();
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,999));
-        LinearLayout.LayoutParams barSize=new LinearLayout.LayoutParams(-1,ui.px(27));
-        barSize.topMargin=ui.px(10);
-        barSize.bottomMargin=ui.px(11);
-        sheet.body.addView(bar,barSize);
-
-        storageUp=null;
-        if(usbHasParent()){
-            storageUp=button("‹","usb-up",this::usbParent);
-            storageUp.setContentDescription(tr("上一级","Parent folder"));
-            storageUp.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(20));
-            storageUp.setPadding(0,0,0,0);
-            bar.addView(storageUp,new LinearLayout.LayoutParams(ui.px(34),-1));
-        }
-        TextView path=ui.label(tr("U 盘","USB drive")+usbPath(),12);
-        path.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(13));
-        path.setSingleLine();
-        path.setEllipsize(TextUtils.TruncateAt.START);
-        path.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        path.setPadding(ui.px(11),0,ui.px(4),0);
-        bar.addView(path,new LinearLayout.LayoutParams(0,-1,1));
-        storageMore=button("⋯","usb-more",this::usbOptions);
-        storageMore.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,ui.px(17));
-        storageMore.setPadding(0,0,0,0);
-        storageMore.setContentDescription(tr("U 盘选项","USB options"));
-        bar.addView(storageMore,new LinearLayout.LayoutParams(ui.px(40),-1));
-        Button usbTab=sourceButtons.get(2);
-        usbTab.setNextFocusDownId(storageMore.getId());
-        storageMore.setNextFocusUpId(usbTab.getId());
-        storageMore.setOnKeyListener(this::storageHeaderKey);
-        if(storageUp!=null){
-            storageUp.setNextFocusUpId(usbTab.getId());
-            storageUp.setNextFocusRightId(storageMore.getId());
-            storageMore.setNextFocusLeftId(storageUp.getId());
-            storageUp.setOnKeyListener(this::storageHeaderKey);
-        }
-
-        status=ui.emptyListMessage("",13);
-        sheet.body.addView(status,new LinearLayout.LayoutParams(-1,0,1));
-        usbPreview=sheet.action("",this::viewUsbSelection);
-        usbPreview.setTag("usb-preview");
-        saveOnly=sheet.action("",this::useUsbSelection);
-        saveOnly.setTag("usb-action");
-        saveOnly.setMinWidth(ui.px(96));
-        View.OnKeyListener returnToGrid=(view,key,event)->{
-            if(key!=KeyEvent.KEYCODE_DPAD_UP||storageGrid==null||usbSelection==null)return false;
-            if(event.getAction()==KeyEvent.ACTION_DOWN)storageGrid.focus(UsbFileGrid.tag(usbSelection));
-            return true;
-        };
-        usbPreview.setOnKeyListener(returnToGrid);
-        saveOnly.setOnKeyListener(returnToGrid);
-        updateUsbState();
-        restoreFocus(focus);
-        listUsb(focus,bar);
     }
 
     private boolean storageHeaderKey(View view,int key,KeyEvent event){
@@ -608,29 +497,42 @@ final class DesktopMediaImportPanel {
         return path.toString();
     }
 
-    private boolean usbHasParent(){
-        return !usbParents.isEmpty()||folder!=null&&(!folder.equals(boundary)||usbVolumePicker);
+    private boolean hasParent(boolean usb){
+        if(usb)return !usbParents.isEmpty()||folder!=null&&(!folder.equals(boundary)||usbVolumePicker);
+        return folder!=null&&boundary!=null&&!folder.equals(boundary);
     }
 
     private void back(){
         if(committing)return;
-        if(wallpaperUsb()&&usbHasParent())usbParent();
-        else if(wallpaperLocal()&&localHasParent())localParent();
+        if(wallpaperFiles()&&hasParent(wallpaperUsb()))storageParent();
         else close();
     }
 
-    private void usbParent(){
-        if(!usbHasParent()||committing)return;
-        Uri previous=usbDirectory!=null?usbDirectory:Uri.fromFile(folder);
-        if(usbDirectory!=null)usbDirectory=usbParents.pop();
+    private void storageParent(){
+        boolean usb=wallpaperUsb();
+        if(!hasParent(usb)||committing||!usb&&receiving.get())return;
+        Uri previous=usb&&usbDirectory!=null?usbDirectory:Uri.fromFile(folder);
+        if(usb&&usbDirectory!=null)usbDirectory=usbParents.pop();
         else folder=folder.equals(boundary)?null:folder.getParentFile();
-        if(!usbFolders.isEmpty())usbFolders.remove(usbFolders.size()-1);
-        usbNavigate(UsbFileGrid.tag(previous));
+        if(usb&&!usbFolders.isEmpty())usbFolders.remove(usbFolders.size()-1);
+        storageNavigate(UsbFileGrid.tag(previous));
     }
 
-    private void usbNavigate(String focus){
-        usbSelection=null;
+    private void discardLocalDraft(){
+        if(pending!=null)worker.execute(pending::discard);
+        pending=null;
         savedId="";
+        localFileTag="";
+        name="";
+        nameDirty=false;
+        nameField=null;
+    }
+
+    private void storageNavigate(String focus){
+        if(wallpaperUsb()){
+            usbSelection=null;
+            savedId="";
+        }else discardLocalDraft();
         notice="";
         storageFocus=focus;
         render();
@@ -646,65 +548,84 @@ final class DesktopMediaImportPanel {
         int slash=Math.max(document.lastIndexOf('/'),document.lastIndexOf(':'));
         if(slash>=0&&slash+1<document.length())usbFolders.add(document.substring(slash+1));
         boundary=folder=null;
-        usbNavigate(UsbFileGrid.FIRST);
+        storageNavigate(UsbFileGrid.FIRST);
     }
 
-    private void usbOptions(){
+    private String optionsTitle(boolean usb){
+        return usb?tr("U 盘选项","USB options"):tr("本机文件选项","Local file options");
+    }
+
+    private void storageOptions(boolean usb){
         if(committing||receiving.get())return;
-        ManagementUi.Sheet options=ui.new Sheet(tr("U 盘选项","USB options"),sheet);
+        ManagementUi.Sheet options=ui.new Sheet(optionsTitle(usb),sheet);
         options.settingsLayout(tr("返回","Back"),options.dialog::dismiss);
         options.settingsActions(false);
-        Button refresh=options.option(tr("重新读取","Refresh"),()->{
+        String picker=tr("系统选择文件","System file picker");
+        Runnable pick=()->{
             options.dialog.dismiss();
+            systemPicker();
+        };
+        Button first=usb?null:options.option(picker,pick);
+        String refresh=usb?tr("重新读取","Refresh"):FileTransferSource.partialMediaAccess(ui)?
+                tr("重新选择照片和视频","Reselect photos and videos"):tr("重新读取存储","Refresh storage");
+        Button reload=options.option(refresh,()->{
+            options.dialog.dismiss();
+            if(!usb)notice="";
             if(FileTransferSource.requestPermission(ui,READ_REQUEST,true))return;
-            notice="";
+            if(usb)notice="";
             render();
         });
-        if(Build.VERSION.SDK_INT>=21){
+        if(usb&&Build.VERSION.SDK_INT>=21){
             options.option(tr("授权目录","Grant folder access"),()->{options.dialog.dismiss();pickUsbDirectory();});
             if(usbDirectory!=null)options.option(tr("查看 U 盘","Browse USB drives"),()->{
-                options.dialog.dismiss();usbTree=usbDirectory=null;usbParents.clear();usbFolders.clear();
-                usbNavigate(UsbFileGrid.FIRST);
+                options.dialog.dismiss();
+                usbTree=usbDirectory=null;
+                usbParents.clear();
+                usbFolders.clear();
+                storageNavigate(UsbFileGrid.FIRST);
             });
         }
-        options.option(tr("系统选择文件","System file picker"),()->{options.dialog.dismiss();systemPicker();});
-        if(Build.VERSION.SDK_INT>=29&&usbDirectory==null)
+        if(usb)options.option(picker,pick);
+        if(usb&&Build.VERSION.SDK_INT>=29&&usbDirectory==null)
             options.text(tr("找不到 APK 时，请授权安装包所在目录","If an APK is missing, grant access to its folder."));
-        options.show(refresh);
+        options.show(usb?reload:first);
     }
 
-    private void listUsb(String focus,View pathBar){
+    private void listStorage(String focus,View bar,View header,FrameLayout viewport,TextView empty){
         ManagementUi.Sheet currentSheet=sheet;
         int request=generation;
         File directory=folder;
-        Uri tree=usbTree,document=usbDirectory;
+        boolean usb=wallpaperUsb(),videos="video".equals(type);
+        Uri tree=usbTree,document=usb?usbDirectory:null;
+        boolean volumes=usb&&directory==null&&document==null;
         boolean checkGrant=storageFocus.isEmpty()&&!usbVolumePicker;
         worker.execute(()->{
-            List<FileTransferSource.Item> items=new ArrayList<>();
+            List<FileTransferSource.Item> ready=new ArrayList<>();
             String error="";
             Uri remembered=null;
             try{
+                List<FileTransferSource.Item> items;
                 if(document!=null&&Build.VERSION.SDK_INT>=21)items=FileTransferSource.Documents.children(ui,tree,document);
                 else if(directory!=null)items=FileTransferSource.children(directory);
-                else{
-                    items=FileTransferSource.volumes(ui,true);
-                    if(Build.VERSION.SDK_INT>=21&&tree==null&&checkGrant){
-                        Uri grant=FileTransferSource.Documents.remembered(ui,true);
-                        if(grant!=null&&FileTransferSource.Documents.persistedRead(ui,grant))remembered=grant;
-                    }
+                else items=FileTransferSource.volumes(ui,true);
+                for(FileTransferSource.Item item:items){
+                    if(item.directory){ready.add(item);continue;}
+                    boolean media=WallpaperImport.media(item.name);
+                    boolean supported=usb?media||FileTransferPolicy.apk(item.name):
+                            media&&WallpaperImport.video(item.name,null)==videos;
+                    if(supported)ready.add(item);
                 }
-                Iterator<FileTransferSource.Item> entries=items.iterator();
-                while(entries.hasNext()){
-                    FileTransferSource.Item item=entries.next();
-                    if(!item.directory&&!WallpaperImport.media(item.name)&&!FileTransferPolicy.apk(item.name))entries.remove();
+                if(volumes&&Build.VERSION.SDK_INT>=21&&tree==null&&checkGrant){
+                    Uri grant=FileTransferSource.Documents.remembered(ui,true);
+                    if(grant!=null&&FileTransferSource.Documents.persistedRead(ui,grant))remembered=grant;
                 }
-            }catch(IOException|RuntimeException failure){error=problem(failure);}
-            List<FileTransferSource.Item> ready=items;
+            }catch(IOException|RuntimeException failure){
+                error=usb?problem(failure):tr("无法读取本机目录，请重新读取存储","Can't read this folder. Refresh storage.");
+            }
             String failure=error;
             Uri grant=remembered;
             main.post(()->{
-                if(sheet!=currentSheet||request!=generation||pathBar.getParent()!=sheet.body)return;
-                boolean volumes=directory==null&&document==null;
+                if(sheet!=currentSheet||request!=generation||bar.getParent()!=sheet.body)return;
                 if(volumes&&grant!=null){openUsbDirectory(grant);return;}
                 if(volumes){
                     usbVolumePicker=ready.size()>1;
@@ -714,37 +635,51 @@ final class DesktopMediaImportPanel {
                         return;
                     }
                 }
+                String next=storageFocus.isEmpty()?focus:storageFocus;
+                boolean restoreHeader=usb?!storageFocus.isEmpty():UsbFileGrid.focusTag(next);
+                storageFocus="";
                 if(ready.isEmpty()){
-                    if(notice.isEmpty())notice=failure.isEmpty()?(volumes
-                            ?tr("没有可读取的 U 盘，可重新读取或授权目录","No readable USB drive. Refresh or grant folder access.")
-                            :tr("此目录没有支持的文件","No supported files in this folder.")):failure;
-                    updateUsbState();
-                    if(!storageFocus.isEmpty()){
-                        storageFocus="";
-                        (storageUp==null?storageMore:storageUp).requestFocusFromTouch();
-                    }
+                    if(usb){
+                        if(notice.isEmpty())notice=failure.isEmpty()?(volumes
+                                ?tr("没有可读取的 U 盘，可重新读取或授权目录","No readable USB drive. Refresh or grant folder access.")
+                                :tr("此目录没有支持的文件","No supported files in this folder.")):failure;
+                        updateUsbState();
+                    }else OperationFeedback.loading(empty,false).setText(!failure.isEmpty()?failure:FileTransferSource.partialMediaAccess(ui)?
+                            tr("当前没有已授权的照片和视频，请重新选择","No selected photos or videos. Reselect media."):
+                            tr("此目录没有符合类型的文件","This folder has no matching files"));
+                    if(restoreHeader)header.requestFocusFromTouch();
                     return;
                 }
-                UsbFileGrid grid=new UsbFileGrid(ui,previews,ready,(storageUp==null?storageMore:storageUp).getId(),item->{
-                    if(!item.directory){selectUsb(item);return;}
-                    if(document!=null){usbParents.push(document);usbDirectory=item.uri;usbFolders.add(item.name);}
-                    else{
-                        if(volumes){boundary=item.file;if(usbVolumePicker)usbFolders.add(item.name);}
-                        else usbFolders.add(item.name);
+                storageGrid=new UsbFileGrid(ui,previews,ready,header.getId(),item->{
+                    if(!item.directory){
+                        if(usb)selectUsb(item);
+                        else choose(item);
+                        return;
+                    }
+                    if(document!=null){
+                        usbParents.push(document);
+                        usbDirectory=item.uri;
+                    }else{
+                        if(volumes)boundary=item.file;
                         folder=item.file;
                     }
-                    usbNavigate(UsbFileGrid.FIRST);
+                    if(usb&&(!volumes||usbVolumePicker))usbFolders.add(item.name);
+                    storageNavigate(UsbFileGrid.FIRST);
                 });
-                storageGrid=grid;
-                sheet.body.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
-                int statusIndex=sheet.body.indexOfChild(status);
-                sheet.body.removeView(status);
-                status=ui.label("",11);
-                sheet.body.addView(status,statusIndex,new LinearLayout.LayoutParams(-1,-2));
-                updateUsbState();
-                String next=storageFocus.isEmpty()?focus:storageFocus;
-                storageFocus="";
-                if(UsbFileGrid.focusTag(next))grid.focus(next);
+                if(usb){
+                    sheet.body.addView(storageGrid,new LinearLayout.LayoutParams(-1,0,1));
+                    int statusIndex=sheet.body.indexOfChild(status);
+                    sheet.body.removeView(status);
+                    status=ui.label("",11);
+                    sheet.body.addView(status,statusIndex,new LinearLayout.LayoutParams(-1,-2));
+                    updateUsbState();
+                }else{
+                    storageGrid.setFooterAction(saveOnly);
+                    viewport.removeView(empty);
+                    viewport.addView(storageGrid,new FrameLayout.LayoutParams(-1,-1));
+                    updateState();
+                }
+                if(UsbFileGrid.focusTag(next))storageGrid.focus(next);
             });
         });
     }

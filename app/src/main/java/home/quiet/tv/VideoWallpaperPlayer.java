@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 /** One playback Looper owns the decoder; each output acknowledges detachment separately. */
 final class VideoWallpaperPlayer {
     interface Snapshot {void ready(Bitmap image);}
-    interface Listener {void ready();default void looped(){}void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
+    interface Listener {void ready();default void looped(){}default void interrupted(){}void failed(Failure reason);void stopped();default void cover(Runnable change){change.run();}}
     interface PlaybackEvents {
         default void looped(){}
         void ready();void failed(Failure reason);void size(int width,int height,float pixelRatio);
@@ -51,17 +51,16 @@ final class VideoWallpaperPlayer {
     private static final String TAG="QuietTVWallpaper";
     private final Activity activity;
     private final String diagnosticScope;
-    private boolean compositeOutput,progressiveBlur,focusPaused,overlayPaused,pauseOnFocusLoss=true;
+    private final boolean compositeOutput;
+    private boolean progressiveBlur,focusPaused,overlayPaused,pauseOnFocusLoss=true;
     private int progressiveStrength;
     private File sourceFile;
     private final FrameLayout host,frame;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService copies=createCopyWorker();
-    private static ExecutorService createCopyWorker(){
-        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-video-copy");t.setDaemon(true);return t;});
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
-    private static final Handler worker=playbackWorker();
+    private final ExecutorService copies=SerialWorker.daemon("quiet-video-copy",30);
+    // Static wallpapers never need a playback looper. All players still share one decoder.
+    private static final class Playback {static final Handler worker=playbackWorker();}
+    private Handler worker;
     private final BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){screenChanged(Intent.ACTION_SCREEN_OFF.equals(i.getAction()));}};
     private Runnable stopDisplayObserver;
     private boolean wakeBroadcastPending=true;
@@ -101,7 +100,8 @@ final class VideoWallpaperPlayer {
     void setSound(boolean enabled){setVolume(enabled?100:0);}
     void setVolume(int value){
         if(volume==value)return;
-        volume=value;final int request=generation;
+        volume=value;if(worker==null)return;
+        final int request=generation;
         if(!releaseBlocked())worker.post(()->{if(request==generation&&decoder!=null&&decoder.owner==owner)try{decoder.player.setVolume(volume);}catch(RuntimeException e){DiagnosticLog.error("wallpaper.video.sound_failed",e);main.post(()->fail(request,Failure.DECODE));}});
     }
     private volatile int generation;
@@ -189,13 +189,6 @@ final class VideoWallpaperPlayer {
     static boolean textureOutput(int sdk,boolean legacy,boolean composite){return composite||(legacy?sdk<17:sdk<27);}
     private boolean textureOutput(boolean composite){return textureOutput(composite,entry);}
     private boolean textureOutput(boolean composite,WallpaperCatalog.Entry candidate){return textureOutput(Build.VERSION.SDK_INT,BuildConfig.LEGACY_19,composite||progressiveBlur||BuildConfig.LEGACY_19&&candidate!=null&&candidate.rotation!=0);}
-    boolean outputModeChanges(boolean composite){return textureOutput(compositeOutput)!=textureOutput(composite);}
-    /** The caller submits an opaque cover before replacing a visible output. */
-    void setCompositeOutput(boolean composite){
-        boolean change=outputModeChanges(composite);compositeOutput=composite;
-        if(change&&enabled){release();start();}
-    }
-
     void progressive(boolean enabled,int strength){
         boolean requested=enabled&&WallpaperGpuSupport.available(activity);progressiveStrength=Math.max(0,Math.min(100,strength));
         if(progressiveBlur==requested){if(target!=null&&target.view instanceof WallpaperGpuView)((WallpaperGpuView)target.view).strength(progressiveStrength);return;}
@@ -222,6 +215,7 @@ final class VideoWallpaperPlayer {
         sourceFile=source;
         if(destroyed)return;
         if(releaseBlocked()){listener.failed(Failure.RELEASING);return;}
+        worker=Playback.worker;
         if(requested(entry.id)){this.listener=listener;if(rendered)listener.ready();else start();return;}
         boolean nextTexture=textureOutput(compositeOutput,entry);
         boolean reuseTarget=!BuildConfig.LEGACY_19&&target!=null&&!target.retired&&target.textureOutput==nextTexture
@@ -245,14 +239,15 @@ final class VideoWallpaperPlayer {
     private volatile boolean reportLoop;
     void reportLoop(boolean enabled){
         if(!BuildConfig.LEGACY_19||reportLoop==enabled)return;
-        reportLoop=enabled;
+        reportLoop=enabled;if(worker==null)return;
         final int request=generation;
         worker.post(()->{
             if(request==generation&&decoder!=null&&decoder.owner==owner)decoder.player.reportLoop(enabled);
         });
     }
     void setPaused(boolean value){
-        paused=value;final int request=generation;final String diagnosticContext=context(request);
+        paused=value;if(worker==null)return;
+        final int request=generation;final String diagnosticContext=context(request);
         if(!value)screenOff=!interactive();
         main.removeCallbacks(timeout);
         // Detach native output before an obscured window can destroy its Surface on the UI thread.
@@ -520,7 +515,10 @@ final class VideoWallpaperPlayer {
                 if(!current(next,request))return;
                 next.started=true;
                 if(next.textureOutput&&next.reusedOutput){
-                    next.updated=false;next.reusedOutput=false;
+                    next.reusedOutput=false;
+                    // A single-frame source may update before ready. A timer alone is never a frame.
+                    if(!next.updated)return;
+                    next.updated=false;
                     main.postDelayed(()->{
                         if(current(next,request)&&next.started&&!rendered){next.updated=true;firstFrame(next);}
                     },120);
@@ -583,7 +581,12 @@ final class VideoWallpaperPlayer {
         rendered=false;main.removeCallbacks(timeout);Log.w(TAG,"video unavailable request="+request+" reason="+reason);DiagnosticLog.info("wallpaper.video.failed",context(request)+" reason="+reason.name()+" paused="+paused+" screenOff="+screenOff);
         // A service death does not invalidate the media. Keep this request enabled so the
         // existing screen/focus/resume hooks can rebind it, without changing the saved selection.
-        if(reason==Failure.INTERRUPTED){release(true);return;}
+        if(reason==Failure.INTERRUPTED){
+            Listener interrupted=listener;
+            release(true);
+            if(interrupted!=null&&interrupted==listener&&enabled&&!destroyed)interrupted.interrupted();
+            return;
+        }
         enabled=false;
         Listener failed=listener;release();
         if(failed!=null)failed.failed(reason);
@@ -601,7 +604,7 @@ final class VideoWallpaperPlayer {
         }
         target=null;
         if(old!=null){retire(old);frame.removeView(old.view);}
-        else if(!releaseBlocked())worker.post(()->handoff.submit(this::releasePlayer));
+        else if(worker!=null&&!releaseBlocked())worker.post(()->handoff.submit(this::releasePlayer));
     }
     private void retire(Target old){
         if(old.view instanceof WallpaperGpuView)((WallpaperGpuView)old.view).destroy();

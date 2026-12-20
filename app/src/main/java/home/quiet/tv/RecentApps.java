@@ -32,7 +32,10 @@ final class RecentApps {
         return true;
     }
     static ArrayList<String> first(Context c,List<String> manual){
-        if(!new DesktopSettingsStore(c).recentApps())return new ArrayList<>(manual);
+        return first(c,manual,new DesktopSettingsStore(c).recentApps());
+    }
+    static ArrayList<String> first(Context c,List<String> manual,boolean recent){
+        if(!recent)return new ArrayList<>(manual);
         AppFolderStore.State folders=new AppFolderStore(c).read();
         Map<String,Long> times=new HashMap<>();
         for(Map.Entry<String,?> entry:history(c).getAll().entrySet()){

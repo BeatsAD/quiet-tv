@@ -22,10 +22,11 @@ final class PhoneSettingsIcons {
             JSONObject entry=new JSONObject().put("id",item.id).put("name",item.label(true)).put("style",item.style);
             if(item.online()){JSONArray variants=new JSONArray();for(String shape:IconLibraryCatalog.SHAPES)for(String form:IconLibraryCatalog.forms(shape))if(item.supports(shape,form))variants.put(new JSONObject().put("shape",shape).put("form",form));entry.put("variants",variants);}items.put(entry);
         }
+        AppNameStore names=new AppNameStore(context);
         for(Map.Entry<String,ResolveInfo> entry:new HomeAppCatalog(context).launchable().entrySet()){
             String pkg=entry.getKey();if(AppCoverPolicy.ownReadOnly(context,pkg)||!entry.getValue().activityInfo.applicationInfo.enabled||!AppAvailability.installed(context.getPackageManager(),entry.getValue().activityInfo.applicationInfo))continue;
             String encoded=java.net.URLEncoder.encode(pkg,"UTF-8"),key=covers.key(pkg);
-            targets.put(new JSONObject().put("id",pkg).put("name",new AppNameStore(context).display(pkg,entry.getValue().loadLabel(context.getPackageManager()).toString())).put("coverKey",key).put("customCover",covers.custom(pkg)).put("coverFit",AppArtwork.displayedAsContain(context,pkg)?"contain":"cover").put("cover","api/resources/cover/"+encoded+"?v="+key+"-"+AppArtwork.previewRevision(context)).put("icon","api/resources/icon/"+encoded));
+            targets.put(new JSONObject().put("id",pkg).put("name",names.display(pkg,entry.getValue().loadLabel(context.getPackageManager()).toString())).put("coverKey",key).put("customCover",covers.custom(pkg)).put("coverFit",AppArtwork.displayedAsContain(context,pkg)?"contain":"cover").put("cover","api/resources/cover/"+encoded+"?v="+key+"-"+AppArtwork.previewRevision(context)).put("icon","api/resources/icon/"+encoded));
         }
         JSONObject styleNames=new JSONObject();if(catalog!=null)for(IconLibraryCatalog.Style style:catalog.styles)styleNames.put(style.id,style.zh);
         return new JSONObject().put("revision",catalog==null?0:catalog.revision).put("problem",problem).put("styles",new JSONArray(catalog==null?java.util.Collections.emptyList():java.util.Arrays.asList(catalog.styleIds()))).put("styleNames",styleNames).put("shapes",new JSONArray(java.util.Arrays.asList(IconLibraryCatalog.SHAPES))).put("items",items).put("targets",targets);
@@ -78,8 +79,7 @@ final class PhoneSettingsIcons {
         IconLibraryCatalog catalog=restore?null:IconLibraryCatalog.read(context);
         IconLibraryCatalog.Item item=restore?null:selection(catalog,value.optString("style"),value.optString("id"),shape,form);
         if(!restore&&(!(value.opt("catalogVersion") instanceof Number)||value.optDouble("catalogVersion")!=catalog.revision))throw new PhoneSettingsServer.Conflict();
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/icons/"+pkg,restore?"恢复默认图标":"替换图标",PhoneSettingsState.revision(value),active,"icons",action);
-        tasks.start(job,work->{File ready=null;boolean committing=false;try{
+        return tasks.begin(scope+"/icons/"+pkg,restore?"恢复默认图标":"替换图标",PhoneSettingsState.revision(value),active,"icons",action).submit(work->{File ready=null;boolean committing=false;try{
             work.check();AppCoverPolicy.require(context,pkg);work.stage(restore?"正在恢复默认图标":"正在准备图标",-1);
             if(!restore){
                 AppCoverPolicy.requireDesktopShape(context,shape);
@@ -99,14 +99,13 @@ final class PhoneSettingsIcons {
             }
             changed.run();work.stage(restore?"已恢复默认图标":"已替换图标",100);return new JSONObject().put("package",pkg).put("applied",true);
         }catch(PhoneSettingsTasks.Problem failure){throw failure;}catch(IOException failure){throw new PhoneSettingsTasks.Problem(committing?"保存结果待核对，请重新读取当前图标":failure.getMessage(),committing);}finally{covers.discardCandidate(ready);}});
-        return tasks.receipt(job);
     }
     private JSONObject applyBatch(JSONObject value,PhoneSettingsServer.Active active)throws IOException{
         String request=value.optString("requestId");if(value.length()!=4||!request.matches("[a-f0-9]{32}")||!(value.opt("coverCustom") instanceof Boolean)||!(value.opt("selected") instanceof JSONArray))throw new PhoneSettingsServer.BadInput();
         String fingerprint=PhoneSettingsState.revision(value),key=scope+"/icons/batch/"+request;PhoneSettingsTasks.Job previous=tasks.previous(key,fingerprint);if(previous!=null)return tasks.receipt(previous);
         IconLibraryBatch.Plan plan=batch;if(plan==null||!plan.id.equals(value.optString("planId")))throw new PhoneSettingsServer.Conflict();Map<String,String> selected=new LinkedHashMap<>();JSONArray rows=value.optJSONArray("selected");
         try{if(rows.length()==0||rows.length()>plan.rows.size())throw new PhoneSettingsServer.BadInput();for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);if(row.length()!=2||selected.put(row.getString("package"),row.getString("id"))!=null)throw new PhoneSettingsServer.BadInput();}}catch(JSONException invalid){throw new PhoneSettingsServer.BadInput();}
-        boolean coverCustom=value.optBoolean("coverCustom");PhoneSettingsTasks.Job job=tasks.begin(key,"一键替换图标",fingerprint,active,"icons","batch");tasks.start(job,work->{
+        boolean coverCustom=value.optBoolean("coverCustom");return tasks.begin(key,"一键替换图标",fingerprint,active,"icons","batch").submit(work->{
             final boolean[] committing={false};IconLibraryTransfer.Request requestState=new IconLibraryTransfer.Request(work::active);try{int count=IconLibraryBatch.apply(context,context,plan,selected,coverCustom,new IconLibraryBatch.Control(){
                 public IconLibraryTransfer.Request request(){return requestState;}
                 public void check()throws IOException{work.check();}
@@ -114,7 +113,7 @@ final class PhoneSettingsIcons {
                 public void committing()throws IOException{synchronized(work){work.check();work.cancellable=false;committing[0]=true;}}
             });changed.run();work.stage("已替换 "+count+" 个图标",100);return new JSONObject().put("applied",count).put("planId",plan.id);
             }catch(IOException failure){throw new PhoneSettingsTasks.Problem(committing[0]?"保存结果待核对，请重新读取当前图标":failure.getMessage(),committing[0]);}
-        });return tasks.receipt(job);
+        });
     }
 
 }

@@ -17,11 +17,14 @@ final class DesktopBackupRecord {
     private static final java.util.regex.Pattern STORED_ASSET=java.util.regex.Pattern.compile("desktop-backups/assets/[a-f0-9]{64}");
     private static final java.util.regex.Pattern SHORTCUT=java.util.regex.Pattern.compile("quiet:[a-z-]{1,48}");
     static final int VERSION=8,MAX_CONFIG_BYTES=2*1024*1024;
+    static final int LEGACY_APP_COUNT=12;
     static final String FORMAT="quiet-tv-desktop";
-    static final Set<String> DESKTOP_BOOLEAN=names("show-home-quote show-weather-forecast show-screensaver-quote show-time show-date show-seconds show-lunar-date show-movie-info greeting-enabled greeting-avatar-enabled key-sounds show-app-title show-home-apps top-shelf recent-apps auto-open-usb hide-home-apps-on-second-screen show-watch-tv show-dock-background show-all-apps-names dock-magnify dock-glass global-glass show-buttons show-input show-network show-settings");
-    static final Set<String> DESKTOP_STRING=names("home-layout greeting-text greeting-avatar-file icon-size icon-shape home-blur-mode home-buttons app-title-position key-sound-theme clock-style quick-control-visibility "+DesktopSettingsStore.APP_FOCUS_STYLE+" "+GlassStyle.KEY);
-    static final Set<String> DESKTOP_INTEGER=names("icon-radius dock-radius dock-scale dock-limit dock-magnification home-wallpaper-blur second-wallpaper-blur home-wallpaper-brightness second-wallpaper-brightness home-wallpaper-fade second-wallpaper-fade");
+    static final Set<String> DESKTOP_BOOLEAN=names("weather-sound show-home-quote show-weather-forecast show-screensaver-quote show-time show-date show-seconds show-lunar-date show-movie-info greeting-enabled greeting-avatar-enabled key-sounds show-app-title show-home-apps top-shelf recent-apps auto-open-usb hide-home-apps-on-second-screen show-watch-tv show-dock-background show-all-apps-names dock-magnify dock-glass global-glass show-buttons show-input show-network show-settings");
+    static final Set<String> DESKTOP_STRING=names("forecast-days home-layout greeting-text greeting-avatar-file icon-size icon-shape home-blur-mode home-buttons app-title-position key-sound-theme quick-control-visibility "+DesktopSettingsStore.APP_FOCUS_STYLE+" "+GlassStyle.KEY);
+    static final Set<String> DESKTOP_INTEGER=names("icon-radius dock-radius dock-scale dock-limit second-columns dock-magnification home-wallpaper-blur second-wallpaper-blur home-wallpaper-brightness second-wallpaper-brightness home-wallpaper-fade second-wallpaper-fade");
     static final Set<String> DESKTOP_KEYS=union(DESKTOP_BOOLEAN,DESKTOP_STRING,DESKTOP_INTEGER);
+    // Older backups may contain retired display preferences. Never include them in new snapshots.
+    private static final Set<String> STORED_DESKTOP_KEYS=union(DESKTOP_KEYS,names("show-home-memos boot-announcement clock-style"));
     static final Set<String> WEATHER_KEYS=names("enabled adcode city place provider meteo-fallback");
     static final Set<String> DOCK_KEYS=names("packages hidden-apps app-names app-folders"),ORDER_KEYS=names("packages");
     final JSONObject json,config;
@@ -80,15 +83,28 @@ final class DesktopBackupRecord {
     private static void validateConfig(JSONObject config,int version)throws IOException,JSONException{
         only(config,names("desktop weather dock order wallpaper screensaver shortcuts covers"));
         // Restore existing long greetings without truncation; both editors still enforce 80 for new edits.
-        JSONObject desktop=config.getJSONObject("desktop");only(desktop,DESKTOP_KEYS);for(String name:DESKTOP_BOOLEAN)bool(desktop,name);for(String name:DESKTOP_STRING)string(desktop,name,4096);
+        JSONObject desktop=config.getJSONObject("desktop");only(desktop,STORED_DESKTOP_KEYS);for(String name:DESKTOP_BOOLEAN)bool(desktop,name);for(String name:DESKTOP_STRING)string(desktop,name,4096);
         choice(desktop,"home-layout","classic","gallery");choice(desktop,"icon-size","small","medium","large");choice(desktop,"icon-shape","rectangle","square","circle");choice(desktop,"home-blur-mode","uniform","progressive");
         choice(desktop,"app-title-position","hidden","below","top-left");
         choice(desktop,DesktopSettingsStore.APP_FOCUS_STYLE,DesktopSettingsStore.APP_FOCUS_STYLES);
-        choice(desktop,"clock-style",DesktopSettingsStore.CLOCK_STYLES);choice(desktop,"quick-control-visibility",DesktopSettingsStore.CONTROL_VISIBILITY);
+        choice(desktop,"quick-control-visibility",DesktopSettingsStore.CONTROL_VISIBILITY);
+        choice(desktop,DesktopSettingsStore.FORECAST_DAYS,DesktopSettingsStore.FORECAST_OPTIONS);
+        choice(desktop,"clock-style","digital","analog-light","analog-dark");
+        bool(desktop,"show-home-memos");choice(desktop,"boot-announcement","off","greeting","weather");
         choice(desktop,"key-sound-theme",KeySoundTheme.ids());
         choice(desktop,GlassStyle.KEY,GlassStyle.IDS);
-        for(String name:DESKTOP_INTEGER){int low=name.endsWith("brightness")?20:name.equals("dock-scale")?70:name.equals("dock-magnification")?100:0,high=name.endsWith("fade")?1200:name.endsWith("radius")?50:name.equals("dock-scale")?130:name.equals("dock-magnification")?160:name.equals("dock-limit")?12:100;integer(desktop,name,low,high);if(desktop.has(name)){int n=desktop.getInt(name);if(name.endsWith("fade"))require(n%100==0,"备份淡入时间无效");if(name.equals("dock-scale")||name.equals("dock-magnification"))require(n%5==0,"备份缩放数值无效");if(name.equals("dock-limit"))require(n==5||n==7||n==10||n==12,"备份 Dock 上限无效");}}
-        String avatar=desktop.optString("greeting-avatar-file","");require(avatar.isEmpty()||GreetingAvatarStore.validName(avatar),"备份头像名称无效");if(desktop.has("home-buttons"))HomeButtonStore.validate(strings(new JSONArray(desktop.getString("home-buttons")),3,null,false));
+        for(String name:DESKTOP_INTEGER){
+            if(!desktop.has(name))continue;
+            boolean appCount=name.equals("dock-limit")||name.equals(DesktopSettingsStore.SECOND_COLUMNS);
+            int low=name.endsWith("brightness")?20:name.equals("dock-scale")?70:name.equals("dock-magnification")?100:0;
+            int high=name.endsWith("fade")?1200:name.endsWith("radius")?50:name.equals("dock-scale")?130:name.equals("dock-magnification")?160:appCount?LEGACY_APP_COUNT:100;
+            integer(desktop,name,low,high);
+            int n=desktop.getInt(name);
+            if(name.endsWith("fade"))require(n%100==0,"备份淡入时间无效");
+            if(name.equals("dock-scale")||name.equals("dock-magnification"))require(n%5==0,"备份缩放数值无效");
+            if(appCount)require(n==LEGACY_APP_COUNT||DesktopSettingsStore.validAppCount(n),"备份应用数量无效");
+        }
+        String avatar=desktop.optString("greeting-avatar-file","");require(avatar.isEmpty()||GreetingAvatarStore.validName(avatar),"备份头像名称无效");if(desktop.has("home-buttons"))HomeButtonStore.validateStored(strings(new JSONArray(desktop.getString("home-buttons")),3,null,false));
         JSONObject weather=config.getJSONObject("weather");only(weather,WEATHER_KEYS);bool(weather,"enabled");bool(weather,"meteo-fallback");string(weather,"adcode",200);string(weather,"city",120);string(weather,"place",4096);choice(weather,"provider","auto","uapi","qweather","openweather","openmeteo");if(weather.has("place")&&!weather.getString("place").isEmpty())WeatherRegions.readPlace(new JSONObject(weather.getString("place")));
         JSONObject dock=config.getJSONObject("dock");only(dock,DOCK_KEYS);if(dock.has("packages"))strings(new JSONArray(dock.getString("packages")),DockStore.CAPACITY,null,true);if(dock.has("hidden-apps")){JSONObject hidden=new JSONObject(dock.getString("hidden-apps"));for(Iterator<String> keys=hidden.keys();keys.hasNext();){String pkg=keys.next();require(AppCoverStore.packageName(pkg),"备份隐藏应用无效");integer(hidden,pkg,-1,DockStore.CAPACITY);}}
         if(dock.has(AppNameStore.KEY)){require(dock.get(AppNameStore.KEY) instanceof String,"备份应用名称类型无效");AppNameStore.validate(dock.getString(AppNameStore.KEY));}
@@ -102,7 +118,7 @@ final class DesktopBackupRecord {
             }
         }
         JSONObject order=config.getJSONObject("order");only(order,ORDER_KEYS);if(order.has("packages"))strings(new JSONArray(order.getString("packages")),MAX_CONFIG_BYTES,null,true);
-        QuickControlStore.validate(strings(config.getJSONArray("shortcuts"),QuickControlStore.ALL.size(),null,false),QuickControlStore.ALL);
+        QuickControlStore.validate(strings(config.getJSONArray("shortcuts"),QuickControlStore.STORED_ITEMS.size(),null,false),QuickControlStore.STORED_ITEMS);
         JSONObject walls=config.getJSONObject("wallpaper");WallpaperCatalog catalog=WallpaperCatalog.read(walls);JSONObject normalizedWalls=catalog.json();
         if(!walls.has("rotationSeconds")&&!walls.has("imageRotationSeconds")&&!walls.has("videoRotationSeconds")){
             for(String key:new String[]{"rotationSeconds","imageRotationSeconds","videoRotationSeconds"})normalizedWalls.remove(key);
@@ -139,13 +155,42 @@ final class DesktopBackupRecord {
         require(saver.validated(catalog)==saver&&canonical(normalizedSaver).equals(canonical(savedSaver)),"备份屏保信息无效");
         JSONObject covers=config.getJSONObject("covers");for(Iterator<String> keys=covers.keys();keys.hasNext();){String pkg=keys.next();require(AppCoverStore.packageName(pkg),"备份封面应用无效");LibraryCover.validate(covers.getJSONObject(pkg),version);}
     }
-    static Set<String> requiredAssets(JSONObject config)throws IOException,JSONException{
-        Set<String> paths=new LinkedHashSet<>();WallpaperCatalog catalog=WallpaperCatalog.read(config.getJSONObject("wallpaper"));for(WallpaperCatalog.Entry entry:catalog.custom)paths.add("wallpapers/"+entry.id+(entry.video()?".mp4":".jpg"));String avatar=config.getJSONObject("desktop").optString("greeting-avatar-file","");if(!avatar.isEmpty())paths.add("greeting-avatars/"+avatar);JSONObject covers=config.getJSONObject("covers");for(Iterator<String> keys=covers.keys();keys.hasNext();)paths.add("app-covers/"+covers.getJSONObject(keys.next()).getString("file"));return paths;
+    // Wallpaper metadata supplies the expected size and the name to show on a failed read.
+    static Map<String,WallpaperCatalog.Entry> requiredAssets(JSONObject config)throws JSONException{
+        Map<String,WallpaperCatalog.Entry> paths=new LinkedHashMap<>();
+        for(WallpaperCatalog.Entry entry:WallpaperCatalog.read(config.getJSONObject("wallpaper")).custom)
+            paths.put("wallpapers/"+entry.id+(entry.video()?".mp4":".jpg"),entry);
+        String avatar=config.getJSONObject("desktop").optString("greeting-avatar-file","");
+        if(!avatar.isEmpty())paths.put("greeting-avatars/"+avatar,null);
+        JSONObject covers=config.getJSONObject("covers");
+        for(Iterator<String> keys=covers.keys();keys.hasNext();)
+            paths.put("app-covers/"+covers.getJSONObject(keys.next()).getString("file"),null);
+        return paths;
     }
+    private static final Set<String> ASSET_KEYS=names("path bytes sha256");
     private static void validateAssets(JSONObject config,JSONArray assets)throws IOException,JSONException{
-        Set<String> required=requiredAssets(config),actual=new HashSet<>();WallpaperCatalog catalog=WallpaperCatalog.read(config.getJSONObject("wallpaper"));String previous="";
-        for(int i=0;i<assets.length();i++){JSONObject item=assets.getJSONObject(i);only(item,names("path bytes sha256"));String path=item.getString("path");require(assetPath(path)&&actual.add(path)&&path.compareTo(previous)>0,"备份素材路径无效或重复");previous=path;require(item.getLong("bytes")>0&&HASH.matcher(item.getString("sha256")).matches(),"备份素材校验信息无效");if(!required.contains(path)){require(path.startsWith("wallpapers/")&&path.endsWith("-poster.jpg"),"备份含未引用素材");String id=path.substring(11,path.length()-11);WallpaperCatalog.Entry entry=catalog.find(id);require(entry!=null&&entry.video(),"备份视频预览无效");}}
-        require(actual.containsAll(required),"备份缺少素材清单");for(WallpaperCatalog.Entry entry:catalog.custom){String path="wallpapers/"+entry.id+(entry.video()?".mp4":".jpg");for(int i=0;i<assets.length();i++){JSONObject asset=assets.getJSONObject(i);if(path.equals(asset.getString("path")))require(entry.bytes==asset.getLong("bytes"),"备份素材大小与清单不一致");}}
+        Map<String,WallpaperCatalog.Entry> required=requiredAssets(config);
+        String previous="";
+        int matched=0;
+        for(int i=0;i<assets.length();i++){
+            JSONObject item=assets.getJSONObject(i);
+            only(item,ASSET_KEYS);
+            String path=item.getString("path");
+            require(assetPath(path)&&path.compareTo(previous)>0,"备份素材路径无效或重复");
+            previous=path;
+            long bytes=item.getLong("bytes");
+            require(bytes>0&&HASH.matcher(item.getString("sha256")).matches(),"备份素材校验信息无效");
+            if(!required.containsKey(path)){
+                require(path.startsWith("wallpapers/")&&path.endsWith("-poster.jpg"),"备份含未引用素材");
+                require(required.containsKey(path.substring(0,path.length()-"-poster.jpg".length())+".mp4"),"备份视频预览无效");
+                continue;
+            }
+            WallpaperCatalog.Entry entry=required.get(path);
+            if(entry!=null)require(entry.bytes==bytes,"备份素材大小与清单不一致");
+            matched++;
+        }
+        // Strictly increasing paths mean each required file can contribute only once.
+        require(matched==required.size(),"备份缺少素材清单");
     }
     static String canonical(Object value)throws JSONException{
         if(value==null||value==JSONObject.NULL)return "null";if(value instanceof JSONObject){JSONObject object=(JSONObject)value;List<String> keys=new ArrayList<>();for(Iterator<String> names=object.keys();names.hasNext();)keys.add(names.next());Collections.sort(keys);StringBuilder result=new StringBuilder("{");for(String key:keys){if(result.length()>1)result.append(',');result.append(JSONObject.quote(key)).append(':').append(canonical(object.get(key)));}return result.append('}').toString();}
@@ -153,5 +198,5 @@ final class DesktopBackupRecord {
     }
     static String hash(byte[] bytes){return hex(digest().digest(bytes));}
     static MessageDigest digest(){try{return MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
-    static String hex(byte[] bytes){StringBuilder value=new StringBuilder();for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));return value.toString();}
+    static String hex(byte[] bytes){return Hex.encode(bytes);}
 }

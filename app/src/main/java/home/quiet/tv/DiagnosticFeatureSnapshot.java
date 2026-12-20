@@ -9,7 +9,7 @@ final class DiagnosticFeatureSnapshot {
     interface Read {String get()throws Exception;}
     static String collect(Context context){
         StringBuilder text=new StringBuilder("\n[2.0功能快照  仅导出时状态]\n");
-        section(text,"桌面",()->{DesktopSettingsStore s=new DesktopSettingsStore(context);return "layout="+code(s.layout())+" shape="+code(s.iconShape())+" size="+code(s.iconSize())+" seconds="+s.showSeconds()+" lunar="+s.showLunarDate();});
+        section(text,"桌面",()->{DesktopSettingsStore s=new DesktopSettingsStore(context);return "layout="+code(s.layout())+" shape="+code(s.iconShape())+" dockScale="+s.appearance("dock-scale")+" seconds="+s.showSeconds()+" lunar="+s.showLunarDate();});
         section(text,"天气",()->{WeatherStore s=new WeatherStore(context);WeatherData data=s.cached(true);return "enabled="+s.enabled()+" automatic="+s.automatic()+" provider="+code(s.provider())+" cachePresent="+(data!=null)+" cacheAgeMs="+(data==null?-1:Math.max(0,System.currentTimeMillis()-data.fetchedAt));});
         section(text,"儿童模式",()->{ChildModeStore s=new ChildModeStore(context);return "enabled="+s.enabled()+" configured="+s.configured()+" connected="+ChildUsageService.connected()+" faultRecorded="+!s.fault().isEmpty();});
         section(text,"图标库",()->{IconLibraryCatalog catalog=IconLibraryRepository.get(context).catalog();return "catalogRevision="+(catalog==null?-1:catalog.revision)+" coverRevision="+AppCoverStore.get(context).revision();});

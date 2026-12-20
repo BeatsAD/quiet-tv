@@ -5,6 +5,10 @@ import java.util.regex.*;
 
 /** Exact current-user state; an incomplete dump never means an app was removed. */
 final class AppPackageState {
+    private static final Pattern INSTALLED=Pattern.compile("\\binstalled=(true|false)\\b");
+    private static final Pattern ENABLED=Pattern.compile("\\benabled=([0-4])\\b");
+    private static final Pattern HIDDEN_OR_SUSPENDED=Pattern.compile("\\b(?:hidden|suspended)=true\\b");
+    private static final Pattern VERSION_CODE=Pattern.compile("(?m)^\\s*versionCode=([0-9]+)\\b");
     final boolean installed;
     final int enabled;
     final long version;
@@ -15,9 +19,9 @@ final class AppPackageState {
         Matcher rows=Pattern.compile("(?m)^\\s*User "+user+":([^\\r\\n]*\\binstalled=[^\\r\\n]*)$").matcher(dump);
         if(!rows.find())throw new IOException("无法核对当前用户的包状态");String row=rows.group(1);
         if(rows.find())throw new IOException("包状态不唯一");
-        Matcher installed=Pattern.compile("\\binstalled=(true|false)\\b").matcher(row),enabled=Pattern.compile("\\benabled=([0-4])\\b").matcher(row);
-        if(!installed.find() || !enabled.find() || row.matches(".*\\b(?:hidden|suspended)=true\\b.*"))throw new IOException("包状态不完整、隐藏或挂起");
-        Matcher versions=Pattern.compile("(?m)^\\s*versionCode=([0-9]+)\\b").matcher(dump);
+        Matcher installed=INSTALLED.matcher(row),enabled=ENABLED.matcher(row);
+        if(!installed.find() || !enabled.find() || HIDDEN_OR_SUSPENDED.matcher(row).find())throw new IOException("包状态不完整、隐藏或挂起");
+        Matcher versions=VERSION_CODE.matcher(dump);
         if(!versions.find())throw new IOException("应用版本未确认");long version;
         try{version=Long.parseLong(versions.group(1));}catch(NumberFormatException invalid){throw new IOException("应用版本无效",invalid);}
         if(versions.find())throw new IOException("应用版本不唯一");

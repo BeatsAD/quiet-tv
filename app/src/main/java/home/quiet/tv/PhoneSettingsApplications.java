@@ -20,8 +20,9 @@ final class PhoneSettingsApplications {
     synchronized JSONArray entries()throws IOException{try{JSONArray result=new JSONArray(description.toString());AppNameStore names=new AppNameStore(context);for(int i=0;i<result.length();i++){JSONObject item=result.getJSONObject(i);String pkg=item.getString("id"),alias=names.alias(pkg),original=item.getString("originalName");item.put("name",names.display(pkg,original)).put("customName",alias).put("renamed",!alias.isEmpty());}return result;}catch(JSONException e){throw new IOException(e);}}
     private JSONArray describe(List<AppRepository.App> apps,long version)throws IOException{
         JSONArray values=new JSONArray();AppOperations operations=new AppOperations(context);HomeVisibilityStore visibility=new HomeVisibilityStore(context);DockStore dock=new DockStore(context);List<String> pinned=dock.load();int dockCount=dock.loadAvailable().size();ChildModeStore children=new ChildModeStore(context);Set<String> launchable=new HomeAppCatalog(context).launchable().keySet();AppFolderStore.State folders=new AppFolderStore(context).read();
+        Set<String> hiddenApps=visibility.hiddenPackages();
         try{for(AppRepository.App app:apps){
-            boolean own=AppCoverPolicy.ownReadOnly(context,app.pkg),hidden=visibility.hidden(app.pkg),childHidden=children.hidden(app.pkg);String protection=operations.protection(app);JSONArray actions=new JSONArray();
+            boolean own=AppCoverPolicy.ownReadOnly(context,app.pkg),hidden=hiddenApps.contains(app.pkg),childHidden=children.hidden(app.pkg);String protection=operations.protection(app);JSONArray actions=new JSONArray();
             if(AppNameStore.allowed(context,app))add(actions,"rename","重命名",false,"");
             if(app.installed&&!own&&hidden)add(actions,"show","恢复显示",false,childHidden?"请在儿童模式中恢复此应用":"");
             if(app.installed&&app.enabled&&!own){add(actions,"open","打开应用",false,childHidden||hidden?"请先恢复应用显示":"");if(launchable.contains(app.pkg)){add(actions,"cover","更换封面",false,"");add(actions,"restoreCover","恢复默认封面",false,AppCoverStore.get(context).custom(app.pkg)?"":"当前使用默认封面");}
@@ -47,7 +48,7 @@ final class PhoneSettingsApplications {
         catch(Exception failure){synchronized(this){problem=loaded?"应用目录刷新未完成，请重试":"应用列表读取未完成，请重试";revision++;}changed.run();throw failure;}
     }
     synchronized JSONObject refresh(PhoneSettingsServer.Active active)throws IOException{lastActive=active;
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/apps/refresh","读取应用列表","refresh",active);if(!job.scheduled)attemptedState=readKey();tasks.start(job,work->{work.check();work.stage("正在读取电视应用",-1);ManagementAdb management=ManagementAdb.existing();if(management!=null)management.worker.submit(()->{load();return null;}).get(40,TimeUnit.SECONDS);else load();work.stage("应用列表已更新",100);return new JSONObject();});return tasks.receipt(job);
+        PhoneSettingsTasks.Job job=tasks.begin(scope+"/apps/refresh","读取应用列表","refresh",active);if(!job.scheduled)attemptedState=readKey();return job.submit(work->{work.check();work.stage("正在读取电视应用",-1);ManagementAdb management=ManagementAdb.existing();if(management!=null)management.worker.submit(()->{load();return null;}).get(40,TimeUnit.SECONDS);else load();work.stage("应用列表已更新",100);return new JSONObject();});
     }
     private synchronized AppRepository.App find(String pkg){for(AppRepository.App app:apps)if(app.pkg.equals(pkg))return app;return null;}
     private void requireUninstallParent(String action,String pkg,PhoneSettingsServer.Active active)throws IOException{
@@ -65,8 +66,7 @@ final class PhoneSettingsApplications {
             JSONArray list=entries();boolean allowed=false;for(int i=0;i<list.length();i++){JSONObject app=list.getJSONObject(i);if(!pkg.equals(app.getString("id")))continue;JSONArray options=app.getJSONArray("actions");for(int k=0;k<options.length();k++){JSONObject option=options.getJSONObject(k);if(action.equals(option.getString("id"))&&option.optString("reason").isEmpty())allowed=true;}}
             if(!allowed)throw new PhoneSettingsServer.Rejected("当前应用状态不允许此操作，请刷新核对");
         }catch(JSONException e){throw new IOException(e);}
-        requireUninstallParent(action,pkg,active);PhoneSettingsTasks.Job job=tasks.begin(scope+"/apps/"+pkg,"应用操作",action,active);
-        tasks.start(job,work->{
+        requireUninstallParent(action,pkg,active);return tasks.begin(scope+"/apps/"+pkg,"应用操作",action,active).submit(work->{
             work.check();work.stage("正在核对应用状态",-1);
             try{
                 requireUninstallParent(action,pkg,work::active);
@@ -89,6 +89,6 @@ final class PhoneSettingsApplications {
                 }
                 if(!action.equals("open")&&!action.equals("systemUninstall"))load();changed.run();work.stage(message,100);return new JSONObject().put("package",pkg).put("waitingTelevision",action.equals("systemUninstall"));
             }catch(PhoneSettingsTasks.Problem e){throw e;}catch(PhoneSettingsServer.Rejected e){throw new PhoneSettingsTasks.Problem(e.getMessage(),false);}catch(InterruptedIOException e){throw e;}catch(Exception e){throw new PhoneSettingsTasks.Problem("应用操作结果待核对，请刷新电视状态",true);}
-        });return tasks.receipt(job);
+        });
     }
 }

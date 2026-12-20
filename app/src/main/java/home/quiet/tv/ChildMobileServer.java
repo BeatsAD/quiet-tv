@@ -14,6 +14,8 @@ import org.json.*;
 /** Native child-mode HTTPS adapter. QR web settings continue using their existing protocol. */
 final class ChildMobileServer extends NanoHTTPD {
     interface Approval {void request(String fingerprint,Runnable allow,Runnable deny);}
+    private static final java.util.regex.Pattern UUID_ID=java.util.regex.Pattern.compile("[a-f0-9-]{36}");
+    private static final java.util.regex.Pattern HEX64=java.util.regex.Pattern.compile("[a-f0-9]{64}");
     private static ChildMobileServer instance;
     private static final java.util.concurrent.atomic.AtomicBoolean restoring=new java.util.concurrent.atomic.AtomicBoolean(false);
     private final Context context;
@@ -21,7 +23,6 @@ final class ChildMobileServer extends NanoHTTPD {
     final ChildMobileIdentity identity;
     final String host;
     private final LinkedHashMap<String,Binding> bindings=new LinkedHashMap<>();
-    private final Set<ClientHandler> clients=new HashSet<>();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile boolean stopped;
     private String offerId="";
@@ -80,8 +81,8 @@ final class ChildMobileServer extends NanoHTTPD {
     }
     private ChildMobileServer(Context context,String host)throws IOException{
         super(host,context.getSharedPreferences("child-mobile",0).getInt("port",0));this.context=context;this.host=host;preferences=context.getSharedPreferences("child-mobile",0);identity=new ChildMobileIdentity(context,host);setServerSocketFactory(LocalServerSocketFactory.tls("child_mobile",identity.factory,new String[]{"TLSv1.2"},this::onAcceptBroken));
-        try{JSONArray saved=new JSONArray(preferences.getString("bindings","[]"));if(saved.length()>4)throw new IOException("手机绑定记录无效，原记录已保留");for(int i=0;i<saved.length();i++){JSONObject value=saved.getJSONObject(i);String id=value.getString("id"),hash=value.getString("hash"),fingerprint=value.getString("fingerprint");if(!id.matches("[a-f0-9-]{36}")||!hash.matches("[a-f0-9]{64}")||!fingerprint.matches("[a-f0-9]{64}"))throw new IOException("手机绑定记录无效，原记录已保留");bindings.put(id,new Binding(id,hash,fingerprint));}}catch(JSONException e){throw new IOException("手机绑定记录无法读取，原记录已保留",e);}
-        setAsyncRunner(new AsyncRunner(){public void exec(ClientHandler handler){synchronized(clients){if(stopped||clients.size()>=4){handler.close();return;}clients.add(handler);}Thread worker=new Thread(handler,"child-mobile-https");worker.setDaemon(true);worker.start();}public void closed(ClientHandler handler){synchronized(clients){clients.remove(handler);}}public void closeAll(){synchronized(clients){for(ClientHandler handler:new ArrayList<>(clients))handler.close();clients.clear();}}});
+        try{JSONArray saved=new JSONArray(preferences.getString("bindings","[]"));if(saved.length()>4)throw new IOException("手机绑定记录无效，原记录已保留");for(int i=0;i<saved.length();i++){JSONObject value=saved.getJSONObject(i);String id=value.getString("id"),hash=value.getString("hash"),fingerprint=value.getString("fingerprint");if(!UUID_ID.matcher(id).matches()||!HEX64.matcher(hash).matches()||!HEX64.matcher(fingerprint).matches())throw new IOException("手机绑定记录无效，原记录已保留");bindings.put(id,new Binding(id,hash,fingerprint));}}catch(JSONException e){throw new IOException("手机绑定记录无法读取，原记录已保留",e);}
+        setAsyncRunner(LocalHttpSupport.boundedThreadRunner(4,"child-mobile-https",()->stopped));
     }
     synchronized JSONObject offer(Approval callback)throws IOException{
         clearOffer();offerId=UUID.randomUUID().toString();offerSecret=new byte[32];new SecureRandom().nextBytes(offerSecret);offerExpires=SystemClock.elapsedRealtime()+5*60_000;approval=callback;
@@ -119,7 +120,7 @@ final class ChildMobileServer extends NanoHTTPD {
     }
     private synchronized void decide(Pending item,boolean approved){if(pending!=item||SystemClock.elapsedRealtime()>=item.expires)return;if(!approved){item.failure="电视未批准此手机";return;}String id=UUID.randomUUID().toString();Binding binding=new Binding(id,ChildMobileProof.digest(item.credential),item.fingerprint);bindings.put(id,binding);try{saveBindings();item.binding=id;item.decided=true;}catch(IOException e){bindings.remove(id);item.failure=e.getMessage();}}
     @Override public Response serve(IHTTPSession session){String request=session.getHeaders().get("x-quiettv-request");try{
-        if(request==null||!request.matches("[a-f0-9-]{36}"))throw new PhoneSettingsServer.BadInput();identity.requirePeer(session.getHeaders().get("x-quiettv-context"));String path=session.getUri();
+        if(request==null||!UUID_ID.matcher(request).matches())throw new PhoneSettingsServer.BadInput();identity.requirePeer(session.getHeaders().get("x-quiettv-context"));String path=session.getUri();
         if(session.getMethod()==Method.POST&&(path.equals("/quiettv-mobile/v1/bindings")||path.equals("/quiettv-mobile/v1/bindings/status"))){JSONObject result=pair(session,request,body(session));return response(result.getString("result").equals("BOUND")?Response.Status.CREATED:Response.Status.ACCEPTED,result,request,null);}
         Binding binding=bearer(session.getHeaders().get("authorization"));PhoneSettingsServer.Active active=()->active(binding);if(!active.valid())throw new PhoneSettingsServer.Ended();JSONObject result;
         if(session.getMethod()==Method.GET&&path.equals("/quiettv-mobile/v1/capabilities"))result=new JSONObject().put("features",new JSONArray(Arrays.asList("child.v1"))).put("scopes",new JSONArray(Arrays.asList(ChildMobileProof.SCOPES)));
@@ -127,12 +128,16 @@ final class ChildMobileServer extends NanoHTTPD {
         else if(session.getMethod()==Method.GET&&path.startsWith("/quiettv-mobile/v1/child/rest/")){String slug=path.substring(path.lastIndexOf('/')+1);if(!Arrays.asList("cloud","forest","space").contains(slug))throw new PhoneSettingsServer.BadInput();byte[] bytes=PhoneSettingsPreview.get(context).resource("child-rest/"+slug);if(bytes.length>131072)throw new IOException("缩略图过大");result=new JSONObject().put("id",slug).put("contentBase64",Base64.toBase64String(bytes)).put("sha256",ChildMobileProof.digest(bytes));}
         else if(session.getMethod()==Method.POST&&path.equals("/quiettv-mobile/v1/child/parent"))result=binding.children.parent.execute(body(session),active);
         else if(session.getMethod()==Method.POST&&path.equals("/quiettv-mobile/v1/child/actions")){JSONObject value=body(session);if(!request.equals(value.optString("requestId")))throw new PhoneSettingsServer.BadInput();result=binding.protocol.apply(value,active);}
-        else if(session.getMethod()==Method.GET&&path.startsWith("/quiettv-mobile/v1/child/requests/")){String id=path.substring(path.lastIndexOf('/')+1);if(!id.matches("[a-f0-9-]{36}"))throw new PhoneSettingsServer.BadInput();result=binding.protocol.request(id);if(result==null)return response(Response.Status.NOT_FOUND,new JSONObject().put("result","UNKNOWN"),request,binding);}
+        else if(session.getMethod()==Method.GET&&path.startsWith("/quiettv-mobile/v1/child/requests/")){String id=path.substring(path.lastIndexOf('/')+1);if(!UUID_ID.matcher(id).matches())throw new PhoneSettingsServer.BadInput();result=binding.protocol.request(id);if(result==null)return response(Response.Status.NOT_FOUND,new JSONObject().put("result","UNKNOWN"),request,binding);}
         else if(session.getMethod()==Method.DELETE&&path.equals("/quiettv-mobile/v1/bindings/"+binding.id)){revoke(binding.id);return response(Response.Status.OK,new JSONObject().put("revoked",true),request,binding);}
         else return response(Response.Status.NOT_FOUND,new JSONObject().put("message","此电视未提供该功能"),request,binding);
         if(!active.valid())throw new PhoneSettingsServer.Ended();return response(Response.Status.OK,result,request,binding);
     }catch(PhoneSettingsServer.Conflict e){return error(Response.Status.CONFLICT,e.getMessage(),request);}catch(PhoneSettingsServer.Ended e){return error(Response.Status.GONE,e.getMessage(),request);}catch(PhoneSettingsServer.Rejected e){return error(Response.Status.FORBIDDEN,e.getMessage(),request);}catch(PhoneSettingsServer.BadInput|JSONException|IllegalArgumentException e){return error(Response.Status.BAD_REQUEST,"请求内容无效",request);}catch(IOException e){return error(Response.Status.INTERNAL_ERROR,e.getMessage()==null?"操作结果待核对":e.getMessage(),request);}}
-    private JSONObject body(IHTTPSession session)throws IOException{try{if(session.getHeaders().containsKey("transfer-encoding")||(session.getHeaders().get("content-type")==null||!session.getHeaders().get("content-type").startsWith("application/json")))throw new PhoneSettingsServer.BadInput();int length=Integer.parseInt(session.getHeaders().get("content-length"));if(length<1||length>65536)throw new PhoneSettingsServer.BadInput();byte[] bytes=new byte[length];new DataInputStream(session.getInputStream()).readFully(bytes);String text=Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();return new JSONObject(text);}catch(JSONException|NumberFormatException|NullPointerException e){throw new PhoneSettingsServer.BadInput();}}
+    private JSONObject body(IHTTPSession session)throws IOException{
+        if(!LocalHttpSupport.isJsonContentType(session))throw new PhoneSettingsServer.BadInput();
+        try{return new JSONObject(LocalHttpSupport.readUtf8Body(session,65536));}
+        catch(IOException|JSONException error){throw new PhoneSettingsServer.BadInput();}
+    }
     private Response error(Response.Status status,String message,String request){try{return response(status,new JSONObject().put("message",message),request,null);}catch(JSONException e){throw new IllegalStateException(e);}}
     private Response response(Response.Status status,JSONObject result,String request,Binding binding){try{JSONObject value=new JSONObject(result.toString());if(value.has("requestId"))value.put("operationRequestId",value.getString("requestId"));for(Iterator<String> keys=identity.peer.keys();keys.hasNext();){String key=keys.next();value.put(key,identity.peer.get(key));}value.put("protocol",1).put("tvId",identity.tvId).put("requestId",request==null?"":request);if(binding!=null)value.put("bindingId",binding.id);byte[] bytes=value.toString().getBytes(Charsets.UTF_8);if(bytes.length>262144)throw new IllegalStateException("儿童模式响应大小超限");Response response=newFixedLengthResponse(status,"application/json; charset=utf-8",new ByteArrayInputStream(bytes),bytes.length);response.addHeader("Cache-Control","no-store");response.addHeader("Connection","close");response.addHeader("X-Content-Type-Options","nosniff");return response;}catch(JSONException e){throw new IllegalStateException(e);}}
 }

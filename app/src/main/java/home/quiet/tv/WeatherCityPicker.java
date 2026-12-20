@@ -7,9 +7,7 @@ import android.text.*;
 import android.view.*;
 import android.view.inputmethod.*;
 import android.widget.*;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.WriterException;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -25,7 +23,7 @@ final class WeatherCityPicker {
     private int searchGeneration;
     private Future<?> searchRequest;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-weather-city-picker",30);
     private ManagementUi.Sheet editor,phone;
     private KeyFeedback.Popup dropdown;
     private Button provinceButton,cityButton,districtButton,save,scan,reconnect;
@@ -48,7 +46,6 @@ final class WeatherCityPicker {
     WeatherCityPicker(AppManagementActivity ui,WeatherStore store,Runnable saved){this.ui=ui;this.store=store;this.saved=saved;regions=WeatherRegions.load(ui);searchClient=new WeatherClient(ui);}
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private void identify(View view,String tag){view.setId(androidx.core.view.ViewCompat.generateViewId());view.setTag(tag);}
-    void show(){show(null);}
     void show(Runnable closed){
         if(editor!=null)return;View origin=ui.getCurrentFocus();province=null;city=null;draft=null;
         editor=ui.new Sheet(tr("选择天气地区","Choose weather location"));
@@ -162,7 +159,7 @@ final class WeatherCityPicker {
         worker.execute(()->{
             WeatherInputServer candidate=new WeatherInputServer(selectedHost,name->ui.getAssets().open(name),regions,query->searchClient.cities(query),region->receive(attempt,region));
             try{
-                candidate.listen();int size=Math.max(384,ui.getResources().getDisplayMetrics().widthPixels/4);BitMatrix matrix=new QRCodeWriter().encode(candidate.address(),BarcodeFormat.QR_CODE,size,size,Collections.singletonMap(EncodeHintType.MARGIN,1));int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;Bitmap bitmap=Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);
+                candidate.listen();int size=Math.max(384,ui.getResources().getDisplayMetrics().widthPixels/4);Bitmap bitmap=QrCodeView.encode(candidate.address(),size,1);
                 main.post(()->{if(phone==null||attempt!=generation){candidate.stop();bitmap.recycle();return;}server=candidate;qrBitmap=bitmap;qr.setImageBitmap(bitmap);address.setText(candidate.shortAddress());code.setText(String.format(tr(ui.getString(R.string.greeting_connection_code_zh),ui.getString(R.string.greeting_connection_code_en)),candidate.connectionCode()));main.postDelayed(check,2000);});
             }catch(IOException|WriterException e){candidate.stop();main.post(()->{if(phone!=null&&attempt==generation){address.setText(tr("无法连接，请检查网络后重试","Unable to connect. Check the network and retry."));reconnect.setVisibility(View.VISIBLE);}});}
         });

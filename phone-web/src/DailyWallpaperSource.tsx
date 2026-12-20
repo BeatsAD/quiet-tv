@@ -1,21 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useDailyTask } from './DailyWallpaperRefresh';
 import type { PhoneClient } from './api';
-import { ChoiceField } from './widgets';
+import { Icon, Row } from './widgets';
+
+export const dailySourceTitle=(source:string|number,title:string)=>source==='bing-cn'?'每日必应':title;
 
 export function DailyWallpaperSource({client,disabled}:{client:PhoneClient;disabled:boolean}){
-  const [requesting,setRequesting]=useState(false),[error,setError]=useState(''),[taskId,setTaskId]=useState('');
-  const values=client.values(),task=client.tasks().find(item=>item.id===taskId);
-  const busy=requesting||!!values.dailyPending||client.tasks().some(item=>item.domain==='wallpaper'&&['dailyApply','dailyRefresh','dailySource'].includes(item.kind)&&['queued','running','ready'].includes(item.state));
-  useEffect(()=>{setError('');setTaskId('');},[values.dailySource]);
+  const {busy,source,problem,submit}=useDailyTask(client,disabled,'dailySource');
   const field=client.metadata?.fields.dailySource;
   if(!field?.options)return null;
-  const problem=error||(task&&['failed','cancelled','unknown'].includes(task.state)?task.message:'');
-  async function select(source:string|number){
-    if(disabled||busy||source===values.dailySource)return;
-    setRequesting(true);setError('');setTaskId('');
-    try{const receipt=await client.command('wallpaper','dailySource',source),id=receipt.operation?.taskId;if(typeof id!=='string')throw new Error('来源切换结果未确认，请重新读取电视设置');setTaskId(id);void client.refresh();}
-    catch(error){setError(error instanceof Error?error.message:'来源切换未完成');}
-    finally{setRequesting(false);}
-  }
-  return <><ChoiceField title="图片来源" options={field.options} value={values.dailySource??'bing-cn'} disabled={disabled||busy} onChange={value=>void select(value)}/>{busy&&<p className="daily-source-status" role="status">正在获取壁纸…</p>}{problem&&<p className="form-error" role="alert">{problem}</p>}</>;
+  return <>{field.options.map(item=>
+    <Row key={item.value} title={dailySourceTitle(item.value,item.title)}
+      icon={item.value==='movie-daily'?'MonitorPlayIcon':'ImageIcon'} disabled={disabled||busy}
+      onClick={()=>void submit(item.value)}>
+      {client.value('wallMode')==='daily'&&item.value===source&&<Icon name="CheckIcon" className="blue"/>}
+    </Row>)}
+    {busy&&<p className="daily-source-status" role="status">正在获取壁纸…</p>}
+    {problem&&<p className="form-error" role="alert">{problem}</p>}
+  </>;
 }

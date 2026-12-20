@@ -24,7 +24,7 @@ final class StaticWeatherWallpaper {
         void failed();
     }
     private static final int SOLAR_MS=45_000;
-    private static final class Plan {
+    static final class Plan {
         final String group,first,second;
         final float alpha;
         final int edge;
@@ -38,6 +38,10 @@ final class StaticWeatherWallpaper {
         }
         String key(){return group+"/"+first+"/"+second+"/"+Math.round(alpha*1000)+"/"+edge;}
         String frameKey(String file){return group+"/"+file+"/"+edge;}
+        boolean sameScene(Plan other){
+            // The sun can keep moving while a preview is visible. A different weather group cannot.
+            return group.equals(other.group)&&first.equals(other.first)&&second.equals(other.second);
+        }
     }
 
     private final Activity activity;
@@ -70,9 +74,17 @@ final class StaticWeatherWallpaper {
 
     String previewKey(){return previewKey;}
     boolean showing(){return !previewKey.isEmpty();}
+    boolean ready(){
+        return requested&&displayed!=null&&generation.equals(loadedGeneration)
+            &&displayed.sameScene(plan(displayed.edge));
+    }
+    private Plan plan(int edge){
+        return new Plan(generation,pack.frames(condition,light.altitude,light.rising,follow,light.utc),
+            edge,lowMemory,light.rising);
+    }
 
     void update(String packKey,WeatherData weather,long now,boolean dayNight){
-        boolean usable=weather!=null&&weather.usable(System.currentTimeMillis());
+        boolean usable=weather!=null&&weather.usable(now);
         update(packKey,usable?WeatherWallpaperScene.key(weather):"cloudy",
             WeatherIllumination.at(now,usable?weather.latitude:Double.NaN,
                 usable?weather.longitude:Double.NaN,dayNight,false),dayNight);
@@ -103,8 +115,7 @@ final class StaticWeatherWallpaper {
             return;
         }
         if(pack==null)return;
-        Plan plan=new Plan(generation,pack.frames(condition,light.altitude,light.rising,follow,light.utc),
-            WallpaperImages.staticWeatherEdge(activity),lowMemory,light.rising);
+        Plan plan=plan(WallpaperImages.staticWeatherEdge(activity));
         if(displayed!=null&&plan.key().equals(displayed.key())
                 &&Math.round(incoming.getAlpha()*255)==Math.round(plan.alpha*255))return;
         Bitmap base=owned(plan.frameKey(plan.first)),top=plan.alpha==0f?null:owned(plan.frameKey(plan.second));

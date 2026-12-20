@@ -26,7 +26,7 @@ final class BluetoothDiagnosticEvidence {
         if(address==null||!ADDRESS.matcher(address).matches())return "unknown";
         try{
             byte[] hash=MessageDigest.getInstance("SHA-256").digest((salt+":"+address.toUpperCase(Locale.ROOT)).getBytes("UTF-8"));
-            StringBuilder id=new StringBuilder("bt-");for(int i=0;i<6;i++)id.append(String.format(Locale.ROOT,"%02x",hash[i]&255));return id.toString();
+            return "bt-"+Hex.encode(hash).substring(0,12);
         }catch(java.io.UnsupportedEncodingException|java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
     static String bond(int value){return value==10?"NONE":value==11?"BONDING":value==12?"BONDED":"UNKNOWN("+value+")";}

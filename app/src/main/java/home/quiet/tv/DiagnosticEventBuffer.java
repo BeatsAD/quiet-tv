@@ -11,7 +11,6 @@ final class DiagnosticEventBuffer {
         final long at,elapsed;final String level,event,detail;final boolean important;
         Entry(long at,String level,String event,String detail,boolean important){this(at,-1,level,event,detail,important);}
         Entry(long at,long elapsed,String level,String event,String detail,boolean important){this.at=at;this.elapsed=elapsed;this.level=level;this.event=event;this.detail=detail;this.important=important;}
-        String line(){return at+" "+level+" "+event+" "+detail;}
     }
     private static final class Repeat {
         String level,detail;long at;int suppressed;

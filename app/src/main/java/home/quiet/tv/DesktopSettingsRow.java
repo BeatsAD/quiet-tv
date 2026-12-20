@@ -11,10 +11,11 @@ import android.widget.*;
 /** One remote focus target per setting; child artwork is presentation only. */
 final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listener {
     static final float TITLE_SIZE=13.92f;
-    private final TextView title,value,description;
-    private final ImageView start,end;
+    private final TextView title,value;
+    private TextView description;
+    private final ImageView end;
+    private ImageView start;
     private ImageView statusIcon;
-    private TextView statusName;
     private String statusGlyph;
     private int statusNormal,statusFocused;
     private final ManagementUi ui;
@@ -34,14 +35,14 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
         setId(androidx.core.view.ViewCompat.generateViewId());setFocusable(true);setFocusableInTouchMode(true);setClickable(true);
         setSoundEffectsEnabled(false);setBackgroundDrawable(ui.listSurface());
         if(ui.unifiedSettings())SettingsTouchClick.attach(this);
-        start=new ImageView(ui);int resource="shield".equals(symbol)?R.drawable.ic_manage_shield:0;
-        if(resource!=0){start.setImageDrawable(UiCompat.drawable(ui,resource));start.setColorFilter(UiPalette.SECONDARY);}else start.setImageDrawable(new Glyph(symbol,UiPalette.SECONDARY));
-        LayoutParams ip=new LayoutParams(ui.px(navigation?17:18),ui.px(navigation?17:18));ip.rightMargin=ui.px(13);addView(start,ip);
+        if(navigation||!symbol.isEmpty()){
+            addIcon(navigation?17:18,13);
+            if("shield".equals(symbol)){start.setImageDrawable(UiCompat.drawable(ui,R.drawable.ic_manage_shield));start.setColorFilter(UiPalette.SECONDARY);}
+            else start.setImageDrawable(new Glyph(symbol,UiPalette.SECONDARY));
+        }
         LinearLayout copy=new LinearLayout(ui);copy.setOrientation(VERTICAL);copy.setGravity(Gravity.CENTER_VERTICAL);addView(copy,new LayoutParams(0,-1,1));
         title=ui.label(text,ui.unifiedSettings()?13:16);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);copy.addView(title,new LayoutParams(-1,-2));
         if(ui.unifiedSettings())title.setTextSize(TypedValue.COMPLEX_UNIT_PX,TITLE_SIZE*ui.unit);
-        description=ui.muted("",12);description.setMaxLines(2);description.setEllipsize(android.text.TextUtils.TruncateAt.END);description.setVisibility(GONE);
-        LayoutParams dp=new LayoutParams(-1,-2);dp.topMargin=ui.px(4);copy.addView(description,dp);
         value=ui.muted("",ui.unifiedSettings()?11:13);value.setTextColor(UiPalette.SECONDARY);value.setSingleLine(true);value.setMaxWidth(ui.px(300));value.setEllipsize(android.text.TextUtils.TruncateAt.END);addView(value,new LayoutParams(-2,-1));
         if(ui.unifiedSettings()){value.setTextSize(TypedValue.COMPLEX_UNIT_PX,11.52f*ui.unit);value.setTextColor(UiPalette.SECONDARY);}
         end=new ImageView(ui);LayoutParams ep=new LayoutParams(ui.px(ui.unifiedSettings()?9.6f:18),ui.px(ui.unifiedSettings()?18:24));ep.leftMargin=ui.px(ui.unifiedSettings()?9:12);addView(end,ep);end.setVisibility(GONE);
@@ -57,10 +58,24 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
         SettingsFocusMotion.update(this,isFocused()&&hasWindowFocus());
         if(toggle!=null&&isEnabled()&&UiMotion.enabled(this))toggle.pressed(pressed);
     }
-    void icon(int resource){start.setImageDrawable(UiCompat.drawable(ui,resource));start.clearColorFilter();}
-    void icon(Drawable drawable){start.setImageDrawable(drawable);start.clearColorFilter();}
-    void brandIcon(int resource){fullColorIcon=true;icon(resource);start.setVisibility(VISIBLE);LayoutParams size=(LayoutParams)start.getLayoutParams();size.width=size.height=ui.px(24);size.rightMargin=ui.px(12);start.setLayoutParams(size);}
-    void value(String text){value.setText(text);updateDescription();}
+    private void addIcon(float size,float margin){
+        LayoutParams params=new LayoutParams(ui.px(size),ui.px(size));
+        params.rightMargin=ui.px(margin);
+        if(start==null){
+            start=new ImageView(ui);
+            androidx.core.view.ViewCompat.setImportantForAccessibility(start,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(start,0,params);
+        }else start.setLayoutParams(params);
+    }
+    void icon(Drawable drawable){
+        if(start==null)addIcon(18,13);
+        start.setImageDrawable(drawable);start.clearColorFilter();
+    }
+    void brandIcon(int resource){fullColorIcon=true;addIcon(24,12);icon(UiCompat.drawable(ui,resource));start.setVisibility(VISIBLE);}
+    void value(String text){
+        if(text!=null&&text.contentEquals(value.getText()))return;
+        value.setText(text);updateDescription();
+    }
     void updateVersion(String version,String channel,String result,OperationFeedback.Kind feedback){
         if(releaseBadge!=null&&releaseChannel.equals(channel)&&value().equals(version)
                 &&result.contentEquals(updateResult.getText())&&updateFeedback==feedback)return;
@@ -129,31 +144,28 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
         int color=!isEnabled()?UiPalette.FAINT:isFocused()&&windowFocused?statusFocused:statusNormal;
         statusIcon.setColorFilter(color);value.setTextColor(color);
     }
-    void statusName(String name){
-        if(name.isEmpty())return;
-        statusName=ui.muted(name,11);
-        statusName.setSingleLine(true);
-        statusName.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        statusName.setMaxWidth(ui.px(170));
-        statusName.setTextSize(TypedValue.COMPLEX_UNIT_PX,value.getTextSize());
-        statusName.setTextColor(!isEnabled()?UiPalette.FAINT:isFocused()&&hasWindowFocus()?UiPalette.INK:UiPalette.TEXT);
-        LayoutParams layout=new LayoutParams(-2,-2);layout.rightMargin=ui.px(12);
-        addView(statusName,indexOfChild(statusIcon),layout);
-        androidx.core.view.ViewCompat.setImportantForAccessibility(statusName,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    String value(){return value.getText().toString();}
+    void hideIcon(){if(start!=null)start.setVisibility(GONE);}
+    void childStyle(){childStyle=true;textSizes(12.48f,10.56f);if(start!=null)addIcon(19.2f,12);if(checkable)checked(checked);}
+    void displayStyle(){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,12.48f*ui.unit);title.setIncludeFontPadding(true);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,10.56f*ui.unit);value.setIncludeFontPadding(true);value.setMaxWidth(ui.px(126));}
+    void description(String text){
+        if(description==null&&!text.isEmpty()){
+            description=ui.muted(text,12);description.setMaxLines(2);
+            description.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if(ui.unifiedSettings())description.setTextColor(valueColor(isFocused()&&hasWindowFocus()));
+            LayoutParams params=new LayoutParams(-1,-2);params.topMargin=ui.px(4);
+            ((LinearLayout)title.getParent()).addView(description,params);
+        }else if(description!=null&&!text.contentEquals(description.getText())){
+            description.setText(text);description.setVisibility(text.isEmpty()?GONE:VISIBLE);
+        }
+        title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(ui.unifiedSettings()?(text.isEmpty()?13:14):(text.isEmpty()?16:17)));
         updateDescription();
     }
-    String value(){return value.getText().toString();}
-    void hideIcon(){start.setVisibility(GONE);}
-    void childStyle(){childStyle=true;textSizes(12.48f,10.56f);LayoutParams icon=(LayoutParams)start.getLayoutParams();icon.width=icon.height=ui.px(19.2f);icon.rightMargin=ui.px(12);start.setLayoutParams(icon);if(checkable)checked(checked);}
-    void compact(){start.setVisibility(GONE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(14));value.setMaxWidth(ui.px(90));setPadding(ui.px(10),0,ui.px(10),0);}
-    void displayStyle(){title.setTextSize(TypedValue.COMPLEX_UNIT_PX,12.48f*ui.unit);title.setIncludeFontPadding(true);value.setTextSize(TypedValue.COMPLEX_UNIT_PX,10.56f*ui.unit);value.setIncludeFontPadding(true);value.setMaxWidth(ui.px(126));}
-    void tileStyle(){hideIcon();displayStyle();title.setSingleLine(false);title.setEllipsize(null);setBackgroundDrawable(ui.settingsControl(12,UiPalette.CONTROL,UiPalette.EDGE,false));}
-    void description(String text){description.setText(text);description.setVisibility(text.isEmpty()?GONE:VISIBLE);title.setTextSize(TypedValue.COMPLEX_UNIT_PX,ui.px(ui.unifiedSettings()?(text.isEmpty()?13:14):(text.isEmpty()?16:17)));updateDescription();}
     private void updateDescription(){
-        setContentDescription(title.getText()+(statusName==null?"":"  "+statusName.getText())
+        setContentDescription(title.getText()
                 +(updateResult==null||updateResult.length()==0?"":"  "+updateResult.getText())
                 +(value.length()==0?"":"  "+value.getText())+(releaseBadge==null?"":"  "+releaseBadge.getText())
-                +(description.length()==0?"":"  "+description.getText()));
+                +(description==null||description.length()==0?"":"  "+description.getText()));
     }
     void tail(String symbol){
         if(symbol.isEmpty()){end.setVisibility(GONE);return;}
@@ -199,11 +211,15 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
         super.drawableStateChanged();
         if(ui==null||!ui.unifiedSettings()||title==null)return;
         boolean focused=isEnabled()&&isFocused()&&hasWindowFocus();
-        title.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(valueColor(focused));description.setTextColor(valueColor(focused));
+        title.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);value.setTextColor(valueColor(focused));
+        if(description!=null)description.setTextColor(valueColor(focused));
         refreshStatusTint(hasWindowFocus());
         tintUpdate(focused);
-        if(statusName!=null)statusName.setTextColor(!isEnabled()?UiPalette.FAINT:focused?UiPalette.INK:UiPalette.TEXT);
-        if(fullColorIcon)start.clearColorFilter();else if(!isEnabled())start.setColorFilter(UiPalette.FAINT);else if(focused)start.setColorFilter(UiPalette.INK);else start.clearColorFilter();
+
+        if(start!=null){
+            if(fullColorIcon||isEnabled()&&!focused)start.clearColorFilter();
+            else start.setColorFilter(isEnabled()?UiPalette.INK:UiPalette.FAINT);
+        }
         if(checkable){end.clearColorFilter();if(toggle!=null)toggle.update(checked,focused,isEnabled(),false);}else if(!isEnabled())end.setColorFilter(UiPalette.FAINT);else if(focused)end.setColorFilter(UiPalette.INK_FAINT);else end.clearColorFilter();
     }
     private void finishMotion(){if(toggle!=null)toggle.finish();if(chevron!=null){chevron.cancel();chevron=null;}if(end!=null)end.setRotation(0);}
@@ -236,6 +252,7 @@ final class DesktopSettingsRow extends LinearLayout implements GlassStyle.Listen
         }
         void pressed(boolean down){if(liquid())motion().pressed(down);}
         void update(boolean next,boolean focused,boolean enabled,boolean animate){
+            if(on==next&&this.focused==focused&&this.enabled==enabled)return;
             this.focused=focused;this.enabled=enabled;
             boolean changed=on!=next;
             if(!enabled||changed&&(!animate||SettingsFocusMotion.reduced())){

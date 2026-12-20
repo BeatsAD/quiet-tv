@@ -199,12 +199,6 @@ final class SystemSettingsRouter {
         if(reason.isEmpty()&&launchType(intent)==LaunchType.ACTIVITY&&isHome((ActivityInfo)info))return "home_handler";
         return reason;
     }
-    boolean available(String action){
-        for(Intent intent:candidates(action))try{
-            for(ComponentInfo info:targets(intent))if(rejection(action,intent,info).isEmpty())return true;
-        }catch(RuntimeException unavailable){DiagnosticLog.error("settings.inspect.failed",unavailable);}
-        return false;
-    }
     private Intent directDeveloperSettingsIntent(){
         Intent query=new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
         try{

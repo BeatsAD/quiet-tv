@@ -25,12 +25,30 @@ final class QuickControlIcon extends Drawable {
     private static final String SOUND_OFF_SLASH = "M3 3l18 18";
 
     private final Path focusedPath;
-    private final String soundOffPathData;
+    private final boolean loader;
     private boolean focused;
-    private final String pathData;private final Path path;private final float viewport;private final boolean stroke;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private int color=UiPalette.TEXT;private int alpha=255;private Integer fixedColor;private ColorStateList tint;private boolean solidSun;
-    // AndroidX 1.12 retains this public parser for the API14 profile with a library-only annotation.
+    private final Path path;private final float viewport;private final boolean stroke;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private int color=UiPalette.TEXT;private int alpha=255;private Integer fixedColor;private ColorStateList tint;
     @android.annotation.SuppressLint("RestrictedApi")
-    QuickControlIcon(String name){String data;boolean outlined=false;float size=256;switch(name){
+    QuickControlIcon(String name){
+        Glyph icon=glyph(name);
+        loader="loader-circle".equals(name);
+        viewport=icon.viewport;
+        stroke=icon.stroke;
+        path=PathParser.createPathFromPathData(icon.pathData);
+        focusedPath=DESKTOP_SETTINGS.equals(name)?PathParser.createPathFromPathData(QUIET_TV_FOCUSED):null;
+    }
+
+    // The phone consumes the SVG data directly, without constructing Android drawing objects.
+    private static final class Glyph {
+        final String pathData;
+        final float viewport;
+        final boolean stroke;
+        Glyph(String pathData,float viewport,boolean stroke){
+            this.pathData=pathData;this.viewport=viewport;this.stroke=stroke;
+        }
+    }
+    private static Glyph glyph(String name){
+        String data;boolean outlined=false;float size=256;switch(name){
         case DESKTOP_SETTINGS:
             size = 395;
             data = QUIET_TV_OUTLINE;
@@ -61,6 +79,7 @@ final class QuickControlIcon extends Drawable {
         case "note":size=24;outlined=true;data="M 13.4 2 H 6 a 2 2 0 0 0 -2 2 v 16 a 2 2 0 0 0 2 2 h 12 a 2 2 0 0 0 2 -2 v -7.4 M 2 6 h 4 M 2 10 h 4 M 2 14 h 4 M 2 18 h 4 M 21.378 5.626 a 1 1 0 1 0 -3.004 -3.004 l -5.01 5.012 a 2 2 0 0 0 -.506 .854 l -.837 2.87 a .5 .5 0 0 0 .62 .62 l 2.87 -.837 a 2 2 0 0 0 .854 -.506 z";break; // Lucide: notebook-pen
         case "key-sound":size=24;outlined=true;data="M 10 8 h .01 M 12 12 h .01 M 14 8 h .01 M 16 12 h .01 M 18 8 h .01 M 6 8 h .01 M 7 16 h 10 M 8 12 h .01 M 4 4 H 20 A 2 2 0 0 1 22 6 V 18 A 2 2 0 0 1 20 20 H 4 A 2 2 0 0 1 2 18 V 6 A 2 2 0 0 1 4 4 Z";break; // Lucide: keyboard
         case "wallpaper-sound":size=24;outlined=true;data="M 2 10 v 3 M 6 6 v 11 M 10 3 v 18 M 14 8 v 7 M 18 5 v 13 M 22 10 v 3";break; // Lucide: audio-lines
+        case "shutdown":size=24;outlined=true;data="M 12 2 V 11 M 6.5 5.5 A 9 9 0 1 0 17.5 5.5 M 9.5 16 H 14.5";break;
         case "boot-direct":size=24;outlined=true;data="M 12 2 v 10 M 18.4 6.6 a 9 9 0 1 1 -12.77 .04";break; // Lucide: power
         case "desktop-layout":size=24;outlined=true;data="M 5 3 H 19 A 2 2 0 0 1 21 5 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 5 A 2 2 0 0 1 5 3 Z M 3 9 h 18 M 9 21 V 9";break; // Lucide: panels-top-left
         case "child":size=24;outlined=true;data="M 10 16 c .5 .3 1.2 .5 2 .5 s 1.5 -.2 2 -.5 M 15 12 h .01 M 19.38 6.813 A 9 9 0 0 1 20.8 10.2 a 2 2 0 0 1 0 3.6 9 9 0 0 1 -17.6 0 2 2 0 0 1 0 -3.6 A 9 9 0 0 1 12 3 c 2 0 3.5 1.1 3.5 2.5 s -.9 2.5 -2 2.5 c -.8 0 -1.5 -.4 -1.5 -1 M 9 12 h .01";break; // Lucide: baby
@@ -100,9 +119,7 @@ final class QuickControlIcon extends Drawable {
         case "square-check":size=24;outlined=true;data="M 5 3 H 19 A 2 2 0 0 1 21 5 V 19 A 2 2 0 0 1 19 21 H 5 A 2 2 0 0 1 3 19 V 5 A 2 2 0 0 1 5 3 Z M 0 0 m 16 9 -5.5 5.5 L 8 12";break; // Lucide: square-check
         default:data="";
         }
-        pathData=data;path=PathParser.createPathFromPathData(data);solidSun=false;viewport=size;stroke=outlined;
-        focusedPath = DESKTOP_SETTINGS.equals(name) ? PathParser.createPathFromPathData(QUIET_TV_FOCUSED) : null;
-        soundOffPathData = soundOffPathData(name);
+        return new Glyph(data,size,outlined);
     }
 
     // Break the underlying outline on both sides of the slash so it stays readable at 24 units.
@@ -123,10 +140,10 @@ final class QuickControlIcon extends Drawable {
     }
 
     static org.json.JSONObject description(String name) throws org.json.JSONException {
-        QuickControlIcon icon = new QuickControlIcon(name);
+        Glyph icon = glyph(name);
         return new org.json.JSONObject().put("path", icon.pathData).put("size", icon.viewport)
-                .put("outline", icon.stroke).put("strokeWidth", STROKE_WIDTH).put("solidSun", icon.solidSun)
-                .put("offPath", icon.soundOffPathData);
+                .put("outline", icon.stroke).put("strokeWidth", STROKE_WIDTH).put("solidSun", false)
+                .put("offPath", soundOffPathData(name));
     }
     private android.view.View headerControl;
     void headerControl(android.view.View view){headerControl=view;}
@@ -148,6 +165,16 @@ final class QuickControlIcon extends Drawable {
         canvas.translate(bounds.left + (bounds.width() - viewport * scale) / 2,
                 bounds.top + (bounds.height() - viewport * scale) / 2);
         canvas.scale(scale, scale);
+        // Standalone progress views already rotate their own canvas. Only animate
+        // directly attached drawables here, and stop as soon as the host stops drawing.
+        if (loader && getCallback() instanceof android.view.View && (BuildConfig.LEGACY_19 || !SettingsFocusMotion.reduced())) {
+            android.view.View host = (android.view.View)getCallback();
+            canvas.rotate((android.os.SystemClock.uptimeMillis() % 1000) * .36f, viewport / 2, viewport / 2);
+            if (host.isShown() && host.getWindowVisibility() == android.view.View.VISIBLE) {
+                if (BuildConfig.LEGACY_19) host.postInvalidateDelayed(80);
+                else androidx.core.view.ViewCompat.postInvalidateOnAnimation(host);
+            }
+        }
         int ink = tint == null ? color : tint.getColorForState(getState(), tint.getDefaultColor());
         Path currentPath = focused ? focusedPath : path;
         paint.setStrokeCap(Paint.Cap.ROUND);
@@ -161,10 +188,6 @@ final class QuickControlIcon extends Drawable {
         paint.setStyle(stroke ? Paint.Style.STROKE : Paint.Style.FILL);
         paint.setStrokeWidth(STROKE_WIDTH);
         canvas.drawPath(currentPath, paint);
-        if (solidSun) {
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawCircle(12, 12, 4.4f, paint);
-        }
         canvas.restoreToCount(save);
     }
     @Override public int getIntrinsicWidth(){return 24;}

@@ -83,5 +83,5 @@ final class TvRemoteController {
         listeners.add(changed);sheet.dialog.setOnDismissListener(d->{listeners.remove(changed);if(pendingDialog[0]!=null)pendingDialog[0].dismiss();});changed.run();sheet.show(start);
     }
     private static void approve(String ticket,boolean allow){worker.execute(()->{try{request(new JSONObject().put("op",allow?"approve":"deny").put("node",ticket));}catch(Exception e){setError(e);}});}
-    private static void drawQr(ImageView image,String text,TextView hint,String message){try{com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(text,com.google.zxing.BarcodeFormat.QR_CODE,480,480,Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN,2));int[] pixels=new int[480*480];for(int y=0;y<480;y++)for(int x=0;x<480;x++)pixels[y*480+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;image.setImageBitmap(Bitmap.createBitmap(pixels,480,480,Bitmap.Config.ARGB_8888));image.setVisibility(android.view.View.VISIBLE);hint.setText(message);}catch(Exception e){hint.setText("二维码生成失败，请重新操作");}}
+    private static void drawQr(ImageView image,String text,TextView hint,String message){try{image.setImageBitmap(QrCodeView.encode(text,480,2));image.setVisibility(android.view.View.VISIBLE);hint.setText(message);}catch(Exception e){hint.setText("二维码生成失败，请重新操作");}}
 }

@@ -6,10 +6,26 @@ import android.content.pm.*;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import java.util.concurrent.*;
+import java.util.regex.Pattern;
 
 /** One local artwork policy for the home, Dock editor and sorting preview. */
 final class AppArtwork {
     static final int WIDTH=360,HEIGHT=203,NEUTRAL=0xff505966;
+    private static final int MAX_DISK_CACHE_FILES=160;
+    private static final long MAX_DISK_CACHE_BYTES=12L*1024*1024;
+    private static final int PRUNE_EVERY_WRITES=12;
+    private static final long STALE_TMP_MS=10L*60*1000;
+    private static final java.util.concurrent.atomic.AtomicInteger CACHE_WRITES=new java.util.concurrent.atomic.AtomicInteger();
+    private static final Pattern CACHE_SUFFIX=Pattern.compile("_[0-9]+_[0-9]+\\.jpg");
+    private static final ExecutorService CACHE_WRITER=newCacheWriter();
+
+    static ThreadPoolExecutor newCacheWriter(){
+        // Each pending write retains a bitmap. Skip excess cache writes without delaying rendering.
+        return new ThreadPoolExecutor(0,1,15,TimeUnit.SECONDS,new ArrayBlockingQueue<>(4),
+            task->{Thread t=new Thread(task,"quiet-artwork-cache");t.setDaemon(true);return t;},
+            new ThreadPoolExecutor.DiscardPolicy());
+    }
 
     static Bitmap load(Context context,ResolveInfo info){
         return load(context,info,0L);
@@ -24,7 +40,10 @@ final class AppArtwork {
             if(cached!=null)return cached;
         }
         Bitmap rendered=original(context,info,targetWidth);
-        if(lastUpdateTime>0L&&rendered!=null)writeDiskCache(context,pkg,lastUpdateTime,targetWidth,rendered);
+        if(lastUpdateTime>0L&&rendered!=null){
+            final Context appContext=context.getApplicationContext();
+            CACHE_WRITER.execute(()->writeDiskCache(appContext,pkg,lastUpdateTime,targetWidth,rendered));
+        }
         return rendered;
     }
     private static java.io.File cacheFile(Context context,String pkg,long stamp,int width){
@@ -39,17 +58,68 @@ final class AppArtwork {
         catch(RuntimeException|OutOfMemoryError ignored){return null;}
     }
     private static void writeDiskCache(Context context,String pkg,long stamp,int width,Bitmap bitmap){
-        java.io.File file=cacheFile(context,pkg,stamp,width);
-        java.io.File dir=file.getParentFile();
-        if(dir!=null&&!dir.isDirectory()&&!dir.mkdirs())return;
+        if(bitmap==null||bitmap.isRecycled())return;
+        String safe=pkg.replaceAll("[^A-Za-z0-9._-]","_");
+        java.io.File dir=new java.io.File(context.getCacheDir(),"artwork");
+        if(!dir.isDirectory()&&!dir.mkdirs())return;
+        java.io.File file=new java.io.File(dir,safe+"_"+stamp+"_"+width+".jpg");
         java.io.File tmp=new java.io.File(dir,file.getName()+".tmp");
+        boolean committed=false;
         try(java.io.FileOutputStream out=new java.io.FileOutputStream(tmp)){
-            if(bitmap.compress(Bitmap.CompressFormat.JPEG,90,out)){
+            if(!bitmap.isRecycled()&&bitmap.compress(Bitmap.CompressFormat.JPEG,90,out)){
                 out.flush();
-                if(!tmp.renameTo(file))tmp.delete();
+                if(tmp.renameTo(file))committed=true;
+                else tmp.delete();
             }else tmp.delete();
         }catch(java.io.IOException|RuntimeException ignored){
             tmp.delete();
+        }
+        if(committed){
+            String current=file.getName();
+            java.io.File[] existing=dir.listFiles();
+            if(existing!=null){
+                for(java.io.File old:existing){
+                    String name=old.getName();
+                    if(obsoleteCacheEntry(name,current,safe)&&old.isFile())old.delete();
+                }
+            }
+            if(CACHE_WRITES.incrementAndGet()%PRUNE_EVERY_WRITES==0)pruneDiskCache(dir);
+        }
+    }
+    static boolean obsoleteCacheEntry(String name,String current,String safe){
+        return !name.equals(current)&&name.startsWith(safe)
+            &&CACHE_SUFFIX.matcher(name).region(safe.length(),name.length()).matches();
+    }
+    private static void pruneDiskCache(java.io.File dir){
+        java.io.File[] files=dir.listFiles();
+        if(files==null||files.length==0)return;
+        long now=System.currentTimeMillis();
+        java.util.ArrayList<java.io.File> images=new java.util.ArrayList<>(files.length);
+        long totalBytes=0L;
+        for(java.io.File file:files){
+            if(!file.isFile())continue;
+            String name=file.getName();
+            if(name.endsWith(".tmp")){
+                long modified=file.lastModified();
+                if(modified>0L&&now-modified>=STALE_TMP_MS)file.delete();
+            }else if(name.endsWith(".jpg")){
+                images.add(file);
+                totalBytes+=file.length();
+            }
+        }
+        if(images.size()<=MAX_DISK_CACHE_FILES&&totalBytes<=MAX_DISK_CACHE_BYTES)return;
+        java.util.Collections.sort(images,(a,b)->{
+            long da=a.lastModified(),db=b.lastModified();
+            return da<db?-1:(da>db?1:0);
+        });
+        int remaining=images.size();
+        for(java.io.File file:images){
+            if(remaining<=MAX_DISK_CACHE_FILES&&totalBytes<=MAX_DISK_CACHE_BYTES)break;
+            long size=file.length();
+            if(file.delete()){
+                totalBytes-=size;
+                remaining--;
+            }
         }
     }
     static Bitmap load(Context context,ResolveInfo info,boolean allowCustom){

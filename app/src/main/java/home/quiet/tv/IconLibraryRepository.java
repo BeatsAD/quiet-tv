@@ -17,16 +17,21 @@ final class IconLibraryRepository {
         Context app=context.getApplicationContext();if(app==null)app=context;String id=app.getFilesDir().getAbsolutePath();
         IconLibraryRepository result=instances.get(id);if(result==null){result=new IconLibraryRepository(app);instances.put(id,result);}return result;
     }
+    static synchronized void trimMemory(int level){
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                ||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN){
+            for(IconLibraryRepository repo:instances.values())repo.thumbnails.evictAll();
+        }
+    }
     private final Context context;private final IconLibraryCache images;private final AtomicFile index;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Set<Runnable> listeners=new CopyOnWriteArraySet<>();
+    private final ExecutorService worker=SerialWorker.daemon("quiet-icon-library",30);private final Set<Runnable> listeners=new CopyOnWriteArraySet<>();
     private final Handler main=new Handler(Looper.getMainLooper());private byte[] key;
     private final Future<IconLibraryCatalog> initialization;
     final LruCache<String,Bitmap> thumbnails=new LruCache<String,Bitmap>(4*1024*1024){@Override protected int sizeOf(String key,Bitmap value){return value.getRowBytes()*value.getHeight();}};
     private final IconLibraryTransfer transfer;private volatile IconLibraryCatalog catalog;private IconLibraryCatalog combined;private byte[] envelope;private boolean refreshing,manualRequested;private long checkedAt;
-    private volatile SSLSocketFactory tls;
     private IconLibraryRepository(Context context){
         this.context=context;images=new IconLibraryCache(new File(context.getCacheDir(),"icon-library-v1"));index=new AtomicFile(new File(context.getFilesDir(),"icon-library-index.json"));
-        transfer=new IconLibraryTransfer(url->{HttpsURLConnection connection=(HttpsURLConnection)url.openConnection();if(Build.VERSION.SDK_INT<=25){if(tls==null)tls=UpdateTls.create(context);connection.setSSLSocketFactory(tls);}return connection;});
+        transfer=new IconLibraryTransfer(url->{HttpsURLConnection connection=(HttpsURLConnection)url.openConnection();if(Build.VERSION.SDK_INT<=25)connection.setSSLSocketFactory(UpdateTls.create(context));return connection;});
         // Entry/lifecycle callbacks only obtain the repository; disk and signature work stays off UI.
         initialization=worker.submit(this::initialize);
     }

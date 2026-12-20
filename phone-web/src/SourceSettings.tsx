@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import type { ToolView } from './Tools';
-import { EmptyState, Group, Row, Switch } from './widgets';
+import { EmptyState, Group, Row, SwitchRow } from './widgets';
 import { hasSavedSourceMenu } from './presentation';
 
 type Candidate={id:string;group:string;label:string;kind:string;connection:number;directHdmi:boolean;isDefault?:boolean;defaultEligible?:boolean;method?:string};
@@ -80,9 +80,7 @@ export function SourceSettings({client,view,open,run,busy,drafts,controls}:Props
       <Row title="切换信号源" navigate disabled={locked||foreign||searching} onClick={()=>{open({kind:'tool',id:'input-switch',title:'切换信号源'},true);void run('inputs','search');}}/>
       <Row title="默认信号源" value={label} navigate disabled={locked||foreign||searching} onClick={()=>search()}/>
       {controls(['showWatchTv'])}
-      <Row title="开机自动进入" hint={bootHint}>
-        <Switch title="开机自动进入" checked={!!watch.boot} disabled={locked||!!state.busy||!watch.boot&&!present} onChange={toggleBoot}/>
-      </Row>
+      <SwitchRow title="开机自动进入" hint={bootHint} checked={!!watch.boot} disabled={locked||!!state.busy||!watch.boot&&!present} onChange={toggleBoot}/>
     </Group>
     {bootControls}
     {bootVerification&&currentTest}

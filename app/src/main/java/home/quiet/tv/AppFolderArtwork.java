@@ -75,6 +75,11 @@ final class AppFolderArtwork {
         return Shape.from(new DesktopSettingsStore(context).iconShape());
     }
 
+    /**
+     * Renders a folder cover bitmap for the given folder id.
+     * Ownership: child preview bitmaps loaded internally are recycled before return;
+     * the caller owns the returned Bitmap.
+     */
     static Bitmap forId(Context context,String id,Shape shape){
         AppFolderStore store=new AppFolderStore(context);
         AppFolderStore.State state=store.read();
@@ -83,13 +88,18 @@ final class AppFolderArtwork {
         HashMap<String,HomeAppCatalog.Entry> choices=new HashMap<>();
         for(HomeAppCatalog.Entry app:store.choices(state))if(app.info!=null)choices.put(app.id,app);
         ArrayList<Bitmap> icons=new ArrayList<>(3);
-        for(String pkg:folder.apps){
-            HomeAppCatalog.Entry app=choices.get(pkg);
-            if(app==null)continue;
-            icons.add(AppArtwork.load(context,app.info));
-            if(icons.size()==3)break;
+        try{
+            for(String pkg:folder.apps){
+                HomeAppCatalog.Entry app=choices.get(pkg);
+                if(app==null)continue;
+                Bitmap icon=AppArtwork.load(context,app.info);
+                if(icon!=null)icons.add(icon);
+                if(icons.size()==3)break;
+            }
+            return render(icons,false,shape);
+        }finally{
+            for(Bitmap icon:icons)if(icon!=null&&!icon.isRecycled())icon.recycle();
         }
-        return render(icons,false,shape);
     }
 
     static int previewCount(int apps,boolean compact){return Math.min(apps,compact?2:3);}
@@ -114,6 +124,7 @@ final class AppFolderArtwork {
         bounds.set(card.left+bounds.left*x,card.top+bounds.top*y,card.left+bounds.right*x,card.top+bounds.bottom*y);
     }
 
+    /** Renders a folder cover bitmap without retaining or recycling the supplied {@code apps} bitmaps. */
     static Bitmap render(List<Bitmap> apps,boolean compact,Shape shape){
         Bitmap image=Bitmap.createBitmap(WIDTH,shape.height,Bitmap.Config.ARGB_8888);
         Canvas canvas=new Canvas(image);

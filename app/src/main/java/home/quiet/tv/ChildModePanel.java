@@ -1,5 +1,7 @@
 package home.quiet.tv;
 
+import home.quiet.tv.ManagementUi.Sheet;
+
 import android.content.*;
 import android.content.pm.*;
 import android.graphics.*;
@@ -16,7 +18,7 @@ import java.util.concurrent.*;
 /** Applications use the same master/detail geometry and remote contract as app management. */
 final class ChildModePanel extends ManagementPanel {
     @Override boolean useSettingListStyle(){return false;}
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-child-mode-panel",30);
     private final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
     private final ArrayList<ResolveInfo> apps=new ArrayList<>(),visible=new ArrayList<>();
     private final Map<String,String> appNames=new HashMap<>(),appStates=new HashMap<>();
@@ -30,6 +32,8 @@ final class ChildModePanel extends ManagementPanel {
     private Button parentButton,timerButton;
     private ChildTimerState shownTimer;
     private ChildModeStore store;
+    private ChildTimeSheet timeEditor;
+    private boolean timeCanChange;
     private ChildQuizSettingsSheet quizSettings;
     private ChildMobileConnectionSheet mobileConnection;
     private ChildQuizState learning;
@@ -48,35 +52,51 @@ final class ChildModePanel extends ManagementPanel {
     private final Runnable timerChanged=()->runOnUiThread(()->{if(showing)refresh();});
     private final Runnable phoneChanged=()->{if(showing){load();if(editing==null)refresh();else cards.notifyDataSetChanged();}};
     private final Runnable catalogChanged=()->runOnUiThread(()->{if(showing)load();});
-    private final Runnable refreshDay=new Runnable(){public void run(){if(!showing)return;String today=ChildModeStore.today();if(!today.equals(shownDay)){shownDay=today;refresh();}clock.postDelayed(this,1000);}};
+    private final Runnable refreshDay=new Runnable(){public void run(){
+        if(!showing)return;
+        String today=ChildModeStore.today();
+        if(!today.equals(shownDay)){shownDay=today;refresh();}
+        // Time outside the app may finish a rest or cross a viewing-window boundary.
+        if(timeCanChange&&current()!=null){
+            ChildModePolicy.Rule rule=store.rule(selected);
+            if(timeEditor!=null)timeEditor.updateBalance(selected,rule);
+            DesktopSettingsRow time=details.findViewWithTag("child-time");
+            if(time!=null&&!time.value().equals(timeValue(rule)))refresh();
+        }
+        clock.postDelayed(this,1000);
+    }};
     ChildModePanel(AppManagementActivity activity){super(activity);}
     private int p(float value){return px(value*.75f);}
     private TextView copy(String value,float size,float line,int color){TextView view=label(value,12);QuickControlPreviewView.type(view,size,line,unit,color);return view;}
     @Override public void onCreate(Bundle state){
         store=new ChildModeStore(this);catalog=HomePreviewCache.get(this);mobileConnection=new ChildMobileConnectionSheet(activity,this::authorize);
         if(state!=null){selected=state.getString("selected","");focusTag=state.getString("focus","");filter=state.getInt("filter");listState=state.getParcelable("list-state");}filter=Math.max(0,Math.min(2,filter));
-        LinearLayout body=managementContent();pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);managementInfo.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
+        LinearLayout body=managementContent();
         SettingsTabBar filterTabs=activity.addSettingsFilters(managementInfo);
-        int filterLabelInset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
-        String[] names={"全部应用","已开启","未开启"};for(int i=0;i<names.length;i++){final int index=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,names[i],()->selectFilter(index));option.setTag("child-filter-"+i);option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(filterLabelInset,0,filterLabelInset,px(3));option.underlineSelection();option.setOnFocusChangeListener((v,on)->{if(on){focusTag="child-filter-"+index;if(filter!=index)selectFilter(index);}});filters.add(option);LinearLayout.LayoutParams fp=new LinearLayout.LayoutParams(-2,px(33));if(i>0)fp.leftMargin=px(12);filterTabs.addView(option,fp);}
+        String[] names={"全部应用","已开启","未开启"};
+        for(int i=0;i<names.length;i++){
+            final int index=i;
+            String tag="child-filter-"+i;
+            SettingsTabBar.Tab option=filterTab(filterTabs,names[i],tag,()->selectFilter(index));
+            option.setOnFocusChangeListener((v,on)->{if(on){focusTag=tag;if(filter!=index)selectFilter(index);}});
+            filters.add(option);
+        }
         managementInfo.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         timerButton=headerButton("计时服务","child-timer-status",this::permission);
         LinearLayout.LayoutParams timerPosition=new LinearLayout.LayoutParams(-2,-1);timerPosition.rightMargin=px(8);
         managementInfo.addView(timerButton,timerPosition);
         parentButton=headerButton("家长设置","child-parents",()->authorize(this::parentSettings));
         managementInfo.addView(parentButton,new LinearLayout.LayoutParams(-2,-1));
-        LinearLayout columns=row();columns.setGravity(Gravity.TOP);columns.setClipChildren(false);columns.setClipToPadding(false);body.addView(columns,new LinearLayout.LayoutParams(-1,-1));
+        LinearLayout columns=row();columns.setGravity(Gravity.TOP);body.addView(columns,new LinearLayout.LayoutParams(-1,-1));
         FrameLayout left=new FrameLayout(activity);left.setClipChildren(false);left.setClipToPadding(false);columns.addView(left,new LinearLayout.LayoutParams(0,-1,40));
         list=activity.settingsCardList(this,left);list.setLayoutManager(new LinearLayoutManager(this));cards=new Cards();list.setAdapter(cards);
-        LinearLayout right=column();right.setClipChildren(false);right.setClipToPadding(false);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-1,57);rp.setMargins(px(28),px(2.88f),0,0);columns.addView(right,rp);
+        LinearLayout right=column();LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(0,-1,57);rp.setMargins(px(28),px(2.88f),0,0);columns.addView(right,rp);
         rulesScroll=activity.settingsScroll();rulesScroll.setFillViewport(true);rulesScroll.setVerticalScrollBarEnabled(false);rulesScroll.setClipToPadding(false);rulesScroll.setClipChildren(false);rulesScroll.setBackgroundDrawable(activity.settingsCard(15));details=column();details.setClipChildren(false);details.setClipToPadding(false);details.setPadding(px(16),px(8),px(16),px(8));rulesScroll.addView(details);right.addView(rulesScroll,new LinearLayout.LayoutParams(-1,0,1));rulesScroll.addOnLayoutChangeListener((v,a,b,c,d,e,f,g,h)->sizeRows());
         LinearLayout.LayoutParams qr=new LinearLayout.LayoutParams(-1,-2);qr.topMargin=px(10);right.addView(mobileConnection.view(),qr);
         quizSettings=new ChildQuizSettingsSheet(activity,()->{if(showing){refresh();focusRule("child-questions".equals(focusTag)?6:2);}},this::authorize);quizSettings.restore(state);refresh();
     }
     private Button headerButton(String title,String tag,Runnable action){
-        Button button=button(title,action);button.setTag(tag);button.setSingleLine(true);
-        button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);button.setPadding(px(14),0,px(14),0);
-        button.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.CONTROL,false,UiPalette.EDGE));
+        Button button=headerAction(title,tag,14,action);
         button.setOnFocusChangeListener((view,focused)->{if(focused)focusTag=tag;});
         return button;
     }
@@ -104,7 +124,7 @@ final class ChildModePanel extends ManagementPanel {
         if(catalogLoaded&&catalogPackages==packages&&catalogAliases.equals(aliases)&&catalogGuard.equals(guard))return;
         loading=true;int version=++loadGeneration;
         worker.execute(()->{ArrayList<ResolveInfo> found=new ArrayList<>();Map<String,String> names=new HashMap<>();Map<String,Drawable> icons=new HashMap<>();String error="";
-            try{store.moveHiddenToAppManagement();AppNameStore naming=new AppNameStore(this);for(ResolveInfo info:new HomeAppCatalog(this).launchable().values())if(store.eligible(info.activityInfo.packageName)){String pkg=info.activityInfo.packageName;names.put(pkg,naming.display(pkg,info.loadLabel(getPackageManager()).toString()));icons.put(pkg,info.loadIcon(getPackageManager()));found.add(info);}java.text.Collator order=java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE);Collections.sort(found,(a,b)->{int compared=order.compare(names.get(a.activityInfo.packageName),names.get(b.activityInfo.packageName));return compared==0?a.activityInfo.packageName.compareTo(b.activityInfo.packageName):compared;});}
+            try{store.moveHiddenToAppManagement();AppNameStore naming=new AppNameStore(this);for(ResolveInfo info:store.eligibleApps()){String pkg=info.activityInfo.packageName;names.put(pkg,naming.display(pkg,info.loadLabel(getPackageManager()).toString()));icons.put(pkg,info.loadIcon(getPackageManager()));found.add(info);}java.text.Collator order=java.text.Collator.getInstance(Locale.SIMPLIFIED_CHINESE);Collections.sort(found,(a,b)->{int compared=order.compare(names.get(a.activityInfo.packageName),names.get(b.activityInfo.packageName));return compared==0?a.activityInfo.packageName.compareTo(b.activityInfo.packageName):compared;});}
             catch(RuntimeException unavailable){error=unavailable.getMessage()==null?"应用列表读取失败，请重新进入":unavailable.getMessage();}
             String failure=error;runOnUiThread(()->{if(!showing||version!=loadGeneration)return;loading=false;apps.clear();apps.addAll(found);appNames.clear();appNames.putAll(names);appIcons.clear();appIcons.putAll(icons);catalogRebind=true;catalogLoaded=failure.isEmpty();if(catalogLoaded){catalogPackages=packages;catalogAliases=aliases;catalogGuard=guard;}refresh();if(!failure.isEmpty())feedback(failure);else load();});
         });
@@ -129,17 +149,22 @@ final class ChildModePanel extends ManagementPanel {
         DesktopSettingsRow mode=rule("对此应用开启儿童模式","child-app-enabled",()->authorize(()->toggleApp(pkg)));mode.checked(managed);mode.value(store.enabled()?"":"总开关已关闭");
         DesktopSettingsRow quiz=rule("定时答题","child-quiz",()->authorize(()->{try{ChildQuizStore.get(this).change(value->value.enable(pkg,!value.enabled(pkg)));ChildUsageService.changed();PhoneSettingsSession.get(activity).configurationChanged();refresh();focusRule(1);}catch(IOException failure){error(failure.getMessage());}}));quiz.checked(learning!=null&&learning.enabled(pkg));quiz.value(learning!=null&&learning.pending(pkg)?"有待答题目":"");quiz.available(active&&!rule.locked&&learning!=null);
         DesktopSettingsRow settings=rule("答题设置","child-settings",()->authorize(()->quizSettings.show(pkg)));settings.tail("arrow");try{ChildQuizState.Settings value=learning==null?null:learning.settings(pkg);settings.value(value==null?"读取失败":(learning.scoped(pkg)?"":"默认  ")+value.grade+"  每 "+value.interval+" 分钟");}catch(IOException error){settings.value("读取失败");}settings.available(active&&!rule.locked&&learning!=null);
-        DesktopSettingsRow time=rule("使用时长","child-time",()->authorize(this::time));time.value(rule.locked?"已锁定":rule.limited()&&!ChildUsageService.ready(this)?ChildUsageService.status(this).message:rule.limited()?describeTime(rule)+"  剩余 "+duration(rule.remaining()):describeTime(rule));time.tail("arrow");time.available(active&&!rule.locked);
+        timeCanChange=rule.mode==ChildModePolicy.DAILY&&(rule.endMinute!=0||rule.roundUsed>0);
+        if(timeEditor!=null)timeEditor.updateBalance(pkg,rule);
+        DesktopSettingsRow time=rule("使用时长","child-time",()->authorize(this::time));time.value(timeValue(rule));time.tail("arrow");time.available(active&&!rule.locked);
         DesktopSettingsRow locked=rule("锁定应用","child-locked",()->authorize(()->{ChildModePolicy.Rule next=store.rule(pkg);next.locked=!next.locked;save(next,4);}));locked.checked(rule.locked);locked.available(active);
         DesktopSettingsRow now=rule("立即答题","child-quiz-now",()->authorize(()->{try{ChildUsageService.startNow(this,java.util.UUID.randomUUID().toString(),pkg);}catch(IOException error){error(error.getMessage());}}));now.tail("arrow");now.available(active&&!rule.locked&&rule.remaining()>0&&learning!=null&&ChildUsageService.ready(this));
         DesktopSettingsRow questions=rule("自定义题目","child-questions",()->authorize(()->quizSettings.showQuestions()));questions.tail("arrow");questions.available(active&&!rule.locked&&learning!=null);
         if(active&&!rule.locked&&rule.mode==ChildModePolicy.SINGLE&&rule.remaining()==0){
             rule("重新开始单次观看","child-restart",()->authorize(()->restartSingle(pkg,rule.limit))).value(duration(rule.limit));
+        }else{
+            DesktopSettingsRow restart=details.findViewWithTag("child-restart");
+            if(restart!=null){ruleRows.remove(restart);details.removeView(restart);}
         }
         if(!learningError.isEmpty()){if(ruleError==null){ruleError=copy(learningError,14.08f,23.94f,UiPalette.TEXT);details.addView(ruleError);}ruleError.setText(learningError);ruleError.setVisibility(View.VISIBLE);}else if(ruleError!=null)ruleError.setVisibility(View.GONE);sizeRows();if(had){View restored=details.findViewWithTag(old);if(restored!=null&&restored.isEnabled()){if(!restored.hasFocus())restored.requestFocusFromTouch();}else focusRule(0);}
     }
     private void restartSingle(String pkg,long limit){
-        ManagementUi.Sheet sheet=activity.new Sheet("重新开始单次观看？");
+        Sheet sheet=activity.new Sheet("重新开始单次观看？");
         Button close=sheet.confirmationLayout(sheet.dialog::dismiss);
         sheet.text("重新提供 "+duration(limit)+"，未完成的答题会保留。");
         sheet.action("取消",sheet.dialog::dismiss);
@@ -160,7 +185,7 @@ final class ChildModePanel extends ManagementPanel {
     }
     private DesktopSettingsRow rule(String title,String tag,Runnable action){DesktopSettingsRow row=details.findViewWithTag(tag);if(row==null){row=new DesktopSettingsRow(activity,title,"",false);row.hideIcon();row.childStyle();row.setTag(tag);row.setOnFocusChangeListener((v,on)->{if(on)focusTag=tag;});ruleRows.add(row);details.addView(row,new LinearLayout.LayoutParams(-1,px(36)));}row.setOnClickListener(v->action.run());return row;}
     private void sizeRows(){if(rulesScroll==null||ruleRows.isEmpty()||rulesScroll.getHeight()==0)return;int height=Math.max(px(30),Math.min(px(42),(rulesScroll.getHeight()-details.getPaddingTop()-details.getPaddingBottom())/ruleRows.size()));for(DesktopSettingsRow row:ruleRows)if(row.getLayoutParams().height!=height){row.getLayoutParams().height=height;row.requestLayout();}}
-    private void parentSettings(){ManagementUi.Sheet sheet=activity.new Sheet("家长设置");sheet.settingsLayout("关闭",sheet.dialog::dismiss);sheet.settingsActions(false);shared=column();sheet.body.addView(shared);parents=sheet.dialog;sheet.dialog.setOnDismissListener(d->{parents=null;if(showing)parentButton.requestFocusFromTouch();});renderParents();sheet.show(sharedRows.get(0));}
+    private void parentSettings(){Sheet sheet=activity.new Sheet("家长设置");sheet.settingsLayout("关闭",sheet.dialog::dismiss);sheet.settingsActions(false);shared=column();sheet.body.addView(shared);parents=sheet.dialog;sheet.dialog.setOnDismissListener(d->{parents=null;if(showing)parentButton.requestFocusFromTouch();});renderParents();sheet.show(sharedRows.get(0));}
     private void renderParents(){
         if(shared==null)return;View focused=parents==null?null:parents.getCurrentFocus();Object old=focused==null?null:focused.getTag();boolean had=shared.hasFocus();shared.removeAllViews();sharedRows.clear();
         DesktopSettingsRow mode=sharedRow("儿童模式总开关","child-mode-toggle",()->authorize(this::toggleMode));mode.checked(store.enabled());
@@ -175,7 +200,6 @@ final class ChildModePanel extends ManagementPanel {
     private DesktopSettingsRow sharedRow(String title,String tag,Runnable action){DesktopSettingsRow row=new DesktopSettingsRow(activity,title,"",false);row.hideIcon();row.childStyle();row.setTag(tag);row.tail("arrow");row.setOnClickListener(v->action.run());sharedRows.add(row);shared.addView(row,new LinearLayout.LayoutParams(-1,px(44.16f)));return row;}
     private void toggleMode(){if(!store.setEnabled(!store.enabled())){error("保存失败，请重试");return;}refresh();focusShared(0);}
     private void save(ChildModePolicy.Rule rule,int focus){if(!store.saveSettings(selected,rule)){error("保存失败，请重试");return;}PhoneSettingsSession.get(activity).configurationChanged();refresh();focusRule(focus);}
-    private void refreshSelectedCard(){for(int i=0;i<visible.size();i++)if(selected.equals(visible.get(i).activityInfo.packageName)){cards.notifyItemChanged(i);return;}}
     private void focusRule(int index){for(int i=Math.max(0,index);i<ruleRows.size();i++)if(ruleRows.get(i).isEnabled()){ruleRows.get(i).requestFocusFromTouch();return;}}
     private void focusShared(int oldIndex){int index=oldIndex==0?0:oldIndex-1;if(parents!=null&&index>=0&&index<sharedRows.size())sharedRows.get(index).requestFocusFromTouch();else if(showing)parentButton.requestFocusFromTouch();}
     private void updateAppSelection(){
@@ -217,12 +241,12 @@ final class ChildModePanel extends ManagementPanel {
     @Override View managementEntryFocus(){return filters.get(0);}
     @Override void focusManagementContent(){View value=focusTag.isEmpty()?null:pageRoot.findViewWithTag(focusTag);if(value!=null&&value.isEnabled()&&value.isShown())value.requestFocusFromTouch();else focusApp(KeyFeedback.isDirectionPress());}
     @Override public void handleBack(){if(details.hasFocus()||mobileConnection.view().hasFocus())focusApp();else if(list.hasFocus())filters.get(filter).requestFocusFromTouch();else if(!managementTabFocused())managementTab().requestFocusFromTouch();else super.handleBack();}
-    private void rest(){Sheet sheet=new Sheet("休息屏保");sheet.delegate.settingsLayout("关闭",sheet.dialog::dismiss);sheet.delegate.settingsActions(false);sheet.text("达到使用时长后进入休息屏保。");LinearLayout options=row();sheet.body.addView(options);String[] names={"云朵","森林","星空"},files={"cloud","forest","space"};int[] values={1,0,2};for(int i=0;i<3;i++){int index=i;LinearLayout option=column();option.setGravity(Gravity.CENTER);option.setPadding(p(6.4f),p(6.4f),p(6.4f),p(6.4f));option.setFocusable(true);option.setFocusableInTouchMode(true);option.setClickable(true);option.setContentDescription("休息屏保"+names[i]);option.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,store.restTheme()==values[i]?UiPalette.SELECTED:UiPalette.CONTROL,false,store.restTheme()==values[i]?UiPalette.TEXT:0x29ffffff));ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);try(InputStream input=getAssets().open("child-rest/"+files[i]+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image.setImageBitmap(BitmapFactory.decodeStream(input,null,sample));}catch(IOException ignored){}option.addView(image,new LinearLayout.LayoutParams(-1,p(99.84f)));TextView title=copy(names[i],15.36f,23.04f,UiPalette.TEXT);title.setText(SettingsSelectionMark.label(names[i],store.restTheme()==values[i],unit));title.setGravity(Gravity.CENTER);option.addView(title);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i>0)lp.leftMargin=p(12.8f);options.addView(option,lp);SettingsTouchClick.attach(option);option.setOnClickListener(view->{boolean changed=store.restTheme()!=values[index];if(!store.restTheme(values[index])){sheet.text("保存失败，请重试");return;}for(int item=0;item<options.getChildCount();item++){LinearLayout card=(LinearLayout)options.getChildAt(item);card.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,UiPalette.CONTROL,false,values[item]==values[index]?UiPalette.TEXT:0x29ffffff));((TextView)card.getChildAt(1)).setText(SettingsSelectionMark.label(names[item],values[item]==values[index],unit));}if(changed)KeyFeedback.confirm(activity);});}editing=sheet.dialog;sheet.dialog.setOnDismissListener(dialog->{if(editing==sheet.dialog)editing=null;if(showing)focusShared(2);});sheet.show(options.getChildAt(store.restTheme()==0?1:store.restTheme()==1?0:2));}
+    private void rest(){Sheet sheet=activity.new Sheet("休息屏保");sheet.settingsLayout("关闭",sheet.dialog::dismiss);sheet.settingsActions(false);sheet.text("达到使用时长后进入休息屏保。");LinearLayout options=row();sheet.body.addView(options);String[] names={"云朵","森林","星空"},files={"cloud","forest","space"};int[] values={1,0,2};for(int i=0;i<3;i++){int index=i;LinearLayout option=column();option.setGravity(Gravity.CENTER);option.setPadding(p(6.4f),p(6.4f),p(6.4f),p(6.4f));option.setFocusable(true);option.setFocusableInTouchMode(true);option.setClickable(true);option.setContentDescription("休息屏保"+names[i]);option.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,store.restTheme()==values[i]?UiPalette.SELECTED:UiPalette.CONTROL,false,store.restTheme()==values[i]?UiPalette.TEXT:0x29ffffff));ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);try(InputStream input=getAssets().open("child-rest/"+files[i]+".webp")){BitmapFactory.Options sample=new BitmapFactory.Options();sample.inSampleSize=4;image.setImageBitmap(BitmapFactory.decodeStream(input,null,sample));}catch(IOException ignored){}option.addView(image,new LinearLayout.LayoutParams(-1,p(99.84f)));TextView title=copy(names[i],15.36f,23.04f,UiPalette.TEXT);title.setText(SettingsSelectionMark.label(names[i],store.restTheme()==values[i],unit));title.setGravity(Gravity.CENTER);option.addView(title);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);if(i>0)lp.leftMargin=p(12.8f);options.addView(option,lp);SettingsTouchClick.attach(option);option.setOnClickListener(view->{boolean changed=store.restTheme()!=values[index];if(!store.restTheme(values[index])){sheet.text("保存失败，请重试");return;}for(int item=0;item<options.getChildCount();item++){LinearLayout card=(LinearLayout)options.getChildAt(item);card.setBackgroundDrawable(new SettingsFocusDrawable(unit,12,UiPalette.CONTROL,false,values[item]==values[index]?UiPalette.TEXT:0x29ffffff));((TextView)card.getChildAt(1)).setText(SettingsSelectionMark.label(names[item],values[item]==values[index],unit));}if(changed)KeyFeedback.confirm(activity);});}editing=sheet.dialog;sheet.dialog.setOnDismissListener(dialog->{if(editing==sheet.dialog)editing=null;if(showing)focusShared(2);});sheet.show(options.getChildAt(store.restTheme()==0?1:store.restTheme()==1?0:2));}
     private void permission(){
         boolean fromStatus=getCurrentFocus()==timerButton,fromRules=parents==null;
         ChildTimerState state=ChildUsageService.status(this);
-        Sheet sheet=new Sheet(state.message);
-        Button close=sheet.delegate.confirmationLayout(sheet.dialog::dismiss);
+        Sheet sheet=activity.new Sheet(state.message);
+        Button close=sheet.confirmationLayout(sheet.dialog::dismiss);
         if(state==ChildTimerState.FAULT&&!store.fault().isEmpty())sheet.text(store.fault());
         sheet.text(state==ChildTimerState.READY?"可在系统无障碍设置中管理「儿童模式计时」。":"请在系统无障碍设置中"+(state==ChildTimerState.FAULT?"重新":"")+"启用「儿童模式计时」。");
         sheet.action("无障碍设置",()->{
@@ -242,28 +266,57 @@ final class ChildModePanel extends ManagementPanel {
         ChildModePolicy.Rule original=store.rule(target);
         if(original.locked)return;
         String expectedCredential=store.credential();
-        ChildTimeSheet editor=new ChildTimeSheet(activity,appName(current()),original.copy(),draft->{
+        timeEditor=new ChildTimeSheet(activity,target,appName(current()),appIcons.get(target),original,draft->{
             if(!authorized||!expectedCredential.equals(store.credential()))return "家长凭据已变化，请取消后重新验证";
+            if(!store.enabled())return "儿童模式已关闭，请重新核对设置";
             try{draft.validate();}catch(IllegalArgumentException error){return "请核对重复日期和使用时长";}
             if(!store.saveSettings(target,draft,original))return "配置已变化或保存未完成，请取消后核对当前设置";
             return null;
         },draft->{
-            refreshSelectedCard();render();focusRule(3);success("使用时长已保存");
+            PhoneSettingsSession.get(activity).configurationChanged();success("使用时长已保存");
             if(draft.limited()&&!ChildUsageService.ready(this)){
                 feedback("时长已保存，计时服务尚未就绪");permission();
             }
         });
-        editing=editor.dialog();
-        editor.dialog().setOnDismissListener(d->{if(editing==d)editing=null;if(showing)focusRule(3);});
-        editor.show();
+        editing=timeEditor.dialog();
+        editing.setOnDismissListener(d->{
+            if(timeEditor!=null&&timeEditor.dialog()==d)timeEditor=null;
+            if(editing==d)editing=null;
+            if(showing){refresh();if(editing==null)focusRule(3);}
+        });
+        timeEditor.show();
     }
     static String duration(long value){long minutes=value/ChildModePolicy.MINUTE;return value>0&&minutes==0?"不足 1 分钟":minutes>=60?minutes/60+" 小时"+(minutes%60==0?"":" "+minutes%60+" 分钟"):minutes+" 分钟";}
-    static String describeTime(ChildModePolicy.Rule r){return !r.limited()?"不限时":(r.mode==ChildModePolicy.DAILY?(r.repeatDays==127?"每天 ":"循环 "):"单次 ")+duration(r.limit);}
-    static String usage(ChildModePolicy.Rule r){
-        if(!r.scheduled()&&r.remaining()==0)return "今天不可用  下次 "+r.nextDate();
-        return (r.mode==ChildModePolicy.SINGLE?"本次已用 "+duration(r.singleUsed):"今日已用 "+duration(r.dailyUsed))+"  剩余 "+duration(r.remaining());
+    private String timeValue(ChildModePolicy.Rule r){
+        if(r.locked)return "已锁定";
+        if(!r.limited())return "不限时";
+        if(shownTimer!=null&&shownTimer!=ChildTimerState.READY)return shownTimer.message;
+        return r.mode==ChildModePolicy.SINGLE?describeTime(r)+"  剩余 "+minutesLeft(r.remaining()):usage(r);
     }
-    static String summary(ChildModePolicy.Rule r){return r.locked?"已锁定":r.mode==ChildModePolicy.DAILY&&!r.scheduled()&&r.remaining()==0?"今天不可用":r.limited()&&r.remaining()==0?"额度已用完":describeTime(r);}
+    static String windowLabel(ChildModePolicy.Rule r){
+        return r.endMinute==0?"全天":PowerTimer.clock(r.startMinute)+" – "+PowerTimer.clock(r.endMinute);
+    }
+    private static String minutesLeft(long value){return (value+ChildModePolicy.MINUTE-1)/ChildModePolicy.MINUTE+" 分钟";}
+    static String describeTime(ChildModePolicy.Rule r){
+        if(r.cycling())return "每轮 "+minutesLeft(r.roundLimit)+"  每日上限 "+minutesLeft(r.limit);
+        return !r.limited()?"不限时":(r.mode==ChildModePolicy.DAILY?(r.repeatDays==127?"每天 ":"循环 "):"单次 ")+duration(r.limit);
+    }
+    static String usage(ChildModePolicy.Rule r){
+        if(r.mode==ChildModePolicy.SINGLE)return "本次已用 "+duration(r.singleUsed)+"  剩余 "+minutesLeft(r.remaining());
+        if(!r.scheduled()&&r.dailyRemaining()==0)return "今天不可用  下次 "+r.nextDate();
+        String state=!r.inWindow()?"时段外  ":r.restRemaining()>0?"休息中  ":"";
+        String round=r.cycling()?"本轮剩余 "+minutesLeft(r.roundRemaining())+"  ":"";
+        return state+round+"今日剩余 "+minutesLeft(r.dailyRemaining());
+    }
+    static String summary(ChildModePolicy.Rule r){
+        if(r.locked)return "已锁定";
+        if(r.mode==ChildModePolicy.DAILY){
+            if(r.dailyRemaining()==0)return r.scheduled()?"今日额度已用完":"今天不可用";
+            if(!r.inWindow())return "允许观看  "+windowLabel(r);
+            if(r.restRemaining()>0)return "休息中";
+        }
+        return r.limited()&&r.remaining()==0?"额度已用完":describeTime(r);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         int key=event.getKeyCode();if(key<KeyEvent.KEYCODE_DPAD_UP||key>KeyEvent.KEYCODE_DPAD_RIGHT)return false;View focused=getCurrentFocus();if(focused==null)return false;
         int option=filters.indexOf(focused);boolean parent=focused==parentButton,rail=list.hasFocus(),rules=details.hasFocus(),qr=mobileConnection.view().hasFocus();if(option<0&&!parent&&!rail&&!rules&&!qr)return false;

@@ -11,6 +11,16 @@ export const sheetEntrance: Keyframe[] = Array.from({length:37},(_,index)=>{
   return {offset,transform:`translateY(${index===36?0:remaining*100}%)`};
 });
 
+function slide(node:HTMLElement,offset:number,opacity:number,preference:MediaQueryList){
+  const animation=node.animate([
+    {transform:`translateX(${offset}px)`,opacity},
+    {transform:'translateX(0)',opacity:1},
+  ],{duration:240,easing:motionEase});
+  const reduce=()=>{if(preference.matches)animation.finish();};
+  preference.addEventListener('change',reduce);
+  return()=>{preference.removeEventListener('change',reduce);animation.cancel();};
+}
+
 /** Only route changes animate; polling, sliders and text entry keep their current view. */
 export function useContentMotion(ref:RefObject<HTMLElement|null>,route:string|number,direction:number){
   const previous=useRef(route);
@@ -18,10 +28,7 @@ export function useContentMotion(ref:RefObject<HTMLElement|null>,route:string|nu
     if(previous.current===route)return;previous.current=route;
     const node=ref.current,preference=motionPreference();
     if(!node?.animate||preference.matches)return;
-    const animation=node.animate([{opacity:.35,transform:`translateX(${direction*18}px)`},{opacity:1,transform:'translateX(0)'}],{duration:240,easing:motionEase});
-    const reduce=()=>{if(preference.matches)animation.finish();};
-    preference.addEventListener('change',reduce);
-    return()=>{preference.removeEventListener('change',reduce);animation.cancel();};
+    return slide(node,direction*18,.35,preference);
   },[route]);
 }
 
@@ -36,14 +43,7 @@ export function usePageMotion(ref:RefObject<HTMLElement|null>,route:string) {
     slideDirection.current=null;
     const node=ref.current,preference=motionPreference();
     if(!direction||!node?.animate||preference.matches)return;
-    const offset=direction==='push'?36:-36;
-    const animation=node.animate([
-      {transform:`translateX(${offset}px)`,opacity:.8},
-      {transform:'translateX(0)',opacity:1},
-    ],{duration:240,easing:motionEase});
-    const reduce=()=>{if(preference.matches)animation.finish();};
-    preference.addEventListener('change',reduce);
-    return()=>{preference.removeEventListener('change',reduce);animation.cancel();};
+    return slide(node,direction==='push'?36:-36,.8,preference);
   },[route]);
 
   return (direction:PageDirection|null,update:()=>void)=>{

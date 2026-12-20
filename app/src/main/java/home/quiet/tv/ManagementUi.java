@@ -17,7 +17,7 @@ import java.util.concurrent.*;
 abstract class ManagementUi extends androidx.activity.ComponentActivity implements GlassStyle.Listener {
     static final int TEXT=UiPalette.TEXT,MUTED=UiPalette.SECONDARY;
     static final float SETTINGS_TAB_LABEL_INSET=12;
-    LinearLayout root,header,managementInfo;
+    LinearLayout root,header;
     FrameLayout stage;
     private OperationFeedback operationFeedback;
     float unit;
@@ -25,9 +25,6 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     private final Button[] managementTabs=new Button[SettingsPages.COUNT];
     private int managementPage=-1;
     private boolean managementEntry=true;
-    private Button managementStatus;
-    private Button managementMoreButton;
-    private KeyFeedback.Popup managementMorePopup;
     private UpdateBadgeView updateBadge;
     private ExecutorService backdropLoader;
     private boolean backdropClosed;
@@ -98,6 +95,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         updateSettingsShade();
         root=column();root.setPadding(px(48),px(unifiedSettings()?30:28),px(48),px(16));stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
         if(unifiedSettings()){root.setPadding(px(48),px(30),px(48),px(24));root.setClipChildren(false);root.setClipToPadding(false);}
+        // AppManagementActivity installs a tab strip in place of the standalone title bar.
+        if(this instanceof AppManagementActivity)return;
         header=row();root.addView(header,new LinearLayout.LayoutParams(-1,px(38)));
         Button back=iconButton("返回","arrow-left",18,()->{handleBack();KeyFeedback.back(this);});header.addView(back,new LinearLayout.LayoutParams(px(34),px(34)));
         TextView title=label(SettingsPages.title(SettingsPages.APPS,chinese()),27);title.setPadding(px(14),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
@@ -159,9 +158,9 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             String identity=currentSettingsBackdropIdentity();
             if(identity.equals(backdropIdentity))return;
             Bitmap cached=HomePreviewCache.get(this).settingsPageBackdrop(identity);
-            if(cached!=null){showCachedBackdrop(cached,identity);return;}
+            if(cached!=null){showBackdrop(cached,identity,true);return;}
         }
-        if(backdropLoader==null)backdropLoader=Executors.newSingleThreadExecutor();
+        if(backdropLoader==null)backdropLoader=home.quiet.tv.core.QuietExecutors.serial("quiet-management-ui",30);
         backdropLoader.execute(()->{
             if(request!=backdropGeneration||!glassStyle.valid(styleRevision))return;Bitmap decoded=null;String identity=null;boolean empty=false,weatherFallback=false;
             try{
@@ -184,8 +183,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                     return;
                 }
                 if(ready!=null){
-                    if(unifiedSettings()){HomePreviewCache.get(this).keepSettingsPageBackdrop(key,ready);showCachedBackdrop(ready,key);}
-                    else showBackdrop(ready,key);
+                    if(unifiedSettings()){HomePreviewCache.get(this).keepSettingsPageBackdrop(key,ready);showBackdrop(ready,key,true);}
+                    else showBackdrop(ready,key,false);
                 }
                 else if(themed){if(backdropIdentity!=null){backdropImage.animate().cancel();clearBackdrop();refreshSheetBackdrops();}backdropIdentity=key;}
             });
@@ -227,7 +226,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
                         ready.recycle();
                         return;
                     }
-                    showBackdrop(ready,key);
+                    showBackdrop(ready,key,false);
                 });
             });
         });
@@ -239,19 +238,8 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         }
         return settingsBackdrop(source,480,Math.max(1,Math.round(480f*screen.heightPixels/screen.widthPixels)),BuildConfig.LEGACY_19||mode==GlassStyle.Mode.LIQUID,glassStyle,styleRevision);
     }
-    private void showBackdrop(Bitmap ready,String key){
-        Bitmap previous=ownedBackdrop;ownedBackdrop=ready;backdropIdentity=key;
-        backdropImage.animate().cancel();backdropImage.setAlpha(0f);backdropImage.setImageBitmap(ready);invalidateSettingsGlass(true);
-        if(previous!=null)previous.recycle();
-        backdropImage.animate().alpha(1f).setDuration(getResources().getInteger(R.integer.quiet_motion_panel_ms))
-                .setListener(new android.animation.AnimatorListenerAdapter(){
-                    @Override public void onAnimationEnd(android.animation.Animator animation){
-                        if(!backdropClosed&&key.equals(backdropIdentity)&&backdropImage.getAlpha()>.999f)refreshSheetBackdrops();
-                    }
-                }).start();
-    }
-    private void showCachedBackdrop(Bitmap ready,String key){
-        Bitmap previous=ownedBackdrop;ownedBackdrop=null;backdropIdentity=key;
+    private void showBackdrop(Bitmap ready,String key,boolean cached){
+        Bitmap previous=ownedBackdrop;ownedBackdrop=cached?null:ready;backdropIdentity=key;
         backdropImage.animate().cancel();backdropImage.setAlpha(0f);backdropImage.setImageBitmap(ready);invalidateSettingsGlass(true);
         if(previous!=null)previous.recycle();
         backdropImage.animate().alpha(1f).setDuration(getResources().getInteger(R.integer.quiet_motion_panel_ms))
@@ -276,11 +264,11 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     interface SettingsWrite {void run()throws java.io.IOException;}
     interface SettingsSaved {void complete(String failure);}
-    private final ExecutorService settingsWriter=Executors.newSingleThreadExecutor();
+    private final ExecutorService settingsWriter=home.quiet.tv.core.QuietExecutors.serial("quiet-management-ui",30);
     void saveSetting(SettingsWrite write,SettingsSaved complete){
         settingsWriter.execute(()->{String failure="";try{write.run();}catch(java.io.IOException error){failure=error.getMessage();}String result=failure;runOnUiThread(()->{if(!backdropClosed&&!isFinishing()&&!UiCompat.destroyed(this))complete.complete(result);});});
     }
-    void filterSheetBackdrop(Runnable work){if(backdropClosed)return;if(backdropLoader==null)backdropLoader=Executors.newSingleThreadExecutor();backdropLoader.execute(work);}
+    void filterSheetBackdrop(Runnable work){if(backdropClosed)return;if(backdropLoader==null)backdropLoader=home.quiet.tv.core.QuietExecutors.serial("quiet-management-ui",30);backdropLoader.execute(work);}
     void refreshSheetBackdrops(){for(SettingsSheetBackdrop surface:sheetBackdrops)surface.refresh();}
     boolean frostedSettings(){return this instanceof AppManagementActivity&&glassStyle.mode()==GlassStyle.Mode.FROSTED;}
     void settingsGlass(View view,float radius,LiquidGlassLens.Surface profile){
@@ -390,62 +378,18 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     void emphasize(Button button,boolean primary){StateListDrawable background=new StateListDrawable();background.addState(new int[]{android.R.attr.state_enabled,android.R.attr.state_focused,android.R.attr.state_window_focused},new SettingsFocusDrawable(unit,12,Color.TRANSPARENT));int fill=primary?0xe6ffffff:Color.TRANSPARENT;background.addState(new int[0],surface(fill,fill,0,12));button.setBackgroundDrawable(background);button.setTextColor(SettingsFocusDrawable.textColors(primary?UiPalette.INK:UiPalette.TEXT));}
     boolean loadWallpaper(){return true;}
     boolean managementChrome(){return true;}
-    boolean localManagement(){return true;}
     boolean unifiedSettings(){return false;}
     boolean chinese(){return true;}
     String tr(String chinese,String english){return chinese()?chinese:english;}
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);managementEntry=true;refreshBackdrop();}
     @Override protected void onResume(){super.onResume();if(backdropImage!=null)refreshBackdrop();UpdateRepository.get(this).add(updateListener);UpdateRepository.get(this).foreground();if(managementEntry && managementPage>=0){managementEntry=false;managementTab().requestFocus();}}
     @Override protected void onPause(){cancelSettingsEvidence();super.onPause();}
-    @Override protected void onStop(){if(operationFeedback!=null)operationFeedback.hide();UpdateRepository.get(this).remove(updateListener);if(managementMorePopup!=null)managementMorePopup.closeQuietly();super.onStop();}
+    @Override protected void onStop(){if(operationFeedback!=null)operationFeedback.hide();UpdateRepository.get(this).remove(updateListener);super.onStop();}
     @Override protected void onDestroy(){cancelSettingsEvidence();OperationFeedback.clear(this);backdropClosed=true;if(glassStyle!=null)glassStyle.forget(this);clearBackdrop();settingsWriter.shutdown();afterContent=null;if(contentDraw!=null){contentDraw.run();contentDraw=null;}if(backdropLoader!=null)backdropLoader.shutdownNow();super.onDestroy();}
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(unifiedSettings())SettingsFocusMotion.update(getCurrentFocus(),focused);if(!focused)refreshBackdropsAfterFocusLoss();DiagnosticLog.info("input.window","page="+getClass().getSimpleName()+" "+InputDiagnostics.focus(this));if(focused){if(settingsEntryOperation!=null&&settingsFrameWindow==null)settingsFrameWindow=DiagnosticFrameWindow.watch(getWindow(),settingsEntryOperation);finishSettingsEvidence();reportContentReady();}}
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event){InputDiagnostics.pointer(this,event);return super.dispatchTouchEvent(event);}
-    void managementConnected(){}
     @android.annotation.SuppressLint("RestrictedApi")
     @Override public boolean dispatchKeyEvent(KeyEvent event){return InputDiagnostics.dispatch(this,event,"management_window",()->KeyFeedback.dispatch(getWindow().getDecorView(),event,()->{DiagnosticLog.navigationKey("quiet_tv_management",event);return super.dispatchKeyEvent(event);}));}
-    void connectionPanel(){startActivity(new Intent(this,MaintenanceHelpActivity.class));}
-    void managementMore(){
-        LinearLayout menu=new KeyFeedback.Menu(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(px(7),px(7),px(7),px(7));
-        SettingsSheetBackdrop backdrop=new SettingsSheetBackdrop(this,menu).cornerRadius(18);
-        menu.setBackgroundDrawable(backdrop);
-        backdrop.followWindowFocus();
-        managementMoreOptions(menu);
-        int width=px(180);managementMorePopup=new KeyFeedback.Popup(this,menu,width,-2);
-        managementMorePopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        managementMorePopup.setOutsideTouchable(true);
-        View anchor=unifiedSettings()?managementTab():managementMoreButton;
-        managementMorePopup.setOnDismissListener(()->{managementMorePopup=null;anchor.requestFocus();});
-        for(int i=0;i<menu.getChildCount();i++){
-            final int index=i;
-            menu.getChildAt(i).setOnKeyListener((v,key,event)->{
-                if(key==KeyEvent.KEYCODE_DPAD_LEFT || key==KeyEvent.KEYCODE_DPAD_RIGHT)return true;
-                if(key==KeyEvent.KEYCODE_DPAD_UP || key==KeyEvent.KEYCODE_DPAD_DOWN){if(event.getAction()==KeyEvent.ACTION_DOWN)menu.getChildAt(Math.max(0,Math.min(menu.getChildCount()-1,index+(key==KeyEvent.KEYCODE_DPAD_UP?-1:1)))).requestFocus();return true;}return false;
-            });
-        }
-        managementMorePopup.showAsDropDown(anchor,anchor.getWidth()-width,px(9));menu.getChildAt(0).requestFocus();
-    }
-    void managementMoreOptions(LinearLayout menu){
-        managementMoreOption(menu,"帮助与恢复",()->startActivity(new Intent(this,MaintenanceHelpActivity.class)));
-    }
-    void managementMoreOption(LinearLayout menu,String title,Runnable action){
-        Button choice=button(title,()->{managementMorePopup.closeQuietly();action.run();});choice.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(15));choice.setTextColor(UiPalette.TEXT);
-        choice.setPadding(px(16),0,px(12),0);choice.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);choice.setFocusableInTouchMode(true);
-        choice.setBackgroundDrawable(useSettingListStyle()?ControlStyle.listRow(unit,11):ControlStyle.action(unit,11,Color.TRANSPARENT,0));
-        ControlStyle.liquidFocusInk(choice);menu.addView(choice,new LinearLayout.LayoutParams(-1,px(40)));
-    }
-    private void managementHeader(){
-        managementStatus=button("电脑维护",this::connectionPanel);managementStatus.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(12));managementStatus.setPadding(px(12),0,px(12),0);header.addView(managementStatus,new LinearLayout.LayoutParams(-2,px(30)));
-        Button more=iconText("更多",R.drawable.ic_manage_more,this::managementMore);
-        managementMoreButton=more;
-        marginAdd(header,more,-2,30,8);
-        updateBadge=new UpdateBadgeView(this,managementTabs[SettingsPages.HELP],unit);
-        stage.addView(updateBadge,new FrameLayout.LayoutParams(-1,-1));updateListener.changed();
-        if(!localManagement())managementStatus.setVisibility(View.GONE);
-        View[] actions=localManagement()?new View[]{header.getChildAt(0),managementStatus,more}:new View[]{header.getChildAt(0),more};
-        for(View action:actions)if(action.getId()==View.NO_ID)action.setId(androidx.core.view.ViewCompat.generateViewId());
-        for(int i=0;i<actions.length;i++){View action=actions[i];action.setNextFocusLeftId(actions[Math.max(0,i-1)].getId());action.setNextFocusRightId(actions[Math.min(actions.length-1,i+1)].getId());action.setNextFocusDownId(managementTab().getId());}
-    }
     Button managementTab(){return managementTabs[SettingsPages.section(managementPage)];}
     boolean managementTabFocused(){for(Button tab:managementTabs)if(tab!=null && tab.isFocused())return true;return false;}
     void focusManagementContent(){}
@@ -539,19 +483,50 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     Drawable focusSurface(float radius){return unifiedSettings()?settingsControl(radius,0x10ffffff,0,false):ControlStyle.action(unit,radius,0x10ffffff,0x22ffffff);}
     void focusable(View view,float radius){view.setSoundEffectsEnabled(false);view.setFocusable(true);view.setBackgroundDrawable(focusSurface(radius));ControlStyle.useCustomFocus(view);}
-    Button button(String text,Runnable action){return configureButton(new KeyFeedback.Button(this){@Override public void setEnabled(boolean enabled){super.setEnabled(enabled);if(unifiedSettings())setAlpha(1f);}},text,action);}
-    private Button configureButton(Button b,String text,Runnable action){b.setText(text);b.setAllCaps(false);b.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(13));b.setTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):ColorStateList.valueOf(TEXT));b.setIncludeFontPadding(false);b.setGravity(Gravity.CENTER);b.setMinimumWidth(0);b.setMinWidth(0);b.setMinimumHeight(0);b.setMinHeight(0);b.setPadding(px(16),0,px(16),0);b.setBackgroundDrawable(focusSurface(24));ControlStyle.useCustomFocus(b);b.setOnClickListener(v->action.run());if(unifiedSettings()){b.setFocusableInTouchMode(true);b.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));}if(unifiedSettings())SettingsTouchClick.attach(b);else ControlStyle.liquidFocusInk(b);return b;}
-    void styleTab(Button b,boolean compact){
-        if(unifiedSettings()){b.setBackgroundDrawable(new SettingsFocusDrawable(unit,compact?12:999,Color.TRANSPARENT));b.setTextColor(SettingsFocusDrawable.textColors(UiPalette.SECONDARY,UiPalette.INK));}
-        else ControlStyle.choice(b,unit,compact?15:18,Color.TRANSPARENT,0);
-        b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(compact?12:unifiedSettings()?14:16));
-        b.setSingleLine(true);b.setPadding(px(compact?10:18),0,px(compact?10:18),0);b.setMinWidth(px(compact?48:100));
+    private Button newButton(String text,Runnable action){
+        Button button=new KeyFeedback.Button(this){
+            @Override public void setEnabled(boolean enabled){super.setEnabled(enabled);if(unifiedSettings())setAlpha(1f);}
+        };
+        initButton(button,text,action);
+        return button;
     }
-    void styleManagementTab(Button b,boolean compact){styleTab(b,compact);}
+    private void initButton(Button button,String text,Runnable action){
+        button.setText(text);button.setAllCaps(false);button.setIncludeFontPadding(false);
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumWidth(0);button.setMinWidth(0);button.setMinimumHeight(0);button.setMinHeight(0);
+        ControlStyle.useCustomFocus(button);
+        button.setOnClickListener(v->action.run());
+        if(unifiedSettings()){
+            button.setFocusableInTouchMode(true);
+            button.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));
+            SettingsTouchClick.attach(button);
+        }
+    }
+    Button button(String text,Runnable action){
+        Button button=newButton(text,action);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(13));
+        button.setTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):ColorStateList.valueOf(TEXT));
+        button.setPadding(px(16),0,px(16),0);
+        button.setBackgroundDrawable(focusSurface(24));
+        if(!unifiedSettings())ControlStyle.liquidFocusInk(button);
+        return button;
+    }
+    Button toolButton(String title,Runnable action,boolean primary,boolean light,int side,int top){
+        Button button=newButton(title,action);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_PX,11.712f*unit);
+        button.setPadding(side,top,side,top);
+        int fill=primary?(light?0xe6ffffff:UiPalette.SELECTED):UiPalette.CONTROL;
+        int edge=primary?0x4dffffff:UiPalette.EDGE;
+        button.setBackgroundDrawable(new SettingsFocusDrawable(unit,21.12f,fill,false,edge).outlineOnFocus());
+        button.setTextColor(SettingsFocusDrawable.textColors(primary&&light?UiPalette.INK:UiPalette.TEXT));
+        return button;
+    }
     SettingsTabBar settingsTabs(){return new SettingsTabBar(this,unit,false);}
     SettingsTabBar.Tab settingsTab(SettingsTabBar bar,String text,Runnable action){
         SettingsTabBar.Tab tab=new SettingsTabBar.Tab(bar);
-        configureButton(tab,text,action);
+        initButton(tab,text,action);
+        tab.setTextSize(TypedValue.COMPLEX_UNIT_PX,px(13));
+        tab.setPadding(px(16),0,px(16),0);
         tab.setSingleLine(true);
         tab.selectedSurface(UiPalette.SELECTED,false);
         return tab;
@@ -586,9 +561,6 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
         androidx.core.graphics.drawable.DrawableCompat.setTintList(glyph,unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},new int[]{UiPalette.FAINT,UiPalette.TEXT}));
         return glyph;
     }
-    Button iconButton(String description,int resource,Runnable action){
-        return iconButton(description,uiGlyph(resource),16,action);
-    }
     Button iconButton(String description,String glyph,int size,Runnable action){
         return iconButton(description,uiGlyph(new QuickControlIcon(glyph)),size,action);
     }
@@ -618,68 +590,58 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             button.setBackgroundDrawable(ui.settingsControl(999,UiPalette.CONTROL,UiPalette.EDGE,false));
         }else button.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.CONTROL,false,UiPalette.EDGE).liquidControl(GlassStyle.get(button.getContext())));
     }
-    Button iconText(String text,int resource,Runnable action){Button b=button(text,action);Drawable icon=uiGlyph(resource);icon.setBounds(0,0,px(15),px(15));b.setCompoundDrawables(icon,null,null,null);b.setCompoundDrawablePadding(px(7));return b;}
     void gap(LinearLayout parent,float height){parent.addView(new View(this),new LinearLayout.LayoutParams(1,px(height)));}
     void marginAdd(LinearLayout parent,View view,int width,int height,int left){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width<0?width:px(width),height<0?height:px(height));p.leftMargin=px(left);parent.addView(view,p);}
-    LinearLayout toolbar(boolean dock){
-        return toolbar(dock?1:0);
-    }
-    void leaveManagement(Runnable action){action.run();}
-    LinearLayout managementContent(){
-        managementInfo=row();LinearLayout.LayoutParams info=new LinearLayout.LayoutParams(-1,px(26));info.topMargin=px(8);root.addView(managementInfo,info);
-        LinearLayout body=column();LinearLayout.LayoutParams content=new LinearLayout.LayoutParams(-1,0,1);content.topMargin=px(6);root.addView(body,content);return body;
-    }
-    TextView managementHint(String text){TextView hint=muted(text,11);hint.setSingleLine();hint.setEllipsize(android.text.TextUtils.TruncateAt.END);return hint;}
-    LinearLayout toolbar(int selected){
-        if(unifiedSettings())root.removeView(header);
-        HorizontalScrollView navigation=new HorizontalScrollView(this);navigation.setFocusable(false);navigation.setHorizontalScrollBarEnabled(false);navigation.setFillViewport(!(this instanceof AppManagementActivity));
-        if(unifiedSettings()){navigation.setClipChildren(false);navigation.setClipToPadding(false);navigation.setPadding(px(18),px(18),px(18),px(18));}
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(unifiedSettings()?36:54));p.topMargin=px(unifiedSettings()?0:22);root.addView(navigation,p);
-        if(unifiedSettings()){p.height=px(72);p.setMargins(px(-18),px(-18),px(-18),px(-18));navigation.setLayoutParams(p);}
-        boolean fit=!unifiedSettings()&&((AppManagementActivity)this).chinese();
-        SettingsTabBar tabBar=unifiedSettings()?new SettingsTabBar(this,unit):null;
-        LinearLayout tools=tabBar!=null?tabBar:row();
-        tools.setClipChildren(false);tools.setClipToPadding(false);navigation.addView(tools,new HorizontalScrollView.LayoutParams(fit?-1:-2,-1));
-        for(int i:MANAGEMENT_ORDER){
-            String title=SettingsPages.title(i,chinese());
-            SettingsTabBar.Tab toolbarTab=tabBar==null?null:new SettingsTabBar.Tab(tabBar);
-            Button tab=toolbarTab!=null?configureButton(toolbarTab,title,()->{}):button(title,()->{});
-            managementTab(tab,i,selected,header.getChildAt(0));
-            if(fit){tab.setMinWidth(0);tab.setMinimumWidth(0);tab.setPadding(px(8),0,px(8),0);}
-            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(fit?0:-2,px(36),fit?1:0);
-            tp.rightMargin=i==MANAGEMENT_ORDER[MANAGEMENT_ORDER.length-1]?0:px(tabBar!=null?9:fit?6:12);
-            if(toolbarTab!=null){
-                tab.setTextSize(TypedValue.COMPLEX_UNIT_PX,13.5f*unit);
-                toolbarTab.reserveLabelWidth(navigationTypeface(false),navigationTypeface(true));
-                int padding=px(SETTINGS_TAB_LABEL_INSET);
-                if(i==SettingsPages.HELP)padding=Math.max(padding,UpdateBadgeView.inlineSpace(unit)+px(4));
-                tab.setMinWidth(0);tab.setMinimumWidth(0);tab.setPadding(padding,0,padding,0);
-                StateListDrawable background=new StateListDrawable();
-                background.addState(new int[]{android.R.attr.state_focused,android.R.attr.state_window_focused},new ColorDrawable(Color.TRANSPARENT));
-                background.addState(new int[]{android.R.attr.state_selected},surface(UiPalette.SELECTED,UiPalette.SELECTED,0,999));
-                background.addState(new int[0],new ColorDrawable(Color.TRANSPARENT));
-                tab.setBackgroundDrawable(background);
-            }
+    void toolbar(int selected){
+        managementPage=selected;
+        HorizontalScrollView navigation=new HorizontalScrollView(this);
+        navigation.setFocusable(false);
+        navigation.setHorizontalScrollBarEnabled(false);
+        navigation.setClipChildren(false);
+        navigation.setClipToPadding(false);
+        navigation.setPadding(px(18),px(18),px(18),px(18));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(72));
+        p.setMargins(px(-18),px(-18),px(-18),px(-18));
+        root.addView(navigation,p);
+
+        SettingsTabBar tools=new SettingsTabBar(this,unit);
+        navigation.addView(tools,new HorizontalScrollView.LayoutParams(-2,-1));
+        for(int page:MANAGEMENT_ORDER){
+            SettingsTabBar.Tab tab=new SettingsTabBar.Tab(tools);
+            managementTabs[page]=tab;
+            initButton(tab,SettingsPages.title(page,chinese()),()->selectManagementPage(page));
+            tab.setTextColor(SettingsFocusDrawable.textColors(UiPalette.SECONDARY,UiPalette.INK));
+            tab.setSingleLine(true);
+            tab.setSelected(page==SettingsPages.section(selected));
+            tab.setId(androidx.core.view.ViewCompat.generateViewId());
+            tab.setTag("management-tab-"+page);
+            tab.setNextFocusUpId(tab.getId());
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_PX,13.5f*unit);
+            tab.reserveLabelWidth(navigationTypeface(false),navigationTypeface(true));
+            int padding=px(SETTINGS_TAB_LABEL_INSET);
+            if(page==SettingsPages.HELP)padding=Math.max(padding,UpdateBadgeView.inlineSpace(unit)+px(4));
+            tab.setPadding(padding,0,padding,0);
+            StateListDrawable background=new StateListDrawable();
+            background.addState(new int[]{android.R.attr.state_focused,android.R.attr.state_window_focused},new ColorDrawable(Color.TRANSPARENT));
+            background.addState(new int[]{android.R.attr.state_selected},surface(UiPalette.SELECTED,UiPalette.SELECTED,0,999));
+            background.addState(new int[0],new ColorDrawable(Color.TRANSPARENT));
+            tab.setBackgroundDrawable(background);
+            LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-2,px(36));
+            tp.rightMargin=page==MANAGEMENT_ORDER[MANAGEMENT_ORDER.length-1]?0:px(9);
             tools.addView(tab,tp);
             tab.setOnFocusChangeListener((v,focused)->{if(focused)navigation.post(()->{Rect bounds=new Rect();tab.getDrawingRect(bounds);tab.requestRectangleOnScreen(bounds,false);});});
+            tab.setOnKeyListener((v,key,event)->{
+                if(key!=KeyEvent.KEYCODE_DPAD_LEFT && key!=KeyEvent.KEYCODE_DPAD_RIGHT && key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
+                if(event.getAction()==KeyEvent.ACTION_UP)return true;
+                if(key==KeyEvent.KEYCODE_DPAD_DOWN)enterManagementTab();
+                else shiftManagementTab(page,key==KeyEvent.KEYCODE_DPAD_RIGHT?1:-1);
+                return true;
+            });
         }
-        managementHeader();
-        if(!fit)tools.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        if(!unifiedSettings()){View line=new View(this);line.setBackgroundColor(0x18ffffff);root.addView(line,new LinearLayout.LayoutParams(-1,px(1)));}return tools;
-    }
-    void managementTab(Button tab,int page,int selected,View back){
-        managementPage=selected;managementTabs[page]=tab;styleManagementTab(tab,false);tab.setSelected(page==SettingsPages.section(selected));tab.setFocusableInTouchMode(true);tab.setId(androidx.core.view.ViewCompat.generateViewId());tab.setTag("management-tab-"+page);
-        if(back.getId()==View.NO_ID)back.setId(androidx.core.view.ViewCompat.generateViewId());tab.setNextFocusUpId(unifiedSettings()?tab.getId():back.getId());
-        if(page==selected)back.setNextFocusDownId(tab.getId());
-        tab.setOnClickListener(v->selectManagementPage(page));
-        if(unifiedSettings())SettingsTouchClick.attach(tab);
-        tab.setOnKeyListener((v,key,event)->{
-            if(key!=KeyEvent.KEYCODE_DPAD_LEFT && key!=KeyEvent.KEYCODE_DPAD_RIGHT && key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
-            if(event.getAction()==KeyEvent.ACTION_UP)return true;
-            if(key==KeyEvent.KEYCODE_DPAD_DOWN)enterManagementTab();
-            else shiftManagementTab(page,key==KeyEvent.KEYCODE_DPAD_RIGHT?1:-1);
-            return true;
-        });
+        updateBadge=new UpdateBadgeView(this,managementTabs[SettingsPages.HELP],unit);
+        stage.addView(updateBadge,new FrameLayout.LayoutParams(-1,-1));
+        updateListener.changed();
+        tools.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
     }
     void enterManagementTab(){focusManagementContent();}
     int adjacentManagementTab(int page,int direction){
@@ -693,8 +655,13 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
     }
     void managementPageSelected(int page){
         managementPage=page;
-        for(int i:MANAGEMENT_ORDER){managementTabs[i].setSelected(i==SettingsPages.section(page));if(unifiedSettings())managementTabs[i].setTypeface(navigationTypeface(managementTabs[i].isSelected()));}
-        for(int i=0;i<header.getChildCount();i++)header.getChildAt(i).setNextFocusDownId(managementTab().getId());
+        int selected=SettingsPages.section(page);
+        for(int i:MANAGEMENT_ORDER){
+            Button tab=managementTabs[i];
+            if(tab.isSelected()==(i==selected))continue;
+            tab.setSelected(i==selected);
+            tab.setTypeface(navigationTypeface(i==selected));
+        }
     }
     ImageView icon(android.graphics.drawable.Drawable art,int size){ImageView image=new SurfaceCorners.Image(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,0,size*.24f));UiCompat.clipOutline(image);image.setImageDrawable(art);image.setLayoutParams(new LinearLayout.LayoutParams(px(size),px(size)));return image;}
     EditText input(String text,String hint){EditText edit=new EditText(this);edit.setText(text);edit.setHint(hint);edit.setSingleLine(true);edit.setTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.TEXT):ColorStateList.valueOf(TEXT));edit.setHintTextColor(unifiedSettings()?SettingsFocusDrawable.textColors(UiPalette.SECONDARY):ColorStateList.valueOf(MUTED));edit.setTextSize(TypedValue.COMPLEX_UNIT_PX,unifiedSettings()?15.36f*unit:px(14));edit.setPadding(px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10),px(unifiedSettings()?11.52f:14),px(unifiedSettings()?9.6f:10));edit.setBackgroundDrawable(focusSurface(unifiedSettings()?12:10));return edit;}
@@ -843,7 +810,7 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             header.addView(heading,new LinearLayout.LayoutParams(0,px(26.88f),1));
             Button navigation=null;
             if(closeLabel!=null){
-                navigation=button(closeLabel,close);styleSheetNavigation(navigation,unit);
+                navigation=newButton(closeLabel,close);styleSheetNavigation(navigation,unit);
                 header.addView(navigation,new LinearLayout.LayoutParams(px(41.2f),px(25.2f)));
             }
             box.addView(header,0,new LinearLayout.LayoutParams(-1,px(26.88f)));

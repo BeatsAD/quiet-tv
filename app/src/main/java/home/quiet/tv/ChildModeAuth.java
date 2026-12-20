@@ -30,7 +30,7 @@ final class ChildModeAuth {
         ChildModeUi.Sheet sheet=style.new Sheet(setup?"设置家长密码":"家长验证",setup?"所有应用共用一组 6 位数字密码":"请输入 6 位家长密码","lock-keyhole",633.6f);
         EditText pin=field(style,true,"输入 6 位数字");style.gap(sheet.body,23.04f);sheet.body.addView(pin,new LinearLayout.LayoutParams(-1,style.p(64.16f)));
         Button[] keys=keypad(style,sheet,pin);TextView error=error(style,sheet,pin);
-        ExecutorService worker=Executors.newSingleThreadExecutor();
+        ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-child-mode-auth",30);
         final boolean[] busy={false},completed={false};final String[] first={""};
         Button cancel=sheet.action("取消",sheet.dialog::dismiss,false);
         Button confirm=sheet.action(setup?"设置密码":"确认",()->{

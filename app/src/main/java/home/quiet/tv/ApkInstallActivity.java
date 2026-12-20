@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 /** User-selected APK review and system confirmation, independent of signed Quiet TV updates. */
 public final class ApkInstallActivity extends ManagementUi {
     private static final int INSTALL=7410,PERMISSION=7411;
-    private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private static final ExecutorService worker=SerialWorker.daemon("quiet-apk-install",30);
     private volatile boolean closed;
     private boolean resumed,waiting,viewRoute,fallback,installerOpened,autoBeginPending,installationVerified;
     private String fileId;
@@ -28,7 +28,9 @@ public final class ApkInstallActivity extends ManagementUi {
     private Button install;
     private ManagementUi.Sheet sheet;
     private Bitmap backdrop;
-    @Override void drawSheetBackdrop(Canvas canvas){if(backdrop!=null)canvas.drawBitmap(backdrop,null,new RectF(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),new Paint(3));else super.drawSheetBackdrop(canvas);}
+    private final RectF backdropBounds=new RectF();
+    private final Paint backdropPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    @Override void drawSheetBackdrop(Canvas canvas){if(backdrop!=null){backdropBounds.set(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);canvas.drawBitmap(backdrop,null,backdropBounds,backdropPaint);}else super.drawSheetBackdrop(canvas);}
     @Override boolean loadWallpaper(){return false;}
     @Override boolean unifiedSettings(){return true;}
     @Override public void handleBack(){finish();}
@@ -64,7 +66,7 @@ public final class ApkInstallActivity extends ManagementUi {
         super.onCreate(saved);root.setVisibility(View.GONE);backdrop=getIntent().getParcelableExtra("backdrop");if(backdrop!=null){stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);}
         sheet=new Sheet("安装应用");Button back=sheet.confirmationLayout(this::finish);
         sheet.dialog.setOnDismissListener(d->finish());
-        details=label("正在读取安装包…",14);QuickControlPreviewView.type(details,19.2f,28.8f,unit,UiPalette.TEXT);details.setMaxLines(5);details.setEllipsize(android.text.TextUtils.TruncateAt.END);sheet.body.addView(details,new LinearLayout.LayoutParams(-1,-2));
+        details=OperationFeedback.loading(label("正在读取安装包…",14),true);QuickControlPreviewView.type(details,19.2f,28.8f,unit,UiPalette.TEXT);details.setMaxLines(5);details.setEllipsize(android.text.TextUtils.TruncateAt.END);sheet.body.addView(details,new LinearLayout.LayoutParams(-1,-2));
         status=label("",13);QuickControlPreviewView.type(status,17.28f,28.288f,unit,UiPalette.SECONDARY);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=px(12.96f);sheet.body.addView(status,sp);
         sheet.action("返回文件",()->{finish();KeyFeedback.returned(this);});install=sheet.action("安装",this::begin);install.setEnabled(false);sheet.show(back);
         fileId=getIntent().getStringExtra("file");waiting=saved!=null&&saved.getBoolean("waiting");viewRoute=saved!=null&&saved.getBoolean("viewRoute");fallback=saved!=null&&saved.getBoolean("fallback");baseline=saved==null?-1:saved.getLong("baseline",-1);installerOpened=saved!=null&&saved.getBoolean("installer-opened");autoBeginPending=saved!=null&&saved.getBoolean("auto-begin-pending");
@@ -80,13 +82,13 @@ public final class ApkInstallActivity extends ManagementUi {
                 }
                 ApkPackage result=ApkPackage.inspect(this,sourceFile(),sourceName());
                 runOnUiThread(()->{if(closed)return;apk=result;if(!waiting)baseline=apk.previousUpdate;
-                    details.setText(apk.label+"\n"+apk.pkg+"\n"+apk.version+"  "+FileTransferSource.size(apk.bytes)+"\n"+(apk.update?"覆盖安装，保留应用数据":"新安装"));
+                    OperationFeedback.loading(details,false).setText(apk.label+"\n"+apk.pkg+"\n"+apk.version+"  "+FileTransferSource.size(apk.bytes)+"\n"+(apk.update?"覆盖安装，保留应用数据":"新安装"));
                     if(sessions()&&ApkInstallSession.owns(this,fileId)&&apk.hash.equals(ApkInstallSession.prefs(this).getString("hash",""))){
                         diagnosticAttempt=ApkInstallSession.prefs(this).getString("diagnosticAttempt","unknown");diagnosticStarted=ApkInstallSession.prefs(this).getLong("diagnosticStarted",-1);
                         baseline=ApkInstallSession.prefs(this).getLong("baseline",baseline);refreshSession(false);
                     }else if(waiting)checkResult("安装结果待核对，请重新选择文件检查");else{ready();if(saved==null&&getIntent().getBooleanExtra("begin-install",false))autoBeginPending=true;beginWhenReady();}
                 });
-            }catch(IOException|RuntimeException error){DiagnosticLog.info("install.evidence.inspect_failed","source=received_apk attempt=unknown stage=inspect type="+error.getClass().getSimpleName());runOnUiThread(()->{if(!closed){details.setText("无法安装此文件");fail(errorMessage(error));}});}
+            }catch(IOException|RuntimeException error){DiagnosticLog.info("install.evidence.inspect_failed","source=received_apk attempt=unknown stage=inspect type="+error.getClass().getSimpleName());runOnUiThread(()->{if(!closed){OperationFeedback.loading(details,false).setText("无法安装此文件");fail(errorMessage(error));}});}
         });
     }
     private FileTransferStore store()throws IOException{return new FileTransferStore(new File(getFilesDir(),"received-files"));}
@@ -95,7 +97,7 @@ public final class ApkInstallActivity extends ManagementUi {
         File file=new File(path).getCanonicalFile();if(!new File(getCacheDir(),"selected-apks").getCanonicalFile().equals(file.getParentFile())||!file.getName().matches("selected-apk-.*\\.apk")||!file.isFile())throw new IOException("安装文件无法读取");return file;
     }
     private String sourceName()throws IOException{String name=getIntent().getStringExtra("source-name");return name==null?store().entry(fileId).name:name;}
-    private void action(String label,Runnable run){install.setText(label);install.setEnabled(true);install.setOnClickListener(v->run.run());}
+    private void action(String label,Runnable run){OperationFeedback.loading(status,waiting);install.setText(label);install.setEnabled(true);install.setOnClickListener(v->run.run());}
     private void ready(){waiting=false;if(installationVerified){status.setText("应用已安装");OperationFeedback.status(status,OperationFeedback.Kind.SUCCESS);install.setEnabled(false);return;}status.setText("确认后由系统安装器完成安装");status.setCompoundDrawables(null,null,null,null);action(apk.update?"更新应用":"安装",this::begin);}
     private String errorMessage(Exception error){
         if(error instanceof ApkPackage.Invalid)return error.getMessage();
@@ -156,7 +158,7 @@ public final class ApkInstallActivity extends ManagementUi {
             Uri uri=Build.VERSION.SDK_INT>=24?FileProvider.getUriForFile(this,getPackageName()+".updates",prepared):Uri.fromFile(prepared);
             Intent intent=new Intent(Intent.ACTION_INSTALL_PACKAGE).setDataAndType(uri,"application/vnd.android.package-archive").putExtra(Intent.EXTRA_RETURN_RESULT,true);
             if(Build.VERSION.SDK_INT>=24){intent.setClipData(ClipData.newRawUri("APK",uri));intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);}
-            waiting=true;viewRoute=false;install.setEnabled(false);status.setText("请在系统安装器中确认");
+            waiting=true;viewRoute=false;install.setEnabled(false);OperationFeedback.loading(status,false).setText("请在系统安装器中确认");
             InstallDiagnostics.stage("received_apk",diagnosticAttempt,"file","dispatch",-1,diagnosticStarted,InstallDiagnostics.identity(apk),"action="+intent.getAction());
             try{startActivityForResult(intent,INSTALL);installerOpened=true;}
             catch(ActivityNotFoundException absent){viewRoute=true;intent.setAction(Intent.ACTION_VIEW);InstallDiagnostics.stage("received_apk",diagnosticAttempt,"view","dispatch",-1,diagnosticStarted,InstallDiagnostics.identity(apk),"action="+intent.getAction());startActivityForResult(intent,INSTALL);installerOpened=true;}
@@ -168,7 +170,7 @@ public final class ApkInstallActivity extends ManagementUi {
         ApkInstallPhase phase=ApkInstallSession.phase(this);
         if(phase==ApkInstallPhase.CONFIRMATION){
             if(ApkInstallSession.confirmation==null){waiting=false;status.setText("上次安装确认已中断，可重新选择安装");action("重新安装",this::begin);return;}
-            status.setText("请在系统安装器中确认");action("继续安装",this::confirmSession);if(dispatch&&resumed)confirmSession();
+            waiting=false;status.setText("请在系统安装器中确认");action("继续安装",this::confirmSession);if(dispatch&&resumed)confirmSession();
         }else if(phase==ApkInstallPhase.REPORTED_SUCCESS||phase==ApkInstallPhase.REPORTED_FAILURE){
             if(phase==ApkInstallPhase.REPORTED_SUCCESS)checkResult("系统报告安装成功，实际安装结果待核对");
             else {waiting=false;status.setText(UpdateInstallPolicy.message(ApkInstallSession.prefs(this).getString("reason","install_failed")));action("重试",this::begin);}
@@ -192,7 +194,7 @@ public final class ApkInstallActivity extends ManagementUi {
         });
     }
     private void checkResult(String unresolved){
-        waiting=false;install.setEnabled(false);
+        waiting=false;install.setEnabled(false);OperationFeedback.loading(status,true).setText("正在核对安装结果…");
         worker.execute(()->{boolean installed=apk.installed(this,baseline);diagnosticReadback(installed);if(installed)removeCopy();runOnUiThread(()->{if(!closed){installationVerified=installed;status.setText(installed?"应用已安装":unresolved);OperationFeedback.status(status,installed?OperationFeedback.Kind.SUCCESS:OperationFeedback.Kind.INFO);install.setEnabled(false);}});});
     }
     private void diagnosticReadback(boolean installed){

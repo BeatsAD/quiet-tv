@@ -23,9 +23,7 @@ final class ScreensaverPreviewView extends FrameLayout {
         if(this.settings!=null&&this.settings.movieWall())load();
     };
     private final TextView wallEmpty;
-    private boolean wallReady;
-    private String wallRevision="";
-    private List<String> wallImages=Collections.emptyList();
+    private boolean wallResolved;
     private final ScreensaverInformationView information;
     private final VideoWallpaperPlayer video;
     private WallpaperGpuView sky;
@@ -39,11 +37,11 @@ final class ScreensaverPreviewView extends FrameLayout {
     private final Runnable mediaUpdated;
     private String capturing="";
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-screensaver-preview-view",30);
     private ScreensaverSettings settings;
     private String candidate="",loaded="",pending="";
     private boolean active,destroyed;
-    private int generation;
+    private volatile int generation;
     private long renderedMinute=-1;
     private final Runnable tick=this::tick;
     private final BroadcastReceiver timeChanges=new BroadcastReceiver(){
@@ -78,13 +76,13 @@ final class ScreensaverPreviewView extends FrameLayout {
         incoming.setScaleType(ImageView.ScaleType.CENTER_CROP);addView(incoming,new LayoutParams(-1,-1));
         staticWeather=new StaticWeatherWallpaper(ui,main,worker,image,incoming,()->0L,new StaticWeatherWallpaper.Listener(){
             public void entering(){message.show("");}
-            public void changed(boolean settled){if(settled)readyAfterDraw(sync.request());}
+            public void changed(boolean settled){if(settled&&staticWeather.ready())readyAfterDraw(sync.request());}
             public void failed(){sync.failed(sync.request(),ui.tr("静态天气图片暂不可用","Weather image unavailable"));}
         });
         video=new VideoWallpaperPlayer(ui,this,true);video.setSound(false);if(WallpaperGpuSupport.available(ui)){sky=new WallpaperGpuView(ui,new WallpaperGpuView.Listener(){public void ready(){if(usingWeather){weatherReady=true;readyAfterDraw(sync.request());}message.show("");}public void failed(String detail){if(usingWeather)sync.failed(sync.request(),ui.tr("天气效果暂不可用，预览未同步","Weather preview unavailable"));if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}message.show(ui.tr("天气效果暂不可用，已使用静态背景","Weather effect unavailable; using the static background"));}});sky.displayView().setVisibility(GONE);addView(sky.displayView(),new LayoutParams(-1,-1));}
         movieWall=FeiniuMovieWall.get(ui);
         wall=new WallpaperWallView(ui,store,available->{
-            wallReady=available;
+            wallResolved=true;
             wallEmptyStatus(available);
             readyAfterDraw(sync.request());
         });
@@ -93,13 +91,24 @@ final class ScreensaverPreviewView extends FrameLayout {
         wallEmpty=ui.label(ui.tr("上传静态壁纸后即可预览","Upload wallpapers to preview"),16);
         wallEmpty.setGravity(Gravity.CENTER);
         wallEmpty.setVisibility(GONE);
-        addView(wallEmpty,new LayoutParams(-1,-1));
-        information=new ScreensaverInformationView(ui,67.2f*ui.unit,10.56f*ui.unit);addView(information,new LayoutParams(-1,-1));
+        wallEmpty.setPadding(ui.px(14),ui.px(8),ui.px(14),ui.px(8));
+        wallEmpty.setBackgroundDrawable(ui.surface(0xdd182535,0xdd111b29,0x30ffffff,ui.px(14)));
+        addView(wallEmpty,new LayoutParams(-2,-2,Gravity.CENTER));
+        information=new ScreensaverInformationView(ui,67.2f*ui.unit,10.56f*ui.unit,ui.chinese());addView(information,new LayoutParams(-1,-1));
         information.onLanded(()->{if(flipSound!=null&&flipSoundAllowed())flipSound.play();});
     }
     private void wallEmptyStatus(boolean available){
+        OperationFeedback.loading(wallEmpty,false);
+        if(!available)wallEmpty.setText(settings.movieWall()?ui.tr("同步电影海报后即可预览","Sync movie posters to preview"):ui.tr("上传静态壁纸后即可预览","Upload wallpapers to preview"));
         wallEmpty.setVisibility(available?GONE:VISIBLE);
         information.setVisibility(available?VISIBLE:INVISIBLE);
+    }
+    private void wallLoading(){
+        wallResolved=false;
+        information.setVisibility(INVISIBLE);
+        wallEmpty.setText(settings.movieWall()?ui.tr("正在加载海报","Loading posters"):ui.tr("正在加载壁纸","Loading wallpapers"));
+        OperationFeedback.loading(wallEmpty,true);
+        wallEmpty.setVisibility(VISIBLE);
     }
     @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(wall!=null)wall.active(active&&focused&&wall.getVisibility()==VISIBLE);if(information!=null)information.active(active&&focused);updateFlipSound();if(video!=null&&active)video.setPaused(!focused);if(active&&focused)refreshTime();else if(main!=null)main.removeCallbacks(tick);}
     @Override protected void onWindowVisibilityChanged(int visibility){super.onWindowVisibilityChanged(visibility);updateFlipSound();}
@@ -117,69 +126,99 @@ final class ScreensaverPreviewView extends FrameLayout {
     void show(ScreensaverSettings settings,String candidate){this.settings=settings;this.candidate=candidate==null?"":candidate;updateFlipSound();refreshTime();load();}
     private final Runnable dailyQuoteChanged=()->refreshQuote(System.currentTimeMillis(),false);
     private void refreshQuote(long now,boolean retry){
-        information.refreshQuote(now,settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(ui).showScreensaverQuote(),active&&isShown()&&hasWindowFocus(),retry);
+        information.refreshQuote(now,settings!=null&&!settings.greetingMode()&&!settings.digitalMode()&&new DesktopSettingsStore(ui).showScreensaverQuote(),active&&isShown()&&hasWindowFocus(),retry);
     }
     private void renderInformation(long now){
         if(settings==null)return;renderedMinute=now/60000;refreshQuote(now,false);WeatherData data=new WeatherStore(ui).cached(ui.chinese());boolean available=data!=null&&data.usable(now);
-        information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"");
+        information.show(settings,now,available?data.city+"  "+data.temperatureText()+"  "+data.description:"",
+            settings.greetingMode()&&!candidate.isEmpty());
     }
+    private void stopMedia(){++generation;pending="";video.stop();}
     private void load(){
         if(!active||settings==null||destroyed)return;
-        WallpaperCatalog current=store.snapshot();String wanted=ScreensaverSettings.CUSTOM.equals(settings.mode)&&!candidate.isEmpty()?settings.media(candidate).resolved(current):settings.resolved(current);
+        WallpaperCatalog current=store.snapshot();
+        ScreensaverSettings shown=ScreensaverSettings.CUSTOM.equals(settings.mode)&&!candidate.isEmpty()?settings.media(candidate):settings;
+        String wanted=shown.resolved(current);
         List<String> wallIds=settings.movieWall()?movieWall.ids():settings.wall()?WallpaperWall.ids(current):Collections.emptyList();
         String posters=settings.movieWall()?movieWall.revision():"";
         boolean followWeather=ScreensaverSettings.FOLLOW.equals(settings.mode)&&current.weather;
         String component=followWeather?WeatherWallpaperMode.selected(ui):"";
-        long previous=sync.request();long operation=sync.begin(Arrays.asList(wallIds,posters,settings.mode,settings.showTime,settings.showWeather,settings.flipShowSeconds,settings.clockPosition(),settings.weatherPosition,settings.clock,wanted,store.imageKey(wanted),current.weather,current.weatherDayNight,component),PreviewSyncState.BACKGROUND);
+        WeatherData weatherData=followWeather?new WeatherStore(ui).cached(ui.chinese()):null;
+        String key=store.imageKey(wanted);
+        long previous=sync.request();long operation=sync.begin(Arrays.asList(wallIds,posters,settings.mode,settings.greeting,candidate,settings.showTime,settings.showWeather,settings.flipShowSeconds,settings.clockPosition(),settings.weatherPosition,settings.clock,wanted,key,current.weather,current.weatherDayNight,component,weatherData==null?0L:weatherData.fetchedAt),PreviewSyncState.BACKGROUND);
         if(previous!=operation&&readyDraw!=null){readyDraw.run();readyDraw=null;}
+        if(!settings.greetingMode())information.observeGreeting(null,null);
         if(!followWeather)staticWeather.stop();
         if(settings.wall()||settings.movieWall()){
-            wallEmpty.setText(settings.movieWall()?ui.tr("同步电影海报后即可预览","Sync movie posters to preview"):ui.tr("上传静态壁纸后即可预览","Upload wallpapers to preview"));
+            setBackgroundColor(0xff172332);
             if(wall.getVisibility()!=VISIBLE||previous!=operation){
-                ++generation;pending="";video.stop();
+                stopMedia();
                 if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}
                 usingWeather=false;weatherReady=false;image.setVisibility(GONE);
                 message.show("");
             }
             wall.setVisibility(VISIBLE);
-            if(wallIds.isEmpty()){wall.clear();wallReady=false;wallEmptyStatus(false);readyAfterDraw(operation);return;}
-            if(!wallImages.equals(wallIds)||!wallRevision.equals(posters)){
-                wallImages=wallIds;wallRevision=posters;
-                wallReady=false;
-                wallEmpty.setVisibility(GONE);
-                information.setVisibility(INVISIBLE);
-            }
+            if(wallIds.isEmpty()){wall.clear();wallResolved=false;wallEmptyStatus(false);readyAfterDraw(operation);return;}
+            if(!wallResolved||!wall.matches(wallIds,settings.movieWall(),posters))wallLoading();
             wall.show(wallIds,settings.movieWall(),posters);
             wall.active(hasWindowFocus());
-            if(wallReady)readyAfterDraw(operation);
+            if(wallResolved)readyAfterDraw(operation);
             return;
         }
-        if(wall.getVisibility()==VISIBLE){wall.clear();wall.setVisibility(GONE);wallReady=false;}
+        if(wall.getVisibility()==VISIBLE){wall.clear();wall.setVisibility(GONE);wallResolved=false;}
+        OperationFeedback.loading(wallEmpty,false);
         wallEmpty.setVisibility(GONE);
         information.setVisibility(VISIBLE);
-        boolean clockOnly=settings.clockOnly()||candidate.isEmpty()&&settings.customBlank(current);usingWeather=false;setBackgroundColor(0xff000000);image.setVisibility(clockOnly?GONE:VISIBLE);
-        if(clockOnly){if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}++generation;pending="";video.stop();readyAfterDraw(operation);return;}
-        WeatherData weatherData=followWeather?new WeatherStore(ui).cached(ui.chinese()):null;
+        boolean hideMedia=shown.greetingMode()||shown.blackBackground(current);
+        usingWeather=false;setBackgroundColor(Color.BLACK);image.setVisibility(hideMedia?GONE:VISIBLE);
+        if(hideMedia){
+            message.show("");
+            if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}
+            stopMedia();
+            if(settings.greetingMode()){
+                information.observeGreeting(()->readyAfterDraw(operation),()->sync.failed(operation,
+                    ui.tr("作品加载失败，请重新下载","Artwork unavailable. Download it again.")));
+            }else readyAfterDraw(operation);
+            return;
+        }
         boolean weather="weather".equals(component)&&sky!=null&&weatherData!=null&&weatherData.usable(System.currentTimeMillis());
         if(followWeather&&!weather){
             String pack=ComponentRepository.get(ui).readyKey(WEATHER_STATIC);
             if(!pack.isEmpty()){
                 if(sky!=null){sky.active(false);sky.displayView().setVisibility(GONE);}
-                ++generation;pending=loaded="";video.stop();weatherReady=false;gpuFrameOperation=-1;
+                stopMedia();loaded="";weatherReady=false;gpuFrameOperation=-1;
                 staticWeather.update(pack,weatherData,System.currentTimeMillis(),current.weatherDayNight);
-                if(staticWeather.showing())readyAfterDraw(operation);
+                if(staticWeather.ready())readyAfterDraw(operation);
                 return;
             }
         }
         if(followWeather)staticWeather.stop();
         if(sky!=null){sky.displayView().setVisibility(weather?VISIBLE:GONE);sky.active(active&&weather);if(weather){sky.strength(0);sky.weatherMode(current.weatherQuality,false);sky.weather(WeatherWallpaperScene.key(weatherData),WeatherIllumination.at(System.currentTimeMillis(),weatherData.latitude,weatherData.longitude,current.weatherDayNight),weatherData.atmosphere);}}usingWeather=weather;if(!weather)weatherReady=false;if(weather){video.stop();if(gpuFrameOperation!=operation){gpuFrameOperation=operation;sky.afterFrame(()->{if(weatherReady)readyAfterDraw(operation);});}}
         else if(followWeather)sync.failed(operation,ui.tr("天气效果暂不可用，预览未同步","Weather preview unavailable"));
-        WallpaperCatalog.Entry entry=current.find(wanted);if(entry==null){sync.failed(operation,ui.tr("背景素材不可用","Background media unavailable"));return;}
-        String key=store.imageKey(wanted);if(key.equals(loaded)){play(entry);if(!entry.video()&&!usingWeather)readyAfterDraw(operation);return;}if(key.equals(pending))return;pending=key;video.stop();int request=++generation;
+        WallpaperCatalog.Entry entry=current.find(wanted);
+        if(entry==null){stopMedia();sync.failed(operation,ui.tr("背景素材不可用","Background media unavailable"));return;}
+        if(key.equals(pending))return;
+        if(key.equals(loaded)){
+            // Returning to the displayed item also supersedes any pending selection.
+            if(!pending.isEmpty())stopMedia();
+            play(entry);
+            if(!entry.video()&&!usingWeather)readyAfterDraw(operation);
+            return;
+        }
+        stopMedia();pending=key;int request=generation;
         worker.execute(()->{
+            if(request!=generation)return;
             Bitmap decoded=null;String failure="";
             try{decoded=WallpaperCatalog.DEFAULT.equals(entry.id)?WallpaperController.defaultThumbnail():WallpaperImages.decode(ui,store,entry,960,540);}catch(IOException|RuntimeException|OutOfMemoryError error){failure=entry.video()?"":"背景预览无法读取";DiagnosticLog.info("screensaver.preview.unavailable",entry.id);}
-            Bitmap ready=decoded;String notice=failure;main.post(()->{if(destroyed||request!=generation||!active){if(ready!=null)ready.recycle();return;}pending="";loaded=key;image.setImageBitmap(ready);message.show(notice);if(!notice.isEmpty())sync.failed(sync.request(),notice);play(entry);if(!entry.video()&&!usingWeather)readyAfterDraw(sync.request());});
+            Bitmap ready=decoded;String notice=failure;
+            main.post(()->{
+                if(destroyed||request!=generation||!active){if(ready!=null)ready.recycle();return;}
+                pending="";loaded=notice.isEmpty()?key:"";
+                image.setImageBitmap(ready);message.show(notice);
+                if(!notice.isEmpty()){sync.failed(sync.request(),notice);return;}
+                play(entry);
+                if(!entry.video()&&!usingWeather)readyAfterDraw(sync.request());
+            });
         });
     }
     private void play(WallpaperCatalog.Entry entry){if(!active||!entry.video()||usingWeather)return;long operation=sync.request();video.setSound(false);video.play(entry,new VideoWallpaperPlayer.Listener(){public void ready(){message.show("");readyAfterDraw(operation);capturePoster(entry);}public void failed(VideoWallpaperPlayer.Failure failure){video.stop();sync.failed(operation,failure.hint(ui.chinese()));message.show(failure.hint(ui.chinese()));}public void stopped(){}});if(video.ready())readyAfterDraw(operation);}
@@ -205,6 +244,6 @@ final class ScreensaverPreviewView extends FrameLayout {
         refreshQuote(System.currentTimeMillis(),true);
         load();
     }
-    void pause(){if(!active)return;staticWeather.pause();wall.clear();wallReady=false;information.active(false);active=false;movieWall.removeListener(movieWallChanged);DailyQuote.get(ui).forget(dailyQuoteChanged);updateFlipSound();ui.unregisterReceiver(timeChanges);weatherReady=false;sync.invalidate();gpuFrameOperation=-1;if(readyDraw!=null){readyDraw.run();readyDraw=null;}if(sky!=null)sky.afterFrame(null);++generation;pending="";main.removeCallbacks(tick);video.stop();if(sky!=null)sky.active(false);}
+    void pause(){if(!active)return;information.observeGreeting(null,null);staticWeather.pause();wall.clear();wallResolved=false;information.active(false);active=false;movieWall.removeListener(movieWallChanged);DailyQuote.get(ui).forget(dailyQuoteChanged);updateFlipSound();ui.unregisterReceiver(timeChanges);weatherReady=false;sync.invalidate();gpuFrameOperation=-1;if(readyDraw!=null){readyDraw.run();readyDraw=null;}if(sky!=null)sky.afterFrame(null);main.removeCallbacks(tick);stopMedia();if(sky!=null)sky.active(false);}
     void destroy(){pause();staticWeather.close();wall.destroy();destroyed=true;information.onLanded(null);if(flipSound!=null){flipSound.destroy();flipSound=null;}worker.shutdownNow();video.destroy();if(sky!=null)sky.destroy();image.setImageDrawable(null);}
 }

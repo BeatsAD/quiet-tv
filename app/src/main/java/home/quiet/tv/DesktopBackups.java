@@ -26,11 +26,7 @@ final class DesktopBackups {
     private final Context context;
     private final AtomicFile restoreJournal;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=createWorker();
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-desktop-backups"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private final ExecutorService worker=SerialWorker.create("quiet-desktop-backups",30);
     private final List<SharedPreferences> preferences=new ArrayList<>();
     private final java.util.concurrent.CopyOnWriteArrayList<Runnable> listeners=new java.util.concurrent.CopyOnWriteArrayList<>();
     private final AtomicLong changes=new AtomicLong();

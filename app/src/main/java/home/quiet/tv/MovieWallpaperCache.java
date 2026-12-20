@@ -62,8 +62,7 @@ final class MovieWallpaperCache {
         if(bytes!=movie.bytes)throw new IOException("Cinema cache image size changed");
         try{
             MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))!=-1)digest.update(buffer,0,count);
-            StringBuilder hash=new StringBuilder();for(byte value:digest.digest())hash.append(String.format(Locale.US,"%02x",value&255));
-            if(!movie.hash.equals(hash.toString()))throw new IOException("Cinema cache image checksum changed");
+            if(!movie.hash.equals(Hex.encode(digest.digest())))throw new IOException("Cinema cache image checksum changed");
         }catch(NoSuchAlgorithmException failure){throw new IOException(failure);}
     }
 }

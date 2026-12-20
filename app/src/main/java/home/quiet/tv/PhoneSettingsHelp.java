@@ -36,7 +36,7 @@ final class PhoneSettingsHelp {
         return new JSONObject().put("name",app.name).put("bytes",app.bytes);
     }
     private String releaseNotes()throws IOException{
-        try(InputStream input=context.getAssets().open("phone-settings/release-notes.txt");ByteArrayOutputStream output=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)output.write(buffer,0,n);return "QuietTV "+BuildConfig.VERSION_NAME+"  构建 "+BuildConfig.VERSION_CODE+"\n\n"+output.toString("UTF-8").trim();}
+        try(InputStream input=context.getAssets().open("phone-settings/release-notes.txt")){String notes=Charsets.readUtf8(input);return "QuietTV "+BuildConfig.VERSION_NAME+"  构建 "+BuildConfig.VERSION_CODE+"\n\n"+notes.trim();}
     }
     JSONObject diagnosticState()throws JSONException{
         return new JSONObject().put("format",DiagnosticSession.SCHEMA).put("bundle",true)
@@ -50,8 +50,7 @@ final class PhoneSettingsHelp {
             if(!InputSourceObservation.hasEvidence(context))throw new PhoneSettingsServer.Rejected("暂无信号源配对或测试记录");
         }
         String title=inputs?"信号源诊断包":"诊断日志";
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/diagnostics/"+kind,title,kind,active);
-        tasks.start(job,work->{
+        return tasks.begin(scope+"/diagnostics/"+kind,title,kind,active).submit(work->{
             work.check();
             work.stage("正在生成"+title,-1);
             String id=UUID.randomUUID().toString();
@@ -64,7 +63,6 @@ final class PhoneSettingsHelp {
             work.stage(title+"已生成",100);
             return new JSONObject().put("download","api/downloads/diagnostics/"+id).put("bytes",file.length());
         });
-        return tasks.receipt(job);
     }
     PhoneSettingsServer.Download download(String id)throws IOException{File file;synchronized(downloads){file=downloads.get(id);}if(file==null||!file.isFile())throw new PhoneSettingsServer.BadInput();return new PhoneSettingsServer.Download(new FileInputStream(file),file.length(),file.getName().startsWith("QuietTV-inputs-")?"QuietTV-inputs.zip":DiagnosticExports.FILE_NAME,DiagnosticExports.MIME);}
 }

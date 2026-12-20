@@ -116,8 +116,9 @@ final class ScreensaverClockView extends View {
                 label(canvas,NUMBERS[number],x*radius,y*radius,square?53:43,WHITE,regular,Paint.Align.CENTER);
             }
         }
-        float minuteAngle=AnalogClockView.minuteAngle(minute,second);
-        drawHand(canvas,AnalogClockView.hourAngle(hour,minute)+second/120f,square?104:98,26,square?12.4f:11.8f);
+        float minuteAngle=minute*6+second*.1f;
+        float hourAngle=(hour%12)*30+minute*.5f+second/120f;
+        drawHand(canvas,hourAngle,square?104:98,26,square?12.4f:11.8f);
         drawHand(canvas,minuteAngle,square?181:169,square?35:33,square?12.4f:10.4f);
         disk(canvas,0,0,11,WHITE);
         if(settings.secondsVisible()){

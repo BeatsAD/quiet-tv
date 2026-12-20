@@ -8,7 +8,13 @@ import android.view.*;
 final class SettingsFocusMotion {
     private SettingsFocusMotion(){}
     static boolean reduced(){return BuildConfig.LEGACY_19||Build.VERSION.SDK_INT>=26&&!Api26.enabled();}
-    static void attach(View root){root.getViewTreeObserver().addOnGlobalFocusChangeListener((before,after)->{update(before,false);update(after,true);});}
+    private static final ViewTreeObserver.OnGlobalFocusChangeListener FOCUS=(before,after)->{update(before,false);update(after,true);};
+    static void attach(View root){
+        // Re-showing the same sheet keeps its observer.
+        ViewTreeObserver observer=root.getViewTreeObserver();
+        observer.removeOnGlobalFocusChangeListener(FOCUS);
+        observer.addOnGlobalFocusChangeListener(FOCUS);
+    }
     static void update(View view,boolean focused){
         if(view==null)return;
         if(view.getBackground() instanceof DockBackdropDrawable){
@@ -26,7 +32,11 @@ final class SettingsFocusMotion {
         float scale=focused&&!reduced()?(view.getTag() instanceof String&&((String)view.getTag()).startsWith("management-tab-")?1.06f:1.02f):1;
         scale(view,scale*(view.isPressed()&&!reduced()?.985f:1),view.isPressed());
     }
-    static void row(ViewGroup row,boolean focused){for(int i=0;i<row.getChildCount();i++)scale(row.getChildAt(i),(focused&&!reduced()?1.02f:1)*(row.isPressed()&&!reduced()?.985f:1),row.isPressed());}
+    static void row(ViewGroup row,boolean focused){
+        boolean pressed=row.isPressed();
+        float target=(focused||pressed)&&!reduced()?(focused?1.02f:1)*(pressed?.985f:1):1;
+        for(int i=0;i<row.getChildCount();i++)scale(row.getChildAt(i),target,pressed);
+    }
     private static void scale(View view,float scale,boolean pressed){
         UiMotion.scale(view,scale,pressed?80:140);
     }

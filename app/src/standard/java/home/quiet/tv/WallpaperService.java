@@ -1,17 +1,12 @@
 package home.quiet.tv;
 
-import android.app.Service;
-import android.content.Intent;
 import android.net.Uri;
 import android.os.*;
 import android.view.Surface;
 import java.io.IOException;
 
 /** Bound-only Media3 process. Its main Looper can retire a blocked codec without stopping HOME. */
-public class WallpaperService extends Service {
-    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4,SWITCH=6;
-    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
-    static final long OPERATION_TIMEOUT_MS=2500;
+public class WallpaperService extends WallpaperServiceBase {
     static boolean localPlayback(int sdk,String manufacturer,String model,String device){
         // 1.3.2 rendered in HOME on this device; 1.3.3 fails before its first remote frame.
         // Keep the exception model/API scoped; the evidence does not isolate one firmware.
@@ -24,25 +19,12 @@ public class WallpaperService extends Service {
             if(error)DiagnosticLog.error(event,detail,null);else DiagnosticLog.info(event,detail);
         });
     }
-    private final Handler main=new Handler(Looper.getMainLooper());
-    private Handler worker;
-    private HandlerThread thread;
-    private Messenger endpoint;
-    private volatile Messenger reply;
-    private volatile int session;
     private volatile int switchId=1;
-    private boolean releasing,terminating,destroyed;
     // Only the codec Looper owns these fields.
     private WallpaperEngine player;
     private Surface output;
-    @android.annotation.SuppressLint("StaticFieldLeak") // DiagnosticSession retains the application context only, once per process.
-    private static DiagnosticSession diagnosticSession;
-    @Override public void onCreate(){
-        super.onCreate();if(diagnosticSession==null)diagnosticSession=new DiagnosticSession(this,false);thread=new HandlerThread("QuietTV-media3-codec");thread.start();worker=new Handler(thread.getLooper());
-        endpoint=new Messenger(new Handler(Looper.getMainLooper()){@Override public void handleMessage(Message message){receive(message);}});
-    }
-    @Override public IBinder onBind(Intent intent){return endpoint.getBinder();}
-    private void receive(Message message){
+    @Override protected String codecThreadName(){return "QuietTV-media3-codec";}
+    @Override protected void receive(Message message){
         if(terminating||destroyed||releasing)return;
         Bundle data=message.getData();data.setClassLoader(Surface.class.getClassLoader());
         if(message.what==OPEN){if(session!=0)return;session=message.arg1;reply=message.replyTo;}
@@ -102,23 +84,6 @@ public class WallpaperService extends Service {
         if(data==null)data=new Bundle();
         data.putInt("switchId",switchId);
         send(expected,what,reason,data);
-    }
-    private void diagnostic(boolean error,String event,String detail){diagnostic(session,error,event,detail);}
-    private void diagnostic(int expected,boolean error,String event,String detail){
-        Bundle data=new Bundle();data.putBoolean("error",error);data.putString("event",event);data.putString("detail",detail);send(expected,LOG,0,data);
-    }
-    private void send(int what,int reason,Bundle data){send(session,what,reason,data);}
-    private void send(int expected,int what,int reason,Bundle data){
-        if(expected!=session)return;
-        if(data==null)data=new Bundle();if(diagnosticSession!=null)data.putString("diagnosticOrigin",diagnosticSession.forwardedOrigin());
-        Messenger callback=reply;if(callback==null)return;
-        Message message=Message.obtain(null,what,expected,reason);if(data!=null)message.setData(data);
-        try{callback.send(message);}catch(RemoteException e){main.post(()->terminateProcess("client_died"));}
-    }
-    protected void terminateProcess(String reason){
-        if(terminating)return;terminating=true;
-        Bundle data=new Bundle();data.putString("phase",reason);send(NOTE,0,data);
-        android.os.Process.killProcess(android.os.Process.myPid());
     }
     @Override public void onDestroy(){
         destroyed=true;

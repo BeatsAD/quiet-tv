@@ -5,10 +5,7 @@ import android.graphics.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
-import java.util.Collections;
+import com.google.zxing.WriterException;
 
 /** A QR entry into the existing phone session, bound to one package. */
 final class AppRenameSheet {
@@ -43,7 +40,7 @@ final class AppRenameSheet {
         String message="connected".equals(state)?"手机已连接，请在手机保存":"waiting".equals(state)?"等待手机扫码":"starting".equals(state)?"正在生成二维码…":"error".equals(state)?session.failure():"连接已失效，请重新连接";
         status.setText(available?message+"\n配对码  "+session.pairingCode():message);
         String next=available?session.address()+"?appRename="+android.net.Uri.encode(pkg):"";if(next.equals(address))return;address=next;releaseQr();if(next.isEmpty())return;
-        try{BitMatrix matrix=new QRCodeWriter().encode(next,BarcodeFormat.QR_CODE,0,0,Collections.singletonMap(EncodeHintType.MARGIN,2));int size=matrix.getWidth()*8;int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x/8,y/8)?Color.BLACK:Color.WHITE;qr=Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);image.setImageBitmap(qr);}
+        try{qr=QrCodeView.encode(next);image.setImageBitmap(qr);}
         catch(WriterException error){status.setText("二维码生成失败，请重新连接");retry.setVisibility(View.VISIBLE);}
     }
     private void changed(){if(sheet==null||new AppNameStore(ui).alias(pkg).equals(alias))return;Runnable completed=saved;close();if(completed!=null)main.post(completed);}

@@ -51,7 +51,6 @@ final class WeatherData {
     boolean usable(long now){return age(now)<EXPIRE_MS;}
     boolean stale(long now){return age(now)>=STALE_MS;}
     String temperatureText(){return Math.round(temperature)+"°C";}
-    String providerName(){return WeatherClient.providerName(provider);}
     String desktopAttributionUrl(){
         if(!"qweather".equals(provider))return "";
         if(attributions==null||attributions.length()==0)return WeatherClient.website(provider);

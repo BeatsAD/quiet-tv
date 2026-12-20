@@ -79,7 +79,7 @@ public final class DeviceMaintenanceReceiver extends BroadcastReceiver {
             .put("pending",proxy.setupPending()).put("pausePending",guard.preferences.getBoolean("proxyPausePending",false)));
         return value;
     }
-    private static final java.util.concurrent.ExecutorService inputWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService inputWorker=SerialWorker.daemon("quiet-device-maint",30);
     private static final class Reply {
         int code=Activity.RESULT_CANCELED;String data;
     }

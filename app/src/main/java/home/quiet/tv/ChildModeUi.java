@@ -15,7 +15,6 @@ final class ChildModeUi {
     TextView text(String value,float size,float height,int color){
         TextView text=new TextView(ui);text.setText(value);text.setTextColor(color);text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,font(size));text.setTypeface(Typeface.DEFAULT);text.setIncludeFontPadding(false);text.setGravity(Gravity.CENTER_VERTICAL);text.setLayoutParams(new LinearLayout.LayoutParams(-1,p(height)));return text;
     }
-    GradientDrawable shape(int color,int border,float radius,float stroke){GradientDrawable d=new SurfaceDrawable(ui.unit);d.setColor(color);d.setCornerRadius(p(radius));d.setStroke(Math.max(1,p(stroke)),border);return d;}
     Drawable focus(int color,int border,float radius,boolean primary){
         return new SettingsFocusDrawable(ui.unit,radius/2,primary?UiPalette.SELECTED:color,false,primary?UiPalette.EDGE:border);
     }
@@ -32,7 +31,6 @@ final class ChildModeUi {
     Button button(String label,Runnable click,boolean primary){
         Button b=ui.button(label,click);b.setSingleLine(true);b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,font(21.12f));b.setTypeface(Typeface.DEFAULT);b.setTextColor(SettingsFocusDrawable.textColors(ManagementUi.TEXT));b.setPadding(p(26.88f),0,p(26.88f),0);b.setBackgroundDrawable(focus(primary?UiPalette.TEXT:0x06ffffff,primary?UiPalette.TEXT:0x25ffffff,30,primary));return b;
     }
-    void place(FrameLayout parent,View view,float x,float y,float w,float h){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(p(w),p(h));lp.leftMargin=p(x);lp.topMargin=p(y);parent.addView(view,lp);}
     void gap(LinearLayout parent,float height){parent.addView(new View(ui),new LinearLayout.LayoutParams(1,p(height)));}
     EditText number(String value,String hint,int digits){
         EditText input=ui.input(value,hint);input.setId(androidx.core.view.ViewCompat.generateViewId());input.setContentDescription(hint);

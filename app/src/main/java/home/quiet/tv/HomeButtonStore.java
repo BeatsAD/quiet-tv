@@ -56,7 +56,7 @@ final class HomeButtonStore {
             if(!legacy)ids.addAll(DEFAULT);
             else{boolean master=flag(values,"show-buttons",true);if(flag(values,"show-input",master))ids.add("source");if(flag(values,"show-network",master))ids.add("network");if(flag(values,"show-settings",master))ids.add("systemSettings");}
         }
-        validate(ids);ids.remove("settings");ids.remove("control");return new Snapshot(ids,revision);
+        validateStored(ids);ids.remove("settings");ids.remove("control");return new Snapshot(ids,revision);
     }
     private static boolean flag(Map<String,?> values,String key,boolean fallback)throws IOException {Object value=values.get(key);if(value==null)return fallback;if(!(value instanceof Boolean))throw new IOException("首页按钮配置无效，原配置已保留");return (Boolean)value;}
     Snapshot save(long expected,List<String> ids)throws IOException {synchronized(LOCK){
@@ -76,6 +76,11 @@ final class HomeButtonStore {
         cachedRaw=preferences.getString("home-buttons",null);cachedRevision=revision;cachedSnapshot=savedSnapshot;
         return savedSnapshot;
     }}
+    static void validateStored(List<String> ids)throws IOException {
+        if(ids.size()>3)throw new IOException("首页按钮最多三个且不能重复");
+        ids.remove(QuickControlStore.LEGACY_MEMO);
+        validate(ids);
+    }
     static void validate(List<String> ids)throws IOException {if(!ShortcutFolder.validSelection(ids,ALL,3))throw new IOException("首页按钮最多三个且不能重复");}
     static String title(String id,boolean chinese){if("settings".equals(id))return chinese?"桌面设置":"Desktop settings";if("control".equals(id))return chinese?"快捷控制":"Quick controls";if("systemSettings".equals(id))return chinese?"系统设置":"System settings";return QuickControlStore.title(id,chinese);}
     static String title(Context context,String id,boolean chinese){return ShortcutFolder.bound(id)?ShortcutFolder.title(context,id,chinese):title(id,chinese);}

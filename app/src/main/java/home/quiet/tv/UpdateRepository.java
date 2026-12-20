@@ -17,18 +17,13 @@ final class UpdateRepository {
     private final Context context;
     private final SharedPreferences prefs;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=createWorker();
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-update"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
-    private final Set<Listener> listeners=new HashSet<>();
+    private final ExecutorService worker=SerialWorker.create("quiet-update",30);
+    private final Set<Listener> listeners=new CopyOnWriteArraySet<>();
     private final File cache,directory;
     private UpdateTransfer checkTransfer,downloadTransfer;
     private boolean backgroundCheck;
     private UpdateManifest manifest;
     private byte[] key;
-    private javax.net.ssl.SSLSocketFactory legacyTls;
     private volatile int checkGeneration,downloadGeneration;
     private volatile int installSession=-1;
     private UpdateManifest.Artifact installTarget;
@@ -75,7 +70,7 @@ final class UpdateRepository {
     private void notifyChanged(){
         String observation=snapshot().diagnostics();
         if(!observation.equals(lastState)){lastState=observation;DiagnosticLog.info("update.state",observation);}
-        for(Listener listener:new ArrayList<>(listeners))listener.changed();
+        for(Listener listener:listeners)listener.changed();
     }
     boolean automaticUpdate(){return prefs.getBoolean("automaticUpdate",true);}
     void automaticUpdate(boolean enabled){
@@ -434,7 +429,7 @@ final class UpdateRepository {
     private String installDetail(UpdateManifest.Artifact target){return "version="+target.version()+" build="+target.code+" api="+Build.VERSION.SDK_INT+" route="+installRoute;}
     private UpdateTransfer newTransfer(){return new UpdateTransfer(url->{
         HttpsURLConnection request=(HttpsURLConnection)url.openConnection();
-        if(Build.VERSION.SDK_INT<=25){if(legacyTls==null)legacyTls=UpdateTls.create(context);request.setSSLSocketFactory(legacyTls);}
+        if(Build.VERSION.SDK_INT<=25)request.setSSLSocketFactory(UpdateTls.create(context));
         return request;
     },"legacy14".equals(BuildConfig.UPDATE_COMPATIBILITY),BuildConfig.INDEPENDENT_BUILD);}
     private static byte[] read(InputStream input,int limit)throws IOException{try(InputStream in=input;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(out.size()+n>limit)throw new IOException("Update cache too large");out.write(buffer,0,n);}return out.toByteArray();}}

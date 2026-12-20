@@ -8,28 +8,21 @@ import java.io.*;
 import java.util.concurrent.*;
 
 /** Help destinations replace one dialog body and retain the production update and recovery policies. */
-final class HelpToolsSheet {
-    private final AppManagementActivity ui;
-    private final Runnable returned;
+final class HelpToolsSheet extends ToolSheet<AppManagementActivity> {
     private final DiagnosticExportUi diagnostics;
     private final UpdatePanel updates;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-help-tools-sheet",30);
     private final UpdateRepository.Listener changed=this::updatesChanged;
-    private ManagementUi.Sheet sheet;
-    private Button close;
-    private View origin;
-    private String entry="",focus="";
+    private String entry="";
     private int aboutTab;
-    private boolean active=true,destroyed;
+    private boolean active=true;
     private Bitmap image;
     private AboutSheetContent about;
     private boolean openAboutLicense;
     private Bundle childState;
-    HelpToolsSheet(AppManagementActivity ui,Runnable returned){this.ui=ui;this.returned=returned;diagnostics=new DiagnosticExportUi(ui);updates=new UpdatePanel(ui);UpdateRepository.get(ui).add(changed);}
+    HelpToolsSheet(AppManagementActivity ui,Runnable returned){super(ui,returned,"");diagnostics=new DiagnosticExportUi(ui);updates=new UpdatePanel(ui);UpdateRepository.get(ui).add(changed);}
     private void updatesChanged(){if(open()&&entry.equals("update")&&active)updates.changed();}
     String entry(){return entry;}
-    private boolean open(){return sheet!=null&&!destroyed;}
-    private void identify(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});}
     void show(String kind){
         if(open())return;
         entry=kind;focus=kind.equals("logs")?"diagnostic-retry":"";
@@ -45,24 +38,18 @@ final class HelpToolsSheet {
     void installFromPhone(String hash){
         if(open()&&!entry.equals("update")){
             leave();
-            sheet.dialog.setOnDismissListener(null);
-            sheet.dialog.dismiss();
-            sheet=null;
+            detachSheet();
         }
         show("update");
         updates.installFromPhone(hash);
     }
     private void create(){
-        origin=ui.getCurrentFocus();
-        sheet=ui.new Sheet("");
-        close=sheet.settingsLayout("关闭",this::back);
+        ManagementUi.Sheet own=beginSheet("",this::back);
         if(entry.equals("about"))sheet.fixedSize(808,480);
         else if(entry.equals("community"))sheet.contentSize(560,280);
         else sheet.contentSize(450,460);
         identify(close,"sheet-close");
-        ManagementUi.Sheet own=sheet;
         BackNavigation.install(sheet.dialog,this::back);
-        sheet.dialog.setOnDismissListener(d->finishSheet(own));
         if(entry.equals("about")){
             sheet.box.setTag("about-dialog");
             sheet.settingsActions(false);
@@ -76,22 +63,15 @@ final class HelpToolsSheet {
         if(about!=null&&openAboutLicense)about.showLicense();
         else if(!entry.equals("update"))restoreFocus();
     }
-    private void finishSheet(ManagementUi.Sheet own){
-        if(sheet!=own)return;
-        leave();sheet=null;
-        if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();
-        returned.run();
-    }
     private void returnFromUpdate(){
         if(!open())return;
         if(sheet.dialog.isShowing())sheet.dialog.dismiss();else finishSheet(sheet);
     }
-    private void leave(){
+    @Override void leave(){
         if(about!=null){about.detach();about=null;}
         diagnostics.hide();updates.detach();
         if(image!=null){image.recycle();image=null;}
     }
-    private void restoreFocus(){if(!open())return;String key=focus;sheet.body.post(()->{if(!open())return;View target=sheet.box.findViewWithTag(key);if(target==null||!target.isShown()||!target.isEnabled())target=close;target.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();target.getDrawingRect(rect);target.requestRectangleOnScreen(rect,false);});}
     private void render(){
         String key=focus;
         sheet.settingsActions(false);
@@ -222,5 +202,5 @@ final class HelpToolsSheet {
         }
         create();
     }
-    void destroy(){destroyed=true;UpdateRepository.get(ui).remove(changed);leave();diagnostics.destroy();worker.shutdownNow();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}
+    void destroy(){destroyed=true;UpdateRepository.get(ui).remove(changed);leave();diagnostics.destroy();worker.shutdownNow();detachSheet();}
 }

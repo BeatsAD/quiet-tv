@@ -36,7 +36,6 @@ final class WeatherStore {
     }
     boolean enabled(){return preferences.getBoolean("enabled",true);}
     void enabled(boolean value){synchronized(DesktopSettingsStore.MUTATIONS){preferences.edit().putBoolean("enabled",value).apply();}}
-    void savePhoneEnabled(boolean value)throws java.io.IOException{synchronized(DesktopSettingsStore.MUTATIONS){boolean present=preferences.contains("enabled"),old=enabled();if(!preferences.edit().putBoolean("enabled",value).commit()){SharedPreferences.Editor rollback=preferences.edit();if(present)rollback.putBoolean("enabled",old);else rollback.remove("enabled");rollback.commit();throw new java.io.IOException("天气设置保存未确认");}}}
     void savePhoneSetting(String field,Object value)throws java.io.IOException{synchronized(DesktopSettingsStore.MUTATIONS){
         SharedPreferences.Editor editor=preferences.edit();
         try{switch(field){

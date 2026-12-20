@@ -39,36 +39,58 @@ final class HomeAppCatalog {
         }
         return result;
     }
-    private static volatile JSONObject cachedLauncherConfig;
-    private static JSONObject launcherConfig(Context context){
-        JSONObject current=cachedLauncherConfig;
-        if(current!=null)return current;
-        synchronized(HomeAppCatalog.class){
-            if(cachedLauncherConfig!=null)return cachedLauncherConfig;
-            try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-                byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);
-                cachedLauncherConfig=new JSONObject(out.toString("UTF-8"));
-                return cachedLauncherConfig;
-            }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+    /** Read once per installed APK. No activity references or mutable user settings. */
+    static final class Defaults {
+        final boolean chinese,fixedGreeting;
+        final Set<String> hidden;
+        private final JSONObject config;
+        Defaults(JSONObject config){
+            this.config=config;
+            chinese=!"en".equals(config.optString("language","zh"));
+            fixedGreeting="home".equals(config.optString("greeting"));
+            Set<String> excluded=new HashSet<>();
+            JSONArray values=config.optJSONArray("hidden");
+            if(values!=null)for(int i=0;i<values.length();i++)excluded.add(values.optString(i));
+            hidden=Collections.unmodifiableSet(excluded);
+        }
+        List<String> dock()throws JSONException{
+            JSONArray values=config.getJSONArray("dock");
+            List<String> preferred=new ArrayList<>();
+            for(int i=0;i<values.length();i++)preferred.add(values.getString(i));
+            return preferred;
         }
     }
+    private static Defaults bundled;
+    static synchronized Defaults defaults(Context context){
+        if(bundled==null)try(InputStream input=context.getAssets().open("launcher.json")){
+            bundled=new Defaults(new JSONObject(Charsets.readUtf8(input)));
+        }catch(IOException|JSONException e){throw new IllegalStateException("Invalid bundled launcher configuration",e);}
+        return bundled;
+    }
     ArrayList<Entry> load(List<String> pinned,boolean hiddenApps){
-        JSONObject config=launcherConfig(context);
-        HashSet<String> hidden=new HashSet<>();JSONArray values=config.optJSONArray("hidden");
-        if(values!=null)for(int i=0;i<values.length();i++)hidden.add(values.optString(i));
-        PackageManager pm=context.getPackageManager();LinkedHashMap<String,ResolveInfo> choices=launchable();
+        return load(pinned,hiddenApps,null);
+    }
+    ArrayList<Entry> load(List<String> pinned,boolean hiddenApps,LinkedHashMap<String,ResolveInfo> preloadedLaunchable){
+        Defaults config=defaults(context);
+        PackageManager pm=context.getPackageManager();
+        LinkedHashMap<String,ResolveInfo> choices=preloadedLaunchable!=null?new LinkedHashMap<>(preloadedLaunchable):launchable();
         Set<String> childHidden=new ChildModeStore(context).hiddenPackages(choices.keySet()),ordinaryHidden=new HomeVisibilityStore(context).hiddenPackages();
-        for(Iterator<String> ids=choices.keySet().iterator();ids.hasNext();){String id=ids.next();if(childHidden.contains(id) || ordinaryHidden.contains(id)!=hiddenApps || !hiddenApps&&hidden.contains(id)&&!pinned.contains(id))ids.remove();}
-        ArrayList<Entry> result=new ArrayList<>();
+        for(Iterator<String> ids=choices.keySet().iterator();ids.hasNext();){String id=ids.next();if(childHidden.contains(id) || ordinaryHidden.contains(id)!=hiddenApps || !hiddenApps&&config.hidden.contains(id)&&!pinned.contains(id))ids.remove();}
+        ArrayList<Entry> result=new ArrayList<>(choices.size()+1);
         AppNameStore names=new AppNameStore(context);
         for(Map.Entry<String,ResolveInfo> choice:choices.entrySet())result.add(new Entry(choice.getKey(),names.display(choice.getKey(),choice.getValue().loadLabel(pm).toString()),choice.getValue()));
-        Collator collator=Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
-        Collections.sort(result,(a,b)->{int compared=collator.compare(a.label,b.label);return compared!=0?compared:a.id.compareTo(b.id);});
-        boolean chinese=!"en".equals(config.optString("language","zh"));
+        sortEntriesByLabel(result);
         if(!hiddenApps){
-            if(new DesktopSettingsStore(context).showWatchTv())result.add(0,new Entry(WATCH_TV,chinese?"看电视":"Watch TV",null));
+            if(new DesktopSettingsStore(context).showWatchTv())result.add(0,new Entry(WATCH_TV,config.chinese?"看电视":"Watch TV",null));
         }
         return result;
+    }
+    static void sortEntriesByLabel(List<Entry> entries){
+        if(entries.size()<2)return;
+        Collator collator=Collator.getInstance(Locale.SIMPLIFIED_CHINESE);
+        final Map<Entry,java.text.CollationKey> keys=new IdentityHashMap<>(entries.size());
+        for(Entry entry:entries)keys.put(entry,collator.getCollationKey(entry.label));
+        Collections.sort(entries,(a,b)->{int compared=keys.get(a).compareTo(keys.get(b));return compared!=0?compared:a.id.compareTo(b.id);});
     }
     /** Replace the retired management entry once and retain the first saved position. */
     static ArrayList<String> unifiedSettingsEntries(List<String> entries){
@@ -88,8 +110,9 @@ final class HomeAppCatalog {
             Intent query=new Intent(Intent.ACTION_MAIN).addCategory(category);if(pkg!=null)query.setPackage(pkg);
             for(ResolveInfo info:pm.queryIntentActivities(query,0)){
                 boolean vendor="android.intent.category.APPSTORE_LAUNCHER".equals(category);
-                if(usable(pm,info.activityInfo,vendor) && !result.containsKey(info.activityInfo.packageName))result.put(info.activityInfo.packageName,info);
+                if(info.activityInfo!=null && !result.containsKey(info.activityInfo.packageName) && usable(pm,info.activityInfo,vendor))result.put(info.activityInfo.packageName,info);
             }
+            if(pkg!=null&&result.containsKey(pkg))return result;
         }
         // Firmware entries reported by Aerial; each must be an installed, callable system activity.
         String[] components={"com.xiaomi.mitv.mediaexplorer/com.xiaomi.mitv.mediaexplorer.NewScraperMainEntryActivity",
@@ -116,7 +139,7 @@ final class HomeAppCatalog {
     static ArrayList<String> pinnedIds(List<Entry> entries,List<String> pinned){
         HashSet<String> available=new HashSet<>();for(Entry entry:entries)available.add(entry.id);
         ArrayList<String> result=new ArrayList<>();
-        for(String id:pinned)if(available.contains(id)&&!result.contains(id))result.add(id);
+        for(String id:pinned)if(available.remove(id))result.add(id);
         return result;
     }
     static ArrayList<String> gridIds(List<Entry> entries){

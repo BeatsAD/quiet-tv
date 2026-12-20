@@ -58,7 +58,7 @@ final class HomePreviewCache implements ComponentCallbacks2 {
                 new ChildModeStore(context).revision(),AppCoverStore.get(context).revision(),packages,settings.showHomeApps(),
                 new HomeVisibilityStore(context).signature()+new AppNameStore(context).signature()+new BootAppStore(context).watchRevision()+":"+settings.appListSignature()+":"+new AppFolderStore(context).signature());
             android.util.DisplayMetrics screen=context.getResources().getDisplayMetrics();
-            return new Key(apps,wallpaper,screen.widthPixels+":"+screen.heightPixels+":"+screen.densityDpi+":"+chinese);
+            return new Key(apps,wallpaper,screen.widthPixels+":"+screen.heightPixels+":"+screen.densityDpi+":"+chinese+":"+settings.appearance(DesktopSettingsStore.SECOND_COLUMNS));
         }
         boolean sameApps(Key other){return apps.equals(other.apps)&&configuration.equals(other.configuration)&&previewContext.equals(other.previewContext);}
         boolean sameWallpaper(Key other){return wallpaper.equals(other.wallpaper)&&configuration.equals(other.configuration);}

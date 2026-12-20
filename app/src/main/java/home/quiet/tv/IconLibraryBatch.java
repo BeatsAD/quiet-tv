@@ -11,7 +11,8 @@ final class IconLibraryBatch {
     interface Control {void check()throws IOException;void progress(int done,int total);void committing()throws IOException;IconLibraryTransfer.Request request();}
     static final class Row {
         final String pkg,label,key,status,id,reason,originalKey;final List<String> candidates;final boolean custom,automatic;
-        Row(String pkg,String label,String key,String status,String id,String reason,List<String> candidates,boolean custom,boolean automatic,String originalKey){this.originalKey=originalKey;this.pkg=pkg;this.label=label;this.key=key;this.status=status;this.id=id;this.reason=reason;this.candidates=candidates;this.custom=custom;this.automatic=automatic;}
+        final ResolveInfo launcher;
+        Row(ResolveInfo launcher,String label,String key,String status,String id,String reason,List<String> candidates,boolean custom,boolean automatic,String originalKey){this.originalKey=originalKey;this.launcher=launcher;this.pkg=launcher.activityInfo.packageName;this.label=label;this.key=key;this.status=status;this.id=id;this.reason=reason;this.candidates=candidates;this.custom=custom;this.automatic=automatic;}
         JSONObject json()throws JSONException{return new JSONObject().put("package",pkg).put("name",label).put("coverKey",key).put("status",status).put("id",id).put("reason",reason).put("candidates",new JSONArray(candidates)).put("custom",custom).put("automatic",automatic);}
     }
     static final class Plan {
@@ -31,13 +32,14 @@ final class IconLibraryBatch {
         // Batch replacements follow Home, independently of the library's shape filter.
         shape=new DesktopSettingsStore(context).iconShape();if(!IconLibraryCatalog.contains(IconLibraryCatalog.forms(shape),form))form="icon";
         IconLibraryCatalog catalog=IconLibraryCatalog.read(artwork);IconLibraryMatcher matcher=IconLibraryMatcher.read(artwork,catalog);AppCoverStore store=AppCoverStore.get(context);List<Row> rows=new ArrayList<>();
+        AppNameStore names=new AppNameStore(context);
         for(Map.Entry<String,ResolveInfo> app:new HomeAppCatalog(context).launchable().entrySet()){
             String pkg=app.getKey();if(AppCoverPolicy.ownReadOnly(context,pkg)||!app.getValue().activityInfo.applicationInfo.enabled||!AppAvailability.installed(context.getPackageManager(),app.getValue().activityInfo.applicationInfo))continue;
             String name=app.getValue().loadLabel(context.getPackageManager()).toString(),key;JSONObject current;boolean custom,present;
             synchronized(store){key=store.key(pkg);current=store.entry(pkg);present=store.custom(pkg);custom=present&&!LibraryCover.generated(current);}
             IconLibraryMatcher.Match match=matcher.match(pkg,name,custom&&LibraryCover.library(current)?current.optString("theme"):"");String id=match.ids.size()==1?match.ids.get(0):"";
             IconLibraryCatalog.Item chosen=null;List<String> candidates=new ArrayList<>();for(String candidate:match.ids)for(IconLibraryCatalog.Item item:catalog.items)if(item.id.equals(candidate)&&item.style.equals(style)&&item.supports(shape,form)){candidates.add(item.id);if(item.id.equals(id))chosen=item;}
-            String label=new AppNameStore(context).display(pkg,name),reason=match.reason,originalKey="";boolean automatic=match.automatic;
+            String label=names.display(pkg,name),reason=match.reason,originalKey="";boolean automatic=match.automatic;
             String state=!match.automatic?"pending":custom?"custom":"ready";
             try{
                 if(candidates.isEmpty()){
@@ -45,9 +47,10 @@ final class IconLibraryBatch {
                     if(!custom){originalKey=IconLibraryFrame.sourceKey(context,pkg,label);candidates.add(id);if(present&&LibraryCover.same(current,LibraryCover.frameMetadata(style,shape,form,originalKey)))state="current";}
                 }else if(present&&chosen!=null&&LibraryCover.same(current,LibraryCover.metadata(chosen,shape,form,catalog.revision)))state="current";
             }catch(JSONException invalid){throw new IOException(invalid);}
-            rows.add(new Row(pkg,label,key,state,id,reason,candidates,custom,automatic,originalKey));
+            rows.add(new Row(app.getValue(),label,key,state,id,reason,candidates,custom,automatic,originalKey));
         }
-        Collections.sort(rows,(a,b)->{int n=java.text.Collator.getInstance().compare(a.label,b.label);return n==0?a.pkg.compareTo(b.pkg):n;});return new Plan(style,shape,form,catalog,matcher.revision,rows);
+        java.text.Collator collator=java.text.Collator.getInstance();
+        Collections.sort(rows,(a,b)->{int n=collator.compare(a.label,b.label);return n==0?a.pkg.compareTo(b.pkg):n;});return new Plan(style,shape,form,catalog,matcher.revision,rows);
     }
     private static void requireCurrent(Context context,Context artwork,Plan plan)throws IOException{
         if(!plan.shape.equals(new DesktopSettingsStore(context).iconShape()))throw new IOException("桌面图标形状已变化，请重新匹配");

@@ -6,7 +6,6 @@ import java.util.zip.*;
 /** Fixed export files only; no device files, media, databases or arbitrary cache paths. */
 final class DiagnosticBundle {
     static final long MAX_BYTES=16L*1024*1024;
-    static File create(File text,File structured)throws IOException{return create(text,structured,new File(text.getParentFile(),"diagnostic-export.zip"));}
     static File create(File text,File structured,File result)throws IOException{
         long total=0;
         try(ZipOutputStream output=new ZipOutputStream(new FileOutputStream(result))){

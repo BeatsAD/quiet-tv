@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PhoneClient, Value } from './api';
-import { EmptyState, Group, Icon, Row, Switch } from './widgets';
+import { EmptyState, Group, Icon, SwitchRow } from './widgets';
 import './DiagnosticExport.css';
 
 type Kind = 'export' | 'exportInputs';
@@ -53,7 +53,7 @@ export function DiagnosticExport({page,...props}:Props&{page:'diagnostics'|'diag
     <Download {...props} kind="exportInputs" disabled={state?.inputEvidence!==true||state.inputRecording===true}/>
   </div>;
   return <div className="diagnostic-export">
-    <Group><Row title="记录诊断日志"><Switch title="记录诊断日志" checked={enabled} disabled={blocked||typeof state?.recording!=='boolean'} onChange={()=>void run('diagnostics','recording',!enabled)}/></Row></Group>
+    <Group><SwitchRow title="记录诊断日志" checked={enabled} disabled={blocked||typeof state?.recording!=='boolean'} onChange={()=>void run('diagnostics','recording',!enabled)}/></Group>
     <Download {...props} kind="export"/>
   </div>;
 }

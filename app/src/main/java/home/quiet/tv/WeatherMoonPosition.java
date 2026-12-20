@@ -70,23 +70,7 @@ final class WeatherMoonPosition {
     private static double sin(double d){return Math.sin(Math.toRadians(d));}
     private static double cos(double d){return Math.cos(Math.toRadians(d));}
     private static double wrap(double d){return (d%360+360)%360;}
-    double horizon(){return altitude+34d/60+semidiameter;}
     double apparentAltitude(){double a=Math.max(-1,altitude);double refraction=1.02/(60*Math.tan(Math.toRadians(a+10.3/(a+5.11))));return altitude+refraction;}
-
-    /** Events in the caller's explicit 24 hour UTC window; no assumed device timezone.
-     * Missing events stay MIN_VALUE, including circumpolar days and one-event days. */
-    static long[] riseSet(long start,double latitude,double longitude){
-        long rise=Long.MIN_VALUE,set=Long.MIN_VALUE,t=start;double before=at(t,latitude,longitude).horizon();
-        for(long next=start+300000;next<=start+86400000L;next+=300000){
-            double after=at(next,latitude,longitude).horizon();
-            if((before<0)!=(after<0)){
-                long lo=t,hi=next;while(hi-lo>1000){long mid=lo+(hi-lo)/2;if((at(mid,latitude,longitude).horizon()<0)==(before<0))lo=mid;else hi=mid;}
-                long crossing=lo+(hi-lo)/2;if(crossing<start+86400000L){if(before<0)rise=crossing;else set=crossing;}
-            }
-            t=next;before=after;
-        }
-        return new long[]{rise,set};
-    }
 
     /** Two minute endpoints, linearly interpolated in a local unit-vector space.
      * Ephemeris/allocations run once per minute, never once per rendered frame. */

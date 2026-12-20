@@ -17,7 +17,7 @@ final class IconUploadSession {
     private final Runnable updated;
     private final ManagementUi.Sheet underlay;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-icon-upload-session",30);
     private ManagementUi.Sheet sheet;
     private volatile WallpaperUploadServer server;
     private boolean cancelled,completed;

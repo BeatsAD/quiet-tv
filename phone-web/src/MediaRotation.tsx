@@ -16,13 +16,18 @@ type Props={
 
 export function MediaRotation({client,items,saved,saver,initial,disabled,actionsHost,apply}:Props){
   const [filter,setFilter]=useState<string>(saver?'all':initial);
-  const [ids,setIds]=useState(()=>saved.filter(id=>items.some(item=>item.id===id)));
+  const ranks=new Map(items.map(item=>[item.id,0]));
+  const [ids,setIds]=useState(()=>saved.filter(id=>ranks.has(id)));
   const types=saver?['all','image','video']:['image','video'];
   const visible=items.filter(item=>filter==='all'||(item.video||item.kind==='video'?'video':'image')===filter);
-  const selected=ids.filter(id=>items.some(item=>item.id===id));
-  const all=visible.length>0&&visible.every(item=>selected.includes(item.id));
-  const toggleAll=()=>setIds(all?selected.filter(id=>!visible.some(item=>item.id===id))
-    :[...selected,...visible.map(item=>item.id).filter(id=>!selected.includes(id))]);
+  const selected=ids.filter(id=>ranks.has(id));
+  selected.forEach((id,i)=>{if(!ranks.get(id))ranks.set(id,i+1);});
+  const all=visible.length>0&&visible.every(item=>ranks.get(item.id));
+  function toggleAll(){
+    if(!all)return setIds([...selected,...visible.filter(item=>!ranks.get(item.id)).map(item=>item.id)]);
+    const removed=new Set(visible.map(item=>item.id));
+    setIds(selected.filter(id=>!removed.has(id)));
+  }
   const count=selected.length;
   return <>
     <div className="media-tabs rotation-tools">
@@ -33,7 +38,7 @@ export function MediaRotation({client,items,saved,saver,initial,disabled,actions
       <button type="button" className="text-action" disabled={!visible.length||disabled} onClick={toggleAll}>{all?'取消全选':'全选'}</button>
     </div>
     <div className="rotation-grid">{visible.map(item=>{
-      const order=selected.indexOf(item.id)+1;
+      const order=ranks.get(item.id)!;
       const seconds=Math.floor(item.durationMs/1000);
       return <button key={item.id} type="button" disabled={disabled} aria-pressed={order>0}
         onClick={()=>setIds(order?selected.filter(id=>id!==item.id):[...selected,item.id])}>

@@ -9,63 +9,56 @@ import java.io.*;
 import java.util.*;
 
 /** Single source tool over the existing discovery, dispatch, confirmation and recovery engine. */
-final class SourceToolsSheet {
+final class SourceToolsSheet extends ToolSheet<ManagementUi> {
     private static final String SEARCH_RETRY="source-search-retry";
     private static final String CANDIDATE_TAG="source-candidate-";
-    private static final int SOURCE_COLUMNS=3;
     private interface Write {void run()throws Exception;}
-    private final ManagementUi ui;
-    private final Runnable closed;
     private final SourcePairing pairing;
     private final BootAppStore boot;
+    private final StartupDestinationPanel startupPanel;
     private final DesktopSettingsStore desktop;
     private final DiagnosticExportUi diagnostics;
     private final InputEntryTask inputWork=new InputEntryTask();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private ManagementUi.Sheet sheet;
-    private View origin;
-    private Button close;
     private TextView progress;
     private JSONObject snapshot=new JSONObject();
-    private String screen="home",focus="source-target",error="",candidateId="",groupKey="",request="",port="",lastKey="",expectedTarget="",expectedStartup="",pendingWrite="",dismissedPending="",searchParent="home",logsParent="diagnostics";
+    private String screen="home",error="",candidateId="",groupKey="",request="",port="",lastKey="",expectedTarget="",expectedStartup="",pendingWrite="",dismissedPending="",searchParent="home",logsParent="diagnostics";
     private String defaultSearchId="",resultParent="test";
-    private boolean active,destroyed,busy,raw,defaults,enableAfterTest,calibratingSaved,focusFirstSearchResult,diagnosticTest;
+    private boolean active,busy,raw,defaults,enableAfterTest,calibratingSaved,focusFirstSearchResult,diagnosticTest;
     private final Runnable poll=new Runnable(){public void run(){if(!open()||!active)return;refresh();main.postDelayed(this,400);}};
-    SourceToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;pairing=SourcePairing.get(ui);boot=new BootAppStore(ui);desktop=new DesktopSettingsStore(ui);diagnostics=new DiagnosticExportUi(ui);}
-    private boolean open(){return !destroyed&&sheet!=null;}
-    private int p(float value){return ui.px(value*.75f);}
-    private TextView text(String value,float size,float line,int color){TextView view=ui.label(value,12);QuickControlPreviewView.type(view,size,line,ui.unit,color);return view;}
+    SourceToolsSheet(ManagementUi ui,Runnable closed){super(ui,closed,"source-target");pairing=SourcePairing.get(ui);boot=new BootAppStore(ui);startupPanel=new StartupDestinationPanel(boot);desktop=new DesktopSettingsStore(ui);diagnostics=new DiagnosticExportUi(ui);}
     private void block(View view,float top,float bottom){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);int previous=sheet.body.getChildCount()==0?0:((LinearLayout.LayoutParams)sheet.body.getChildAt(sheet.body.getChildCount()-1).getLayoutParams()).bottomMargin;lp.topMargin=Math.max(0,p(top)-previous);lp.bottomMargin=p(bottom);sheet.body.addView(view,lp);}
     private void copy(String value,boolean muted){block(text(value,muted?14.464f:17.28f,muted?23.8656f:29.376f,UiPalette.SECONDARY),muted?10.24f:17.28f,muted?19.2f:17.28f);}
     private void heading(String value){TextView view=text(value,17.28f,25.92f,UiPalette.SECONDARY);QuickControlPreviewView.weight(view,500);block(view,0,10.24f);}
-    private void identify(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});}
-    private Button button(String title,String tag,Runnable action,boolean primary){Button view=ui.button(title,()->{if(!busy)action.run();});identify(view,tag);view.setEnabled(!busy);view.setAlpha(1f);view.setTextColor(SettingsFocusDrawable.textColors(primary&&!(ui instanceof AppManagementActivity)?UiPalette.INK:UiPalette.TEXT));view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(p(17.28f),p(9.6f),p(17.28f),p(9.6f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?(ui instanceof AppManagementActivity?UiPalette.SELECTED:0xe6ffffff):UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());return view;}
+    @Override Button button(String title,String tag,Runnable action,boolean primary){
+        Button button=button(title,tag,()->{if(!busy)action.run();},primary,p(17.28f),p(9.6f));
+        button.setEnabled(!busy);
+        return button;
+    }
     private LinearLayout actions(){LinearLayout view=ui.row();view.setGravity(Gravity.END);view.setClipChildren(false);view.setClipToPadding(false);block(view,24,0);view.getLayoutParams().height=p(46.08f);return view;}
-    private Button action(LinearLayout parent,String title,String tag,Runnable operation,boolean primary){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-1);if(parent.getChildCount()>0)lp.leftMargin=p(8);Button view=button(title,tag,operation,primary);parent.addView(view,lp);return view;}
     private Button option(String title,String tag,Runnable operation,boolean primary){Button view=button(title,tag,operation,primary);view.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14.4f*ui.unit);view.setMinimumHeight(p(52.48f));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=p(9.6f);sheet.body.addView(view,lp);return view;}
     private LinearLayout group(String title){if(!title.isEmpty())heading(title);LinearLayout group=ui.listGroup();group.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,15));block(group,0,16);return group;}
-    private DesktopSettingsRow row(LinearLayout group,String title,String value,String tag,Runnable operation,boolean enabled){DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);row.hideIcon();row.setTag(tag);row.value(value);row.tail("arrow");row.available(enabled&&!busy);row.setAlpha(1f);row.textSizes(13.92f,11.52f);identify(row,tag);row.setOnClickListener(v->{if(!busy)operation.run();});group.addView(row,new LinearLayout.LayoutParams(-1,p(screen.equals("more")?50:59.629f)));return row;}
+    private DesktopSettingsRow row(LinearLayout group,String title,String value,String tag,Runnable operation,boolean enabled){DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);row.value(value);row.tail("arrow");row.available(enabled&&!busy);row.setAlpha(1f);row.textSizes(13.92f,11.52f);identify(row,tag);row.setOnClickListener(v->{if(!busy)operation.run();});group.addView(row,new LinearLayout.LayoutParams(-1,p(screen.equals("more")?50:59.629f)));return row;}
     private void save(Write write){try{write.run();error="";render();}catch(Exception failure){fail(failure.getMessage());}}
     private void fail(String value){error=value==null||value.isEmpty()?"信号源操作未完成，请重试":value;busy=false;render();ui.error("信号源操作未完成");}
     void show(){if(open())return;screen=searchParent="home";resultParent="test";focus="source-target";error=port=request=candidateId=groupKey=lastKey=pendingWrite=dismissedPending=defaultSearchId="";raw=enableAfterTest=busy=calibratingSaved=focusFirstSearchResult=diagnosticTest=false;active=true;create();}
+    @Override void leave(){stopUi();}
     private void create(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet("信号源配置");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::back);identify(close,"sheet-close");sheet.settingsActions(false);
+        beginSheet("信号源配置",this::back);identify(close,"sheet-close");sheet.settingsActions(false);
         sheet.dialog.setOnKeyListener((dialog,key,event)->{
             if(key!=KeyEvent.KEYCODE_BACK&&key!=KeyEvent.KEYCODE_ESCAPE)return false;
             if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled())back(true);
             return true;
         });
-        sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;stopUi();sheet=null;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
         try{snapshot=pairing.snapshot();}catch(Exception failure){error="无法读取当前信号源状态";}render();String target=focus;sheet.show(null);focus=target;restoreFocus();resume();
     }
-    private void restoreFocus(){if(!open())return;String target=focus;sheet.body.post(()->{if(!open())return;View view=sheet.box.findViewWithTag(target);if(view==null||!view.isEnabled()||!view.isShown())view=close;view.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);});}
     private void go(String next,String target){
         cancelDefaultSearch();
         OperationFeedback.get(ui).hide();if(next.equals("logs"))logsParent=screen;if(next.equals("home"))calibratingSaved=false;diagnostics.hide();screen=next;focus=target;error="";render();
     }
     private void render(){
         if(!open())return;String navigation=screen.equals("home")?"关闭":"返回";close.setText(navigation);close.setContentDescription(navigation);close.setNextFocusDownId(View.NO_ID);sheet.actions.removeAllViews();
-        boolean compactHome=screen.equals("home")&&!testResultReady()&&!savedTestReady();
+        boolean compactHome=screen.equals("home")&&!testResultReady()&&!startupPanel.savedTestReady(dismissedPending);
         sheet.contentSize(448,compactHome?284:screen.equals("more")?228:screen.equals("search")?340:440);if(screen.equals("logs")){sheet.prompt(false);diagnostics.show(sheet,DiagnosticExportUi.Page.INPUTS);return;}
         String target=focus;sheet.heading.setText(screen.equals("more")?"更多设置":screen.equals("search")?"选择默认信号源":screen.equals("restore-options")?"恢复信号源配置":screen.equals("diagnostics")?"诊断与反馈":screen.equals("methods")?"测试方式":screen.equals("calibrate")&&calibratingSaved?"校正端口名称":"信号源配置");sheet.body.removeAllViews();progress=null;sheet.settingsActions(false);
         if(screen.equals("home"))home();else if(screen.equals("more"))more();else if(screen.equals("restore-options"))restoreOptions();else if(screen.equals("search"))target=searchBody(target);else if(screen.equals("methods"))methods();else if(screen.equals("test"))testBody();else if(screen.equals("calibrate"))calibration(false);else if(screen.equals("diagnostics"))diagnosticsBody();else if(screen.equals("observe"))observationStart();else if(screen.equals("observing"))observing();else if(screen.equals("observed"))observed();else if(screen.equals("observe-port"))calibration(true);else if(screen.equals("finishing"))copy("正在保存记录…",true);else if(screen.equals("restore"))restoreBody();
@@ -85,7 +78,7 @@ final class SourceToolsSheet {
         DesktopSettingsRow auto=row(group,"开机自动进入","","source-boot",this::toggleBoot,hasTarget&&idle);auto.checked(boot.hdmiBoot());
         if(hasTarget&&!boot.hdmiBoot()&&!boot.target().isEmpty())auto.description("开启后将替换当前应用自启");
         if(testResultReady())testResult();
-        else if(savedTestReady())savedTestResult(idle);
+        else if(startupPanel.savedTestReady(dismissedPending))savedTestResult(idle);
         Button more=button("更多设置","source-more",()->go("more","source-research"),false);more.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);more.setPadding(p(6.4f),0,p(6.4f),0);more.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,6.72f,android.graphics.Color.TRANSPARENT,false,android.graphics.Color.TRANSPARENT));block(more,0,0);more.getLayoutParams().height=p(36);
     }
     private void more(){
@@ -147,14 +140,6 @@ final class SourceToolsSheet {
         }
         return true;
     }
-    static String emptySourceHint(JSONObject channels){
-        if(channels!=null)for(String key:new String[]{"standard","vendor","panels"}){
-            JSONObject item=channels.optJSONObject(key);
-            if(item!=null&&"RESTRICTED".equals(item.optString("state")))
-                return "系统限制第三方访问信号源，可使用遥控器信号源键，或在诊断与反馈中辅助识别";
-        }
-        return "当前固件未开放可用信号源接口，可使用遥控器信号源键，或在诊断与反馈中辅助识别";
-    }
     private String searchBody(String target){
         String state=snapshot.optString("searchState");
         boolean searching=state.equals("SEARCHING");
@@ -162,12 +147,9 @@ final class SourceToolsSheet {
             progress=text(snapshot.optString("stage","正在读取电视输入"),17.28f,29.376f,UiPalette.SECONDARY);
             block(progress,10.24f,19.2f);
         }
-        LinkedHashMap<String,SourceSearch.Candidate> groups=new LinkedHashMap<>();
         String savedHdmi=boot.watchTarget();
         HdmiTarget saved=HdmiTarget.decode(savedHdmi);
-        for(SourceSearch.Candidate item:pairing.candidates())if(item.canSetDefault(!savedHdmi.isEmpty())){
-            if(!groups.containsKey(item.key)||saved!=null&&saved.matches(item.target))groups.put(item.key,item);
-        }
+        LinkedHashMap<String,SourceSearch.Candidate> groups=SourcePairingUi.group(pairing,savedHdmi,saved);
         List<Button> cards=sourceGrid(new ArrayList<>(groups.values()),saved,!searching&&!busy);
         boolean retry=!searching&&(groups.isEmpty()||state.equals("FAILED")||state.equals("TIMEOUT"));
         String searchError=snapshot.optString("error");
@@ -175,7 +157,7 @@ final class SourceToolsSheet {
         if(!searchError.isEmpty())copy(searchError,true);
         else if(!searching&&groups.isEmpty()&&!state.equals("TIMEOUT")){
             sheet.emptyListMessage("暂未找到可配置的信号源。");
-            copy(emptySourceHint(snapshot.optJSONObject("channels")),true);
+            copy(SourcePairingUi.emptySourceHint(snapshot.optJSONObject("channels")),true);
         }
         Button diagnosticsButton=null,retryButton=null;
         if(retry){
@@ -185,7 +167,7 @@ final class SourceToolsSheet {
         }
 
         if(searching||busy)return target;
-        wireSourceGrid(cards,diagnosticsButton,retryButton);
+        SourcePairingUi.wireSourceGrid(close,cards,diagnosticsButton,retryButton);
         boolean initial=focusFirstSearchResult&&target.equals("sheet-close");
         focusFirstSearchResult=false;
         if(!initial&&sheet.box.findViewWithTag(target)!=null)return target;
@@ -194,62 +176,22 @@ final class SourceToolsSheet {
     }
     private List<Button> sourceGrid(List<SourceSearch.Candidate> items,HdmiTarget saved,boolean enabled){
         List<Button> cards=new ArrayList<>();
-        for(int start=0;start<items.size();start+=SOURCE_COLUMNS){
+        for(int start=0;start<items.size();start+=SourcePairingUi.SOURCE_COLUMNS){
             LinearLayout gridRow=ui.row();
             gridRow.setClipChildren(false);gridRow.setClipToPadding(false);
             block(gridRow,start==0?0:8,0);
-            for(int column=0;column<SOURCE_COLUMNS;column++){
+            for(int column=0;column<SourcePairingUi.SOURCE_COLUMNS;column++){
                 int index=start+column;
                 LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,p(76),1);
                 if(column>0)params.leftMargin=p(8);
                 if(index>=items.size()){gridRow.addView(new View(ui),params);continue;}
                 SourceSearch.Candidate item=items.get(index);
-                boolean current=saved!=null&&saved.matches(item.target);
-                String status=current?"当前默认":item.connection==0?"已连接":item.connection==1?"待机":item.connection==2?"未连接":"";
                 Button card=button(item.label,CANDIDATE_TAG+item.key,()->select(item),false);
-                card.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.92f*ui.unit);
-                card.setGravity(Gravity.CENTER);
-                card.setPadding(p(9.6f),p(6.4f),p(9.6f),p(6.4f));
-                card.setSingleLine(false);
-                card.setMaxLines(status.isEmpty()?1:2);
-                card.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                if(!status.isEmpty()){
-                    android.text.SpannableString label=new android.text.SpannableString(item.label+"\n"+status);
-                    label.setSpan(new android.text.style.RelativeSizeSpan(.8f),item.label.length()+1,label.length(),android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    card.setText(label);
-                    card.setContentDescription(item.label+"  "+status);
-                }
-                card.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,14.4f,UiPalette.CONTROL,false,current?UiPalette.EDGE_STRONG:UiPalette.EDGE).outlineOnFocus());
-                card.setEnabled(enabled);card.setFocusableInTouchMode(enabled);card.setFocusable(enabled);
+                SourcePairingUi.style(ui,card,item,saved,enabled);
                 gridRow.addView(card,params);cards.add(card);
             }
         }
         return cards;
-    }
-    private void wireSourceGrid(List<Button> cards,Button diagnosticsButton,Button retry){
-        if(cards.isEmpty()){
-            if(retry!=null){
-                close.setNextFocusDownId(retry.getId());retry.setNextFocusUpId(close.getId());
-                if(diagnosticsButton!=null){
-                    diagnosticsButton.setNextFocusUpId(close.getId());
-                    diagnosticsButton.setNextFocusRightId(retry.getId());
-                    retry.setNextFocusLeftId(diagnosticsButton.getId());
-                }
-            }
-            return;
-        }
-        int last=cards.size()-1;
-        close.setNextFocusDownId(cards.get(0).getId());
-        if(retry!=null)retry.setNextFocusUpId(cards.get(last).getId());
-        for(int i=0;i<=last;i++){
-            Button card=cards.get(i);
-            int rowStart=i-i%SOURCE_COLUMNS;
-            int rowEnd=Math.min(rowStart+SOURCE_COLUMNS-1,last);
-            card.setNextFocusLeftId(cards.get(Math.max(rowStart,i-1)).getId());
-            card.setNextFocusRightId(cards.get(Math.min(rowEnd,i+1)).getId());
-            card.setNextFocusUpId(i<SOURCE_COLUMNS?close.getId():cards.get(i-SOURCE_COLUMNS).getId());
-            card.setNextFocusDownId(rowEnd<last?cards.get(Math.min(last,i+SOURCE_COLUMNS)).getId():retry==null?card.getId():retry.getId());
-        }
     }
     private void select(SourceSearch.Candidate item){
         if(!defaultSearchId.isEmpty())return;
@@ -328,7 +270,7 @@ final class SourceToolsSheet {
     private void toggleBoot(){
         if(boot.hdmiBoot()){save(()->boot.hdmiBoot(false));return;}
         if(!boot.tested()){
-            if(savedTestReady()){
+            if(startupPanel.savedTestReady(dismissedPending)){
                 expectedStartup=boot.target();enableAfterTest=true;
                 focus="source-saved-later";render();
             }else testBootInput();
@@ -336,36 +278,19 @@ final class SourceToolsSheet {
         }
         String target=boot.watchTarget(),startup=boot.target();
         prepareSaved(()->{
-            synchronized(BootAppStore.class){
-                if(!target.equals(boot.watchTarget())||!startup.equals(boot.target()))
-                    throw new IOException("开机目标已变化，请重新选择");
-                boot.hdmiBoot(true);
-            }
+            startupPanel.enable(target,startup);
             go("home","source-boot");
         });
-    }
-    private boolean savedTestReady(){
-        String pending=boot.pendingTest();
-        return !pending.isEmpty()&&pending.equals(boot.watchTarget())&&!pending.equals(dismissedPending);
-    }
-    private void checkSavedTest(String pending)throws IOException{
-        if(!pending.equals(boot.pendingTest())||!pending.equals(boot.watchTarget()))
-            throw new IOException("测试目标已变化，请重新测试");
     }
     private void savedTestResult(boolean enabled){
         String pending=boot.pendingTest();
         LinearLayout result=group("开机信号源试切  "+boot.watchLabel());
         row(result,"端口、画面和声音正常",enableAfterTest?"开启自动进入":"","source-saved-confirm",()->prepareSaved(()->{
-            synchronized(BootAppStore.class){
-                checkSavedTest(pending);
-                if(enableAfterTest&&!expectedStartup.equals(boot.target()))throw new IOException("开机目标已变化，请重新设置");
-                boot.confirmTest(true);
-                if(enableAfterTest)boot.hdmiBoot(true);
-            }
+            startupPanel.confirm(pending,enableAfterTest,expectedStartup);
             enableAfterTest=false;go("home","source-boot");
         }),enabled).tail("");
         row(result,"画面或声音异常","","source-saved-reject",()->save(()->{
-            synchronized(BootAppStore.class){checkSavedTest(pending);boot.confirmTest(false);}
+            startupPanel.reject(pending);
             enableAfterTest=false;go("home","source-boot");
         }),enabled).tail("");
         row(result,"稍后确认","","source-saved-later",()->{
@@ -377,10 +302,7 @@ final class SourceToolsSheet {
     private void testBootInput(){
         expectedTarget=boot.watchTarget();expectedStartup=boot.target();
         prepareSaved(()->{
-            synchronized(BootAppStore.class){
-                if(!expectedStartup.equals(boot.target())||boot.tested())throw new IOException("开机设置已变化，请重新设置");
-                boot.testDispatched(expectedTarget);
-            }
+            startupPanel.dispatch(expectedStartup,expectedTarget);
             enableAfterTest=true;dismissedPending="";
             HomeGuardService.bootSourceUserAction(ui,"saved_hdmi");dispatch(prepared);
         });
@@ -482,5 +404,5 @@ final class SourceToolsSheet {
         if(screen.equals("boot")||screen.equals("saved-confirm")){screen="home";focus="source-boot";}
         busy=!pendingWrite.isEmpty();active=true;create();
     }
-    void destroy(){destroyed=true;stopUi();diagnostics.destroy();inputWork.close();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}}
+    void destroy(){destroyed=true;stopUi();diagnostics.destroy();inputWork.close();detachSheet();}
 }

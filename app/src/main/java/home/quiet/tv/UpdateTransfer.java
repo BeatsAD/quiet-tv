@@ -16,7 +16,7 @@ final class UpdateTransfer {
     interface Connection {HttpURLConnection open(URL url)throws IOException;}
     interface Progress {void changed(long bytes,long total,boolean switching);}
     interface Clock {long now();}
-    private static final ScheduledExecutorService WATCHDOG=Executors.newSingleThreadScheduledExecutor(r->{Thread t=new Thread(r,"QuietTV-update-timeout");t.setDaemon(true);return t;});
+    private static final ScheduledExecutorService WATCHDOG=home.quiet.tv.core.QuietExecutors.scheduled("QuietTV-update-timeout");
     private static final long CONNECT_BUDGET=8000,MANIFEST_BUDGET=40000,MANIFEST_CONVERGE_MS=1500;
     private static final long PROBE_BUDGET_MS=2500,PROBE_CONVERGE_MS=400,PROBE_FAST_BPS=500*1024;
     private static final long PROBE_BYTES=65536,MULTI_RANGE_MIN_BYTES=4L*1024*1024,MIN_PROBE_REMAINING=512*1024;
@@ -47,10 +47,6 @@ final class UpdateTransfer {
     }
     private void alive()throws InterruptedIOException{if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Update cancelled");}
     private static long monoNow(){return System.nanoTime()/1000000;}
-    private static ThreadFactory daemonFactory(String prefix){
-        AtomicInteger ids=new AtomicInteger(1);
-        return r->{Thread t=new Thread(r,prefix+"-"+ids.getAndIncrement());t.setDaemon(true);return t;};
-    }
     static List<Integer> sources(int preferred){
         List<Integer> result=new ArrayList<>(SOURCES.length);
         if(preferred>=0&&preferred<SOURCES.length)result.add(preferred);
@@ -175,7 +171,7 @@ final class UpdateTransfer {
             String diagnosticRequest,DiagnosticLog.UpdateCheck check,ManifestVerifier verifier)throws InterruptedIOException{
         RoundResult result=new RoundResult();
         Object lock=new Object();
-        ExecutorService pool=Executors.newFixedThreadPool(order.size(),daemonFactory("QuietTV-manifest"));
+        ExecutorService pool=home.quiet.tv.core.QuietExecutors.pool("QuietTV-manifest",order.size(),30);
         final int[] completed={0};
         final long[] convergeAt={Long.MAX_VALUE};
         try{
@@ -255,7 +251,7 @@ final class UpdateTransfer {
         long probeEnd=Math.min(PROBE_BYTES-1,total-1);
         long expectedProbeBytes=probeEnd+1;
         Object lock=new Object();
-        ExecutorService pool=Executors.newFixedThreadPool(order.size(),daemonFactory("QuietTV-probe"));
+        ExecutorService pool=home.quiet.tv.core.QuietExecutors.pool("QuietTV-probe",order.size(),30);
         long deadlineMono=monoNow()+PROBE_BUDGET_MS;
         final int[] completed={0};
         final long[] convergeAt={Long.MAX_VALUE};
@@ -407,7 +403,7 @@ final class UpdateTransfer {
         AtomicBoolean abort=new AtomicBoolean(false);
         AtomicBoolean slowAbort=new AtomicBoolean(false);
         AtomicReference<IOException> firstError=new AtomicReference<>();
-        ExecutorService pool=Executors.newFixedThreadPool(RANGE_SEGMENTS,daemonFactory("QuietTV-range"));
+        ExecutorService pool=home.quiet.tv.core.QuietExecutors.pool("QuietTV-range",RANGE_SEGMENTS,30);
         CountDownLatch done=new CountDownLatch(RANGE_SEGMENTS);
         UpdatePolicy.Speed speed=new UpdatePolicy.Speed(clock.now(),offset);
         progress.changed(offset,total,false);
@@ -508,5 +504,5 @@ final class UpdateTransfer {
         try(InputStream input=new FileInputStream(file)){MessageDigest digest=MessageDigest.getInstance("SHA-256");byte[] buffer=new byte[32768];int n;while((n=input.read(buffer))!=-1){if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();digest.update(buffer,0,n);}return hex(digest.digest());}
         catch(NoSuchAlgorithmException e){throw new IOException(e);}
     }
-    static String hex(byte[] bytes){StringBuilder value=new StringBuilder();for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));return value.toString();}
+    static String hex(byte[] bytes){return Hex.encode(bytes);}
 }

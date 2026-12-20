@@ -3,10 +3,10 @@ import { useOperationFeedback } from './OperationFeedback';
 import { AdbManagement } from './AdbManagement';
 import { useEffect, useState, useRef } from 'react';
 import { type PhoneClient, type Value } from './api';
-import { EmptyState, Group, Icon, Row, SettingStatus, Switch, fileSize, type StatusTone } from './widgets';
+import { EmptyState, Group, Icon, Row, SettingStatus, SwitchRow, fileSize, type StatusTone } from './widgets';
 import { DiagnosticExport } from './DiagnosticExport';
 export type ToolView={kind:string;title:string;keys?:string[];id?:string;message?:string};
-type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>;newMemo:()=>void};
+type Props={client:PhoneClient;view:ToolView;open:(view:ToolView,nested?:boolean)=>void;run:(domain:string,field:string,value?:Value,announce?:boolean)=>Promise<boolean>;busy:boolean;pickFile:(kind:string,target?:string)=>void;controls:(keys:string[])=>React.ReactNode;back:()=>void;uploading:boolean;drafts:Record<string,string>};
 type Entry={id:string;name:string;bytes:number;directory?:boolean;created?:number;kind?:string;version?:string;assets?:number;assetBytes?:number;configurationBytes?:number;archiveBytes?:number};
 type BackupCapture={phase:'idle'|'saving'|'saved'|'failed';message:string;wallpaper:boolean;recordId?:string};
 export function BackupSettingsStatus({client}:{client:PhoneClient}){
@@ -46,7 +46,7 @@ function backupDate(created:number|undefined,timeZone:string,full=false){
   }catch{return new Date(created).toLocaleString('zh-CN',{hour12:false});}
 }
 
-export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts,newMemo}:Props){
+export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploading,drafts}:Props){
   const feedback=useOperationFeedback();
   const requestEpoch=useRef(0),draftKey=`${view.id||''}/${view.id==='input-test'?view.keys?.[0]||'':''}`;
   const v=client.values(),[query,setQuery]=useState(''),[places,setPlaces]=useState<{code:string;name:string;area:string}[]>(),[problem,setProblem]=useState('');
@@ -58,6 +58,9 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
     return <>
       <Group>
         <Row title="待机" disabled={!enabled} onClick={()=>confirm('电视待机？','power','standby',true,'待机后网页连接可能中断。')}/>
+        <Row title="关机" disabled={!enabled||power?.shutdownAvailable!==true}
+          hint={power?.adbAvailable?String(power.shutdownProblem||''):undefined}
+          onClick={()=>confirm('关闭电视？','power','shutdown',true,'彻底关机后无法定时唤醒，网页连接也会中断。')}/>
         <Row title="重启" disabled={!enabled} onClick={()=>confirm('重启电视？','power','restart',true,'重启后需要重新连接电视。')}/>
       </Group>
       {!power?.adbAvailable&&<p className="section-note">请在电视上连接本机 ADB。</p>}
@@ -157,9 +160,6 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
     return <><Group>{controls(isApp?['boot','bootWakeEnabled']:['boot'])}</Group>{!isApp&&!v.watchTested&&<p className="section-note">HDMI 需先在信号源配置中确认画面和声音。</p>}</>;
   }
   if(view.id==='management')return <AdbManagement client={client} run={run} busy={busy}/>;
-  if(view.id==='memos'){const notes=(v.notes||[]) as {id:string;text:string;done:boolean}[];return <>{notes.length>0&&<Group>{notes.map(note=><div className="setting-row memo-row" key={note.id}><button className="icon-button" aria-label={note.done?'标记未完成':'标记完成'} disabled={busy} onClick={()=>void run('memos','toggle',note.id)}><Icon name={note.done?'CheckCircledIcon':'ClockIcon'}/></button><button className={`row-title ${note.done?'memo-done':''}`} onClick={()=>open({kind:'memo-edit',title:'编辑备忘录',id:note.id,message:note.text},true)}>{note.text}</button><button className="icon-button danger" aria-label="删除备忘录" onClick={()=>confirm('删除备忘录？','memos','remove',note.id,note.text)}><Icon name="TrashIcon"/></button></div>)}</Group>}{notes.length?<button className="primary-button" onClick={newMemo}>新建备忘录</button>
-      :<EmptyState icon="FileTextIcon" title="暂无备忘录"
-        action={<button type="button" className="secondary-button" onClick={newMemo}>新建备忘录</button>}/>}</>;}
   if(view.id==='backup'||view.id?.startsWith('backup-')){
     const timeZone=String(client.metadata?.timeZone||'UTC');
     const entries=[...((v.backups||[]) as Entry[])].sort((a,b)=>(b.created||0)-(a.created||0));
@@ -188,8 +188,8 @@ export function ToolBody({client,view,open,run,busy,pickFile,controls,back,uploa
           <button className="primary-button" type="button" disabled={blocked||!listLoaded} onClick={createBackup}>立即备份</button>
           <button className="secondary-button" type="button" disabled={blocked} onClick={()=>pickFile('backup')}>导入备份</button>
         </div>
-        <Group><Row title="自动备份"><Switch title="自动备份" checked={!!v.backupAutomatic} disabled={blocked||!listLoaded}
-          onChange={()=>void run('backup','automatic',!v.backupAutomatic)}/></Row></Group>
+        <Group><SwitchRow title="自动备份" checked={!!v.backupAutomatic} disabled={blocked||!listLoaded}
+          onChange={()=>void run('backup','automatic',!v.backupAutomatic)}/></Group>
         {capture?.phase==='saving'&&<div className="backup-notice" role="status"><SettingStatus label={capture.message} tone="progress"/></div>}
         {listLoaded&&capture?.phase==='saved'&&entries.some(entry=>entry.id===capture.recordId)&&<div className="backup-notice" role="status"><SettingStatus label={capture.message} tone="success"/></div>}
         {listLoaded&&capture?.phase==='failed'&&<div className="backup-notice" role="alert">
@@ -289,8 +289,4 @@ export function WeatherSettings({client,open}:Pick<Props,'client'|'open'>){
     <Row title="来源与服务" icon="InfoCircledIcon" value={provider+'  '+refresh.label}
       navigate onClick={()=>open({kind:'tool',id:'weather-sources',title:'来源与服务'},false)}/>
   </>;
-}
-
-export function WeatherSummary({client}:{client:PhoneClient}){
-  const v=client.values();return <div className="weather-background-summary" role="status"><strong>{String(v.locatedCity||v.city||'当前城市')}  {String(v.weatherSceneLabel||'天气待更新')}</strong><span>{String(v.weatherBackgroundState||'天气状态待核对')}  {String(v.weatherPeriod||'昼夜状态待核对')}</span></div>;
 }

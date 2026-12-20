@@ -204,10 +204,7 @@ final class UsbFileGrid extends RecyclerView {
             item=value;
             setTag(tag(item));
             name.setText(item.name);
-            int resource=item.directory?R.drawable.ic_transfer_folder:FileTransferPolicy.apk(item.name)
-                    ?R.drawable.ic_transfer_apk:WallpaperImport.video(item.name,null)
-                    ?R.drawable.ic_transfer_video:FileTransferPolicy.image(item.name)
-                    ?R.drawable.ic_transfer_image:R.drawable.ic_transfer_file;
+            int resource=FileTransferPanel.kind(item.name,item.directory).icon;
             icon.setImageDrawable(UiCompat.drawable(ui,resource));
             thumbnail=thumbs.get(tag(item));
             picture.setImageBitmap(thumbnail);

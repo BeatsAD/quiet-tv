@@ -60,7 +60,6 @@ final class VendorTvInputs {
         return -1;
     }
 
-    List<Source> load(){return inspect().sources;}
     static List<Source> legacySources(Context context){
         DeviceInputProfile profile=new DeviceInputProfile(context);
         List<Source> sources=new VendorTvInputs(context).inspect().sources;
@@ -203,17 +202,6 @@ final class VendorTvInputs {
             DiagnosticLog.error("input.konka.enumeration.failed",failure);
         }
         return sources;
-    }
-    boolean open(Source source){
-        try{
-            if(source.key.startsWith("xgimi:")||source.key.startsWith("hisense:")||source.key.startsWith("xiaomi:")){
-                boolean current=false;
-                for(Source candidate:currentSources(context))
-                    if(candidate.key.equals(source.key)&&candidate.mapping.equals(source.mapping)&&candidate.intent.toUri(0).equals(source.intent.toUri(0))){current=true;break;}
-                if(!current)return false;
-            }
-            return openPrepared(source);
-        }catch(RuntimeException failure){DiagnosticLog.error("input.vendor.dispatch.failed",failure);return false;}
     }
     private static List<Source> currentSources(Context context){
         return android.os.Build.VERSION.SDK_INT<21?legacySources(context):Api21.sources(context);

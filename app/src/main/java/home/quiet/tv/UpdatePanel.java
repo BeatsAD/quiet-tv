@@ -1,7 +1,6 @@
 package home.quiet.tv;
 
 import android.app.*;
-import android.graphics.Color;
 import android.graphics.drawable.*;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,7 +11,7 @@ import java.util.*;
 /** Native TV dialogs; no updater controls or content are rendered in a WebView. */
 final class UpdatePanel {
     private final ManagementUi activity;private final UpdateRepository updates;private final float unit;
-    private Dialog dialog;private LinearLayout box,actions;private TextView heading,progressText,status,transferState,readingHint,readingTitle;private ProgressBar progress;
+    private Dialog dialog;private LinearLayout box,actions;private TextView heading,progressText,status,transferState;private ProgressBar progress;
     private OperationFeedback.Icon transferSpinner;
     private String mode="",guideOrigin="",guideReason="",autoInstallHash="";
     private boolean closed,permissionReturning,stopPrompt,inlineResults;
@@ -24,22 +23,21 @@ final class UpdatePanel {
     private View origin;
     private boolean borrowed,active=true,reminder;
     private Runnable reminderDrawn;
-    private View detailsHeader,detailsFooterRule;
-    private int compactSheetWidth;
-    UpdatePanel(ManagementUi activity){this.activity=activity;updates=UpdateRepository.get(activity);unit=activity.getResources().getDisplayMetrics().widthPixels/1920f;}
+    private final VersionUpdatePanel version;
+    UpdatePanel(ManagementUi activity){this.activity=activity;updates=UpdateRepository.get(activity);unit=activity.getResources().getDisplayMetrics().widthPixels/1920f;version=new VersionUpdatePanel(activity,unit);}
     private int px(float value){return Math.round(value*unit);}
     private int p(float value){return Math.round(value*1.5f*unit);}
     private TextView text(String value,int size,int color){boolean muted=size<=23;TextView view=activity.label(value,12);QuickControlPreviewView.type(view,muted?14.464f:17.28f,muted?23.8656f:29.376f,activity.unit,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(muted?10.24f:17.28f);lp.bottomMargin=p(muted?19.2f:17.28f);view.setLayoutParams(lp);return view;}
     private void begin(String state,String title){
-        clearDetailsLayout();
+        version.clear(sheet);
         closed=false;mode=state;
-        if(sheet==null){origin=activity.getCurrentFocus();sheet=activity.new Sheet("软件更新");sheet.settingsLayout("关闭",this::handleBack);dialog=sheet.dialog;BackNavigation.install(dialog,this::handleBack);dialog.setOnDismissListener(d->{clearDetailsLayout();sheet=null;dialog=null;mode="";if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();});}
+        if(sheet==null){origin=activity.getCurrentFocus();sheet=activity.new Sheet("软件更新");sheet.settingsLayout("关闭",this::handleBack);dialog=sheet.dialog;BackNavigation.install(dialog,this::handleBack);dialog.setOnDismissListener(d->{version.clear(sheet);sheet=null;dialog=null;mode="";if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();});}
         Button navigation=(Button)sheet.box.findViewWithTag("sheet-close");
         navigation.setVisibility(state.equals("file_retry")?View.GONE:View.VISIBLE);
         navigation.setText(borrowed?"返回":"关闭");
         navigation.setContentDescription(null);
         navigation.setOnClickListener(v->handleBack());
-        sheet.heading.setText("软件更新");sheet.contentWidth(450,450);sheet.settingsActions(false);sheet.actions.removeAllViews();sheet.scroll.setFocusable(!state.equals("details"));box=sheet.body;box.removeAllViews();readingHint=null;
+        sheet.heading.setText("软件更新");sheet.contentWidth(450,450);sheet.settingsActions(false);sheet.actions.removeAllViews();sheet.scroll.setFocusable(!state.equals("details"));box=sheet.body;box.removeAllViews();
         if(!state.equals("details")&&!state.equals("transfer")){
             heading=activity.label(title,12);
             QuickControlPreviewView.type(heading,17.28f,25.92f,activity.unit,UiPalette.TEXT);
@@ -103,7 +101,7 @@ final class UpdatePanel {
     private void current(){
         if(inlineResults){dismiss();return;}
         begin("current",updates.checked?"已是最新可用版本":"尚未检查更新");
-        box.addView(versionLine("Quiet TV "+BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,18,9));
+        box.addView(version.versionLine("Quiet TV "+BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,18,9));
         show(button("重新检查",this::check));
     }
     void check(){closed=false;begin("checking","正在检查更新");Button cancel=button("取消",()->{updates.cancelCheck();current();});show(cancel);updates.check(true);changed();}
@@ -128,14 +126,6 @@ final class UpdatePanel {
             }
         }
     }
-    private LinearLayout versionLine(String title,String channel,float font,float badge){
-        LinearLayout row=activity.row();row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name=detailsText(title,font,font+8,UiPalette.TEXT);QuickControlPreviewView.weight(name,font>25?650:500);
-        row.addView(name,new LinearLayout.LayoutParams(-2,-2));
-        LinearLayout.LayoutParams badgeSize=new LinearLayout.LayoutParams(-2,-2);badgeSize.leftMargin=px(font>25?15:10);
-        row.addView(UpdateVersionLabel.badge(activity,channel,badge),badgeSize);
-        return row;
-    }
     void openReminder(ManagementUi.Sheet value,Runnable back,Runnable shown){
         reminder=true;reminderDrawn=shown;
         openIn(value,back,null,false);
@@ -145,7 +135,7 @@ final class UpdatePanel {
         if(target==null){current();return;}
         begin("details","");
         boolean hasNotes=!target.release.features.isEmpty()||!target.release.fixes.isEmpty();
-        prepareDetailsLayout(hasNotes);
+        version.prepare(sheet,target,hasNotes,size(target.bytes));
 
         Button later=button("稍后",this::dismiss);
         Button next=button(updates.ready?"安装更新":"下载并安装",updates.ready?this::install:this::downloadAndInstall);
@@ -158,12 +148,7 @@ final class UpdatePanel {
         later.setNextFocusUpId(close.getId());
         next.setNextFocusUpId(close.getId());
         if(hasNotes){
-            readingHint=detailsText("",11,18,UiPalette.SECONDARY);readingHint.setVisibility(View.GONE);
-            actions.addView(readingHint,0,new LinearLayout.LayoutParams(0,-2,1));
-            LinearLayout notes=activity.column();
-            section(notes,"新增功能",target.release.features);
-            section(notes,"问题修复",target.release.fixes);
-            box.addView(new UpdateNotesScroll(notes,close,later,next,initial),new LinearLayout.LayoutParams(-1,-2));
+            version.notes(box,actions,target,close,later,next,initial);
         }
         show(initial);
         if(reminder)style(next,true);
@@ -180,164 +165,6 @@ final class UpdatePanel {
             });
         }
     }
-    private void prepareDetailsLayout(boolean hasNotes){
-        FrameLayout.LayoutParams frame=(FrameLayout.LayoutParams)sheet.box.getLayoutParams();
-        compactSheetWidth=frame.width;
-        frame.width=ViewGroup.LayoutParams.WRAP_CONTENT;
-        sheet.box.setLayoutParams(frame);
-        sheet.contentWidth(560,560);
-        sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(26));
-        sheet.scroll.scrollTo(0,0);
-        sheet.scroll.setVisibility(hasNotes?View.VISIBLE:View.GONE);
-
-        LinearLayout header=activity.column();
-        detailsHeader=header;
-        header.setTag("update-version-header");
-        LinearLayout release=activity.row();release.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon=new ImageView(activity);icon.setImageResource(R.drawable.launcher_icon);
-        LinearLayout.LayoutParams iconSize=new LinearLayout.LayoutParams(px(53),px(53));iconSize.rightMargin=px(18);
-        release.addView(icon,iconSize);
-        LinearLayout copy=activity.column();release.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
-        copy.addView(versionLine("Quiet TV "+target.version(),target.release.channel,28,12.5f));
-        LinearLayout metadata=activity.row();metadata.setGravity(Gravity.CENTER_VERTICAL);
-        metadata.addView(detailsText(size(target.bytes),11,18,UiPalette.TEXT));
-        View divider=detailsRule();LinearLayout.LayoutParams ruleSize=new LinearLayout.LayoutParams(Math.max(1,px(1)),px(23));
-        ruleSize.leftMargin=ruleSize.rightMargin=px(17);metadata.addView(divider,ruleSize);
-        metadata.addView(detailsText("当前版本  ",11,18,UiPalette.SECONDARY));
-        metadata.addView(versionLine(BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,11,10));
-        copy.addView(metadata);
-        LinearLayout.LayoutParams releaseSize=new LinearLayout.LayoutParams(-1,-2);releaseSize.topMargin=px(16);releaseSize.bottomMargin=px(22);
-        header.addView(release,releaseSize);
-        if(hasNotes){
-            header.addView(detailsRule(),new LinearLayout.LayoutParams(-1,Math.max(1,px(1))));
-            readingTitle=detailsText("更新说明",11,18,UiPalette.SECONDARY);readingTitle.setVisibility(View.GONE);
-            LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(-1,-2);titleSize.topMargin=px(12);header.addView(readingTitle,titleSize);
-        }
-        sheet.box.addView(header,sheet.box.indexOfChild(sheet.scroll),new LinearLayout.LayoutParams(-1,-2));
-
-        detailsFooterRule=detailsRule();
-        LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,Math.max(1,px(1)));
-        rule.bottomMargin=px(16);
-        sheet.box.addView(detailsFooterRule,sheet.box.indexOfChild(sheet.actions),rule);
-    }
-    private View detailsRule(){
-        View rule=new View(activity);
-        rule.setBackgroundColor(0x32ffffff);
-        return rule;
-    }
-    private TextView detailsText(String title,float size,float height,int color){
-        TextView label=activity.label(title,12);
-        QuickControlPreviewView.type(label,size,height,activity.unit,color);
-        return label;
-    }
-    private void clearDetailsLayout(){
-        if(detailsHeader==null||sheet==null)return;
-        sheet.box.removeView(detailsHeader);
-        sheet.box.removeView(detailsFooterRule);
-        detailsHeader=null;
-        detailsFooterRule=null;
-        readingTitle=null;
-        FrameLayout.LayoutParams frame=(FrameLayout.LayoutParams)sheet.box.getLayoutParams();
-        frame.width=compactSheetWidth;
-        sheet.box.setLayoutParams(frame);
-        sheet.contentWidth(450,450);
-        ManagementUi.styleSheetHeading(sheet.heading,activity.unit);
-        sheet.scroll.setVisibility(View.VISIBLE);
-        sheet.scroll.scrollTo(0,0);
-        sheet.settingsActions(false);
-        sheet.actions.removeAllViews();
-        View close=sheet.box.findViewWithTag("sheet-close");
-        close.setNextFocusDownId(View.NO_ID);
-    }
-    /** The full-width release notes keep the version header and actions outside their viewport. */
-    private final class UpdateNotesScroll extends ScrollView {
-        private final LinearLayout notes;
-        private final Button close,later,next,preferred;
-        UpdateNotesScroll(LinearLayout notes,Button close,Button later,Button next,Button preferred){
-            super(activity);
-            this.notes=notes;this.close=close;this.later=later;this.next=next;this.preferred=preferred;
-            addView(notes,new FrameLayout.LayoutParams(-1,-2));
-            setId(androidx.core.view.ViewCompat.generateViewId());
-            setTag("update-full-notes");
-            setFocusableInTouchMode(true);
-            setScrollbarFadingEnabled(false);
-            setVerticalFadingEdgeEnabled(true);
-            setFadingEdgeLength(px(18));
-            if(Build.VERSION.SDK_INT>=29)Api29.styleScrollBar(this,Math.max(2,px(5)));
-            setOverScrollMode(View.OVER_SCROLL_NEVER);
-            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
-            setPadding(0,0,p(10),0);
-            StateListDrawable outline=new StateListDrawable();
-            outline.addState(new int[]{android.R.attr.state_focused},activity.surface(Color.TRANSPARENT,Color.TRANSPARENT,0x75ffffff,8));
-            setBackgroundDrawable(outline);
-        }
-        @Override protected void onMeasure(int width,int height){
-            int screenHeight=activity.getResources().getDisplayMetrics().heightPixels;
-            int viewport=Math.min(p(252),Math.max(p(64),screenHeight-px(450)));
-            if(View.MeasureSpec.getMode(height)!=View.MeasureSpec.UNSPECIFIED)
-                viewport=Math.min(viewport,View.MeasureSpec.getSize(height));
-            super.onMeasure(width,View.MeasureSpec.makeMeasureSpec(viewport,View.MeasureSpec.AT_MOST));
-        }
-        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
-            super.onLayout(changed,l,t,r,b);
-            boolean overflow=notes.getHeight()>getHeight();
-            setVerticalScrollBarEnabled(overflow);
-            setFocusable(overflow);
-            close.setNextFocusDownId(overflow?getId():preferred.getId());
-            int up=overflow?getId():close.getId();
-            later.setNextFocusUpId(up);
-            next.setNextFocusUpId(up);
-            if(readingTitle!=null)readingTitle.setVisibility(overflow?VISIBLE:GONE);
-            if(readingHint!=null)readingHint.setVisibility(overflow?VISIBLE:GONE);
-            updateHint();
-        }
-        @Override protected void onFocusChanged(boolean focused,int direction,android.graphics.Rect before){super.onFocusChanged(focused,direction,before);updateHint();}
-        @Override protected void onScrollChanged(int x,int y,int oldX,int oldY){super.onScrollChanged(x,y,oldX,oldY);updateHint();}
-        private void updateHint(){
-            if(readingHint==null||readingHint.getVisibility()!=VISIBLE)return;
-            String label=!isFocused()?"↑ 阅读说明":getScrollY()>=notes.getHeight()-getHeight()?"↓ 返回「"+next.getText()+"」":"↑ ↓ 滚动说明";
-            if(!label.contentEquals(readingHint.getText()))readingHint.setText(label);
-        }
-        @Override public boolean dispatchKeyEvent(KeyEvent event){
-            int key=event.getKeyCode();
-            if(!isFocused()||(key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN))
-                return super.dispatchKeyEvent(event);
-            if(event.getAction()==KeyEvent.ACTION_DOWN){
-                if(key==KeyEvent.KEYCODE_DPAD_UP&&getScrollY()==0)close.requestFocusFromTouch();
-                else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&getScrollY()>=notes.getHeight()-getHeight())
-                    next.requestFocusFromTouch();
-                else scrollBy(0,key==KeyEvent.KEYCODE_DPAD_DOWN?p(50):-p(50));
-            }
-            return true;
-        }
-    }
-    @android.annotation.TargetApi(29)
-    private static final class Api29 {
-        static void styleScrollBar(ScrollView view,int width){
-            GradientDrawable track=new GradientDrawable();
-            track.setColor(0x2effffff);
-            track.setCornerRadius(width/2f);
-            GradientDrawable thumb=new GradientDrawable();
-            thumb.setColor(0xccffffff);
-            thumb.setCornerRadius(width/2f);
-            view.setScrollBarSize(width);
-            view.setVerticalScrollbarTrackDrawable(track);
-            view.setVerticalScrollbarThumbDrawable(thumb);
-        }
-    }
-    private void section(LinearLayout notes,String title,List<String> entries){
-        if(entries.isEmpty())return;
-        TextView label=detailsText(title,17.28f,23.04f,0xffa8ccea);
-        QuickControlPreviewView.weight(label,600);
-        LinearLayout.LayoutParams group=new LinearLayout.LayoutParams(-1,-2);
-        group.topMargin=px(notes.getChildCount()==0?17:20);
-        group.bottomMargin=px(4);
-        notes.addView(label,group);
-        for(String entry:entries){
-            TextView line=detailsText(entry,17.28f,26.4f,0xe6ffffff);
-            notes.addView(line,new LinearLayout.LayoutParams(-1,-2));
-        }
-    }
     private void downloadAndInstall(){
         if(updates.checking||target==null||updates.available==null||!target.sha256.equals(updates.available.sha256)){check();return;}
         if(updates.isReady(target.sha256)){install();return;}
@@ -349,7 +176,7 @@ final class UpdatePanel {
     }
     private void transferBody(){
         begin("transfer","");transferErrored=false;
-        if(target!=null)box.addView(versionLine("Quiet TV "+target.version(),target.release.channel,15.5f,9.5f));
+        if(target!=null)box.addView(version.versionLine("Quiet TV "+target.version(),target.release.channel,15.5f,9.5f));
         LinearLayout card=activity.column();card.setPadding(px(23),px(18),px(23),px(14));
         card.setBackgroundDrawable(activity.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,13));
         LinearLayout.LayoutParams frame=new LinearLayout.LayoutParams(-1,-2);frame.topMargin=px(16);box.addView(card,frame);
@@ -357,10 +184,10 @@ final class UpdatePanel {
         transferSpinner=OperationFeedback.progressIcon(activity);
         LinearLayout.LayoutParams iconSize=new LinearLayout.LayoutParams(px(32),px(32));iconSize.rightMargin=px(16);
         values.addView(transferSpinner,iconSize);
-        transferState=detailsText("正在下载更新",14,22,UiPalette.TEXT);
+        transferState=version.detailsText("正在下载更新",14,22,UiPalette.TEXT);
         QuickControlPreviewView.weight(transferState,500);
         values.addView(transferState,new LinearLayout.LayoutParams(0,-2,1));
-        progressText=detailsText("",12,20,UiPalette.SECONDARY);values.addView(progressText);
+        progressText=version.detailsText("",12,20,UiPalette.SECONDARY);values.addView(progressText);
         progress=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);progress.setPadding(0,0,0,0);progress.setContentDescription("更新下载进度");
         GradientDrawable track=new GradientDrawable();track.setColor(UiPalette.SELECTED);track.setCornerRadius(p(4.48f));
@@ -368,7 +195,7 @@ final class UpdatePanel {
         LayerDrawable layers=new LayerDrawable(new Drawable[]{track,new ClipDrawable(fill,Gravity.LEFT,ClipDrawable.HORIZONTAL)});
         layers.setId(0,android.R.id.background);layers.setId(1,android.R.id.progress);progress.setProgressDrawable(layers);
         LinearLayout.LayoutParams bar=new LinearLayout.LayoutParams(-1,p(6));bar.topMargin=px(14);card.addView(progress,bar);
-        status=detailsText("",11,20,UiPalette.SECONDARY);
+        status=version.detailsText("",11,20,UiPalette.SECONDARY);
         LinearLayout.LayoutParams note=new LinearLayout.LayoutParams(-1,px(28));note.topMargin=px(10);card.addView(status,note);
         show(rebuildTransferActions());
     }
@@ -484,7 +311,7 @@ final class UpdatePanel {
         updates.installNotice=false;
         if(inlineResults||state==UpdateState.Install.SUCCESS&&reminder){dismiss();return;}
         if(state==UpdateState.Install.SUCCESS){
-            begin("installed","更新已安装");box.addView(versionLine("Quiet TV "+BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,18,9));
+            begin("installed","更新已安装");box.addView(version.versionLine("Quiet TV "+BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,18,9));
             show(button("完成",this::dismiss));return;
         }
         begin("error",updates.installError.isEmpty()?"安装未完成":updates.installError);
@@ -502,9 +329,9 @@ final class UpdatePanel {
     private void restricted(String reason){
         guideOrigin=mode;guideReason=reason;begin("guide","通过电脑更新");heading.setVisibility(View.GONE);LinearLayout guide=activity.row();guide.setGravity(Gravity.CENTER_VERTICAL);guide.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));guide.setBackgroundDrawable(activity.surface(0x06ffffff,0x06ffffff,0x20ffffff,12.8f));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,-2);gp.topMargin=p(14.08f);gp.bottomMargin=p(19.2f);box.addView(guide,gp);
         try{
-            int size=Math.max(384,px(480));com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode("https://beatsad.github.io/quiet-tv/",com.google.zxing.BarcodeFormat.QR_CODE,size,size,Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN,2));
-            int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
-            ImageView qr=new QrCodeView(activity,activity.unit);qr.setImageBitmap(android.graphics.Bitmap.createBitmap(pixels,size,size,android.graphics.Bitmap.Config.ARGB_8888));qr.setContentDescription("更新安装指引二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);guide.addView(qr,new LinearLayout.LayoutParams(px(164),px(164)));
+            int size=Math.max(384,px(480));
+            android.graphics.Bitmap image=QrCodeView.encode("https://beatsad.github.io/quiet-tv/",size,2);
+            ImageView qr=new QrCodeView(activity,activity.unit);qr.setImageBitmap(image);qr.setContentDescription("更新安装指引二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);guide.addView(qr,new LinearLayout.LayoutParams(px(164),px(164)));
         }catch(com.google.zxing.WriterException ignored){}
         LinearLayout info=activity.column();LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(0,-2,1);ip.leftMargin=p(24);guide.addView(info,ip);
         info.addView(text("通过电脑更新",25,0));info.addView(text("扫码查看与这台电视匹配的更新方法。",21,0));info.addView(text("beatsad.github.io/quiet-tv/",21,0));
@@ -536,8 +363,7 @@ final class UpdatePanel {
         else close();
     }
     void close(){dismiss();}
-    void suspend(){detach();}
-    void detach(){closed=true;clearDetailsLayout();if(!borrowed&&dialog!=null)dialog.dismiss();sheet=null;dialog=null;mode="";borrowed=false;returned=null;reminder=false;reminderDrawn=null;permissionReturning=false;autoInstallHash="";stopPrompt=false;inlineResults=false;}
+    void detach(){closed=true;version.clear(sheet);if(!borrowed&&dialog!=null)dialog.dismiss();sheet=null;dialog=null;mode="";borrowed=false;returned=null;reminder=false;reminderDrawn=null;permissionReturning=false;autoInstallHash="";stopPrompt=false;inlineResults=false;}
     private void dismiss(){Runnable back=returned;boolean shared=borrowed;detach();if(shared&&back!=null)back.run();}
     static String channel(String value){return "independent".equals(value)?"测试版":"stable".equals(value)?"正式版":"experimental".equals(value)?"实验版":"测试版";}
     private String size(long value){return String.format(Locale.CHINA,"%.1f MB",value/1048576d);}

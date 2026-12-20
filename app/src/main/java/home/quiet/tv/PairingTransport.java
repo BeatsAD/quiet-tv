@@ -10,8 +10,8 @@ final class PairingTransport implements Closeable {
     private final Socket upstream;
     private volatile Socket client;
     private volatile boolean closed;
-    private final ExecutorService relay=Executors.newFixedThreadPool(2);
-    private final ScheduledExecutorService timer=Executors.newSingleThreadScheduledExecutor();
+    private final ExecutorService relay=home.quiet.tv.core.QuietExecutors.pool("quiet-pairing-transport",2,30);
+    private final ScheduledExecutorService timer=home.quiet.tv.core.QuietExecutors.scheduled("quiet-pairing-transport-sched");
     PairingTransport(String host,int port,int timeoutMillis) throws IOException {
         this(new Socket(),host,port,timeoutMillis);
     }

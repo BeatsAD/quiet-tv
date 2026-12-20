@@ -6,17 +6,14 @@ import android.widget.*;
 
 /** Weather summaries and entry points for the location and service settings. */
 final class DesktopWeatherPanel {
-    final ScrollView view;
-    final LinearLayout body;
     private final AppManagementActivity ui;
     private final WeatherStore store;
     private final WeatherController controller;
     private final WeatherSettingsSheet editor;
     private final DesktopSettingsRow city,service;
     private boolean active;
-    DesktopWeatherPanel(AppManagementActivity ui){
-        this.ui=ui;store=new WeatherStore(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,loading)->render(data,loading));editor=new WeatherSettingsSheet(ui,controller::settingsChanged,()->{if(active)controller.resume();});view=ui.settingsScroll();view.setFocusable(false);view.setVerticalScrollBarEnabled(false);body=ui.column();view.addView(body);body.addView(ui.section(tr("天气","Weather")));
-        LinearLayout group=ui.group();body.addView(group);
+    DesktopWeatherPanel(AppManagementActivity ui,LinearLayout group){
+        this.ui=ui;store=new WeatherStore(ui);controller=new WeatherController(ui,ui.chinese(),(data,message,loading)->render(data,loading));editor=new WeatherSettingsSheet(ui,controller::settingsChanged,()->{if(active)controller.resume();});
         city=ui.setting(tr("天气位置","Weather location"),"pin","city");city.tail("arrow");city.setOnClickListener(v->{controller.pause();editor.showLocation();});ui.addSetting(group,city);
         service=ui.setting(tr("来源与服务","Sources and services"),"weather","provider");service.tail("arrow");service.setOnClickListener(v->{controller.pause();editor.showSources();});ui.addSetting(group,service);
         render(store.cached(ui.chinese()),false);

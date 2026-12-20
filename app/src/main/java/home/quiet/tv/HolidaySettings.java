@@ -111,7 +111,7 @@ final class HolidaySettings {
     }
 
     static final class Snapshot {
-        final boolean enabled,simple,southern;
+        final boolean southern;
         final int minute;
         final long revision;
         final List<Event> events;
@@ -120,8 +120,7 @@ final class HolidaySettings {
 
         Snapshot(JSONObject saved,Set<String> played)throws JSONException{
             this.saved=saved;this.played=played;
-            enabled=saved.optBoolean("enabled",false);
-            simple=saved.optBoolean("simple",false);southern=saved.optBoolean("southern",false);
+            southern=saved.optBoolean("southern",false);
             minute=saved.optInt("minute",DEFAULT_MINUTE);revision=saved.optLong("revision",0);
             JSONObject choices=saved.optJSONObject("builtin");
             flags=choices!=null?choices:new JSONObject();
@@ -168,7 +167,6 @@ final class HolidaySettings {
 
         List<Occurrence> due(LocalDateTime now,boolean chinese){
             List<Occurrence> result=new ArrayList<>();
-            if(!enabled)return result;
             LocalDate day=now.toLocalDate();
             int clock=minute(now);
             for(Event event:events)if(event.enabled&&event.minute<=clock)addDue(result,custom(event,day,chinese),day);
@@ -189,7 +187,6 @@ final class HolidaySettings {
         }
 
         Occurrence next(LocalDate today,boolean chinese){
-            if(!enabled)return null;
             Occurrence nearest=null;
             for(Event event:events)if(event.enabled){
                 LocalDate date=nextCustomDate(event,today);
@@ -223,7 +220,7 @@ final class HolidaySettings {
                     .put("rule",item.description(chinese,southern)).put("date",next==null?"":next.date.toString()));
             }
             Occurrence next=next(today,chinese);
-            return new JSONObject().put("enabled",enabled).put("simple",simple).put("minute",minute)
+            return new JSONObject().put("minute",minute)
                 .put("southern",southern).put("revision",revision).put("today",today.toString()).put("events",custom)
                 .put("builtin",builtin).put("next",next==null?JSONObject.NULL:next.json());
         }
@@ -248,7 +245,6 @@ final class HolidaySettings {
                     saved.put("silentVersion",1);
                 }
                 switch(field){
-                    case "enabled":case "simple":saved.put(field,requireBoolean(value));break;
                     case "minute":saved.put(field,number(value,0,1439));break;
                     case "builtin":{
                         JSONObject request=object(value);
@@ -313,7 +309,7 @@ final class HolidaySettings {
     boolean claim(Occurrence event,long revision)throws IOException{
         synchronized(LOCK){
             Snapshot current=read();
-            if(!current.enabled||current.revision!=revision||current.played.contains(event.key()))return false;
+            if(current.revision!=revision||current.played.contains(event.key()))return false;
             Set<String> history=new HashSet<>(current.played);
             history.add(event.key());
             if(!prefs.edit().putStringSet(PLAYED,history).commit())throw new IOException("节日播放记录未保存");

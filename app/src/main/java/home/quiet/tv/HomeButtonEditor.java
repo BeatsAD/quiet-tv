@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 /** One sheet switches between the three slots and the function catalog. */
 final class HomeButtonEditor {
     private final ManagementUi ui;private final HomeButtonStore store;private final Runnable changed,closed;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-home-button-editor",30);private final Handler main=new Handler(Looper.getMainLooper());
     private ManagementUi.Sheet sheet;private AppFolderSheets folderPicker;private Button close;private HomeButtonStore.Snapshot saved;private String selected="",lastSelected="",replace="",error="",target="",notice="";private boolean catalog,busy,destroyed,closeAfter,rendering;
     private ArrayList<String> pending,moving;private long expected;private Bundle restored;private String restoredFocusTag="";private int restoredScrollY,generation,focusRequest,catalogOrigin;
     private TextView count;private LinearLayout contextActions;
@@ -49,7 +49,7 @@ final class HomeButtonEditor {
                 if(pending!=null&&saved!=null&&saved.revision==expected){Button retry=button("重试保存","retry",this::persist,false);retry.setEnabled(!busy);actions.addView(retry,new LinearLayout.LayoutParams(0,p(46.08f),1));}
                 Button reload=button("重新读取","reload",()->{pending=null;moving=null;restored=null;load();},false);reload.setEnabled(!busy);actions.addView(reload,new LinearLayout.LayoutParams(0,p(46.08f),1));sheet.body.addView(actions);
             }
-            if(saved==null){if(error.isEmpty())sheet.body.addView(text("正在读取首页按钮…",15.36f,23.04f,UiPalette.SECONDARY));return;}
+            if(saved==null){if(error.isEmpty())sheet.body.addView(OperationFeedback.loading(text("正在读取首页按钮…",15.36f,23.04f,UiPalette.SECONDARY),true));return;}
             if(catalog){renderCatalog();return;}
             List<String> ids=moving==null?saved.ids:moving;
             LinearLayout slots=ui.row();slots.setGravity(Gravity.CENTER_HORIZONTAL|Gravity.TOP);slots.setClipChildren(false);slots.setClipToPadding(false);slots.setPadding(0,p(8),0,p(8));slots.setMinimumHeight(p(132));sheet.body.addView(slots,new LinearLayout.LayoutParams(-1,-2));

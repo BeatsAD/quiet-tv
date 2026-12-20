@@ -17,7 +17,7 @@ final class ChildMobileConnectionSheet {
     private final ManagementUi ui;
     private final ChildQuizSettingsSheet.Authorize authorize;
     private final PhoneSettingsSession session;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-child-mobile-connection-sheet",30);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final LinearLayout card;
     private final ImageView image;

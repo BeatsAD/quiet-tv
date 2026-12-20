@@ -19,10 +19,14 @@ final class PhoneSettingsChildren {
             JSONObject rules=new JSONObject(store.preferences.getString("rules","{}")),out=new JSONObject();
             for(Iterator<String> keys=rules.keys();keys.hasNext();){
                 String pkg=keys.next();
-                ChildModePolicy.Rule rule=ChildModeStore.read(rules.optJSONObject(pkg));
-                rule.newDay(ChildModeStore.today());
-                out.put(pkg,new JSONObject().put("singleUsed",rule.singleUsed).put("dailyUsed",rule.dailyUsed)
-                    .put("remaining",rule.limited()?rule.remaining():-1).put("scheduled",rule.scheduled()));
+                ChildModePolicy.Rule rule=store.rule(pkg);
+                JSONObject usage=new JSONObject().put("singleUsed",rule.singleUsed).put("dailyUsed",rule.dailyUsed)
+                    .put("remaining",rule.limited()?rule.remaining():-1).put("scheduled",rule.scheduled());
+                if(rule.mode==ChildModePolicy.DAILY)
+                    usage.put("dailyRemaining",rule.dailyRemaining()).put("inWindow",rule.inWindow());
+                if(rule.cycling())
+                    usage.put("roundRemaining",rule.roundRemaining()).put("restRemaining",rule.restRemaining());
+                out.put(pkg,usage);
             }
             ChildTimerState timer=ChildUsageService.status(context);
             ChildQuizState quiz=ChildQuizStore.get(context).read();
@@ -55,10 +59,32 @@ final class PhoneSettingsChildren {
     JSONObject quiz()throws IOException{
         try{ChildQuizState state=ChildQuizStore.get(context).read();ChildQuizState.Settings settings=state.settings();return new JSONObject().put("quizInterval",settings.interval).put("quizGrade",settings.grade).put("quizTopic",settings.topic).put("quizSubjects",new JSONArray(Arrays.asList(settings.subjects))).put("quizTheme",settings.theme).put("quizSettings",settings.json()).put("quizAppSettings",state.data.optJSONObject("appSettings")==null?new JSONObject():new JSONObject(state.data.getJSONObject("appSettings").toString())).put("quizQuestions",new JSONArray(state.data.getJSONArray("customQuestions").toString())).put("selectedCustomIds",new JSONArray(state.data.getJSONArray("selectedCustomIds").toString())).put("quizApps",new JSONObject(state.data.getJSONObject("apps").toString()));}catch(JSONException e){throw new IOException(e);}
     }
-    JSONArray apps()throws IOException{
-        try{JSONArray values=new JSONArray();ChildModeStore store=new ChildModeStore(context);for(android.content.pm.ResolveInfo info:new HomeAppCatalog(context).launchable().values()){String pkg=info.activityInfo.packageName;if(store.eligible(pkg))values.put(new JSONObject().put("id",pkg).put("name",new AppNameStore(context).display(pkg,info.loadLabel(context.getPackageManager()).toString())).put("icon","api/resources/icon/"+java.net.URLEncoder.encode(pkg,"UTF-8")));}return values;}catch(JSONException e){throw new IOException(e);}
+    JSONArray apps()throws IOException{return apps(new HomeAppCatalog(context).launchable().values());}
+    JSONArray apps(Collection<android.content.pm.ResolveInfo> launchable)throws IOException{
+        AppNameStore names=new AppNameStore(context);
+        try{JSONArray values=new JSONArray();ChildModeStore store=new ChildModeStore(context);for(android.content.pm.ResolveInfo info:store.eligibleApps(launchable)){String pkg=info.activityInfo.packageName;values.put(new JSONObject().put("id",pkg).put("name",names.display(pkg,info.loadLabel(context.getPackageManager()).toString())).put("icon","api/resources/icon/"+java.net.URLEncoder.encode(pkg,"UTF-8")));}return values;}catch(JSONException e){throw new IOException(e);}
     }
-    static JSONObject settings(ChildModePolicy.Rule rule)throws JSONException{return new JSONObject().put("enabled",rule.enabled).put("hidden",rule.hidden).put("locked",rule.locked).put("mode",rule.mode).put("minutes",rule.limit/ChildModePolicy.MINUTE).put("repeatDays",rule.repeatDays);}
+    static JSONObject settings(ChildModePolicy.Rule rule)throws JSONException{
+        return new JSONObject().put("enabled",rule.enabled).put("hidden",rule.hidden).put("locked",rule.locked)
+            .put("mode",rule.mode).put("minutes",rule.limit/ChildModePolicy.MINUTE).put("repeatDays",rule.repeatDays)
+            .put("roundMinutes",rule.roundLimit/ChildModePolicy.MINUTE).put("restMinutes",rule.restDuration/ChildModePolicy.MINUTE)
+            .put("startMinute",rule.startMinute).put("endMinute",rule.endMinute).put("allowExtra",rule.allowExtra);
+    }
+    private static void applySchedule(ChildModePolicy.Rule next,Object value)throws JSONException{
+        if(!(value instanceof JSONObject))throw new IllegalArgumentException();
+        JSONObject schedule=(JSONObject)value;
+        next.mode=PhoneSettingsConfiguration.integer(schedule.get("mode"),0,2);
+        next.limit=PhoneSettingsConfiguration.integer(schedule.get("minutes"),1,1440)*ChildModePolicy.MINUTE;
+        next.repeatDays=PhoneSettingsConfiguration.integer(schedule.get("repeatDays"),1,127);
+        // An older paired page can still edit its three fields without clearing the new settings.
+        if(schedule.length()==3)return;
+        if(schedule.length()!=8||!(schedule.opt("allowExtra") instanceof Boolean))throw new IllegalArgumentException();
+        next.roundLimit=PhoneSettingsConfiguration.integer(schedule.get("roundMinutes"),0,1440)*ChildModePolicy.MINUTE;
+        next.restDuration=PhoneSettingsConfiguration.integer(schedule.get("restMinutes"),1,1440)*ChildModePolicy.MINUTE;
+        next.startMinute=PhoneSettingsConfiguration.integer(schedule.get("startMinute"),0,1439);
+        next.endMinute=PhoneSettingsConfiguration.integer(schedule.get("endMinute"),0,1439);
+        next.allowExtra=schedule.getBoolean("allowExtra");
+    }
     void write(String domain,String field,Object value,PhoneSettingsServer.Active active)throws IOException{
         if("permission".equals(field)&&Boolean.TRUE.equals(value)){if(!new SystemSettingsRouter(context).open(Settings.ACTION_ACCESSIBILITY_SETTINGS))throw new PhoneSettingsServer.Rejected("此电视无可用无障碍设置入口");return;}
         parent.requireChild(active);ChildModeStore store=new ChildModeStore(context);
@@ -76,7 +102,7 @@ final class PhoneSettingsChildren {
                 else if(field.equals("rule")&&value instanceof JSONObject){JSONObject edit=(JSONObject)value;if(edit.length()!=3||!(edit.opt("package") instanceof String)||!(edit.opt("field") instanceof String))throw new IllegalArgumentException();String pkg=edit.getString("package");if(!store.eligible(pkg))throw new PhoneSettingsServer.Rejected("此应用不在儿童模式可管理范围");ChildModePolicy.Rule next=store.rule(pkg).copy();Object setting=edit.get("value");switch(edit.getString("field")){
                     case "hidden":throw new PhoneSettingsServer.Rejected("请在「应用与图标」中隐藏或恢复应用");case "enabled":if(!(setting instanceof Boolean))throw new IllegalArgumentException();if(!((Boolean)setting))ChildQuizStore.get(context).change(state->state.cancelPending(pkg));next.enabled=(Boolean)setting;break;case "locked":if(!(setting instanceof Boolean))throw new IllegalArgumentException();next.locked=(Boolean)setting;break;
                     case "mode":next.mode=PhoneSettingsConfiguration.integer(setting,0,2);break;case "minutes":next.limit=PhoneSettingsConfiguration.integer(setting,1,1440)*ChildModePolicy.MINUTE;break;case "repeatDays":next.repeatDays=PhoneSettingsConfiguration.integer(setting,1,127);break;
-                    case "settings":if(!(setting instanceof JSONObject))throw new IllegalArgumentException();JSONObject schedule=(JSONObject)setting;if(schedule.length()!=3)throw new IllegalArgumentException();next.mode=PhoneSettingsConfiguration.integer(schedule.get("mode"),0,2);next.limit=PhoneSettingsConfiguration.integer(schedule.get("minutes"),1,1440)*ChildModePolicy.MINUTE;next.repeatDays=PhoneSettingsConfiguration.integer(schedule.get("repeatDays"),1,127);break;
+                    case "settings":applySchedule(next,setting);break;
                     default:throw new IllegalArgumentException();}
                     next.validate();parent.requireChild(active);if(!store.saveSettings(pkg,next))throw new IOException("儿童规则保存未确认");
                 }else if(field.equals("restartSingle")&&value instanceof JSONObject){

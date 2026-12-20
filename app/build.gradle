@@ -59,7 +59,7 @@ android {
         buildConfigField 'String', 'UPDATE_ABI', '"' + providers.gradleProperty('quietAbi').getOrElse('universal') + '"'
         targetSdk 36
         versionCode providers.gradleProperty('quietBuildNumber').getOrElse('105').toInteger()
-        versionName((independent ? '2.0.0' : (localTestBase ?: '2.3.1')) + (!independent && localTest ? '.1' : ''))
+        versionName((independent ? '2.0.0' : (localTestBase ?: '2.4.0')) + (!independent && localTest ? '.1' : ''))
     }
     buildFeatures { buildConfig true }
     // Keep local wallpaper originals out of every APK compatibility profile.
@@ -185,7 +185,14 @@ tasks.named('preBuild').configure { dependsOn 'bundleBootAdRules' }
 
 // Ordinary Android builds use checked-in web assets; Node is needed only to regenerate them.
 tasks.register('verifyPhoneSettingsAssets', Exec) {
+    inputs.files(fileTree('../phone-web') {
+        include 'src/**', 'public/**', 'package*.json', 'tsconfig.json', 'vite.config.ts', 'index.html', 'build.mjs', 'check_assets.py'
+    }, 'src/main/assets/fonts/outfit.ttf', 'src/main/res/raw/flip_clock.wav')
+    inputs.dir('src/main/assets/phone-settings')
+    def verified = layout.buildDirectory.file('checks/phone-settings.ok')
+    outputs.file(verified)
     commandLine 'python3', file('../phone-web/check_assets.py')
+    doLast { verified.get().asFile.text = 'OK' }
 }
 tasks.named('preBuild').configure { dependsOn 'verifyPhoneSettingsAssets' }
 
@@ -193,7 +200,10 @@ tasks.register('verifyIconLibraryAssets', Exec) {
     inputs.file('../scripts/validate_icon_library.py')
     inputs.file('../scripts/build_icon_library.py')
     inputs.dir('src/main/assets/icon-library')
+    def verified = layout.buildDirectory.file('checks/icon-library.ok')
+    outputs.file(verified)
     commandLine 'python3', file('../scripts/validate_icon_library.py')
+    doLast { verified.get().asFile.text = 'OK' }
 }
 tasks.named('preBuild').configure { dependsOn 'verifyIconLibraryAssets' }
 

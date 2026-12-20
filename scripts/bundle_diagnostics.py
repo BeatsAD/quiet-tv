@@ -26,9 +26,10 @@ def metadata():
                  'scripts/workspace_storage.py', 'scripts/build_independent.py',
                  'scripts/build_components.py', 'scripts/build_remote_core.sh',
                  'scripts/install_tcl.py', 'prototypes/about', 'LICENSE', 'THIRD_PARTY_NOTICES.md']
-        changed = subprocess.run(['git', 'diff-index', '--quiet', 'HEAD', '--', *areas], cwd=ROOT, check=False)
-        untracked = subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '--', *areas], cwd=ROOT, text=True)
-        dirty = changed.returncode != 0 or bool(untracked.strip())
+        # A cold index can make diff-index report changes for byte-identical sources.
+        dirty = bool(subprocess.check_output([
+            'git', '--no-optional-locks', 'status', '--porcelain=v1', '-z',
+            '--untracked-files=all', '--', *areas], cwd=ROOT))
     except (OSError, ValueError, subprocess.CalledProcessError):
         pass
     return dict(schemaVersion=1, sourceCommit=commit, sourceDirty=dirty, sourceSha256=source_digest(),

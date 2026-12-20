@@ -21,8 +21,12 @@ final class ScreensaverStore {
         }
         reconcile(catalog);
     }
-    synchronized ScreensaverSettings snapshot(WallpaperCatalog catalog)throws IOException{initialize(catalog);return state;}
-    synchronized ScreensaverSettings backupSnapshot(WallpaperCatalog catalog)throws IOException{initialize(catalog);try{return ScreensaverSettings.read(new JSONObject(new String(file.readFully(),Charsets.UTF_8)));}catch(JSONException failure){throw new IOException("屏保配置无法读取，自动备份已暂停",failure);}}
+    synchronized ScreensaverSettings snapshot(WallpaperCatalog catalog)throws IOException{
+        if(state==null)initialize(catalog);
+        // A reader can hold an older catalog. Only startup and catalog edits persist repairs.
+        return state.validated(catalog);
+    }
+    synchronized ScreensaverSettings backupSnapshot(WallpaperCatalog catalog)throws IOException{if(state==null)initialize(catalog);try{return ScreensaverSettings.read(new JSONObject(new String(file.readFully(),Charsets.UTF_8)));}catch(JSONException failure){throw new IOException("屏保配置无法读取，自动备份已暂停",failure);}}
     synchronized ScreensaverSettings current(){return state;}
     synchronized void reconcile(WallpaperCatalog catalog)throws IOException{
         if(state!=null){ScreensaverSettings valid=state.validated(catalog);if(valid!=state)save(valid);}

@@ -1,0 +1,26 @@
+.saver-choices>.setting-group{overflow:clip}
+.saver-choices [aria-expanded=true] .chevron{transform:rotate(180deg)}
+.saver-library{padding:0 .8125rem 1rem;scroll-margin-top:3.125rem;border-bottom:1px solid var(--line)}
+.library-panel{position:sticky;top:-.75rem;z-index:1;padding:.375rem 0 .75rem;background:var(--surface)}
+.library-panel .tv-preview{width:min(100%,44dvh);margin:auto}
+.saver-preview .library-hd{position:absolute;inset:0;opacity:0;pointer-events:none}
+.saver-preview .library-hd[src]{opacity:1}
+@media(prefers-reduced-motion:no-preference){.saver-preview .library-hd{transition:opacity .16s ease-out}}
+.library-placeholder,.quiet-app .saver-retry{display:grid;place-items:center;width:100%;height:100%;color:white;background:#171719}
+.library-bar,.library-actions{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.library-bar span{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-bar button,.library-actions button{min-width:2.75rem;min-height:2.75rem}
+.quiet-app .library-bar button{font-size:.875rem;color:var(--blue);flex-shrink:0}
+.library-panel p[role]{margin:0 0 .5rem;font-size:.875rem;line-height:1.4}
+.library-actions{flex-wrap:wrap}
+.quiet-app .library-actions button{padding:.5rem .75rem;border-radius:.7rem;font-size:.9375rem;background:var(--soft);flex:1 0 auto}
+.quiet-app .library-actions .apply{background:var(--action);color:#fff}
+.saver-library .library-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.quiet-app .library-tiles button{text-align:left;min-width:0;border-radius:.75rem;overflow:hidden;background:var(--soft);padding-bottom:.5rem;scroll-margin-top:calc(25dvh + 10rem)}
+.library-tiles button[aria-pressed=true]{box-shadow:0 0 0 2px var(--blue)}
+.library-tiles img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--line)}
+.library-tiles span,.library-tiles small{display:block;padding-inline:.55rem;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+.library-tiles span{margin-top:.45rem;font-size:.9375rem;font-weight:600}
+.library-tiles small{color:var(--muted);font-size:.8rem;margin-top:.25rem}
+@media(min-width:26rem){.saver-library .library-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-height:26rem){.library-panel{position:static}.quiet-app .library-tiles button{scroll-margin-top:0}}

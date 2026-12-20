@@ -132,6 +132,8 @@ final class AppCacheCleaner {
             WallpaperBackdropCache.clearAll();
             WallpaperImages.clearBlackPosterChecks();
             HomePreviewCache.get(app).clear();
+            PhoneSettingsPreview.clearCache();
+            SaverLibrary.clearCache();
             IconLibraryRepository.get(app).thumbnails.evictAll();
 
             Snapshot after=inspect(cacheDir,filesDir,System.currentTimeMillis(),DesktopBackups::retains);
@@ -189,6 +191,19 @@ final class AppCacheCleaner {
                     if(!file.isFile())continue;
                     String name=file.getName();
                     if(name.matches("[a-f0-9]{64}\\.png")||(name.matches("incoming-.*\\.tmp")&&stale(file,nowMs,STALE_UPLOAD_MS))){
+                        out.add(file);
+                    }
+                }
+            }
+        }
+        File artworkDir=new File(cacheDir,"artwork");
+        if(artworkDir.isDirectory()){
+            File[] artworks=artworkDir.listFiles();
+            if(artworks!=null){
+                for(File file:artworks){
+                    if(!file.isFile())continue;
+                    String name=file.getName();
+                    if(name.endsWith(".jpg")||(name.endsWith(".tmp")&&stale(file,nowMs,STALE_UPLOAD_MS))){
                         out.add(file);
                     }
                 }

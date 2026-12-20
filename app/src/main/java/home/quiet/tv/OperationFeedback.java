@@ -56,6 +56,11 @@ final class OperationFeedback {
     static void error(Activity activity,String text){get(activity).show(Kind.ERROR,text);}
     static void info(Activity activity,String text){get(activity).show(Kind.INFO,text);}
     static Icon progressIcon(Context context){return new Icon(context,Kind.PROGRESS);}
+    static TextView loading(TextView view,boolean active){
+        if(active)status(view,Kind.PROGRESS);
+        else view.setCompoundDrawables(null,null,null,null);
+        return view;
+    }
     static void status(TextView view,Kind kind){float scale=view.getResources().getDisplayMetrics().widthPixels/960f;QuickControlIcon glyph=new QuickControlIcon(kind==Kind.SUCCESS?"circle-check":kind==Kind.PROGRESS?"loader-circle":"circle-exclamation-point");glyph.color(kind==Kind.SUCCESS?UiPalette.STATUS_SUCCESS:kind==Kind.ERROR?UiPalette.STATUS_ERROR:kind==Kind.PROGRESS?UiPalette.STATUS_PROGRESS:UiPalette.SECONDARY);int size=Math.round(16*scale);glyph.setBounds(0,0,size,size);view.setCompoundDrawables(glyph,null,null,null);view.setCompoundDrawablePadding(Math.round(8*scale));}
     static void clear(Activity activity){WeakReference<OperationFeedback> ref=instances.remove(activity);OperationFeedback value=ref==null?null:ref.get();if(value!=null){value.hide();value.windows.clear();}}
     void home(DockBackdropDrawable.Background background,HomeAnchor anchor){homeBackground=background;homeAnchor=anchor;}

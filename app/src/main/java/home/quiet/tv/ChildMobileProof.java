@@ -10,7 +10,7 @@ import org.json.*;
 /** Exact binding purpose and proof; a child binding never grants general settings or ADB access. */
 final class ChildMobileProof {
     static final String[] SCOPES={"child.read","child.trigger","child.write"};
-    static String digest(byte[] value){try{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(value);StringBuilder out=new StringBuilder();for(byte b:bytes)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
+    static String digest(byte[] value){try{byte[] bytes=MessageDigest.getInstance("SHA-256").digest(value);return Hex.encode(bytes);}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     static byte[] decode(String encoded,int maximum)throws IOException{try{if(encoded==null||encoded.length()>maximum*2)throw new IOException("授权数据过长");byte[] value=Base64.decode(encoded);if(value.length>maximum)throw new IOException("授权数据过长");return value;}catch(RuntimeException e){throw new IOException("授权数据格式无效",e);}}
     static String verify(JSONObject body,String session,String television,int uid,String request)throws IOException{
         try{

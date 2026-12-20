@@ -7,14 +7,16 @@ import org.json.JSONObject;
 final class ScreensaverSettings {
     static final int HALF_MINUTE=30;
     static final int[] IDLE_SECONDS={0,HALF_MINUTE,60,120,300,600,900,1800};
-    static final String FOLLOW="follow",CLOCK="clock",FLIP="flip-clock",CUSTOM="custom",WALL="wall",MOVIE_WALL="movie-wall";
+    static final String FOLLOW="follow",CLOCK="clock",FLIP="flip-clock",CUSTOM="custom",WALL="wall",MOVIE_WALL="movie-wall",GREETING="greeting";
     static final String RETIRED_AERIAL="aerial";
     static final String NO_MEDIA="blank";
     static final String TOP_LEFT="top-left",TOP_RIGHT="top-right",CENTER="center",BOTTOM_LEFT="bottom-left",BOTTOM_RIGHT="bottom-right";
+    static final String[] PLACEMENTS={"off",TOP_LEFT,TOP_RIGHT,BOTTOM_LEFT,CENTER,BOTTOM_RIGHT};
     static final String[] POSITIONS={TOP_LEFT,TOP_RIGHT,CENTER,BOTTOM_LEFT,BOTTOM_RIGHT};
     final String mediaId,mode,timePosition,weatherPosition;
     final int idleSeconds,volume;
     final ClockOptions clock;
+    final SaverGreeting greeting;
     final MediaSelection selection;
     final int imageSeconds;
     final boolean showTime,showWeather,sound,flipShowSeconds,flipSound,doubleOk;
@@ -22,23 +24,25 @@ final class ScreensaverSettings {
         this(mediaId,idleSeconds,showTime,showWeather,CUSTOM);
     }
     ScreensaverSettings(String mediaId,int idleSeconds,boolean showTime,boolean showWeather,String mode){
-        this(mediaId,idleSeconds,showTime,showWeather,mode,CENTER,BOTTOM_LEFT,false,100,false,false,false,ClockOptions.DEFAULT,MediaSelection.EMPTY,WallpaperRotation.DEFAULT_SECONDS);
+        this(mediaId,idleSeconds,showTime,showWeather,mode,CENTER,BOTTOM_LEFT,false,100,false,false,false,ClockOptions.DEFAULT,MediaSelection.EMPTY,WallpaperRotation.DEFAULT_SECONDS,SaverGreeting.DEFAULT);
     }
-    private ScreensaverSettings(String mediaId,int idleSeconds,boolean showTime,boolean showWeather,String mode,String timePosition,String weatherPosition,boolean sound,int volume,boolean flipShowSeconds,boolean flipSound,boolean doubleOk,ClockOptions clock,MediaSelection selection,int imageSeconds){
+    private ScreensaverSettings(String mediaId,int idleSeconds,boolean showTime,boolean showWeather,String mode,String timePosition,String weatherPosition,boolean sound,int volume,boolean flipShowSeconds,boolean flipSound,boolean doubleOk,ClockOptions clock,MediaSelection selection,int imageSeconds,SaverGreeting greeting){
+        this.greeting=greeting;
         this.selection=selection;
         this.imageSeconds=WallpaperRotation.valid(imageSeconds)?imageSeconds:WallpaperRotation.DEFAULT_SECONDS;
         boolean valid=false;for(int value:IDLE_SECONDS)if(value==idleSeconds)valid=true;
-        if(mediaId==null||!valid||!FOLLOW.equals(mode)&&!CLOCK.equals(mode)&&!FLIP.equals(mode)&&!CUSTOM.equals(mode)&&!WALL.equals(mode)&&!MOVIE_WALL.equals(mode)||!position(timePosition)||!position(weatherPosition))throw new IllegalArgumentException("Invalid screensaver settings");
+        if(mediaId==null||!valid||!FOLLOW.equals(mode)&&!CLOCK.equals(mode)&&!FLIP.equals(mode)&&!CUSTOM.equals(mode)&&!WALL.equals(mode)&&!MOVIE_WALL.equals(mode)&&!GREETING.equals(mode)||!position(timePosition)||!position(weatherPosition))throw new IllegalArgumentException("Invalid screensaver settings");
         this.volume=Math.max(0,Math.min(100,volume));
         this.clock=clock;this.sound=sound;this.flipShowSeconds=flipShowSeconds;this.flipSound=flipSound;this.doubleOk=doubleOk;this.mediaId=mediaId;this.idleSeconds=idleSeconds;this.showTime=showTime;this.showWeather=showWeather;this.mode=mode;this.timePosition=timePosition;this.weatherPosition=weatherPosition;
     }
     private static boolean position(String value){for(String position:POSITIONS)if(position.equals(value))return true;return false;}
+    static String blackBackgroundLabel(boolean chinese){return chinese?"纯黑背景":"Solid black";}
     static String idleLabel(int seconds,boolean chinese){
         if(seconds==0)return chinese?"关闭":"Off";
         return WallpaperRotation.label(seconds,chinese);
     }
     private ScreensaverSettings withSelection(String id,String targetMode,MediaSelection choice,int seconds){
-        return new ScreensaverSettings(id,idleSeconds,showTime,showWeather,targetMode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,choice,seconds);
+        return new ScreensaverSettings(id,idleSeconds,showTime,showWeather,targetMode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,choice,seconds,greeting);
     }
     ScreensaverSettings media(String id){return withSelection(id,CUSTOM,selection.off(),imageSeconds);}
     ScreensaverSettings selectedRotation(java.util.List<String> ids,WallpaperCatalog catalog){
@@ -50,20 +54,29 @@ final class ScreensaverSettings {
         if(!WallpaperRotation.valid(seconds))throw new IllegalArgumentException("Invalid interval");
         return withSelection(mediaId,mode,selection,seconds);
     }
-    ScreensaverSettings content(String mode){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings waitSeconds(int seconds){return new ScreensaverSettings(mediaId,seconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings time(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,show,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings weather(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,showTime,show,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings timePosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,position,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings weatherPosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,position,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings sound(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,enabled,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings volume(int level){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,level,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings clock(ClockOptions options){
-        return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,options,selection,imageSeconds);
+    ScreensaverSettings content(String mode){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings waitSeconds(int seconds){return new ScreensaverSettings(mediaId,seconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings time(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,show,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings weather(boolean show){return new ScreensaverSettings(mediaId,idleSeconds,showTime,show,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings placement(boolean clock,String value){
+        if("off".equals(value))return clock?time(false):weather(false);
+        if(!position(value))throw new IllegalArgumentException("Invalid placement");
+        return clock?timePosition(value).time(true):weatherPosition(value).weather(true);
     }
-    ScreensaverSettings flipSeconds(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,enabled,flipSound,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings flipSound(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,enabled,doubleOk,clock,selection,imageSeconds);}
-    ScreensaverSettings doubleOk(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,enabled,clock,selection,imageSeconds);}
+    ScreensaverSettings timePosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,position,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings weatherPosition(String position){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,position,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings sound(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,enabled,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings volume(int level){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,level,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings clock(ClockOptions options){
+        return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,options,selection,imageSeconds,greeting);
+    }
+    ScreensaverSettings flipSeconds(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,enabled,flipSound,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings flipSound(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,enabled,doubleOk,clock,selection,imageSeconds,greeting);}
+    ScreensaverSettings doubleOk(boolean enabled){return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,enabled,clock,selection,imageSeconds,greeting);}
+    boolean greetingMode(){return GREETING.equals(mode);}
+    ScreensaverSettings greeting(SaverGreeting value){
+        return new ScreensaverSettings(mediaId,idleSeconds,showTime,showWeather,mode,timePosition,weatherPosition,sound,volume,flipShowSeconds,flipSound,doubleOk,clock,selection,imageSeconds,value);
+    }
     boolean movieWall(){return MOVIE_WALL.equals(mode);}
     boolean wall(){return WALL.equals(mode);}
     String clockPosition(){return flipping()?CENTER:timePosition;}
@@ -76,23 +89,27 @@ final class ScreensaverSettings {
     boolean secondsVisible(){return digitalMode()&&clock.seconds&&!largeDateVisible();}
     boolean lunarAvailable(){return digitalMode()&&(clock.calendar||largeDateVisible());}
     long tickMillis(){return (flipping()?flipShowSeconds:secondsVisible())?1000:60000;}
-    boolean hasVideo(WallpaperCatalog catalog){return rotating()?selection.has(catalog,true):video(catalog);}
-    boolean video(WallpaperCatalog catalog){WallpaperCatalog.Entry entry=catalog.find(resolved(catalog));return !wall()&&!movieWall()&&!clockOnly()&&!(FOLLOW.equals(mode)&&catalog.weather)&&entry!=null&&entry.video();}
+    boolean hasVideo(WallpaperCatalog catalog){
+        if(FOLLOW.equals(mode)&&catalog.subset())return catalog.selection.has(catalog,true);
+        return rotating()?selection.has(catalog,true):video(catalog);
+    }
+    boolean video(WallpaperCatalog catalog){WallpaperCatalog.Entry entry=catalog.find(resolved(catalog));return !greetingMode()&&!wall()&&!movieWall()&&!clockOnly()&&!(FOLLOW.equals(mode)&&catalog.weather)&&entry!=null&&entry.video();}
     // Keep the historical color id in stored settings for rollback, but never use it as custom media.
     String customMediaId(){return WallpaperCatalog.DEFAULT.equals(mediaId)?WallpaperCatalog.BUILTIN:mediaId;}
     String customMediaId(WallpaperCatalog catalog){
         String id=customMediaId();return catalog.builtinHidden(id,true)?catalog.saverBuiltinFallback():id;
     }
     boolean customBlank(WallpaperCatalog catalog){return CUSTOM.equals(mode)&&NO_MEDIA.equals(customMediaId(catalog));}
+    boolean blackBackground(WallpaperCatalog catalog){return clockOnly()||customBlank(catalog);}
     String resolved(WallpaperCatalog catalog){
-        if(clockOnly()||movieWall())return WallpaperCatalog.DEFAULT;
+        if(clockOnly()||movieWall()||greetingMode())return WallpaperCatalog.DEFAULT;
         if(FOLLOW.equals(mode)||wall())return catalog.current;
         String custom=customMediaId(catalog);return NO_MEDIA.equals(custom)?WallpaperCatalog.DEFAULT:catalog.find(custom)==null?(catalog.saverBuiltinHidden?WallpaperCatalog.DEFAULT:WallpaperCatalog.BUILTIN):custom;
     }
     ScreensaverSettings validated(WallpaperCatalog catalog){
         MediaSelection kept=selection.available(catalog,true);
         String id=selection.enabled&&!kept.ids.isEmpty()?kept.ids.get(0):mediaId;
-        if(kept.ids.isEmpty()&&selection.includesCurrent(mediaId))id=NO_MEDIA;
+        if(kept.ids.isEmpty()&&selection.needsFallback(mediaId))id=NO_MEDIA;
         if(!NO_MEDIA.equals(id)&&catalog.find(id)==null)id=WallpaperCatalog.DEFAULT;
         return kept==selection&&id.equals(mediaId)?this:withSelection(id,mode,kept,imageSeconds);
     }
@@ -103,6 +120,7 @@ final class ScreensaverSettings {
             .put("timePosition",timePosition).put("weatherPosition",weatherPosition);
         if(idleSeconds%60!=0)json.put("idleSeconds",idleSeconds);
         if(volume!=100)json.put("volume",volume);
+        if(greeting!=SaverGreeting.DEFAULT)json.put("greeting",greeting.json());
         selection.write(json);
         if(imageSeconds!=WallpaperRotation.DEFAULT_SECONDS)json.put("imageSeconds",imageSeconds);
         return clock.write(json);
@@ -114,7 +132,7 @@ final class ScreensaverSettings {
         int minutes=json.getInt("idleMinutes");
         if(minutes<0||minutes>30)throw new JSONException("Invalid screensaver idle time");
         int seconds=json.has("idleSeconds")?json.getInt("idleSeconds"):minutes*60;
-        try{return new ScreensaverSettings(json.getString("mediaId"),seconds,json.getBoolean("showTime"),json.getBoolean("showWeather"),mode,json.has("timePosition")?json.getString("timePosition"):CENTER,json.has("weatherPosition")?json.getString("weatherPosition"):BOTTOM_LEFT,json.optBoolean("sound",false),json.optInt("volume",100),json.has("flipShowSeconds")&&json.getBoolean("flipShowSeconds"),json.has("flipSound")&&json.getBoolean("flipSound"),ClockOptions.enabled(json,"doubleOk"),ClockOptions.read(json),MediaSelection.read(json),json.optInt("imageSeconds",WallpaperRotation.DEFAULT_SECONDS));}
+        try{return new ScreensaverSettings(json.getString("mediaId"),seconds,json.getBoolean("showTime"),json.getBoolean("showWeather"),mode,json.has("timePosition")?json.getString("timePosition"):CENTER,json.has("weatherPosition")?json.getString("weatherPosition"):BOTTOM_LEFT,json.optBoolean("sound",false),json.optInt("volume",100),json.has("flipShowSeconds")&&json.getBoolean("flipShowSeconds"),json.has("flipSound")&&json.getBoolean("flipSound"),ClockOptions.enabled(json,"doubleOk"),ClockOptions.read(json),MediaSelection.read(json),json.optInt("imageSeconds",WallpaperRotation.DEFAULT_SECONDS),SaverGreeting.read(json));}
         catch(IllegalArgumentException e){throw new JSONException("Invalid screensaver settings");}
     }
 

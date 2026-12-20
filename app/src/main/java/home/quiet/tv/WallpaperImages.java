@@ -311,7 +311,7 @@ final class WallpaperImages {
             return checkedBlackPosters.add(key);
         }
     }
-    private static Bitmap decodePosterFile(File poster,int width,int height){
+    static Bitmap decodePosterFile(File poster,int width,int height){
         try{
             BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
             try(InputStream input=new FileInputStream(poster)){BitmapFactory.decodeStream(input,null,options);}

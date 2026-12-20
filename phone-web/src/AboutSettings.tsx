@@ -1,3 +1,4 @@
+import { tabKey } from './settingsNavigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, type Metadata, type PhoneClient } from './api';
 import { EmptyState, Group, ResourceImage, Row } from './widgets';
@@ -135,13 +136,7 @@ export function AboutSettings({client,metadata,tab,visible,select,openLicense,op
     <div className="about-tabs" role="tablist" aria-label="关于 Quiet TV">
       {tabs.map(([key,title],index)=><button key={key} id={tabsId+'-'+key} type="button" role="tab"
         aria-controls={tabsId+'-panel'} aria-selected={key===tab} tabIndex={key===tab?0:-1}
-        onClick={()=>selectTab(key)} onKeyDown={event=>{
-          const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:
-            event.key==='Home'?0:event.key==='End'?tabs.length-1:-1;
-          if(next<0)return;
-          event.preventDefault();
-          selectTab(tabs[next][0]);
-        }}>{title}</button>)}
+        onClick={()=>selectTab(key)} onKeyDown={event=>tabKey(event,index,tabs.length,next=>selectTab(tabs[next][0]))}>{title}</button>)}
     </div>
     <div id={tabsId+'-panel'} className="about-tab-panel" role="tabpanel" aria-labelledby={tabsId+'-'+tab}>
       {tab==='device'&&<>

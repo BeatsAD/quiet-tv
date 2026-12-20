@@ -1,7 +1,7 @@
 import { type PhoneClient } from './api';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ConfirmDialog, FormDialog, Group, Icon, Row, fileSize } from './widgets';
+import { ConfirmDialog, FormDialog, Group, Icon, Row, SettingStatus, fileSize } from './widgets';
 
 export type WeatherComponentId="weather"|"weather-static";
 export const weatherComponents:WeatherComponentId[]=["weather","weather-static"];
@@ -21,8 +21,8 @@ export function StaticWeatherDownload({client,busy,disabled,onClose,run,error}:{
   if(downloading)return <FormDialog confirm title="正在下载静态天气壁纸" onClose={onClose} busy={busy} actions={
     <button type="button" className="secondary-button" disabled={busy||disabled} onClick={async()=>{if(await run('cancel'))onClose();}}>取消下载</button>}>
     <div className="upload-progress" role="status">
-      <progress aria-label="静态天气壁纸下载进度" max={total||1} value={total?done:undefined}/>
-      <span>{s.state==='verifying'?'正在校验':total?Math.floor(done*100/total)+'%':'正在读取组件信息'}</span>
+      <progress aria-label="静态天气壁纸下载进度" max={total||1} value={total&&s.state==='downloading'?done:undefined}/>
+      <SettingStatus tone="progress" label={s.state==='verifying'?'正在校验':total?Math.floor(done*100/total)+'%':'正在读取组件信息'}/>
     </div>
     <p>下载完成后自动使用</p>
     {error&&<p className="form-error" role="alert">{error}</p>}
@@ -37,10 +37,10 @@ export function WeatherComponentRow({client,id,onClick}:{client:PhoneClient;id:W
   const s=weatherComponent(client,id),busy=['checking','downloading','verifying'].includes(s.state||'');
   const selected=client.frame?.domains.wallpaper?.weatherComponent===id;
   if(!s.supported&&!s.canUninstall)return null;
-  const status=s.state==='removing'?'正在卸载':s.state==='remove_failed'?'卸载未完成':s.reason||(busy?'正在准备':'');
+  const status=s.state==='removing'?'正在卸载':s.state==='remove_failed'?'卸载未完成':busy?weatherResourceStates[s.state!]:s.reason;
   const installed=selected?'使用中':'已下载';
   const value=s.updateAvailable?(selected?'使用中  有可用更新':'有可用更新'):s.ready?installed:'未下载';
-  return <Row title={weatherComponentTitle(id)} icon="SunIcon" value={status||value} navigate onClick={onClick}/>;
+  return <Row title={weatherComponentTitle(id)} icon="SunIcon" value={busy||s.state==='removing'?<SettingStatus label={status||value} tone="progress"/>:status||value} navigate onClick={onClick}/>;
 }
 const weatherResourceStates:Record<string,string>={
   checking:'正在读取',downloading:'正在下载',verifying:'正在校验',ready:'已下载',
@@ -64,7 +64,7 @@ export function WeatherComponent({client,id,run,apply,disabled,actionsHost,offer
   return <div className="weather-component">
     <Group>
       <Row title="下载位置" value={client.metadata?.device.name||'当前电视'}/>
-      <Row title="天气资源" value={(selected&&state==='ready'?'使用中':resourceStatus)+(s.ready&&s.version?'  '+s.version:'')}/>
+      <Row title="天气资源" value={busy||removing?<SettingStatus tone="progress" label={weatherResourceStates[state]}/>:(selected&&state==='ready'?'使用中':resourceStatus)+(s.ready&&s.version?'  '+s.version:'')}/>
       <Row title="下载大小" value={total?fileSize(total):'下载前读取'}/>
       {id==='weather-static'?<>
         <Row title="最近检查" value={s.silentCheckedAt?new Date(s.silentCheckedAt).toLocaleString('zh-CN'):'尚未检查'}/>
@@ -82,8 +82,8 @@ export function WeatherComponent({client,id,run,apply,disabled,actionsHost,offer
     {id==='weather-static'&&<p className="section-note">纯天空壁纸随当地天气和昼夜渐变。</p>}
     {busy&&<div className="weather-component-progress" role="status">
       <div className="upload-progress">
-        <progress aria-label="天气资源下载进度" max={total||1} value={total?done:undefined}/>
-        <span>{total?`${fileSize(done)} / ${fileSize(total)}  ${Math.floor(done*100/total)}%`:'正在读取并校验组件信息'}</span>
+        <progress aria-label="天气资源下载进度" max={total||1} value={total&&s.state==='downloading'?done:undefined}/>
+        <span>{state==='verifying'?'正在校验':total?`${fileSize(done)} / ${fileSize(total)}  ${Math.floor(done*100/total)}%`:'正在读取并校验组件信息'}</span>
       </div>
       <p className="section-note">{s.applyWhenReady?'下载完成后自动使用':'关闭页面后，电视会继续下载。'}</p>
     </div>}
@@ -103,4 +103,3 @@ export function WeatherComponent({client,id,run,apply,disabled,actionsHost,offer
     </ConfirmDialog>}
   </div>;
 }
-export function OpenAssistant(){return <><p className="sheet-intro">组网功能请在手机助手 App 中使用。</p><a className="primary-button" href="quiettv-assistant://settings/general?component=tailscale">打开手机助手 App</a><p className="section-note">手机助手首版支持 ARM64 安卓 8 及以上系统。</p></>;}

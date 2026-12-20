@@ -63,9 +63,7 @@ public final class MaintenanceHelpActivity extends ManagementUi {
         LinearLayout computer=column();computer.setGravity(android.view.Gravity.CENTER_HORIZONTAL);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(px(300),-1);cp.leftMargin=px(36);columns.addView(computer,cp);
         computer.addView(label("通过电脑配置",20));gap(computer,12);
         try{
-            int size=384;com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(INSTALL_PAGE,com.google.zxing.BarcodeFormat.QR_CODE,size,size,java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN,2));
-            int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?android.graphics.Color.BLACK:android.graphics.Color.WHITE;
-            qrBitmap=android.graphics.Bitmap.createBitmap(pixels,size,size,android.graphics.Bitmap.Config.ARGB_8888);
+            qrBitmap=QrCodeView.encode(INSTALL_PAGE,384,2);
             ImageView qr=new QrCodeView(this,unit);qr.setImageBitmap(qrBitmap);qr.setContentDescription("电脑配置说明二维码");computer.addView(qr,new LinearLayout.LayoutParams(px(194),px(194)));
         }catch(com.google.zxing.WriterException unavailable){computer.addView(muted("请在电脑上打开下方网址",14));}
         gap(computer,10);computer.addView(center("扫码查看说明，在电脑上将请求复制给 AI 助手。",14));gap(computer,10);computer.addView(center(INSTALL_PAGE,11));

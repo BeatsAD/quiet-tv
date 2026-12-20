@@ -34,9 +34,6 @@ final class HomeEntryArtwork {
         new Canvas(bitmap).drawRect(0,0,outputWidth,outputHeight,paint);icon.recycle();return bitmap;
     }
 
-    static Bitmap render(Context context,String title,boolean desktop){
-        return render(context,title,desktop?HomeAppCatalog.DESKTOP_SETTINGS:HomeAppCatalog.MANAGEMENT);
-    }
 
     static Bitmap render(Context context,String title,String entry){
         if(HomeAppCatalog.WATCH_TV.equals(entry))return watchTv(context);

@@ -1,10 +1,10 @@
 package home.quiet.tv;
 
-import android.app.TimePickerDialog;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -20,18 +20,18 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/** Retains the five inline rows, including their focus IDs, across phone edits. */
+/** Retains the inline rows, including their focus IDs, across phone edits. */
 final class HolidaySettingsPanel {
     private final AppManagementActivity ui;
     private final HolidaySettings store;
     private final boolean chinese;
     private final Runnable changed;
-    private final DesktopSettingsRow entry,automatic,builtins,mine,simple;
+    private final DesktopSettingsRow entry,previewRow,builtins,mine;
     private final LinearLayout options;
     private final HolidayPreview preview;
     private HolidaySettings.Snapshot snapshot;
     private HolidaySettings.Occurrence next;
-    private ManagementUi.Sheet list,detail;
+    private ManagementUi.Sheet list,detail,timePicker;
     private boolean personal,home=true;
     private String restoreTag;
     private HolidayOverlay still;
@@ -47,29 +47,25 @@ final class HolidaySettingsPanel {
         options.setPadding(ui.px(5),ui.px(4),ui.px(5),ui.px(4));options.setClipChildren(false);
         first.addView(options,new LinearLayout.LayoutParams(-1,-2));
         options.setVisibility(View.GONE);entry.tail("down");
-        automatic=toggle(options,tr("自动播放","Auto play"),"holiday-auto",false,()->{
-            if(snapshot!=null)change(snapshot,"enabled",!snapshot.enabled);
-        });
-        link(options,tr("动画预览","Animation preview"),"holiday-preview","",
-            ()->preview.open(snapshot!=null&&snapshot.simple,options.findViewWithTag("holiday-preview")));
+        previewRow=link(options,tr("祝福预览","Greeting preview"),"holiday-preview","",this::previewGreetings);
         builtins=link(options,tr("内置节日","Built-in holidays"),"holiday-builtin","",()->showList(false));
         mine=link(options,tr("我的节日","My holidays"),"holiday-mine","",()->showList(true));
-        simple=toggle(options,tr("简洁效果","Simple effects"),"holiday-simple",false,()->{
-            if(snapshot!=null)change(snapshot,"simple",!snapshot.simple);
-        });
         refresh();
     }
 
+    private void previewGreetings(){preview.open(previewRow);}
     boolean expanded(){return options.getVisibility()==View.VISIBLE;}
     private void expand(boolean open){
         entry.tail(open?"settings-up":"down");
+        if(!open&&options.hasFocus())entry.requestFocusFromTouch();
         options.setVisibility(open?View.VISIBLE:View.GONE);
-        (open?automatic:entry).requestFocusFromTouch();
+        if(open)previewRow.requestFocusFromTouch();
         if(open)options.post(()->{
             if(expanded())options.requestRectangleOnScreen(new android.graphics.Rect(0,0,options.getWidth(),options.getHeight()+ui.px(20)),true);
         });
         updateStill();changed.run();
     }
+    void collapse(){if(expanded())expand(false);}
     boolean back(){
         if(!expanded()||!options.hasFocus()&&!entry.hasFocus())return false;
         expand(false);return true;
@@ -87,11 +83,10 @@ final class HolidaySettingsPanel {
         if(displayed.equals(key))return;
         displayed=key;
         if(key.isEmpty())still.end();
-        else still.preview(next.greeting,snapshot.simple,true,null);
+        else still.preview(next.greeting,true,null);
     }
     String hint(){
         if(snapshot==null)return tr("暂不可用","Unavailable");
-        if(!snapshot.enabled)return tr("自动播放已关闭","Auto play is off");
         return next==null?tr("未安排祝福","No upcoming greetings"):
             tr("下次播放","Next greeting")+"  "+next.name+"  "+schedule(next.date,next.minute);
     }
@@ -100,8 +95,7 @@ final class HolidaySettingsPanel {
             HolidaySettings.Snapshot before=snapshot;
             snapshot=store.read();
             next=snapshot.next(LocalDate.now(),chinese);
-            entry.value(!snapshot.enabled?tr("已关闭","Off"):next==null?tr("未安排","None"):schedule(next.date,next.minute));
-            automatic.checked(snapshot.enabled);simple.checked(snapshot.simple);
+            entry.value(next==null?tr("未安排","None"):schedule(next.date,next.minute));
             int checked=0,total=0;
             for(HolidayCalendar.Builtin item:HolidayCalendar.Builtin.values())if(snapshot.visible(item)){
                 total++;if(snapshot.enabled(item))checked++;
@@ -146,27 +140,62 @@ final class HolidaySettingsPanel {
             }
         }else{
             link(body,tr("播放时间","Play time"),"minute",HolidaySettings.time(current.minute),
-                ()->time(current.minute,value->change(current,"minute",value)));
+                ()->time(list,"minute",current.minute,value->change(current,"minute",value)));
             for(int group=0;group<2;group++){
                 ui.gap(body,10);body.addView(ui.muted(group==0?tr("国内","Domestic"):tr("国际","International"),12));
                 for(HolidayCalendar.Builtin item:HolidayCalendar.Builtin.values()){
                     if(item.international!=(group==1)||!current.visible(item))continue;
                     boolean enabled=current.enabled(item);
-                    DesktopSettingsRow control=toggle(body,item.name(chinese),"builtin-"+item.id,enabled,()->{
-                        try{
-                            JSONObject option=new JSONObject().put("id",item.id).put("enabled",!enabled);
-                            if(item==HolidayCalendar.Builtin.SMALL_YEAR)option.put("southern",current.southern);
-                            change(current,"builtin",option);
-                        }catch(JSONException e){ui.error(tr("节日设置未保存","Holiday settings were not saved"));}
-                    });
-                    control.value(item.description(chinese,current.southern));
+                    DesktopSettingsRow control=toggle(body,item.name(chinese),"builtin-"+item.id,enabled,
+                        ()->changeBuiltin(current,item,!enabled,current.southern));
+                    String rule=item.description(chinese,current.southern);
+                    if(item==HolidayCalendar.Builtin.SMALL_YEAR&&enabled){
+                        link(body,tr("小年日期","Little New Year date"),"small-year-date",rule,()->chooseSmallYear(current));
+                    }else control.value(rule);
                 }
             }
         }
         if(tag!=null&&detail==null){
             View match=body.findViewWithTag(tag);
+            if(match==null&&"small-year-date".equals(tag))match=body.findViewWithTag("builtin-small-year");
             if(match!=null)match.requestFocusFromTouch();
         }
+    }
+    private void changeBuiltin(HolidaySettings.Snapshot current,HolidayCalendar.Builtin item,boolean enabled,boolean southern){
+        try{
+            JSONObject option=new JSONObject().put("id",item.id).put("enabled",enabled);
+            if(item==HolidayCalendar.Builtin.SMALL_YEAR)option.put("southern",southern);
+            change(current,"builtin",option);
+        }catch(JSONException e){ui.error(tr("节日设置未保存","Holiday settings were not saved"));}
+    }
+    private void chooseSmallYear(HolidaySettings.Snapshot current){
+        if(detail!=null)return;
+        HolidayCalendar.Builtin item=HolidayCalendar.Builtin.SMALL_YEAR;
+        ManagementUi.Sheet picker=ui.new Sheet(tr("小年日期","Little New Year date"),list);
+        detail=picker;
+        picker.settingsLayout(tr("取消","Cancel"),picker.dialog::dismiss);
+        picker.settingsActions(false);
+        View first=null;
+        for(boolean southern:new boolean[]{false,true}){
+            String label=item.description(chinese,southern);
+            Button option=picker.option(label,()->{
+                if(southern!=current.southern)changeBuiltin(current,item,true,southern);
+                picker.dialog.dismiss();
+            });
+            if(southern==current.southern){
+                option.setSelected(true);
+                option.setText(SettingsSelectionMark.label(label,true,ui.unit));
+                first=option;
+            }
+        }
+        picker.dialog.setOnDismissListener(d->{
+            detail=null;
+            if(list==null)return;
+            View target=list.body.findViewWithTag("small-year-date");
+            if(target==null)target=list.body.findViewWithTag("builtin-small-year");
+            if(target!=null)target.requestFocusFromTouch();
+        });
+        picker.show(first);
     }
     private void edit(HolidaySettings.Snapshot current,HolidaySettings.Event event){
         if(detail!=null)return;
@@ -216,13 +245,13 @@ final class HolidaySettingsPanel {
             month=edit(dates,tr("月","Month"),String.valueOf(event==null?now.getMonthValue():event.month),2,true);
             day=edit(dates,tr("日","Day"),String.valueOf(event==null?now.getDayOfMonth():event.day),2,true);
             resolved=ui.muted("",12);sheet.body.addView(resolved);
-            time=link(half(when),tr("播放时间","Time"),"form-time",HolidaySettings.time(minute),()->time(minute,value->{minute=value;refresh();}));
+            time=link(half(when),tr("播放时间","Time"),"form-time",HolidaySettings.time(minute),()->time(sheet,"form-time",minute,value->{minute=value;refresh();}));
             LinearLayout playback=pair(sheet.body);
-            theme=link(half(playback),tr("动画","Animation"),"form-theme",selected.title(chinese),()->chooseTheme(sheet));
+            theme=link(half(playback),tr("祝福主题","Theme"),"form-theme",selected.title(chinese),()->chooseTheme(sheet));
             enable=toggle(half(playback),tr("启用","Enabled"),"form-enabled",enabled,()->{enabled=!enabled;refresh();});
             error=ui.muted("",12);sheet.body.addView(error);error.setVisibility(View.GONE);
-            sheet.action(tr("预览动画","Preview"),()->{
-                try{preview.full(HolidaySettings.draft(greeting(),chinese),snapshot.simple,sheet.dialog.getCurrentFocus());}
+            sheet.action(tr("预览祝福","Preview"),()->{
+                try{preview.full(HolidaySettings.draft(greeting(),chinese),sheet.dialog.getCurrentFocus());}
                 catch(JSONException|IllegalArgumentException e){error(e.getMessage());}
             });
             if(event!=null)sheet.action(tr("删除节日","Delete holiday"),()->{
@@ -255,7 +284,7 @@ final class HolidaySettingsPanel {
             LinearLayout box=ui.column();group.addView(box,new LinearLayout.LayoutParams(0,-2,1));return box;
         }
         private void chooseTheme(ManagementUi.Sheet parent){
-            ManagementUi.Sheet picker=ui.new Sheet(tr("动画","Animation"),parent);
+            ManagementUi.Sheet picker=ui.new Sheet(tr("祝福主题","Theme"),parent);
             picker.settingsLayout(tr("取消","Cancel"),picker.dialog::dismiss);
             picker.contentSize(376,416);picker.settingsActions(false);
             View first=null;
@@ -323,8 +352,32 @@ final class HolidaySettingsPanel {
         try{return Integer.parseInt(input.getText().toString());}
         catch(NumberFormatException e){throw new IllegalArgumentException(tr("请输入完整日期","Enter a valid date"));}
     }
-    private void time(int minute,java.util.function.IntConsumer changed){
-        new TimePickerDialog(ui,(view,hour,min)->changed.accept(hour*60+min),minute/60,minute%60,true).show();
+    private void time(ManagementUi.Sheet parent,String tag,int minute,java.util.function.IntConsumer changed){
+        if(timePicker!=null)return;
+        ManagementUi.Sheet picker=ui.new Sheet(tr("播放时间","Play time"),parent);
+        timePicker=picker;
+        Button cancel=picker.settingsLayout(tr("取消","Cancel"),picker.dialog::dismiss);
+        picker.contentSize(320,224);
+        LinearLayout row=ui.row();
+        row.setGravity(Gravity.CENTER);
+        picker.body.addView(row,-1,ui.px(50));
+        TvTimeStepper clock=new TvTimeStepper(ui,row,null);
+        clock.set(minute,true);
+        Button apply=picker.action(tr("确定","OK"),()->{
+            if(clock.value()!=minute)changed.accept(clock.value());
+            picker.dialog.dismiss();
+        });
+        clock.navigate(cancel::requestFocusFromTouch,apply::requestFocusFromTouch);
+        clock.hour.setId(androidx.core.view.ViewCompat.generateViewId());
+        clock.minute.setId(androidx.core.view.ViewCompat.generateViewId());
+        cancel.setNextFocusDownId(clock.hour.getId());
+        apply.setNextFocusUpId(clock.minute.getId());
+        picker.dialog.setOnDismissListener(d->{
+            timePicker=null;
+            View origin=parent.body.findViewWithTag(tag);
+            if(parent.dialog.isShowing()&&origin!=null)origin.requestFocusFromTouch();
+        });
+        picker.show(clock.hour);
     }
 
     private boolean change(HolidaySettings.Snapshot current,String field,Object value){
@@ -340,6 +393,7 @@ final class HolidaySettingsPanel {
     }
     void pause(){
         home(false);preview.dismiss();
+        if(timePicker!=null)timePicker.dialog.dismiss();
         if(detail!=null)detail.dialog.dismiss();
         if(list!=null)list.dialog.dismiss();
     }

@@ -18,14 +18,8 @@ public final class HomeGuardService extends AccessibilityService implements Shar
     private static volatile boolean homeResumed;
     private static long savedInputUntil;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private final java.util.concurrent.ExecutorService usageWorker=createUsageWorker();
+    private final java.util.concurrent.ExecutorService usageWorker=SerialWorker.daemon("quiet-guard-usage",30);
     private final HomeGuardPolicy policy=new HomeGuardPolicy();
-    private static java.util.concurrent.ExecutorService createUsageWorker(){
-        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->{
-            Thread t=new Thread(r,"quiet-guard-usage");t.setDaemon(true);return t;
-        });
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
     private final HomeKeyPolicy homeKeys=new HomeKeyPolicy();
     private HomeGuardState state;
     private HomeInputDevices inputDevices;

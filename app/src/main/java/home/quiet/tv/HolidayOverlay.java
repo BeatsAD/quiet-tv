@@ -13,12 +13,11 @@ import android.view.View;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /** One non-interactive layer for the live desktop, still preview and animation picker. */
 @android.annotation.SuppressLint("ViewConstructor")
 final class HolidayOverlay extends View {
-    static final ExecutorService WORK=Executors.newSingleThreadExecutor(job->new Thread(job,"quiet-holiday"));
+    static final ExecutorService WORK=SerialWorker.daemon("quiet-holiday",30);
     static final int DURATION=9000;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final HomeHeaderView header;
@@ -32,22 +31,31 @@ final class HolidayOverlay extends View {
 
     static final class Media {
         final Bitmap[] pictures;
-        Media(Bitmap[] pictures){this.pictures=pictures;}
+        final Bitmap motion;
+        Media(Bitmap[] pictures,Bitmap motion){this.pictures=pictures;this.motion=motion;}
     }
 
-    static Media load(Context context,HolidayTheme theme,boolean simple){
-        if(simple||theme==null||Build.VERSION.SDK_INT<18)return new Media(null);
-        Bitmap[] pictures=new Bitmap[theme.images.length];
+    static Media load(Context context,HolidayTheme theme){
+        if(theme==null)return new Media(null,null);
+        String[] files=theme.images();
+        Bitmap[] pictures=new Bitmap[files.length];
         for(int i=0;i<pictures.length;i++){
-            try(InputStream input=context.getAssets().open("phone-settings/assets/holiday-"+theme.images[i]+".webp")){
+            try(InputStream input=context.getAssets().open(HolidayTheme.asset(files[i]))){
                 pictures[i]=BitmapFactory.decodeStream(input);
-                if(pictures[i]==null)return new Media(null);
+                if(pictures[i]==null)return new Media(null,null);
+                pictures[i].setDensity(Bitmap.DENSITY_NONE);
             }catch(IOException|RuntimeException|OutOfMemoryError failure){
                 DiagnosticLog.info("holiday.image","state=text_only");
-                return new Media(null);
+                return new Media(null,null);
             }
         }
-        return new Media(pictures);
+        // A reusable half-scale foreground bounds the cost even on a 4K HOME surface.
+        Bitmap motion=null;
+        if(theme.animated()){
+            try{motion=Bitmap.createBitmap(960,377,Bitmap.Config.ARGB_8888);}
+            catch(OutOfMemoryError exhausted){return new Media(null,null);}
+        }
+        return new Media(pictures,motion);
     }
 
     HolidayOverlay(Context context,HomeHeaderView header){
@@ -59,13 +67,13 @@ final class HolidayOverlay extends View {
     boolean showing(){return scene!=null;}
     boolean displayed(){return displayed;}
 
-    void preview(HolidaySettings.Greeting greeting,boolean simple,boolean still,Runnable done){
+    void preview(HolidaySettings.Greeting greeting,boolean still,Runnable done){
         end();
         int request=generation;
         Context context=getContext().getApplicationContext();
         WORK.execute(()->{
             if(generation!=request)return;
-            Media media=load(context,greeting.theme,simple);
+            Media media=load(context,greeting.theme);
             main.post(()->{if(generation==request)show(greeting,media,still,done);});
         });
     }
@@ -73,16 +81,24 @@ final class HolidayOverlay extends View {
     void show(HolidaySettings.Greeting greeting,Media media,boolean still,Runnable done){
         end();
         this.still=still;complete=done;displayed=false;
-        scene=new HolidayScene(greeting,media.pictures);
+        scene=new HolidayScene(greeting,media);
         start=SystemClock.uptimeMillis();
         setVisibility(VISIBLE);
-        if(!still)main.postDelayed(finish,DURATION);
+        if(!still){
+            main.postDelayed(finish,DURATION);
+            if(progress!=null){
+                progress.setScaleX(0);
+                if(!scene.animated())progress.animate().scaleX(1).setDuration(DURATION)
+                    .setInterpolator(new android.view.animation.LinearInterpolator()).start();
+            }
+        }
         invalidate();
     }
 
     void end(){
         generation++;
         main.removeCallbacks(finish);
+        if(progress!=null)progress.animate().cancel();
         scene=null;
         setVisibility(GONE);
         Runnable done=complete;complete=null;
@@ -94,9 +110,14 @@ final class HolidayOverlay extends View {
     @Override protected void onDraw(Canvas canvas){
         if(scene==null)return;
         int elapsed=still?scene.still():(int)(SystemClock.uptimeMillis()-start);
-        scene.draw(canvas,getWidth(),getHeight(),elapsed,header.greetingTop(),header.greetingBottom(),header.hasForecastCard());
-        if(progress!=null)progress.setScaleX(Math.min(1,elapsed/(float)DURATION));
+        scene.draw(canvas,getWidth(),getHeight(),elapsed,header);
         if(elapsed>=100)displayed=true;
-        if(!still)postInvalidateDelayed(Build.VERSION.SDK_INT<21?32:16);
+        if(!still){
+            if(scene.animated()){
+                if(progress!=null)progress.setScaleX(Math.min(1,elapsed/(float)DURATION));
+                if(Build.VERSION.SDK_INT>=16)postInvalidateOnAnimation();
+                else postInvalidateDelayed(32);
+            }else if(!displayed)postInvalidateDelayed(100);
+        }
     }
 }

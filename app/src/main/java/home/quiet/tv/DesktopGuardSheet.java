@@ -7,32 +7,28 @@ import android.widget.*;
 import org.json.*;
 
 /** Native presentation of the same desktop-management snapshot used by the phone client. */
-final class DesktopGuardSheet {
-    private final ManagementUi ui;
-    private final Runnable closed;
+final class DesktopGuardSheet extends ToolSheet<ManagementUi> {
     private final DesktopSwitch engine;
-    private ManagementUi.Sheet sheet;
-    private View origin,firstAction;
-    private Button close;
+    private View firstAction;
     private android.graphics.Bitmap guide;
-    private String screen="home",focus="",error="",result="",confirmationRevision="",confirmationFocus="";
+    private String screen="home",error="",result="",confirmationRevision="",confirmationFocus="";
     private JSONObject state=new JSONObject(),confirmation;
     private String parent="home";
     private boolean awaitingSelection,selectionAway,checkingSelection,selectionUnconfirmed,confirmHeld,refreshRenderPending;
-    private boolean destroyed,refreshing,working,listening,resumed,repairAttempted;
+    private boolean refreshing,working,listening,resumed,repairAttempted;
     private final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable changed=this::refresh;
     private final Runnable poll=()->{if(open()&&resumed){refresh();schedule();}};
-    DesktopGuardSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;engine=DesktopSwitch.get(ui);}
-    private boolean open(){return sheet!=null&&!destroyed;}
-    private int p(float value){return ui.px(value*.75f);}
-    private TextView text(String value,float size,float line,int color){TextView view=ui.label(value,12);QuickControlPreviewView.type(view,size,line,ui.unit,color);return view;}
+    DesktopGuardSheet(ManagementUi ui,Runnable closed){super(ui,closed,"");engine=DesktopSwitch.get(ui);}
     private void block(View view,float top,float bottom){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(top);lp.bottomMargin=p(bottom);sheet.body.addView(view,lp);}
     private void copy(String value,boolean muted){block(text(value,muted?14.464f:17.28f,muted?23.8656f:29.376f,UiPalette.SECONDARY),12,12);}
-    private void identify(View view,String tag){view.setTag(tag);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});}
-    private Button button(String title,String tag,Runnable action,boolean primary){Button view=ui.button(title,action);identify(view,tag);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(p(17.28f),p(9.6f),p(17.28f),p(9.6f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?UiPalette.SELECTED:UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());view.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));return view;}
+    @Override Button button(String title,String tag,Runnable action,boolean primary){
+        Button button=ui.toolButton(title,action,primary,false,p(17.28f),p(9.6f));
+        identify(button,tag);
+        return button;
+    }
 
-    private Button action(LinearLayout row,String title,String tag,Runnable action,boolean primary){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-1);if(row.getChildCount()>0)lp.leftMargin=p(10);Button b=button(title,tag,action,primary);row.addView(b,lp);return b;}
+    @Override int actionGap(){return p(10);}
     private DesktopSettingsRow row(LinearLayout group,String title,String value,String tag,Runnable operation,boolean available){
         if(group.getChildCount()>0){
             View divider=new View(ui);divider.setBackgroundColor(UiPalette.EDGE);
@@ -40,7 +36,7 @@ final class DesktopGuardSheet {
             line.leftMargin=line.rightMargin=p(13);group.addView(divider,line);
         }
         DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);
-        row.hideIcon();row.value(value);row.textSizes(13.92f,11.52f);
+        row.value(value);row.textSizes(13.92f,11.52f);
         if(operation!=null){
             row.tail("arrow");identify(row,tag);row.setOnClickListener(v->operation.run());
             if(available&&firstAction==null)firstAction=row;
@@ -51,26 +47,17 @@ final class DesktopGuardSheet {
         return row;
     }
     static void guardStatus(DesktopSettingsRow row,String label,String status){
+        String tone;
         switch(status){
-            case "direct":
-            case "running":
-                row.statusValue(label,"circle-check",UiPalette.STATUS_SUCCESS,0xff146c2e);break;
-            case "working":
-                row.statusValue(label,"loader-circle",UiPalette.STATUS_PROGRESS,0xff005bb8);break;
-            case "paused":
-                row.statusValue(label,"circle-pause",UiPalette.STATUS_WARNING,0xff7a4b00);break;
-            case "authorization":
-            case "pending":
-            case "review":
-                row.statusValue(label,"circle-exclamation-point",UiPalette.STATUS_WARNING,0xff7a4b00);break;
-            case "disconnected":
-            case "failed":
-                row.statusValue(label,"circle-exclamation-point",UiPalette.STATUS_ERROR,0xffb3261e);break;
-            case "neutral":
-                row.statusValue(label,"",UiPalette.SECONDARY,UiPalette.INK_SECONDARY);break;
-            default:
-                row.statusValue(label,"unplug",UiPalette.SECONDARY,0xff525b66);
+            case "direct":case "running":tone="success";break;
+            case "working":tone="progress";break;
+            case "authorization":case "pending":case "review":tone="warning";break;
+            case "disconnected":case "failed":tone="error";break;
+            case "paused":row.statusValue(label,"circle-pause",UiPalette.STATUS_WARNING,0xff7a4b00);return;
+            case "neutral":row.statusValue(label,"",UiPalette.SECONDARY,UiPalette.INK_SECONDARY);return;
+            default:tone="neutral";
         }
+        ManagementPanel.settingsStatus(row,label,tone,"unplug");
     }
     private void start(){resumed=true;if(!listening){engine.listen(changed);listening=true;}refresh();schedule();}
     private void schedule(){handler.removeCallbacks(poll);handler.postDelayed(poll,2000);}
@@ -116,9 +103,9 @@ final class DesktopGuardSheet {
     void showShortcut(){show(true);}
     private void show(boolean shortcut){if(open())return;this.shortcut=shortcut;awaitingSelection=selectionAway=checkingSelection=selectionUnconfirmed=false;screen=shortcut?"guard":"home";focus="";error=result="";repairAttempted=false;create();}
     boolean canGoBack(){return open()&&!working;}
+    @Override void leave(){stop();releaseGuide();}
     private void create(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet("桌面管理");ManagementUi.Sheet own=sheet;
-        close=sheet.settingsLayout("关闭",this::back);sheet.contentSize(560,470);identify(close,"sheet-close");sheet.settingsActions(false);
+        beginSheet("桌面管理",this::back);sheet.contentSize(560,470);identify(close,"sheet-close");sheet.settingsActions(false);
         sheet.dialog.setOnKeyListener((dialog,key,event)->{
             if(KeyFeedback.confirmKey(key)){
                 if(event.getAction()==KeyEvent.ACTION_DOWN)confirmHeld=true;
@@ -129,24 +116,12 @@ final class DesktopGuardSheet {
             }
             return KeyFeedback.backKey(ui,event,canGoBack(),this::back);
         });
-        sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;stop();releaseGuide();sheet=null;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
-        render();sheet.show(null);start();restoreFocus();
+        String target=focus;render();sheet.show(null);focus=target;start();restoreFocus();
     }
-    private void restoreFocus(){
-        if(!open())return;
-        String key=focus;
-        sheet.body.post(()->{
-            if(!open())return;
-            View target=focusable(key);
-            if(target==null&&firstAction!=null)target=firstAction;
-            if(target==null)target=close;
-            target.requestFocusFromTouch();
-            android.graphics.Rect rect=new android.graphics.Rect();target.getDrawingRect(rect);target.requestRectangleOnScreen(rect,false);
-        });
-    }
-    private View focusable(String key){
-        View view=key.isEmpty()?null:sheet.box.findViewWithTag(key);
-        return view!=null&&view.isEnabled()&&view.isShown()&&view.isFocusable()?view:null;
+    @Override View fallbackFocus(){return firstAction==null?close:firstAction;}
+    @Override View focusTarget(String key){
+        View target=key.isEmpty()?null:super.focusTarget(key);
+        return target!=null&&target.isFocusable()?target:null;
     }
     private void go(String value,String target){
         OperationFeedback.get(ui).hide();
@@ -409,7 +384,7 @@ final class DesktopGuardSheet {
     private void computer(){
         LinearLayout transfer=ui.row();transfer.setGravity(Gravity.CENTER_VERTICAL);transfer.setPadding(p(17.92f),p(17.92f),p(17.92f),p(17.92f));transfer.setBackgroundDrawable(ui.surface(UiPalette.CONTROL,UiPalette.CONTROL,UiPalette.EDGE,9.6f));block(transfer,14.08f,0);
         ImageView qr=new QrCodeView(ui,ui.unit);qr.setContentDescription("电脑配置与恢复说明二维码");qr.setScaleType(ImageView.ScaleType.FIT_CENTER);qr.setPadding(p(5.12f),p(5.12f),p(5.12f),p(5.12f));
-        try{com.google.zxing.common.BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(MaintenanceHelpActivity.INSTALL_PAGE,com.google.zxing.BarcodeFormat.QR_CODE,384,384,java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN,2));int[] pixels=new int[384*384];for(int y=0;y<384;y++)for(int x=0;x<384;x++)pixels[y*384+x]=matrix.get(x,y)?0xff000000:0xffffffff;guide=android.graphics.Bitmap.createBitmap(pixels,384,384,android.graphics.Bitmap.Config.ARGB_8888);qr.setImageBitmap(guide);}catch(com.google.zxing.WriterException unavailable){qr.setContentDescription("电脑说明二维码不可用，请打开网址");}
+        try{guide=QrCodeView.encode(MaintenanceHelpActivity.INSTALL_PAGE,384,2);qr.setImageBitmap(guide);}catch(com.google.zxing.WriterException unavailable){qr.setContentDescription("电脑说明二维码不可用，请打开网址");}
         transfer.addView(qr,new LinearLayout.LayoutParams(p(184),p(184)));LinearLayout copy=ui.column();LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(0,-2,1);cp.leftMargin=p(24);transfer.addView(copy,cp);
         TextView title=text(DesktopTakeoverStatus.read(ui).code.equals("repair")?"通过电脑检查与修复":"通过电脑设置与恢复",19.2f,26.88f,UiPalette.TEXT);QuickControlPreviewView.weight(title,500);copy.addView(title);
         TextView note=text("扫码查看说明，在电脑上将请求复制给 AI 助手。",14.72f,25.024f,UiPalette.SECONDARY);LinearLayout.LayoutParams np=new LinearLayout.LayoutParams(-1,-2);np.topMargin=np.bottomMargin=p(14.72f);copy.addView(note,np);
@@ -443,5 +418,5 @@ final class DesktopGuardSheet {
     }
     void restore(Bundle saved){if(saved==null||!saved.containsKey("desktop-guard"))return;readState(saved);create();}
     private void releaseGuide(){if(guide!=null){guide.recycle();guide=null;}}
-    void destroy(){destroyed=true;stop();if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();}sheet=null;releaseGuide();}
+    void destroy(){destroyed=true;stop();detachSheet();releaseGuide();}
 }

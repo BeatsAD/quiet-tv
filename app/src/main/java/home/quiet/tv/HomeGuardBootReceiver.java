@@ -6,13 +6,9 @@ import java.util.concurrent.*;
 
 /** Boot and package replacement resume existing recovery; they never grant permissions. */
 public final class HomeGuardBootReceiver extends BroadcastReceiver {
-    private static final ExecutorService worker=createWorker();
+    private static final ExecutorService worker=SerialWorker.create("quiet-boot-guard",15);
     private static String lastAction="";
     private static long lastAt=0L;
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,15L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-boot-guard"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
     @Override public void onReceive(Context supplied,Intent intent){
         String action=intent==null?null:intent.getAction();
         boolean updated=Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
