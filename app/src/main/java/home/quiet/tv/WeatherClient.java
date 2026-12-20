@@ -44,11 +44,6 @@ final class WeatherClient {
     static String terms(String provider){switch(provider){case "qweather":return "https://dev.qweather.com/docs/terms/tos/";case "openmeteo":return "https://open-meteo.com/en/terms";case "openweather":return "https://openweather.co.uk/privacy-policy";default:return "https://uapis.cn/docs/getting-started/privacy-policy";}}
     private static boolean usesQWeatherProxy(){return !BuildConfig.QWEATHER_PROXY_ORIGIN.isEmpty();}
     boolean available(String provider){return "auto".equals(provider)||"uapi".equals(provider)||"openmeteo".equals(provider)||("qweather".equals(provider)&&(usesQWeatherProxy()||configuration.configured()))||("openweather".equals(provider)&&!configuration.openWeatherKey.isEmpty());}
-    WeatherData weather(String adcode,String source,boolean chinese)throws IOException,JSONException{
-        WeatherRegions.Region place=regions().find(adcode);
-        if(place==null&&!adcode.isEmpty())place=new WeatherRegions.Region(adcode,adcode,"","","",2);
-        return weather(place,"auto",false,source,chinese);
-    }
     WeatherData weather(WeatherRegions.Region selected,String mode,boolean meteoFallback,String source,boolean chinese)throws IOException,JSONException{
         checkInterrupted();if(!available(mode))throw new ApiException(503,0);
         WeatherData ip=null;
@@ -84,7 +79,6 @@ final class WeatherClient {
         if(!nonLimited&&retry!=Long.MAX_VALUE)throw new ApiException(429,retry);
         if(json!=null)throw json;if(io!=null)throw io;throw new ApiException(404,0);
     }
-    WeatherData locatedWeather(double latitude,double longitude,boolean chinese)throws IOException,JSONException{return locatedWeather(latitude,longitude,"auto",false,chinese);}
     WeatherData locatedWeather(double latitude,double longitude,String mode,boolean meteoFallback,boolean chinese)throws IOException,JSONException{
         if(!WeatherRegions.coordinates(latitude,longitude))throw new JSONException("Invalid coordinates");
         // System coordinates are sufficient: neither reverse-geocoding nor a district ID gates weather.
@@ -164,7 +158,7 @@ final class WeatherClient {
         if(meteo){
             if(!WeatherRegions.coordinates(current.latitude,current.longitude))throw new ApiException(404,0);
             response=get("openmeteo","/v1/forecast?latitude="+decimal(current.latitude)+"&longitude="+decimal(current.longitude)
-                +"&daily=weather_code,temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=auto&forecast_days=2&cell_selection=nearest");
+                +"&daily=weather_code,temperature_2m_min,temperature_2m_max&temperature_unit=celsius&timezone=auto&forecast_days=7&cell_selection=nearest");
             WeatherRegions.Region point=new WeatherRegions.Region(current.placeCode,current.city,current.province,"","",2,
                 current.latitude,current.longitude,current.adcode,"");
             checkPosition(response,"latitude","longitude",point);

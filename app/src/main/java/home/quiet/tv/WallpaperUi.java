@@ -93,11 +93,15 @@ final class WallpaperUi {
             private final Path clip = new Path();
             private final RectF imageBounds = new RectF();
 
-            @Override protected void onDraw(Canvas canvas) {
-                imageBounds.set(-padding, -padding, getWidth() + padding, getHeight() + padding);
+            @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+                super.onSizeChanged(width, height, oldWidth, oldHeight);
+                imageBounds.set(-padding, -padding, width + padding, height + padding);
                 float radius = Math.max(0, SurfaceCorners.radius(imageBounds, outerRadius, unit) - padding);
-                imageBounds.set(0, 0, getWidth(), getHeight());
+                imageBounds.set(0, 0, width, height);
                 SurfaceCorners.path(clip, imageBounds, radius);
+            }
+
+            @Override protected void onDraw(Canvas canvas) {
                 int saved = canvas.save();
                 canvas.clipPath(clip);
                 super.onDraw(canvas);
@@ -118,29 +122,5 @@ final class WallpaperUi {
             @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);}
             @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
         };
-    }
-    /** Blur one small snapshot on opening, rather than continuously filtering a TV-sized frame. */
-    static Bitmap backdrop(View background,View foreground){
-        if(!GlassStyle.get(background.getContext()).rendering())return null;
-        int width=320,height=Math.max(1,background.getHeight()*width/Math.max(1,background.getWidth()));
-        Bitmap image=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
-        Canvas canvas=new Canvas(image);canvas.scale((float)width/Math.max(1,background.getWidth()),(float)height/Math.max(1,background.getHeight()));
-        background.draw(canvas);foreground.draw(canvas);
-        int[] pixels=new int[width*height],scratch=new int[pixels.length];image.getPixels(pixels,0,width,0,0,width,height);
-        // Three separable box passes approximate the reference's soft Gaussian backdrop.
-        for(int pass=0;pass<3;pass++){blur(pixels,scratch,width,height);blur(scratch,pixels,height,width);}
-        image.setPixels(pixels,0,width,0,0,width,height);return image;
-    }
-    private static void blur(int[] input,int[] output,int width,int height){
-        int radius=3,span=radius*2+1;
-        for(int y=0;y<height;y++){
-            int red=0,green=0,blue=0;
-            for(int k=-radius;k<=radius;k++){int c=input[y*width+Math.max(0,Math.min(width-1,k))];red+=Color.red(c);green+=Color.green(c);blue+=Color.blue(c);}
-            for(int x=0;x<width;x++){
-                output[x*height+y]=Color.rgb(red/span,green/span,blue/span);
-                int left=input[y*width+Math.max(0,x-radius)],right=input[y*width+Math.min(width-1,x+radius+1)];
-                red+=Color.red(right)-Color.red(left);green+=Color.green(right)-Color.green(left);blue+=Color.blue(right)-Color.blue(left);
-            }
-        }
     }
 }

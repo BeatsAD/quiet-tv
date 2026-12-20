@@ -42,9 +42,6 @@ final class DailyWallpaperClient {
             return upstream.matches("[0-9]{8}([0-9]{4})?")&&image.upstream.matches("[0-9]{8}([0-9]{4})?")&&upstream.compareTo(image.upstream)<0;
         }
     }
-    Candidate latest(String source) throws IOException {
-        return latest(source,null);
-    }
     Candidate latest(String source,WallpaperCatalog.DailyImage previous) throws IOException {
         if(!WallpaperCatalog.dailyProvider(source))throw new IOException("Unknown wallpaper source");
         if(WallpaperCatalog.MOVIE.equals(source))return latestMovie(previous);
@@ -83,9 +80,6 @@ final class DailyWallpaperClient {
     private void alive(int attempt)throws InterruptedIOException{if(attempt!=generation||Thread.currentThread().isInterrupted())throw new InterruptedIOException("Wallpaper cancelled");}
     private static void movieFailed(String address,String stage,IOException error){
         try{DiagnosticLog.info("wallpaper.cinema.source_failed","host="+new URL(address).getHost()+" stage="+stage+" error="+error.getClass().getSimpleName());}catch(MalformedURLException ignored){}
-    }
-    static Candidate parse(String source,JSONObject json) throws IOException,JSONException {
-        return parse(source,json,null);
     }
     static Candidate parse(String source,JSONObject json,WallpaperCatalog.DailyImage previous) throws IOException,JSONException {
         if(WallpaperCatalog.MOVIE.equals(source))return movie(json,previous);
@@ -127,7 +121,7 @@ final class DailyWallpaperClient {
                 JSONObject image=ad.getJSONObject("image_fullscreen_001_landscape");
                 Candidate result=new Candidate();result.source=WallpaperCatalog.MICROSOFT;result.url=image.getString("u");https(result.url);
                 byte[] hash=Base64.decode(image.getString("sha256"));if(hash.length!=32)continue;
-                result.expectedHash=hex(hash);result.expectedBytes=image.getLong("fileSize");
+                result.expectedHash=Hex.encode(hash);result.expectedBytes=image.getLong("fileSize");
                 if(result.expectedBytes<1||result.expectedBytes>MAX_IMAGE_BYTES)continue;
                 result.title=text(ad,"title_text");result.copyright=text(ad,"copyright_text");
                 result.link=ad.optJSONObject("title_destination_url")==null?"":ad.getJSONObject("title_destination_url").optString("u");
@@ -140,7 +134,6 @@ final class DailyWallpaperClient {
         throw new IOException("微软壁纸暂无可用图片");
     }
     private static String text(JSONObject ad,String key){JSONObject value=ad.optJSONObject(key);return value==null?"":value.optString("tx");}
-    private static String hex(byte[] bytes){StringBuilder result=new StringBuilder();for(byte value:bytes)result.append(String.format(java.util.Locale.US,"%02x",value&255));return result.toString();}
     String download(Candidate candidate,File file) throws IOException {
         if(WallpaperCatalog.MOVIE.equals(candidate.source)){
             int attempt=generation;long deadline=now()+40000;IOException last=null;
@@ -159,7 +152,7 @@ final class DailyWallpaperClient {
             try(FileOutputStream output=new FileOutputStream(file);DigestOutputStream checked=new DigestOutputStream(output,digest)){
                 transfer(address,checked,WallpaperCatalog.MOVIE.equals(candidate.source)?MovieWallpaperFeed.MAX_BYTES:MAX_IMAGE_BYTES,"image/*",candidate.source,deadline);output.getFD().sync();
             }
-            String key=hex(digest.digest());verify(candidate,file.length(),key);return key;
+            String key=Hex.encode(digest.digest());verify(candidate,file.length(),key);return key;
         }catch(NoSuchAlgorithmException e){throw new IOException(e);}
     }
     static void verify(Candidate candidate,long bytes,String key)throws IOException{

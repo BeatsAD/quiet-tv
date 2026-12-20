@@ -17,7 +17,7 @@ import java.util.concurrent.*;
 /** Explicit file selection; originals are never changed and USB is not needed after import. */
 public final class WallpaperFilesActivity extends androidx.activity.ComponentActivity {
     static final int REQUEST=7301;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-wallpaper-files-activity",30);
     private volatile boolean closed;
     private boolean busy;
     private LinearLayout root;
@@ -43,7 +43,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(24,0,24,0);
         empty.setVisibility(View.GONE);
-        content.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+        content.addView(empty,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         choose=new KeyFeedback.Button(this);choose.setText("系统选择文件");choose.setOnClickListener(v->systemPicker());root.addView(choose);
         Button[] actions={back,choose};
@@ -88,7 +88,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         if(request==2){browse(null);if(results.length==0||results[0]!=PackageManager.PERMISSION_GRANTED)status.setText("未获得完整读取授权，可使用系统选择文件或局域网上传。");}
     }
     private void browse(File target){
-        folder=target;int request=++listing;status.setText("");showEmpty("正在读取目录…");list.setVisibility(View.INVISIBLE);list.setEnabled(false);
+        folder=target;int request=++listing;status.setText("");showEmpty("正在读取目录…");OperationFeedback.loading(empty,true);list.setVisibility(View.INVISIBLE);list.setEnabled(false);
         worker.execute(()->{
             ArrayList<File> choices=new ArrayList<>();
             try{
@@ -118,7 +118,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         });
     }
     private void showEmpty(String message){
-        empty.setText(message);
+        OperationFeedback.loading(empty,false).setText(message);
         empty.setVisibility(message.isEmpty()?View.GONE:View.VISIBLE);
     }
     private static void addRoot(List<File> roots,File file){
@@ -126,7 +126,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
         try{for(File root:roots)if(root.getCanonicalFile().equals(file.getCanonicalFile()))return;roots.add(file);}catch(IOException ignored){}
     }
     private void importFile(Uri uri,File file){
-        if(busy)return;busy=true;list.setEnabled(false);showEmpty("");status.setText("正在导入，完成后可拔出 U 盘…");
+        if(busy)return;busy=true;list.setEnabled(false);showEmpty("");OperationFeedback.loading(status,true).setText("正在导入，完成后可拔出 U 盘…");
         worker.execute(()->{
             try{
                 String name=file==null?"wallpaper":file.getName(),mime=file==null?getContentResolver().getType(uri):null;long size=file==null?-1:file.length();
@@ -143,7 +143,7 @@ public final class WallpaperFilesActivity extends androidx.activity.ComponentAct
             }catch(IOException|RuntimeException|OutOfMemoryError failure){
                 DiagnosticLog.info("wallpaper.import.failed","source=selected_file type="+failure.getClass().getSimpleName());
                 String detail=failure instanceof IOException&&failure.getMessage()!=null?failure.getMessage():"请检查文件格式、存储空间及读取授权。";
-                runOnUiThread(()->{if(!closed){busy=false;list.setEnabled(true);status.setText("导入失败："+detail);Button retry=new KeyFeedback.Button(this);retry.setText("重新选择");retry.setOnClickListener(v->systemPicker());root.addView(retry);retry.requestFocus();}});
+                runOnUiThread(()->{if(!closed){busy=false;list.setEnabled(true);OperationFeedback.loading(status,false).setText("导入失败："+detail);Button retry=new KeyFeedback.Button(this);retry.setText("重新选择");retry.setOnClickListener(v->systemPicker());root.addView(retry);retry.requestFocus();}});
             }
         });
     }

@@ -1,5 +1,5 @@
 import type { Metadata, PhoneClient, Value } from './api';
-import { fileSize, Group, ResourceImage, Row } from './widgets';
+import { fileSize, Group, ResourceImage, Row, SettingStatus } from './widgets';
 
 const installMessages: Record<string, string> = {
   preparing: '正在打开电视安装器',
@@ -50,7 +50,7 @@ export function UpdateSettings({client, device, busy, action, install}: {
       <ResourceImage className="assistant-launcher-icon" src={client.resource('assets/quiettv-assistant-launcher.png')} alt=""/>
       <strong>Quiet TV</strong>{device && <ReleaseVersion version={device.version} channel={device.channel}/>}
     </div>
-    {mainStatus && <p className="sheet-intro update-notice" role="status">{mainStatus}</p>}
+    {mainStatus && <p className="sheet-intro update-notice" role="status">{checking&&connected?<SettingStatus tone="progress" label={mainStatus}/>:mainStatus}</p>}
     {available && <Group title="可用更新">
       <Row title="版本" value={<ReleaseVersion version={available.version} channel={available.channel}/>}/>
       <Row title="安装包" value={fileSize(available.bytes)}/>
@@ -58,7 +58,7 @@ export function UpdateSettings({client, device, busy, action, install}: {
         <Row key={`${key}${index}`} title={text}/>))}
     </Group>}
     {displayProgress && <div className="update-transfer">
-      <p className="section-note" role="status">{transferMessage}</p>
+      <p className="section-note" role="status">{transferring?<SettingStatus tone="progress" label={transferMessage}/>:transferMessage}</p>
       <progress className="update-progress" aria-label="下载进度" max={total} value={received}/>
       <p className="section-note">{fileSize(received)} / {fileSize(total)}</p>
     </div>}

@@ -15,7 +15,7 @@ final class WeatherMonitor implements Choreographer.FrameCallback {
     private boolean watching,marked,first,interacted,blocked,choreographerActive;
     private long window,progress,lastFrame,frames,lastCount,ignoreUntil,healthySince,stableWindowStart;
     private int callbacks;
-    private final Runnable poll=new Runnable(){@Override public void run(){if(watching)sampleTimer();}};
+    private final Runnable poll=()->sample(0);
     volatile long presented;
     volatile int tier=WeatherPerformance.STANDARD;
     private String mode="auto";
@@ -37,7 +37,9 @@ final class WeatherMonitor implements Choreographer.FrameCallback {
         if(watching==active)return;
         watching=active;budget.reset();
         if(!active){
-            stopSampling();
+            choreographerActive=false;
+            Choreographer.getInstance().removeFrameCallback(this);
+            handler.removeCallbacks(poll);
             blocked=false;clearStart();return;
         }
         first=true;healthySince=0;stableWindowStart=0;
@@ -53,39 +55,8 @@ final class WeatherMonitor implements Choreographer.FrameCallback {
             }
             marked=true;starts.edit().putInt("unfinished",count+1).apply();
         }
-        startChoreographer();
-    }
-    private void startChoreographer(){
-        if(choreographerActive||!watching)return;
         choreographerActive=true;
-        handler.removeCallbacks(poll);
-        lastFrame=0;callbacks=0;
         Choreographer.getInstance().postFrameCallback(this);
-    }
-    private void stopSampling(){
-        choreographerActive=false;
-        Choreographer.getInstance().removeFrameCallback(this);
-        handler.removeCallbacks(poll);
-    }
-    private void sampleTimer(){
-        if(!watching)return;
-        long now=SystemClock.uptimeMillis(),count=presented;
-        if(count!=lastCount){
-            lastCount=count;progress=now;first=false;
-            if(healthySince==0)healthySince=now;
-            if(marked&&now-healthySince>=8000)clearStart();
-        }
-        if(now<ignoreUntil){progress=now;interacted=true;}
-        if(now-progress>=(first?12000:5000)){stop("weather output stalled");return;}
-        long elapsed=now-window;
-        if(elapsed>=1000){
-            double fps=(count-frames)*1000d/elapsed;
-            int next=count==frames&&tier>WeatherPerformance.LOW?tier:budget.sample(tier,limit(),fps,0,interacted||first,now);
-            window=now;frames=count;interacted=false;
-            if(next==WeatherPerformance.STATIC){stop("weather overload at minimum quality");return;}
-            change(next,now);
-        }
-        if(watching)handler.postDelayed(poll,250);
     }
     private void clearStart(){
         if(marked){marked=false;starts.edit().remove("unfinished").apply();}
@@ -105,7 +76,10 @@ final class WeatherMonitor implements Choreographer.FrameCallback {
         view.weatherSizeChanged();
     }
     @Override public void doFrame(long stamp){
-        if(!watching||!choreographerActive)return;
+        if(choreographerActive)sample(stamp);
+    }
+    private void sample(long stamp){
+        if(!watching)return;
         long now=SystemClock.uptimeMillis(),count=presented;
         if(count!=lastCount){
             lastCount=count;progress=now;first=false;
@@ -114,28 +88,31 @@ final class WeatherMonitor implements Choreographer.FrameCallback {
         }
         if(now<ignoreUntil){progress=now;interacted=true;}
         if(now-progress>=(first?12000:5000)){stop("weather output stalled");return;}
-        if(lastFrame==0)lastFrame=stamp;
-        callbacks++;
+        if(choreographerActive){
+            if(lastFrame==0)lastFrame=stamp;
+            callbacks++;
+        }
         long elapsed=now-window;
         if(elapsed>=1000){
-            double slots=Math.max(1,(stamp-lastFrame)/(double)vsync);
-            double missed=Math.max(0,1-(callbacks-1)/slots);
+            double missed=0;
+            if(choreographerActive){
+                double slots=Math.max(1,(stamp-lastFrame)/(double)vsync);
+                missed=Math.max(0,1-(callbacks-1)/slots);
+            }
             // Resizing a stalled surface would restart the first-frame timeout.
             // Let the watchdog expire if the worker made no progress at all.
             int next=count==frames&&tier>WeatherPerformance.LOW?tier:budget.sample(tier,limit(),(count-frames)*1000d/elapsed,missed,interacted||first,now);
             window=now;frames=count;lastFrame=stamp;callbacks=1;interacted=false;
             if(next==WeatherPerformance.STATIC){stop("weather overload at minimum quality");return;}
             change(next,now);
-            if(missed<0.08&&!first&&now>=ignoreUntil){
+            if(choreographerActive&&missed<0.08&&!first&&now>=ignoreUntil){
                 if(stableWindowStart==0)stableWindowStart=now;
-                else if(now-stableWindowStart>=6000){
-                    // Once stable, switch to 250ms timer polling so the main Choreographer is idle.
-                    choreographerActive=false;
-                    handler.postDelayed(poll,250);
-                    return;
-                }
+                // After six stable seconds only the 250 ms watchdog needs to run.
+                else if(now-stableWindowStart>=6000)choreographerActive=false;
             }else stableWindowStart=0;
         }
-        if(watching&&choreographerActive)Choreographer.getInstance().postFrameCallback(this);
+        if(!watching)return;
+        if(choreographerActive)Choreographer.getInstance().postFrameCallback(this);
+        else handler.postDelayed(poll,250);
     }
 }

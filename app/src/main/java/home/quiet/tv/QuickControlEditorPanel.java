@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 
 /** The shortcut editor keeps its list and preview behind the candidate dialog. */
 final class QuickControlEditorPanel extends ManagementPanel {
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Handler main=new Handler(Looper.getMainLooper());
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-quick-control-editor-panel",30);private final Handler main=new Handler(Looper.getMainLooper());
     private QuickControlStore store;private QuickControlStore.Snapshot committed;private final ArrayList<String> order=new ArrayList<>();
     private final LinkedHashMap<String,View> targets=new LinkedHashMap<>();
     private LinearLayout content,errorBox;private TextView capacity;private ScrollView scroll;private QuickControlPreviewView preview;private QuickActionTooltip tooltip;private Button restore;
@@ -73,8 +73,8 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private String firstTag(){if(!error.isEmpty())return "quick-error-retry";return order.isEmpty()?"button-vacancy-0":"managed-"+(order.contains(selected)?selected:order.get(0));}
     private String entryTag(){
         if(!focusTag.isEmpty())return focusTag;
-        ArrayList<String> controls=verticalTargets();
-        return error.isEmpty()&&!controls.isEmpty()?controls.get(0):firstTag();
+        String first=nextTarget("",null,1);
+        return error.isEmpty()&&first!=null?first:firstTag();
     }
     private void load(){
         if(busy||refreshing||destroyed)return;
@@ -103,7 +103,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
                 saveFocus=saved.getString("quick-save-focus","");
                 pendingNotice=saved.getString("quick-save-notice","快捷功能已保存");
                 ArrayList<String> draft=saved.getStringArrayList("quick-order");
-                boolean valid=ShortcutFolder.validSelection(draft,QuickControlStore.ALL,QuickControlStore.ALL.size());
+                boolean valid=ShortcutFolder.validSelection(draft,QuickControlStore.STORED_ITEMS,QuickControlStore.STORED_ITEMS.size());
                 if(valid)draft=new ArrayList<>(QuickControlStore.normalize(draft));
                 String savedMove=saved.getString("quick-moving","");
                 if(!valid||!draft.contains(savedMove))savedMove="";
@@ -136,32 +136,31 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private void render(){
         if(content==null)return;listScroll=scroll.getScrollY();tooltip.reset();content.removeAllViews();targets.clear();folderLabel=null;folderLabelId="";boolean enabled=!locked();restore.setEnabled(enabled&&!editing());restore.setAlpha(1f);renderError();
         capacity.setText(committed==null?"":"（"+QuickControlStore.buttonCount(order)+"/"+QuickControlStore.MAX_BUTTONS+"）");
-        if(committed==null){content.addView(text(busy?"正在读取快捷功能…":"快捷功能读取失败",14.72f,22.08f,UiPalette.SECONDARY));updatePreview();return;}
+        if(committed==null){content.addView(OperationFeedback.loading(text(busy?"正在读取快捷功能…":"快捷功能读取失败",14.72f,22.08f,UiPalette.SECONDARY),busy));updatePreview();return;}
         if(legacy()){
             StringBuilder hidden=new StringBuilder();for(String id:QuickControlStore.overflow(order)){if(hidden.length()>0)hidden.append("  ");hidden.append(title(id));}
             content.addView(text("旧配置已保留，请选定最多 8 个普通按钮后保存。"+(hidden.length()>0?"未显示："+hidden:""),14.72f,23,UiPalette.TEXT));
             Button save=button("保存保留内容（"+QuickControlStore.buttonCount(order)+" / 8）",()->{retentionSave=true;try{submit(new ArrayList<>(order),firstTag(),"保留内容已保存");}finally{retentionSave=false;}});styleButton(save);register(save,"quick-retain-save");save.setEnabled(enabled&&QuickControlStore.buttonCount(order)<=8);content.addView(save,new LinearLayout.LayoutParams(-1,p(40)));
         }
-        for(int i=0;i<order.size();i++)if(!QuickControlStore.range(order.get(i)))managed(order.get(i),i,enabled);
+        int buttonIndex=0;
+        for(String id:order)if(!QuickControlStore.range(id))managed(id,buttonIndex++,enabled);
         for(int i=QuickControlStore.buttonCount(order);i<QuickControlStore.MAX_BUTTONS;i++)vacancy(false,i,enabled&&!editing());
-        int ranges=QuickControlStore.allRanges(order).size();
-        gap(content,12);TextView rangeHeading=text("快捷调节（"+Math.min(ranges,QuickControlStore.RANGE_LIMIT)+"/"+QuickControlStore.RANGE_LIMIT+"）",17.28f,25.92f,UiPalette.SECONDARY);rangeHeading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));LinearLayout.LayoutParams rangeCaption=new LinearLayout.LayoutParams(-1,p(25));rangeCaption.bottomMargin=p(4.48f);content.addView(rangeHeading,rangeCaption);
-        int rangeIndex=0;
-        for(int i=0;i<order.size();i++)if(QuickControlStore.range(order.get(i))){
-            if(rangeIndex==QuickControlStore.RANGE_LIMIT){
+        List<String> ranges=QuickControlStore.allRanges(order);
+        gap(content,12);TextView rangeHeading=text("快捷调节（"+Math.min(ranges.size(),QuickControlStore.RANGE_LIMIT)+"/"+QuickControlStore.RANGE_LIMIT+"）",17.28f,25.92f,UiPalette.SECONDARY);rangeHeading.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));LinearLayout.LayoutParams rangeCaption=new LinearLayout.LayoutParams(-1,p(25));rangeCaption.bottomMargin=p(4.48f);content.addView(rangeHeading,rangeCaption);
+        for(int i=0;i<ranges.size();i++){
+            if(i==QuickControlStore.RANGE_LIMIT){
                 TextView overflow=text("旧配置保留项  不显示在快捷面板",14.72f,23,UiPalette.SECONDARY);
                 LinearLayout.LayoutParams note=new LinearLayout.LayoutParams(-1,-2);note.topMargin=p(12);content.addView(overflow,note);
             }
-            managed(order.get(i),i,enabled);rangeIndex++;
+            managed(ranges.get(i),i,enabled);
         }
-        for(int i=ranges;i<QuickControlStore.RANGE_LIMIT;i++)vacancy(true,i,enabled&&!editing());
+        for(int i=ranges.size();i<QuickControlStore.RANGE_LIMIT;i++)vacancy(true,i,enabled&&!editing());
         content.addView(new View(activity),new LinearLayout.LayoutParams(1,p(26.24f)));
         updatePreview();
         scroll.post(()->scroll.scrollTo(0,listScroll));
     }
     private void renderError(){errorBox.removeAllViews();errorBox.setVisibility(error.isEmpty()?View.GONE:View.VISIBLE);if(error.isEmpty())return;TextView message=text(error,15.36f,26.112f,UiPalette.TEXT);OperationFeedback.status(message,OperationFeedback.Kind.ERROR);message.setPadding(p(17.92f),p(12.8f),p(17.92f),p(12.8f));message.setMinHeight(p(54.144f));message.setBackgroundDrawable(surface(0x1affffff,0x1affffff,UiPalette.EDGE_STRONG,6.72f));errorBox.addView(message,new LinearLayout.LayoutParams(-1,-2));LinearLayout actions=row();if(pending!=null&&!conflict){Button retry=button("重试保存",this::persist);styleButton(retry);register(retry,"quick-error-retry");actions.addView(retry,new LinearLayout.LayoutParams(0,p(40),1));}Button read=button("重新读取",this::reload);styleButton(read);register(read,pending!=null&&!conflict?"quick-error-read":"quick-error-retry");actions.addView(read,new LinearLayout.LayoutParams(0,p(40),1));LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=p(8);ap.bottomMargin=p(8);errorBox.addView(actions,ap);}
-    private void managed(String id,int index,boolean enabled){
-        int position=0;for(int i=0;i<index;i++)if(QuickControlStore.range(order.get(i))==QuickControlStore.range(id))position++;
+    private void managed(String id,int position,boolean enabled){
         LinearLayout outer=column();ManagedRow row=new ManagedRow(id);outer.setClipChildren(false);outer.setClipToPadding(false);LinearLayout.LayoutParams op=new LinearLayout.LayoutParams(-1,-2);if(position>0)op.topMargin=p(4.48f);content.addView(outer,op);
         outer.addView(row,new LinearLayout.LayoutParams(-1,px(AppManagementActivity.SETTING_ACTION_ROW_HEIGHT)));
         LinearLayout name=row();name.setPadding(p(8.32f),p(3.84f),p(8.32f),p(3.84f));name.setFocusable(true);name.setFocusableInTouchMode(true);name.setClickable(true);name.setSoundEffectsEnabled(false);name.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);name.setContentDescription("管理"+title(id));register(name,"managed-"+id);LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(0,-1,1);nl.rightMargin=p(4);row.addView(name,nl);
@@ -215,25 +214,30 @@ final class QuickControlEditorPanel extends ManagementPanel {
     private void childColors(TextView text,int normal){text.setDuplicateParentStateEnabled(true);text.setTextColor(SettingsFocusDrawable.textColors(normal));}
     private void choose(String id){selected=id;updatePreview();}
     private static String actionTag(String id,String action){return "action-"+id+"-"+action;}
-    private ArrayList<String> rowTargets(String id){
-        ArrayList<String> result=new ArrayList<>();
-        result.add("managed-"+id);
-        String prefix="action-"+id+"-";
-        for(Map.Entry<String,View> entry:targets.entrySet())
-            if(entry.getKey().startsWith(prefix)&&entry.getValue().isEnabled())result.add(entry.getKey());
-        return result;
+    // A null row selects the vertical list. A horizontal row starts at its name.
+    private String nextTarget(String tag,String row,int direction){
+        String prefix=row==null?null:"action-"+row+"-";
+        String first=row==null?null:"managed-"+row,previous=first;
+        boolean found=tag.equals(first);
+        for(Map.Entry<String,View> entry:targets.entrySet()){
+            String key=entry.getKey();
+            if(!entry.getValue().isEnabled())continue;
+            boolean matches=prefix!=null?key.startsWith(prefix)
+                    :key.startsWith("managed-")||key.startsWith("button-vacancy-")||key.startsWith("range-vacancy-");
+            if(!matches)continue;
+            if(found)return direction>0?key:null;
+            if(first==null)first=key;
+            if(tag.equals(key)){
+                if(direction<0)return previous;
+                found=true;
+            }
+            previous=key;
+        }
+        return !found&&direction>0?first:null;
     }
     private void focusFirstAction(String id){
-        ArrayList<String> row=rowTargets(id);
-        if(row.size()>1)focus(row.get(1),false);
-    }
-    private ArrayList<String> verticalTargets(){
-        ArrayList<String> result=new ArrayList<>();
-        for(Map.Entry<String,View> entry:targets.entrySet()){
-            String tag=entry.getKey();
-            if(entry.getValue().isEnabled()&&(tag.startsWith("managed-")||tag.startsWith("button-vacancy-")||tag.startsWith("range-vacancy-")))result.add(tag);
-        }
-        return result;
+        String next=nextTarget("managed-"+id,id,1);
+        if(next!=null)focus(next,false);
     }
     private int moveIndex(String id,int direction){int from=order.indexOf(id);if(from<0)return -1;for(int i=from+direction;i>=0&&i<order.size();i+=direction)if(QuickControlStore.range(order.get(i))==QuickControlStore.range(id))return i;return -1;}
     private void vacancy(boolean range,int index,boolean enabled){
@@ -243,24 +247,23 @@ final class QuickControlEditorPanel extends ManagementPanel {
         register(slot,tag);
         slot.setContentDescription(title+"  第"+(index+1)+"个位置");
         slot.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.5f*unit);
-        slot.setTextColor(UiPalette.TEXT);
         slot.setEnabled(enabled);
         SurfaceDrawable border=new SurfaceDrawable(unit);
         border.setCornerRadius(p(12));
-        slot.setBackgroundDrawable(border);
-        styleVacancy(border,false,enabled);
+        border.setColor(0x08ffffff);
+        border.setStroke(Math.max(1,p(1)),enabled?UiPalette.SECONDARY:UiPalette.EDGE,p(4),p(4));
+        StateListDrawable background=new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_enabled,android.R.attr.state_focused,android.R.attr.state_window_focused},
+                new SettingsFocusDrawable(unit,9,Color.TRANSPARENT));
+        background.addState(new int[0],border);
+        slot.setBackgroundDrawable(background);
         slot.setOnFocusChangeListener((v,focused)->{
-            styleVacancy(border,focused,enabled);
             if(focused)focusTag=tag;
             tooltip.hide();
         });
         LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,px(AppManagementActivity.SETTING_ACTION_ROW_HEIGHT));
         size.topMargin=p(4.48f);
         content.addView(slot,size);
-    }
-    private void styleVacancy(SurfaceDrawable border,boolean focused,boolean enabled){
-        border.setColor(focused?0x27ffffff:0x08ffffff);
-        border.setStroke(Math.max(1,p(focused?1.3f:1)),focused?UiPalette.TEXT:enabled?0xb3ffffff:UiPalette.EDGE,p(4),p(4));
     }
     private void openPicker(boolean range,String replace,String after,String origin){
         if(locked()||editing())return;
@@ -305,14 +308,12 @@ final class QuickControlEditorPanel extends ManagementPanel {
             case "add":openPicker(range,"",id,actionTag(id,action));break;
             case "replace":openPicker(range,id,"",actionTag(id,action));break;
             case "remove":{
-                ArrayList<String> group=new ArrayList<>();
-                for(String entry:order)if(QuickControlStore.range(entry)==range)group.add(entry);
-                int index=group.indexOf(id);
-                group.remove(id);
+                int neighbor=moveIndex(id,1);
+                if(neighbor<0)neighbor=moveIndex(id,-1);
+                selected=neighbor<0?"":order.get(neighbor);
                 ArrayList<String> next=new ArrayList<>(order);
                 next.remove(id);
-                selected=group.isEmpty()?"":group.get(Math.min(index,group.size()-1));
-                String target=group.isEmpty()?"range-vacancy-0":"managed-"+selected;
+                String target=neighbor<0?"range-vacancy-0":"managed-"+selected;
                 submit(next,target,"已移除快捷入口，内容保留");
                 break;
             }
@@ -375,7 +376,7 @@ final class QuickControlEditorPanel extends ManagementPanel {
         WallpaperCatalog wallpaper=WallpaperStore.get(this).snapshot();
         ScreensaverSettings saver=ScreensaverStore.get(this).current();
         boolean videoSaver = saver != null && saver.hasVideo(wallpaper);
-        preview.render(order, selected, desktop.keySounds(), wallpaper.audible(),
+        preview.render(order, selected, desktop.keySounds(), desktop.wallpaperSound(wallpaper),
                 videoSaver && saver.sound, videoSaver, desktop, activity.chinese());
     }
     @Override void resetTabEntry(){
@@ -422,22 +423,15 @@ final class QuickControlEditorPanel extends ManagementPanel {
         String rowId="";
         if(tag.startsWith("managed-"))rowId=tag.substring(8);
         else if(tag.startsWith("action-"))rowId=tag.substring(7,tag.lastIndexOf('-'));
-        if(vertical){
-            ArrayList<String> rows=verticalTargets();
-            int next=rows.indexOf(rowId.isEmpty()?tag:"managed-"+rowId)+direction;
-            if(next>=0&&next<rows.size())focus(rows.get(next),false,true);
-            else if(direction<0){
-                tooltip.hide();
-                if(restore.isEnabled())restore.requestFocusFromTouch();
-                else managementTab().requestFocusFromTouch();
-            }
-        }else if(!rowId.isEmpty()){
-            if(key==KeyEvent.KEYCODE_MENU)focusFirstAction(rowId);
-            else{
-                ArrayList<String> row=rowTargets(rowId);
-                int next=row.indexOf(tag)+direction;
-                if(next>=0&&next<row.size())focus(row.get(next),false,true);
-            }
+        if(!vertical&&rowId.isEmpty())return true;
+        if(key==KeyEvent.KEYCODE_MENU){focusFirstAction(rowId);return true;}
+        String from=vertical&&!rowId.isEmpty()?"managed-"+rowId:tag;
+        String next=nextTarget(from,vertical?null:rowId,direction);
+        if(next!=null)focus(next,false,true);
+        else if(vertical&&direction<0){
+            tooltip.hide();
+            if(restore.isEnabled())restore.requestFocusFromTouch();
+            else managementTab().requestFocusFromTouch();
         }
         return true;
     }
@@ -505,27 +499,21 @@ final class QuickControlEditorPanel extends ManagementPanel {
             sheet.scroll.setFocusable(false);
             sheet.scroll.setClipToPadding(true);
 
-            LinearLayout line=null;
-            for(String id:available){
-                int column=candidates.size()%columns;
-                if(column==0){
-                    line=row();
-                    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,px(TILE_HEIGHT));
-                    if(!candidates.isEmpty())size.topMargin=px(ROW_GAP);
-                    sheet.body.addView(line,size);
+            for(int start=0;start<available.size();start+=columns){
+                LinearLayout line=row();
+                LinearLayout.LayoutParams height=new LinearLayout.LayoutParams(-1,px(TILE_HEIGHT));
+                if(start>0)height.topMargin=px(ROW_GAP);
+                sheet.body.addView(line,height);
+                for(int column=0;column<columns;column++){
+                    int index=start+column;
+                    View tile=index<available.size()?candidate(available.get(index)):new View(activity);
+                    LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
+                    if(column>0)size.leftMargin=px(8);
+                    line.addView(tile,size);
+                    if(index<available.size())candidates.add(tile);
                 }
-                View tile=candidate(id);
-                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
-                if(column>0)size.leftMargin=px(8);
-                line.addView(tile,size);
-                candidates.add(tile);
             }
             if(candidates.isEmpty())sheet.emptyListMessage(range?"暂无可添加的调节项":"暂无可添加的快捷按钮");
-            else for(int column=candidates.size()%columns;column>0&&column<columns;column++){
-                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
-                size.leftMargin=px(8);
-                line.addView(new View(activity),size);
-            }
             sheet.dialog.setOnKeyListener((dialog,key,event)->{
                 if(KeyFeedback.backKey(activity,event,!locked(),QuickControlEditorPanel.this::cancelPicker))return true;
                 if(!arrow(key))return locked();
@@ -568,26 +556,11 @@ final class QuickControlEditorPanel extends ManagementPanel {
             if(current==close){
                 if(key==KeyEvent.KEYCODE_DPAD_DOWN&&!candidates.isEmpty())target=candidates.get(headerReturnIndex);
             }else if(index>=0){
-                int column=index%columns;
-                switch(key){
-                    case KeyEvent.KEYCODE_DPAD_LEFT:
-                        if(column>0)target=candidates.get(index-1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        if(column<columns-1&&index+1<candidates.size())target=candidates.get(index+1);
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_UP:
-                        if(index>=columns)target=candidates.get(index-columns);
-                        else{
-                            headerReturnIndex=index;
-                            target=close;
-                        }
-                        break;
-                    case KeyEvent.KEYCODE_DPAD_DOWN:
-                        if((index/columns+1)*columns<candidates.size())
-                            target=candidates.get(Math.min(index+columns,candidates.size()-1));
-                        break;
-                }
+                int next=gridNeighbor(key,index,columns,candidates.size());
+                if(next<0){
+                    headerReturnIndex=index;
+                    target=close;
+                }else target=candidates.get(next);
             }
             if(target!=null&&target!=current){
                 KeyFeedback.ownMove(target);

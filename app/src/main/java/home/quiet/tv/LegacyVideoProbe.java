@@ -10,7 +10,6 @@ final class LegacyVideoProbe {
     static final class Metadata {
         int width,height,rotation;long timescale,samples,ticks;float fps;String mime="";
     }
-    static WallpaperVideo.Info inspect(File file)throws IOException {return inspect(file,"");}
     static WallpaperVideo.Info inspect(File file,String context)throws IOException {
         Metadata metadata;
         try{metadata=read(file);}catch(VideoDiagnostics.Failure e){throw e;}catch(IOException e){DiagnosticLog.info("wallpaper.video.legacy_metadata_unavailable",context+" "+VideoDiagnostics.causes(e));metadata=new Metadata();}

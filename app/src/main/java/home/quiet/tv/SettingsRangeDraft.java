@@ -4,10 +4,12 @@ package home.quiet.tv;
 final class SettingsRangeDraft {
     private final int minimum,step;
     private int maximum;
-    private int original,candidate;
+    // The stored value can exceed the current Dock layout limit.
+    private int base,original,candidate;
     private boolean editing;
     SettingsRangeDraft(int minimum,int maximum,int step){this.minimum=minimum;this.maximum=maximum;this.step=step;}
-    void begin(int value){original=clamp(value);candidate=original;editing=true;}
+    int base(){return base;}
+    void begin(int value){base=value;original=clamp(value);candidate=original;editing=true;}
     void preview(int value){if(editing)candidate=clamp(value);}
     void maximum(int value){maximum=Math.max(minimum,value);if(editing)candidate=clamp(candidate);}
     void move(int direction,long heldMillis){preview(candidate+direction*step*(heldMillis>=1200?2:1));}

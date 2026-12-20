@@ -23,7 +23,6 @@ final class HolidayPlayback {
     private final Runnable evaluate=this::evaluate;
     private final Map<Integer,Integer> playedSlots=new HashMap<>();
     private boolean screenOn=true,eligible,pending,manual,closed;
-    private Boolean automaticEnabled;
     private long observedRevision=-1;
     private int generation,backlog,enteredMinute;
     private LocalDate day;
@@ -56,7 +55,7 @@ final class HolidayPlayback {
             LocalDateTime now=LocalDateTime.now();
             enter(now);
         }
-        if(Boolean.FALSE.equals(automaticEnabled)||pending||overlay.showing())return;
+        if(pending||overlay.showing())return;
         main.removeCallbacks(evaluate);
         main.postDelayed(evaluate,Math.max(60,650-(SystemClock.uptimeMillis()-lastInput)));
     }
@@ -70,20 +69,19 @@ final class HolidayPlayback {
         if(closed)return;
         try{
             HolidaySettings.Snapshot snapshot=settings.read();
-            automaticEnabled=snapshot.enabled;
-            if(!manual&&(pending&&snapshot.revision!=observedRevision||overlay.showing()&&!snapshot.enabled))abort();
+            if(!manual&&pending&&snapshot.revision!=observedRevision)abort();
             observedRevision=snapshot.revision;
         }catch(IOException e){abort();}
         check();
     }
 
-    boolean preview(HolidaySettings.Greeting greeting,boolean simple){
+    boolean preview(HolidaySettings.Greeting greeting){
         if(!available()||(overlay.showing()&&!manual))return false;
         if(pending||overlay.showing())abort();
         pending=true;manual=true;
         int request=++generation;
         HolidayOverlay.WORK.execute(()->{
-            HolidayOverlay.Media media=HolidayOverlay.load(context,greeting.theme,simple);
+            HolidayOverlay.Media media=HolidayOverlay.load(context,greeting.theme);
             main.post(()->{
                 if(request!=generation||!available()){if(request==generation)abort();return;}
                 pending=false;
@@ -118,7 +116,6 @@ final class HolidayPlayback {
     private void select(int request,HolidaySettings.Snapshot snapshot,List<HolidaySettings.Occurrence> due){
         if(request!=generation)return;
         if(!available()){leave();return;}
-        automaticEnabled=snapshot.enabled;
         observedRevision=snapshot.revision;
         for(HolidaySettings.Occurrence event:due){
             Integer count=playedSlots.get(event.minute);
@@ -131,7 +128,7 @@ final class HolidayPlayback {
 
     private void prepare(int request,HolidaySettings.Occurrence event,HolidaySettings.Snapshot snapshot){
         HolidayOverlay.WORK.execute(()->{
-            HolidayOverlay.Media media=HolidayOverlay.load(context,event.greeting.theme,snapshot.simple);
+            HolidayOverlay.Media media=HolidayOverlay.load(context,event.greeting.theme);
             main.post(()->{
                 if(request!=generation||!available()||!LocalDate.now().equals(event.date)){
                     if(request==generation){pending=false;check();}
@@ -168,7 +165,7 @@ final class HolidayPlayback {
     }
 
     private void restartAfterPlayback(){
-        if(!available()||!eligible||Boolean.FALSE.equals(automaticEnabled))return;
+        if(!available()||!eligible)return;
         main.removeCallbacks(evaluate);
         main.postDelayed(evaluate,1000);
     }

@@ -36,20 +36,20 @@ def envelope(root, name='latest.signed.json'):
     return json.loads(payload)
 
 
-def validate_matches(rules, themes):
+def validate_matches(rules, themes=None):
     if rules.get('version') != 1 or type(rules.get('revision')) is not int or rules['revision'] < 1 or not isinstance(rules.get('items'), list):
         raise ValueError('Invalid matching rules version')
     seen = set()
     for row in rules['items']:
         identity = row['id']
-        if identity not in themes or identity in seen or type(row.get('autoMatch')) is not bool:
+        if not re.fullmatch(r'[a-z][a-z0-9-]{0,47}', identity) or identity in seen or type(row.get('autoMatch')) is not bool:
             raise ValueError('Invalid matching identity or confirmation state')
         seen.add(identity)
         if not isinstance(row.get('aliases'), list) or not row['aliases'] or any(not isinstance(name, str) or not name.strip() or len(name) > 100 for name in row['aliases']):
             raise ValueError('Invalid matching aliases')
         if not isinstance(row.get('packages'), list) or any(not isinstance(pkg, str) or not re.fullmatch(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+', pkg) for pkg in row['packages']):
             raise ValueError('Invalid matching packages')
-    if seen != themes:
+    if themes is not None and seen != themes:
         raise ValueError('Matching rules must cover every catalog theme')
 
 

@@ -23,7 +23,7 @@ final class IconLibraryReplaceSheet {
     private final Runnable changed,closedCallback;
     private final Consumer<String> chooseShape;
     private final ManagementUi.Sheet underlay;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-icon-library-replace-sheet",30);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final IconLibraryTransfer.Request request=new IconLibraryTransfer.Request();
     private ManagementUi.Sheet sheet;
@@ -87,6 +87,7 @@ final class IconLibraryReplaceSheet {
     private void renderShape(){
         String current=new DesktopSettingsStore(activity).iconShape();
         requiredShape=shape.equals(current)?"":current;
+        OperationFeedback.loading(status,requiredShape.isEmpty()&&loadError.isEmpty()&&selected==null);
         if(!requiredShape.isEmpty()){
             String name=IconLibraryPanel.shapeName(requiredShape,activity.chinese());
             status.setText(tr("当前桌面为"+name+"，请选择对应形状的图标","The desktop uses "+name+". Choose a matching icon."));

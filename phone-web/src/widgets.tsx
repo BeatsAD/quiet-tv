@@ -34,7 +34,11 @@ const statusIcons:Record<StatusTone,string> = {
 export function SettingStatus({label,tone,icon=statusIcons[tone]}:{label:string;tone:StatusTone;icon?:string}){
   return <span className="setting-status" data-tone={tone}><Icon name={icon}/><span>{label}</span></span>;
 }
-export function Switch({title,checked,onChange,disabled}:{title:string;checked:boolean;onChange:()=>void;disabled?:boolean}){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
+type SwitchProps={title:string;checked:boolean;onChange:()=>void;disabled?:boolean};
+export function SwitchRow({icon,hint,...props}:SwitchProps&{icon?:string;hint?:string}){
+  return <Row title={props.title} icon={icon} hint={hint}><Switch {...props}/></Row>;
+}
+function Switch({title,checked,onChange,disabled}:SwitchProps){return <button className="switch" role="switch" aria-label={title} aria-checked={checked} disabled={disabled} onClick={onChange}><span/></button>;}
 export function ChoiceField({title,options,value,onChange,disabled,hint,icon,multiple=false}:{title:string;icon?:string;options:{value:string|number;title:string;disabled?:boolean}[];value:Value;onChange:(value:string|number)=>void;disabled?:boolean;hint?:string;multiple?:boolean}){
   const name=useId();
   return <fieldset className={`choice-field ${multiple?'multiple':''}`} disabled={disabled}><legend className="quiet-sr-only">{title}</legend><span className="choice-title" aria-hidden="true">{icon&&<Icon name={icon} className="row-icon"/>}{title}</span><div className="choice-options">{options.map(option=><label className="inline-choice" key={String(option.value)} data-disabled={option.disabled} data-selected={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value}><input className="quiet-sr-only" type={multiple?'checkbox':'radio'} name={name} disabled={option.disabled} aria-label={option.title} value={String(option.value)} checked={multiple?Array.isArray(value)&&value.includes(option.value):value===option.value} onChange={()=>onChange(option.value)}/><span className="choice-content" aria-hidden="true"><span>{option.title}</span>{(multiple?Array.isArray(value)&&value.includes(option.value):value===option.value)&&<Icon name="CheckIcon"/>}</span></label>)}</div>{hint&&<small className="row-note">{hint}</small>}</fieldset>;
@@ -47,16 +51,14 @@ export function Setting({client,name,title,titleAccessory,onSelect,inline=false,
   const blocked=client.status!=='connected'||client.sync.receipt.state==='checking';
   const field=client.metadata?.fields[name],f=field&&title?{...field,title}:field;
   const value=client.value(name),presentation=fieldPresentation[name],icon=desktopFieldIcons[name]||presentation?.icon;if(!f||value===undefined)return <Row title={title||f?.title||presentation?.title||name} titleAccessory={titleAccessory} icon={icon} value={name==='wallSound'&&!f?'不可用':client.metadata?'读取待核对':'读取中'} hint={name==='wallSound'&&!f?'当前图片背景不播放声音':f?'尚未读取到电视当前值，请重新读取配置':client.metadata?'设置定义未读取完整，请重新读取电视配置':undefined}/>;
-  const parentOff=(name==='showSeconds'||name==='clockStyle')&&!client.value('showTime')||name==='showLunarDate'&&!client.value('showDate');
-  if(parentOff)return <Row title={f.title} icon={icon} disabled value={f.type==='select'?f.options?.find(option=>option.value===value)?.title:undefined}>{f.type==='toggle'&&<Switch title={f.title} checked={!!value} disabled onChange={()=>{}}/>}</Row>;
   if(name==='volume'&&f.disabledReason)return <Row title={f.title} icon="SpeakerLoudIcon" value="系统控制" hint={f.disabledReason}/>;
   if(f.type==='range'){
     const max=maximum===undefined?f.max:Math.min(f.max??maximum,maximum);
-    return <Range icon={icon} disabled={blocked||max!==undefined&&max===f.min} inline={name==='dockScale'||name==='dockMagnification'} percent={name==='volume'}
+    return <Range icon={icon} disabled={blocked||max!==undefined&&max===f.min} inline={['dockScale','dockMagnification','dockLimit','secondColumns'].includes(name)} percent={name==='volume'}
       field={{...f,max}} value={Math.min(Number(value),max??Infinity)}
       onChange={value=>client.update(name,value,120)} onEnd={()=>client.flush(name)}/>;
   }
-  if(inline&&name!=='boot'&&f.type==='select'&&f.options?.length&&f.options.length<=3)return <ChoiceField title={f.title} icon={icon} options={f.options} value={f.options.some(option=>option.value===value)?value:f.options.some(option=>option.value==='custom')?'custom':value} disabled={blocked||!!f.disabledReason} hint={f.disabledReason} onChange={value=>onChoose?onChoose(name,value):client.update(name,value)}/>;
+  if(inline&&name!=='boot'&&f.type==='select'&&f.options?.length&&f.options.length<=(name==='dockLimit'?4:3))return <ChoiceField title={f.title} icon={icon} options={f.options} value={f.options.some(option=>option.value===value)?value:f.options.some(option=>option.value==='custom')?'custom':value} disabled={blocked||!!f.disabledReason} hint={f.disabledReason} onChange={value=>onChoose?onChoose(name,value):client.update(name,value)}/>;
   const weather=client.value('wallMode')==='weather',classic=client.value('layout')==='classic';
   const forecastActive=weather&&classic&&!!client.value('showForecast')&&!client.value('showHomeQuote');
   let disabledReason=f.disabledReason;
@@ -130,7 +132,7 @@ export function ConfirmDialog({title,busy,disabled,cancelLabel='取消',confirmL
 }
 export function fileSize(bytes?:number){if(bytes===undefined||bytes<0)return '大小未知';return bytes>=1e6?`${(bytes/1e6).toFixed(1)} MB`:bytes>=1000?`${Math.round(bytes/1000)} KB`:`${bytes} B`;}
 
-export function quickGlyph(id:string){const names:Record<string,string>={control:'MixerHorizontalIcon',settings:'GearIcon',systemSettings:'GearIcon',network:'WifiIcon',bluetooth:'BluetoothIcon',source:'HdmiIcon',keySounds:'KeyboardIcon',mute:'WallpaperSoundIcon',saverSound:'SpeakerLoudIcon',volume:'SpeakerLoudIcon',brightness:'SunIcon',homeBlur:'MixerHorizontalIcon',dockScale:'DashboardIcon',dockMagnification:'PlusIcon',wallpaper:'ImageIcon',original:'HomeIcon',transfer:'FolderSyncIcon',usb:'FolderIcon',memoShortcut:'NotebookIcon',screensaver:'MonitorPlayIcon',boot:'PowerIcon',child:'ChildIcon',apps:'DashboardIcon',clock:'ClockIcon',weather:'SunIcon'};return names[id]||'DashboardIcon';}
+export function quickGlyph(id:string){const names:Record<string,string>={control:'MixerHorizontalIcon',settings:'GearIcon',systemSettings:'GearIcon',network:'WifiIcon',bluetooth:'BluetoothIcon',source:'HdmiIcon',keySounds:'KeyboardIcon',mute:'WallpaperSoundIcon',saverSound:'SpeakerLoudIcon',volume:'SpeakerLoudIcon',brightness:'SunIcon',homeBlur:'MixerHorizontalIcon',dockScale:'DashboardIcon',dockMagnification:'PlusIcon',wallpaper:'ImageIcon',original:'HomeIcon',transfer:'FolderSyncIcon',usb:'FolderIcon',screensaver:'MonitorPlayIcon',boot:'PowerIcon',powerTimer:'ClockIcon',shutdown:'PowerIcon',child:'ChildIcon',apps:'DashboardIcon',clock:'ClockIcon',weather:'SunIcon'};return names[id]||'DashboardIcon';}
 
 export const ResourceImageRefresh=createContext(0);
 type ResourceImageProps=Omit<ImgHTMLAttributes<HTMLImageElement>,'onLoad'|'onError'>&{onLoad?:()=>void;onError?:()=>void};

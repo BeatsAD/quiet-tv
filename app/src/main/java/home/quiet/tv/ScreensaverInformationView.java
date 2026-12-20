@@ -12,33 +12,31 @@ import android.text.style.ReplacementSpan;
 import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
-import java.text.SimpleDateFormat;
 import java.util.Calendar;
-import java.util.Date;
 import java.util.GregorianCalendar;
-import java.util.Locale;
 import java.util.TimeZone;
 
 /** Shared clock/weather grouping for the screensaver and the settings preview. */
 final class ScreensaverInformationView extends FrameLayout {
     private final FrameLayout content;
+    private final SaverGreetingView greeting;
     private final TextView clock,weather;
     private final DailyQuoteView quote;
     private final ScreensaverClockView scene;
     private final FlipClockView flip;
     private final Calendar local=new GregorianCalendar();
-    private final Date instant=new Date();
-    private final SimpleDateFormat minuteFormat=new SimpleDateFormat("HH:mm",Locale.US);
-    private final SimpleDateFormat secondFormat=new SimpleDateFormat("HH:mm:ss",Locale.US);
     private String timeText="";
     private boolean tabular;
     private final LinearLayout[] regions=new LinearLayout[ScreensaverSettings.POSITIONS.length];
     private final float clockSize,weatherSize;
     private ScreensaverSettings settings;
-    ScreensaverInformationView(Context context,float clockSize,float weatherSize){
+    ScreensaverInformationView(Context context,float clockSize,float weatherSize,boolean chinese){
         super(context);this.clockSize=clockSize;this.weatherSize=weatherSize;setFocusable(false);setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
         content=new FrameLayout(context);
         addView(content,new LayoutParams(-1,-1));
+        greeting=new SaverGreetingView(context,chinese);
+        greeting.setVisibility(GONE);
+        content.addView(greeting,new LayoutParams(-1,-1));
         scene=new ScreensaverClockView(context);
         scene.setVisibility(GONE);
         content.addView(scene,new LayoutParams(-1,-1));
@@ -55,19 +53,20 @@ final class ScreensaverInformationView extends FrameLayout {
         weather=text();weather.setTextSize(TypedValue.COMPLEX_UNIT_PX,weatherSize);weather.setEllipsize(TextUtils.TruncateAt.END);
     }
     private TextView text(){TextView view=new TextView(getContext());view.setIncludeFontPadding(false);view.setSingleLine(true);view.setTextColor(UiPalette.TEXT);view.setShadowLayer(weatherSize*.17f,0,weatherSize*.052f,UiPalette.INK);return view;}
-    void show(ScreensaverSettings settings,long now,String weatherText){
+    void show(ScreensaverSettings settings,long now,String weatherText){show(settings,now,weatherText,false);}
+    void show(ScreensaverSettings settings,long now,String weatherText,boolean previewUpdate){
         if(this.settings!=settings)requestLayout();
         this.settings=settings;
         TimeZone zone=TimeZone.getDefault();
         local.setTimeZone(zone);
-        minuteFormat.setTimeZone(zone);
-        secondFormat.setTimeZone(zone);
         boolean composed=settings.composedClock(),flipping=settings.flipping();
+        greeting.setVisibility(settings.greetingMode()?VISIBLE:GONE);
+        if(settings.greetingMode())greeting.show(settings.greeting,previewUpdate);
         scene.setVisibility(composed?VISIBLE:GONE);
         flip.setVisibility(flipping?VISIBLE:GONE);
-        clock.setVisibility(!composed&&!flipping&&(settings.showTime||settings.digitalMode())?VISIBLE:GONE);
+        clock.setVisibility(!settings.greetingMode()&&!composed&&!flipping&&(settings.showTime||settings.digitalMode())?VISIBLE:GONE);
         if(!TextUtils.equals(weather.getText(),weatherText))weather.setText(weatherText);
-        weather.setVisibility(settings.showWeather&&!weatherText.isEmpty()?VISIBLE:GONE);
+        weather.setVisibility(!settings.greetingMode()&&settings.showWeather&&!weatherText.isEmpty()?VISIBLE:GONE);
         place(clock,settings.timePosition);
         place(weather,settings.weatherPosition);
         String text=timeAt(now);
@@ -95,8 +94,7 @@ final class ScreensaverInformationView extends FrameLayout {
     private String timeAt(long now){
         local.setTimeInMillis(now);
         if(settings.largeDateVisible()||settings.analogVisible())return "";
-        instant.setTime(now);
-        return (settings.tickMillis()==1000?secondFormat:minuteFormat).format(instant);
+        return ClockText.time(local,settings.tickMillis()==1000);
     }
     private void updateDigits(String text){
         boolean fixed=settings.secondsVisible();
@@ -108,9 +106,10 @@ final class ScreensaverInformationView extends FrameLayout {
         line.setSpan(new SecondsDigits(),0,line.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         clock.setText(line);
     }
-    void active(boolean active){flip.active(active);}
+    void active(boolean active){flip.active(active);greeting.active(active);}
     void resetTime(){flip.stop();}
     void onLanded(Runnable action){flip.onLanded(action);}
+    void observeGreeting(Runnable ready,Runnable error){greeting.observe(ready,error);}
     private void place(View view,String position){
         LinearLayout target=regions[java.util.Arrays.asList(ScreensaverSettings.POSITIONS).indexOf(position)];
         if(view.getParent()!=target){if(view.getParent()!=null)((ViewGroup)view.getParent()).removeView(view);target.addView(view,view==clock?0:target.getChildCount(),new LinearLayout.LayoutParams(-2,-2));}

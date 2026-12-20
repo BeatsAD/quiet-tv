@@ -2,6 +2,8 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import home.quiet.tv.data.DesktopSettingsSchema;
+import home.quiet.tv.data.DesktopSettingsSchema.Range;
 import java.io.*;
 import java.security.MessageDigest;
 import java.util.*;
@@ -31,19 +33,55 @@ final class DesktopBackupSnapshot {
         }catch(org.xmlpull.v1.XmlPullParserException|NumberFormatException invalid){throw new IOException("桌面配置文件无法读取，备份已暂停",invalid);}
         DesktopBackupRecord.require(DesktopBackupRecord.canonical(values).equals(DesktopBackupRecord.canonical(saved)),"配置尚未保存到存储，请稍后重试备份");return values;
     }
+    // Upgrade captures may run before the first DesktopSettingsStore is opened.
+    static void migrateIconSize(JSONObject desktop)throws JSONException{
+        if(!desktop.has("icon-size"))return;
+        Range scale=Range.SCALE;
+        int value=DesktopSettingsSchema.migratedDockScale(desktop.getString("icon-size"),desktop.optInt(scale.key,scale.fallback));
+        desktop.put(scale.key,value);
+        desktop.remove("icon-size");
+    }
+    // Migrate a copy after validation so the original backup and all saved pins stay intact.
+    static JSONObject migrateDesktop(JSONObject config)throws JSONException{
+        JSONObject desktop=config.getJSONObject("desktop");
+        boolean legacyDock=desktop.optInt(Range.DOCK_LIMIT.key)==DesktopBackupRecord.LEGACY_APP_COUNT;
+        boolean legacyColumns=desktop.optInt(Range.COLUMNS.key)==DesktopBackupRecord.LEGACY_APP_COUNT;
+        if(!legacyDock&&!legacyColumns&&!desktop.has("icon-size")&&desktop.has(Range.COLUMNS.key))return config;
+        JSONObject migrated=new JSONObject(config.toString());
+        desktop=migrated.getJSONObject("desktop");
+        migrateIconSize(desktop);
+        if(legacyDock)desktop.put(Range.DOCK_LIMIT.key,Range.DOCK_LIMIT.max);
+        if(legacyColumns)desktop.put(Range.COLUMNS.key,Range.COLUMNS.max);
+        if(!desktop.has(Range.COLUMNS.key)){
+            int fallback=DesktopSettingsStore.defaultDockLimit(migrated.getJSONObject("dock").optString("packages","[]"));
+            desktop.put(Range.COLUMNS.key,desktop.optInt(Range.DOCK_LIMIT.key,fallback));
+        }
+        return migrated;
+    }
     JSONObject read()throws IOException{
         try{
-            WallpaperCatalog catalog=WallpaperStore.get(context).backupSnapshot();JSONObject walls=catalog.json();walls.getJSONObject("daily").put("images",new JSONObject());
+            WallpaperStore store=WallpaperStore.get(context);
+            WallpaperCatalog catalog;
+            ScreensaverSettings screen;
+            synchronized(store){
+                catalog=store.backupSnapshot();
+                screen=ScreensaverStore.get(context).backupSnapshot(catalog);
+            }
+            JSONObject walls=catalog.json();walls.getJSONObject("daily").put("images",new JSONObject());
             QuickControlStore quick=new QuickControlStore(new File(context.getFilesDir(),"quick-controls"));
-            JSONObject saver=ScreensaverStore.get(context).backupSnapshot(catalog).json();
+            JSONObject saver=screen.json();
             JSONObject result=new JSONObject().put("desktop",preferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS)).put("weather",preferences("weather",DesktopBackupRecord.WEATHER_KEYS)).put("dock",preferences("dock",DesktopBackupRecord.DOCK_KEYS)).put("order",preferences("home-order",DesktopBackupRecord.ORDER_KEYS)).put("wallpaper",walls).put("screensaver",saver).put("shortcuts",new JSONArray(quick.read().ids)).put("covers",AppCoverStore.get(context).backupSnapshot());
             JSONObject dock=result.getJSONObject("dock");
             if(!dock.has(AppFolderStore.KEY))dock.put(AppFolderStore.KEY,new AppFolderStore.State().json().toString());
-            DesktopBackupRecord.validateConfig(result);return result;
+            DesktopBackupRecord.validateConfig(result);
+            return migrateDesktop(result);
         }catch(JSONException|RuntimeException failure){throw new IOException("当前桌面配置无法读取，已有备份保留",failure);}
     }
     static String comparable(JSONObject config)throws JSONException{
         JSONObject copy=new JSONObject(config.toString());
+        copy.getJSONObject("desktop").remove("show-home-memos");
+        copy.getJSONObject("desktop").remove("boot-announcement");
+        copy.getJSONObject("desktop").remove("clock-style");
         // Compare the same defaults that the stores write when restoring an older backup.
         WallpaperCatalog catalog=WallpaperCatalog.read(copy.getJSONObject("wallpaper"));
         catalog.migrateLegacyColor();
@@ -62,18 +100,15 @@ final class DesktopBackupSnapshot {
         }catch(JSONException failure){throw new IOException("当前桌面无法备份",failure);}
     }
     JSONArray collect(JSONObject config)throws IOException,JSONException{
-        TreeSet<String> paths=new TreeSet<>(DesktopBackupRecord.requiredAssets(config));
-        WallpaperCatalog catalog=WallpaperCatalog.read(config.getJSONObject("wallpaper"));
-        Map<String,WallpaperCatalog.Entry> wallpapers=new HashMap<>();
-        for(WallpaperCatalog.Entry entry:catalog.custom){
-            wallpapers.put("wallpapers/"+entry.id+(entry.video()?".mp4":".jpg"),entry);
-            if(entry.video()){
-                String poster="wallpapers/"+entry.id+"-poster.jpg";
-                if(file(context,poster).isFile()){paths.add(poster);wallpapers.put(poster,entry);}
-            }
+        Map<String,WallpaperCatalog.Entry> required=DesktopBackupRecord.requiredAssets(config);
+        Map<String,WallpaperCatalog.Entry> paths=new TreeMap<>(required);
+        for(WallpaperCatalog.Entry entry:required.values()){
+            if(entry==null||!entry.video())continue;
+            String poster="wallpapers/"+entry.id+"-poster.jpg";
+            if(file(context,poster).isFile())paths.put(poster,entry);
         }
         JSONArray assets=new JSONArray();
-        for(String path:paths){
+        for(String path:paths.keySet()){
             try{
                 File file=file(context,path);
                 DesktopBackupRecord.require(file.isFile()&&file.length()>0,"有桌面素材无法读取，请检查素材后重试。");
@@ -82,7 +117,7 @@ final class DesktopBackupSnapshot {
                 DesktopBackupRecord.require(observed.matches(file),"素材在备份时发生了变化，请重试。");
                 assets.put(new JSONObject().put("path",path).put("bytes",observed.bytes).put("sha256",observed.hash));
             }catch(IOException failure){
-                WallpaperCatalog.Entry wallpaper=wallpapers.get(path);
+                WallpaperCatalog.Entry wallpaper=paths.get(path);
                 if(wallpaper==null)throw failure;
                 throw new WallpaperProblem(wallpaper.label(true),failure);
             }
@@ -172,7 +207,7 @@ final class DesktopBackupSnapshot {
         try{
             DesktopBackupRecord.validateConfig(config);
             synchronized(DesktopSettingsStore.MUTATIONS){
-                config=preserveFolders(config);
+                config=migrateDesktop(preserveFolders(config));
                 applyPreferences("desktop-settings",DesktopBackupRecord.DESKTOP_KEYS,config.getJSONObject("desktop"),true);
                 applyPreferences("dock",DesktopBackupRecord.DOCK_KEYS,config.getJSONObject("dock"),false);
                 applyPreferences("home-order",DesktopBackupRecord.ORDER_KEYS,config.getJSONObject("order"),false);

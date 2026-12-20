@@ -4,11 +4,8 @@ import android.graphics.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.WriterException;
 import java.io.*;
-import java.util.Collections;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -19,7 +16,7 @@ final class GreetingAvatarUploadPanel {
     private final GreetingAvatarStore store;
     private final Receiver receiver;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-greeting-avatar-upload-panel",30);
     private final AtomicBoolean receiving=new AtomicBoolean();
     private UploadView view;
     private WallpaperUploadServer server;
@@ -49,9 +46,7 @@ final class GreetingAvatarUploadPanel {
             WallpaperUploadServer candidate=new WallpaperUploadServer(selected,0,name->ui.getAssets().open("greeting-avatar-upload/"+name),
                 (input,length,name,active)->receive(attempt,input,length,active),GreetingAvatarStore.MAX_UPLOAD,"{\"width\":512,\"height\":512,\"maxBytes\":2097152}");
             try{
-                candidate.listen();int size=Math.max(384,ui.getResources().getDisplayMetrics().widthPixels/4);BitMatrix matrix=new QRCodeWriter().encode(candidate.address(),BarcodeFormat.QR_CODE,size,size,Collections.singletonMap(EncodeHintType.MARGIN,1));
-                int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
-                Bitmap qr=Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);
+                candidate.listen();int size=Math.max(384,ui.getResources().getDisplayMetrics().widthPixels/4);Bitmap qr=QrCodeView.encode(candidate.address(),size,1);
                 main.post(()->{if(view==null||attempt!=generation){candidate.stop();qr.recycle();return;}server=candidate;view.connected(candidate.shortAddress(),candidate.connectionCode());view.qr.setImageBitmap(qr);main.postDelayed(check,2000);});
             }catch(IOException|WriterException e){candidate.stop();main.post(()->{if(view!=null&&attempt==generation){view.address.setText(tr("无法开启上传，请检查网络后重试","Unable to start upload. Check the network."));view.retry.setVisibility(View.VISIBLE);}});}
         });

@@ -84,7 +84,6 @@ final class DiagnosticProbe {
             }catch(RuntimeException unavailable){observed("diagnostic.main_stall.result","stage="+stage+" stack=unavailable");}
         }
     }
-    static StallWatch watchMain(String stage){return watchMain(stage,null);}
     static StallWatch watchMain(String stage,AutoDiagnosticOperation operation){
         if(context==null||!DiagnosticLog.recording()||Looper.myLooper()!=Looper.getMainLooper()||SystemClock.uptimeMillis()-lastStackAt<15000)return null;
         StallWatch watch=new StallWatch(stage,operation);

@@ -3,6 +3,8 @@ package home.quiet.tv;
 import android.content.Context;
 import android.graphics.*;
 import android.os.*;
+import android.opengl.EGL14;
+import android.opengl.EGLContext;
 import android.view.*;
 import android.widget.FrameLayout;
 import java.io.IOException;
@@ -97,7 +99,6 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         DiagnosticLog.info("wallpaper.weather.protection",reason);
         listener.failed(reason);
     }
-    void interaction(){interaction(200);}
     void interaction(int duration){monitor.interaction(duration);engine.interaction(duration);}
     /** A one-shot acknowledgement after the queued settings have produced a frame. */
     void afterFrame(Runnable callback){engine.afterFrame(callback);}
@@ -150,7 +151,8 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         private Choreographer clock;
         private boolean clockQueued;
         private long nextWeatherFrame,weatherFrameStamp,submittedWeatherStamp;
-        private final Choreographer.FrameCallback weatherFrame=stamp->{clockQueued=false;if(stamp+500000L<nextWeatherFrame){queueWeatherFrame();return;}weatherFrameStamp=stamp;draw();};
+        private final Choreographer.FrameCallback weatherFrame=this::onWeatherFrame;
+        private final Runnable phasedWeatherDraw=()->{clockQueued=false;draw();};
         private ProgressiveWallpaperRenderer blur;
         private WeatherWallpaperRenderer sky;
         private WeatherCloudField cloudState;
@@ -211,7 +213,7 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
             request();
         });}
         private void upload(){if(gl==null)return;if(imageTexture!=0){gl.removeTexture(imageTexture);imageTexture=0;}if(image!=null&&!image.isRecycled())imageTexture=gl.bitmap(image);if(blur!=null)blur.sourceChanged();}
-        void settings(boolean active,String key,int amount,WeatherIllumination light,WeatherAtmosphere air){worker.post(()->{if(closed)return;boolean changed=!weather.equals(key);visible=active;if(changed||!visible){cancelCapture();if(!visible)nativePresented=false;}if(changed){if(!weather.isEmpty()&&!key.isEmpty()&&weatherTarget!=null)transitionPending=true;
+        void settings(boolean active,String key,int amount,WeatherIllumination light,WeatherAtmosphere air){worker.post(()->{if(closed)return;boolean changed=!weather.equals(key);visible=active;if(changed||!visible){cancelCapture();if(!visible)nativePresented=false;}if(changed){cancelDraw();if(!weather.isEmpty()&&!key.isEmpty()&&weatherTarget!=null)transitionPending=true;
                 else {transitionPending=false;if(previousWeather!=null){previousWeather.destroy();previousWeather=null;}}
                 lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();if(weather.isEmpty()&&!key.isEmpty()){if(sky!=null){sky.restart();drawnWeather="";}}}weather=key;if(changed&&output!=null)size();lighting=light;observations=air;blurAmount=amount;if(!visible){cancelDraw();lastTick=0;weatherFrameStartedAt=0;frameBudget.reset();return;}if(sky!=null&&!weather.isEmpty())try{sky.atmosphere(observations);sky.illumination(lighting);}catch(Exception error){fail(error);}request();});}
         void transform(Matrix transform){Matrix copy=transform==null?new Matrix():new Matrix(transform);worker.post(()->{videoTransform.set(copy);request();});}
@@ -239,12 +241,32 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         }
         void close(){worker.post(()->{closed=true;visible=false;frameReady=null;SurfaceTexture old=output;teardown();output=null;if(old!=null)releaseTexture(old,"gl_output");if(image!=null&&!image.isRecycled())image.recycle();image=null;thread.quitSafely();});}
         private void size(){width=Math.max(1,Math.min(nativeSurface!=null?3840:weather.isEmpty()?1920:WeatherPerformance.width(monitor.tier),viewWidth));height=Math.max(1,Math.round(width*viewHeight/(float)Math.max(1,viewWidth)));if(output!=null)output.setDefaultBufferSize(width,height);}
+        // Only the independent SurfaceView weather pass competes with a separate HWUI frame.
+        // EGL_IMG_context_priority is a hint. Never lower the output tier or slow its clock.
+        private EGLContext createContext(android.opengl.EGLConfig config,String extensions){
+            if(nativeSurface!=null&&extensions!=null&&extensions.contains("EGL_IMG_context_priority")){
+                final int priorityLevel=0x3100,low=0x3103;
+                EGLContext context=EGL14.eglCreateContext(display,config,EGL14.EGL_NO_CONTEXT,
+                        new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION,3,priorityLevel,low,EGL14.EGL_NONE},0);
+                if(context!=null&&!EGL14.EGL_NO_CONTEXT.equals(context)){
+                    int[] actual=new int[1];
+                    if(EGL14.eglQueryContext(display,context,priorityLevel,actual,0))
+                        DiagnosticLog.info("wallpaper.weather.priority","low="+(actual[0]==low));
+                    else EGL14.eglGetError();
+                    return context;
+                }
+                DiagnosticLog.info("wallpaper.weather.priority","default context after error="+EGL14.eglGetError());
+            }
+            return EGL14.eglCreateContext(display,config,EGL14.EGL_NO_CONTEXT,
+                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION,3,EGL14.EGL_NONE},0);
+        }
         private void create()throws IOException{
             size();display=android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY);int[] versions=new int[2];if(display==android.opengl.EGL14.EGL_NO_DISPLAY||!android.opengl.EGL14.eglInitialize(display,versions,0,versions,1))throw new IOException("GLES display unavailable");
             int[] attributes={android.opengl.EGL14.EGL_RED_SIZE,8,android.opengl.EGL14.EGL_GREEN_SIZE,8,android.opengl.EGL14.EGL_BLUE_SIZE,8,android.opengl.EGL14.EGL_ALPHA_SIZE,8,android.opengl.EGL14.EGL_RENDERABLE_TYPE,0x40,android.opengl.EGL14.EGL_SURFACE_TYPE,android.opengl.EGL14.EGL_WINDOW_BIT,android.opengl.EGL14.EGL_NONE};android.opengl.EGLConfig[] configurations=new android.opengl.EGLConfig[1];int[] count={0};
             if(!android.opengl.EGL14.eglChooseConfig(display,attributes,0,configurations,0,1,count,0)||count[0]==0)throw new IOException("GLES3 output unavailable");
-            eglContext=android.opengl.EGL14.eglCreateContext(display,configurations[0],android.opengl.EGL14.EGL_NO_CONTEXT,new int[]{android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION,3,android.opengl.EGL14.EGL_NONE},0);ownsSurface=output!=null;outputSurface=ownsSurface?new Surface(output):nativeSurface;eglSurface=android.opengl.EGL14.eglCreateWindowSurface(display,configurations[0],outputSurface,new int[]{android.opengl.EGL14.EGL_NONE},0);if(eglContext==android.opengl.EGL14.EGL_NO_CONTEXT||eglSurface==android.opengl.EGL14.EGL_NO_SURFACE||!android.opengl.EGL14.eglMakeCurrent(display,eglSurface,eglSurface,eglContext))throw new IOException("GLES3 context unavailable");
-            String extensions=android.opengl.EGL14.eglQueryString(display,android.opengl.EGL14.EGL_EXTENSIONS);presentationTime=extensions!=null&&extensions.contains("EGL_ANDROID_presentation_time");
+            String extensions=EGL14.eglQueryString(display,EGL14.EGL_EXTENSIONS);
+            eglContext=createContext(configurations[0],extensions);ownsSurface=output!=null;outputSurface=ownsSurface?new Surface(output):nativeSurface;eglSurface=android.opengl.EGL14.eglCreateWindowSurface(display,configurations[0],outputSurface,new int[]{android.opengl.EGL14.EGL_NONE},0);if(eglContext==android.opengl.EGL14.EGL_NO_CONTEXT||eglSurface==android.opengl.EGL14.EGL_NO_SURFACE||!android.opengl.EGL14.eglMakeCurrent(display,eglSurface,eglSurface,eglContext))throw new IOException("GLES3 context unavailable");
+            presentationTime=extensions!=null&&extensions.contains("EGL_ANDROID_presentation_time");
             gl=new WallpaperGl(context);timings=new WallpaperGpuTimings(context);
             if(video!=null){
                 external=gl.new Program("vertex.glsl","external-copy.glsl");externalTexture=gl.texture(android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES);
@@ -255,8 +277,33 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
                 main.post(()->{if(!destroyed&&input==source){inputPublished=true;video.available(source,viewWidth,viewHeight);}else releaseInput(source);});
             }
         }
-        void interaction(int duration){worker.post(()->{if(closed||weather.isEmpty()&&video==null)return;interactionUntil=SystemClock.uptimeMillis()+duration;weatherFrameStartedAt=0;request();});}
-        private void cancelDraw(){worker.removeCallbacks(draw);if(clockQueued){clock.removeFrameCallback(weatherFrame);clockQueued=false;}nextWeatherFrame=0;}
+        void interaction(int duration){
+            if(video==null){
+                if(!scene.isEmpty())cadence.interaction(System.nanoTime(),duration);
+                return;
+            }
+            worker.post(()->{if(closed)return;interactionUntil=SystemClock.uptimeMillis()+duration;weatherFrameStartedAt=0;request();});
+        }
+        private void cancelDraw(){
+            worker.removeCallbacks(draw);
+            if(clockQueued){
+                clock.removeFrameCallback(weatherFrame);
+                worker.removeCallbacks(phasedWeatherDraw);
+                clockQueued=false;
+            }
+            nextWeatherFrame=0;
+        }
+        private void onWeatherFrame(long stamp){
+            if(stamp+500_000L<nextWeatherFrame){clock.postFrameCallback(weatherFrame);return;}
+            weatherFrameStamp=stamp;
+            if(lastTick!=0&&cadence.navigating(stamp)&&submittedScene.equals(weather)){
+                long target=cadence.navigationDrawAtMs(stamp);
+                // The callback and its delayed draw share one queue slot. Repeated
+                // requests cannot move this deadline or enqueue a second frame.
+                if(target>SystemClock.uptimeMillis()&&worker.postAtTime(phasedWeatherDraw,target))return;
+            }
+            phasedWeatherDraw.run();
+        }
         private void queueWeatherFrame(){if(!clockQueued&&!closed&&!failed&&visible&&gl!=null){clockQueued=true;clock.postFrameCallback(weatherFrame);}}
         private void scheduleDraw(long delay){if(!weather.isEmpty()){nextWeatherFrame=System.nanoTime()+delay*1000000L;queueWeatherFrame();}else worker.postDelayed(draw,delay);}
         private void request(){if(!closed&&!failed&&visible&&gl!=null){if(!weather.isEmpty())queueWeatherFrame();else{cancelDraw();worker.post(draw);}}}
@@ -286,8 +333,15 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
         private void draw(){
             if(closed||failed||!visible||gl==null||output==null&&nativeSurface==null||nativeMode!=(nativeSurface!=null)||nativeSurface!=null&&nativeEpoch!=nativeGeneration)return;long started=SystemClock.elapsedRealtimeNanos();
             try{
-                long defer=interactionUntil-SystemClock.uptimeMillis();
-                if(!weather.isEmpty()&&defer>0){scheduleDraw(defer);return;}
+                boolean navigating=!weather.isEmpty()&&cadence.navigating(weatherFrameStamp);
+                if(navigating){
+                    // The deliberate gap must not count as a slow GPU completion.
+                    weatherFrameStartedAt=0;
+                    if(lastTick!=0&&submittedScene.equals(weather)&&cadence.yieldPageStart(weatherFrameStamp,submittedWeatherStamp)){
+                        queueWeatherFrame();
+                        return;
+                    }
+                }
                 if(weatherFence!=0){
                     int status=android.opengl.GLES30.glClientWaitSync(weatherFence,0,0);
                     if(status==android.opengl.GLES30.GL_TIMEOUT_EXPIRED){scheduleDraw(0);return;}
@@ -324,7 +378,8 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
                     int foregroundWidth=Math.min(width,ceiling),foregroundHeight=Math.max(1,Math.round(foregroundWidth*h/(float)w));if(weatherTarget==null||weatherTarget.w!=foregroundWidth||weatherTarget.h!=foregroundHeight){if(weatherTarget!=null)weatherTarget.destroy();weatherTarget=gl.new Target(foregroundWidth,foregroundHeight,1,false);sky.invalidateBackground();}if(!drawnWeather.equals(weather)){sky.scene(weather);drawnWeather=weather;}
                     // Draw precipitation directly over the upscaled sky. Blur and crossfades need a combined image.
                     separateParticles=blurAmount==0&&previousWeather==null&&sky.fastMotion();
-                    weatherInterval=tier==WeatherPerformance.ECONOMY?2*WeatherCadence.NORMAL:cadence.interval(weatherFrameStamp,separateParticles&&!sky.lightLoad);
+                    weatherInterval=navigating?cadence.navigationInterval(sky.lightLoad)
+                        :tier==WeatherPerformance.ECONOMY?2*WeatherCadence.NORMAL:cadence.interval(weatherFrameStamp,separateParticles&&!sky.lightLoad);
                     if(separateParticles)sky.background(time,w,h,foregroundWidth,foregroundHeight,weatherTarget.fbo,weatherInterval==WeatherCadence.FAST);
                     else sky.render(time,w,h,foregroundWidth,foregroundHeight,weatherTarget.fbo);
                     precipitationSlope=sky.precipitationSlope;blendWeatherTransition();weatherCloudUpdated=sky.updatedCloud();texture=weatherTarget.textures[0];}
@@ -343,12 +398,12 @@ final class WallpaperGpuView extends TextureView implements TextureView.SurfaceT
                 timings.endFrame();
                 // Keep at most one weather frame in flight so a slow GPU does
                 // not accumulate background work ahead of the interactive UI.
-                if(animated||nativeSurface!=null&&!nativePresented){weatherFrameStartedAt=started;submittedWeatherStamp=weatherFrameStamp;weatherFence=android.opengl.GLES30.glFenceSync(android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE,0);if(weatherFence==0)throw new IOException("Weather frame fence unavailable");}
+                if(animated||nativeSurface!=null&&!nativePresented){weatherFrameStartedAt=navigating?0:started;submittedWeatherStamp=weatherFrameStamp;weatherFence=android.opengl.GLES30.glFenceSync(android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE,0);if(weatherFence==0)throw new IOException("Weather frame fence unavailable");}
                 else if(video!=null){videoFence=android.opengl.GLES30.glFenceSync(android.opengl.GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE,0);}
-                // High-cost tiers need a deadline matching the active cadence.
-                // Lightweight tiers already pace at swap; restore Android's
-                // NATIVE_WINDOW_TIMESTAMP_AUTO when leaving the delayed mode.
-                boolean delayPresentation=animated&&weatherQuality<2;
+                // On a separate surface the compositor can otherwise latch successive
+                // navigation frames two and four vsyncs apart despite steady submissions.
+                // Restore Android's automatic timestamps outside the paced modes.
+                boolean delayPresentation=animated&&(weatherQuality<2||navigating&&nativeSurface!=null);
                 if(presentationTime&&(delayPresentation||delayedPresentation)){
                     long stamp=delayPresentation?weatherFrameStamp+weatherInterval:Long.MIN_VALUE;
                     if(android.opengl.EGLExt.eglPresentationTimeANDROID(display,eglSurface,stamp))delayedPresentation=delayPresentation;

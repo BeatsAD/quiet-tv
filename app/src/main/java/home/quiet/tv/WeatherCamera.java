@@ -15,7 +15,6 @@ final class WeatherCamera {
     static double angle(double degrees){return ((degrees+180)%360+360)%360-180;}
     float right(double east,double north){return (float)(heading[1]*east-heading[0]*north);}
     float forward(double east,double north){return (float)(heading[0]*east+heading[1]*north);}
-    void local(double east,double up,double north,float[] out){out[0]=right(east,north);out[1]=(float)up;out[2]=forward(east,north);}
     void project(float[] p,float[] out){
         float x=right(p[0],p[2]),z=forward(p[0],p[2]),f=p[1]*values[0]+z*values[1];
         if(f<=.001){out[0]=out[1]=-10;return;}

@@ -83,7 +83,7 @@ final class FileMediaViewer extends KeyFeedback.Dialog {
         image=new ImageView(ui);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         content.addView(image,0,new FrameLayout.LayoutParams(-1,-1));
-        worker=Executors.newSingleThreadExecutor();
+        worker=home.quiet.tv.core.QuietExecutors.serial("quiet-file-media-viewer",30);
         worker.execute(()->{
             Bitmap result=null;
             try{result=decodeImage();}catch(IOException|RuntimeException|OutOfMemoryError ignored){}

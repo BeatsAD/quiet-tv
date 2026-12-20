@@ -2,14 +2,20 @@ package home.quiet.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import home.quiet.tv.data.DesktopSettingsSchema;
+import home.quiet.tv.data.DesktopSettingsSchema.*;
 import java.io.IOException;
 import java.util.Map;
 
 /** Local display preferences shared by Home and its settings page. */
 final class DesktopSettingsStore {
     static final Object MUTATIONS=new Object();
-    static final String MOVIE_INFO="show-movie-info";
-    static final String FORECAST="show-weather-forecast";
+    static final String SECOND_COLUMNS=DesktopSettingsSchema.SECOND_COLUMNS;
+    static boolean validAppCount(int n){return DesktopSettingsSchema.validAppCount(n);}
+    static final String MOVIE_INFO=DesktopSettingsSchema.MOVIE_INFO;
+    static final String FORECAST=DesktopSettingsSchema.FORECAST;
+    static final String FORECAST_DAYS=DesktopSettingsSchema.FORECAST_DAYS,WEATHER_SOUND=DesktopSettingsSchema.WEATHER_SOUND;
+    static final String[] FORECAST_OPTIONS=Option.DAYS.values;
     private final Context app;
     private final SharedPreferences preferences;
     private final SharedPreferences dock;
@@ -20,6 +26,17 @@ final class DesktopSettingsStore {
         // Capture the old combined setting once, before either independent switch changes.
         if(!preferences.contains("show-date"))preferences.edit().putBoolean("show-date",preferences.getBoolean("show-time",true)).apply();
         initializeKeySoundsDefault();
+        if(preferences.contains("icon-size"))synchronized(MUTATIONS){
+            String size=preferences.getString("icon-size",null);
+            if(size!=null){
+                int scale=DesktopSettingsSchema.migratedDockScale(size,appearance(Range.SCALE.key));
+                preferences.edit().remove("icon-size").putInt(Range.SCALE.key,scale).apply();
+            }
+        }
+        // The former Dock limit also set the column count. Keep its effective value once.
+        if(!preferences.contains(SECOND_COLUMNS))synchronized(MUTATIONS){
+            if(!preferences.contains(SECOND_COLUMNS))preferences.edit().putInt(SECOND_COLUMNS,appearance("dock-limit")).apply();
+        }
     }
     private void initializeKeySoundsDefault(){
         if(preferences.contains("key-sounds"))return;
@@ -37,19 +54,40 @@ final class DesktopSettingsStore {
     static boolean defaultKeySoundsForInstall(boolean hasSavedPreference,boolean hasOtherPreferences,long firstInstallTime,long lastUpdateTime){
         return !hasSavedPreference&&!hasOtherPreferences&&firstInstallTime>0&&firstInstallTime==lastUpdateTime;
     }
-    String layout(){return "gallery".equals(preferences.getString("home-layout","classic"))?"gallery":"classic";}
+    String layout(){return option(Option.LAYOUT);}
     boolean galleryLayout(){return "gallery".equals(layout());}
-    void layout(String layout){synchronized(MUTATIONS){if(!"classic".equals(layout)&&!"gallery".equals(layout))throw new IllegalArgumentException("Unknown home layout");preferences.edit().putString("home-layout",layout).apply();DiagnosticLog.info("desktop.layout",layout);}}
-    boolean showDate(){return preferences.getBoolean("show-date",true);}
-    void showDate(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-date",show).apply();DiagnosticLog.info("desktop.setting","show-date="+show);}}
-    boolean showSeconds(){return preferences.getBoolean("show-seconds",false);}
-    void showSeconds(boolean show)throws IOException{savePhoneValue("show-seconds",show);}
-    boolean showLunarDate(){return preferences.getBoolean("show-lunar-date",false);}
-    void showLunarDate(boolean show)throws IOException{savePhoneValue("show-lunar-date",show);}
+    void layout(String layout){synchronized(MUTATIONS){if(!Option.LAYOUT.accepts(layout))throw new IllegalArgumentException("Unknown home layout");preferences.edit().putString("home-layout",layout).apply();DiagnosticLog.info("desktop.layout",layout);}}
+    boolean enabled(Toggle toggle){return preferences.getBoolean(toggle.key,toggle.fallback);}
+    void saveToggle(Toggle toggle,boolean value)throws IOException{
+        switch(toggle){
+            case TIME:case DATE:case APPS:case BACKGROUND:case NAMES:
+                synchronized(MUTATIONS){preferences.edit().putBoolean(toggle.key,value).apply();}
+                DiagnosticLog.info("desktop.setting",toggle.key+"="+value);
+                break;
+            case MAGNIFY:saveAppearance(toggle.key,value);break;
+            default:savePhoneValue(toggle.key,value);
+        }
+    }
+    boolean showDate(){return enabled(Toggle.DATE);}
+    boolean showSeconds(){return enabled(Toggle.SECONDS);}
+    boolean showLunarDate(){return enabled(Toggle.LUNAR);}
     boolean showHomeQuote(){return showHomeQuote(WallpaperStore.get(app).dailyMovieSelected());}
     boolean showHomeQuote(boolean movieWallpaper){return preferences.getBoolean(DailyQuote.HOME,false)&&!showMovieInfo(movieWallpaper);}
-    boolean showForecast(boolean weatherWallpaper){
-        return weatherWallpaper&&!galleryLayout()&&!showHomeQuote(false)&&preferences.getBoolean(FORECAST,false);
+    String forecastDays(){return preferences.getString(FORECAST_DAYS,"2");}
+    boolean weatherSound(){return enabled(Toggle.SOUND);}
+    boolean wallpaperSound(WallpaperCatalog wall){
+        return wall.weather?weatherSound()&&"weather".equals(WeatherWallpaperMode.selected(app)):wall.audible();
+    }
+    void toggleWallpaperSound()throws IOException{
+        WallpaperStore store=WallpaperStore.get(app);
+        WallpaperCatalog wall=store.snapshot();
+        if(wall.weather)savePhoneValue(WEATHER_SOUND,!weatherSound());
+        else if(wall.rotating)throw new IOException("轮换背景保持静音");
+        else store.sound(!wall.sound);
+    }
+    boolean showForecast(boolean weatherWallpaper){return showForecast(weatherWallpaper,galleryLayout());}
+    boolean showForecast(boolean weatherWallpaper,boolean gallery){
+        return weatherWallpaper&&!gallery&&!showHomeQuote(false)&&preferences.getBoolean(FORECAST,false);
     }
     boolean showScreensaverQuote(){return preferences.getBoolean(DailyQuote.SAVER,false);}
     boolean showMovieInfo(boolean movieWallpaper){return movieWallpaper&&preferences.getBoolean(MOVIE_INFO,true);}
@@ -57,7 +95,6 @@ final class DesktopSettingsStore {
     boolean greetingEnabled(){return preferences.getBoolean("greeting-enabled",true);}
     String greetingText(String fallback){return preferences.getString("greeting-text",fallback);}
     static String automaticGreeting(boolean chinese,int hour){return hour<11?(chinese?"早上好":"Good morning"):hour<18?(chinese?"下午好":"Good afternoon"):(chinese?"晚上好":"Good evening");}
-    void saveGreeting(boolean enabled,String text){synchronized(MUTATIONS){preferences.edit().putBoolean("greeting-enabled",enabled).putString("greeting-text",text.replace('\r',' ').replace('\n',' ').replace('\t',' ').trim()).apply();DiagnosticLog.info("desktop.greeting.saved","enabled="+enabled);}}
     boolean avatarEnabled(){return preferences.getBoolean("greeting-avatar-enabled",false);}
     String avatarFile(){return preferences.getString("greeting-avatar-file","");}
     /** Called on the editor worker only, after its candidate file has been flushed. */
@@ -80,44 +117,67 @@ final class DesktopSettingsStore {
     }}
     boolean keySounds(){return preferences.getBoolean("key-sounds",false);}
     KeySoundTheme keySoundTheme(){return KeySoundTheme.from(preferences.getString("key-sound-theme",KeySoundTheme.WOOD.id));}
+    String keySoundChoice(){return keySounds()?keySoundTheme().id:"off";}
+    void keySoundChoice(String choice)throws IOException{
+        boolean enabled=!"off".equals(choice);
+        if(enabled&&!KeySoundTheme.valid(choice))throw new PhoneSettingsServer.Rejected("按键音选项无效");
+        synchronized(MUTATIONS){
+            // Retain the last tone for the Quick Control switch and existing backups.
+            if(enabled)saveValue("key-sound-theme",choice,"key-sounds",true);
+            else saveValue("key-sounds",false);
+            KeySounds.playChoice(app,choice);
+        }
+    }
     void keySoundTheme(String theme)throws IOException{savePhoneValue("key-sound-theme",theme);}
     void keySounds(boolean enabled){synchronized(MUTATIONS){preferences.edit().putBoolean("key-sounds",enabled).apply();}if(enabled)KeySounds.prepare(app);else KeySounds.stop();}
-    boolean showTime(){return preferences.getBoolean("show-time",true);}
-    static final String[] CLOCK_STYLES={"digital","analog-light","analog-dark"};
-    static boolean validClockStyle(Object value){return java.util.Arrays.asList(CLOCK_STYLES).contains(value);}
-    String clockStyle(){String value=preferences.getString("clock-style","digital");return validClockStyle(value)?value:"digital";}
+    boolean showTime(){return enabled(Toggle.TIME);}
     // Older configurations and backups have only the visibility switch.
     String appTitlePosition(){return preferences.getString("app-title-position",preferences.getBoolean("show-app-title",true)?"below":"hidden");}
-    static final String APP_FOCUS_STYLE="app-focus-style";
-    static final String FOCUS_OUTLINE="outline";
-    static final String[] APP_FOCUS_STYLES={"default",FOCUS_OUTLINE};
-    String appFocusStyle(){return FOCUS_OUTLINE.equals(preferences.getString(APP_FOCUS_STYLE,"default"))?FOCUS_OUTLINE:"default";}
-    static final String TOP_SHELF = "top-shelf";
-    boolean topShelf(){return preferences.getBoolean(TOP_SHELF,false);}
-    boolean showHomeApps(){return preferences.getBoolean("show-home-apps",true);}
-    boolean recentApps(){return preferences.getBoolean("recent-apps",false);}
-    boolean autoOpenUsb(){return preferences.getBoolean("auto-open-usb",false);}
-    boolean hideHomeAppsOnSecondScreen(){return preferences.getBoolean("hide-home-apps-on-second-screen",false);}
+    static final String APP_FOCUS_STYLE=DesktopSettingsSchema.APP_FOCUS_STYLE;
+    static final String FOCUS_OUTLINE=DesktopSettingsSchema.FOCUS_OUTLINE;
+    static final String[] APP_FOCUS_STYLES=Option.FOCUS.values;
+    String appFocusStyle(){return option(Option.FOCUS);}
+    static final String TOP_SHELF = DesktopSettingsSchema.TOP_SHELF;
+    boolean topShelf(){return enabled(Toggle.SHELF);}
+    boolean showHomeApps(){return enabled(Toggle.APPS);}
+    boolean recentApps(){return enabled(Toggle.RECENT);}
+    boolean autoOpenUsb(){return enabled(Toggle.USB);}
+    boolean hideHomeAppsOnSecondScreen(){return enabled(Toggle.HIDE_HOME);}
     String appListSignature(){return showWatchTv()+":"+appearance("dock-limit")+":"+hideHomeAppsOnSecondScreen()+":"+iconShape();}
-    boolean showWatchTv(){return preferences.getBoolean("show-watch-tv",false);}
-    static final String[] CONTROL_VISIBILITY={"always","focus"};
-    String quickControlVisibility(){return "focus".equals(preferences.getString("quick-control-visibility","always"))?"focus":"always";}
+    boolean showWatchTv(){return enabled(Toggle.WATCH);}
+    static final String[] CONTROL_VISIBILITY=Option.CONTROL.values;
+    String quickControlVisibility(){return option(Option.CONTROL);}
     boolean controlFocusOnly(){return "focus".equals(quickControlVisibility());}
-    boolean showDockBackground(){return preferences.getBoolean("show-dock-background",true);}
-    boolean showAllAppsNames(){return preferences.getBoolean("show-all-apps-names",true);}
-    String iconSize(){String value=preferences.getString("icon-size","medium");return "small".equals(value)||"large".equals(value)?value:"medium";}
-    String iconShape(){String value=preferences.getString("icon-shape","rectangle");return "square".equals(value)||"circle".equals(value)?value:"rectangle";}
+    boolean showDockBackground(){return enabled(Toggle.BACKGROUND);}
+    boolean showAllAppsNames(){return enabled(Toggle.NAMES);}
+    String iconShape(){return option(Option.SHAPE);}
+    String appearanceSelection(String key){
+        if(GlassStyle.KEY.equals(key))return glassStyle().id;
+        Option option=DesktopSettingsSchema.appearanceOption(key);
+        if(option==null)return String.valueOf(appearance(key));
+        if(option==Option.TIME)return option.values[!showTime()?0:showSeconds()?2:1];
+        if(option==Option.DATE)return option.values[!showDate()?0:showLunarDate()?2:1];
+        return option==Option.TITLES?appTitlePosition():option(option);
+    }
+    private String option(Option option){
+        String fallback=option.fallback();
+        String value=preferences.getString(option.key,fallback);
+        return option.accepts(value)?value:fallback;
+    }
     int appearance(String key){
-        int fallback="dock-scale".equals(key)?100:"dock-limit".equals(key)?5:"dock-magnification".equals(key)?120:16;
-        // Keep previously pinned apps visible when the former seven-app default was never saved.
-        if("dock-limit".equals(key)&&!preferences.contains(key))fallback=defaultDockLimit(dock.getString("packages","[]"));
+        if(Range.DOCK_LIMIT.key.equals(key)||SECOND_COLUMNS.equals(key)){
+            if(Range.DOCK_LIMIT.key.equals(key)&&!preferences.contains(key))return defaultDockLimit(dock.getString("packages","[]"));
+            // Older installations could display 12. Keep their full pin list intact.
+            return DesktopSettingsSchema.defaultDockLimit(preferences.getInt(key,Range.DOCK_LIMIT.fallback));
+        }
+        int fallback=Range.SCALE.key.equals(key)?Range.SCALE.fallback:Range.MAGNIFICATION.key.equals(key)?Range.MAGNIFICATION.fallback:16;
         return preferences.getInt(key,fallback);
     }
     static int defaultDockLimit(String saved){
-        try{int count=new org.json.JSONArray(saved).length();return count<=5?5:count<=7?7:count<=10?10:12;}
+        try{return DesktopSettingsSchema.defaultDockLimit(new org.json.JSONArray(saved).length());}
         catch(org.json.JSONException error){return 5;} // DockStore reports malformed saved content when loading it.
     }
-    boolean dockMagnify(){return preferences.getBoolean("dock-magnify",true);}
+    boolean dockMagnify(){return enabled(Toggle.MAGNIFY);}
     GlassStyle.Mode glassStyle(){return GlassStyle.read(preferences);}
     void saveLegacyGlass(boolean enabled)throws IOException {
         synchronized(MUTATIONS){
@@ -126,28 +186,28 @@ final class DesktopSettingsStore {
         }
     }
     void saveAppearance(String key,Object value)throws IOException {synchronized(MUTATIONS){
-        boolean valid=false;
-        if("quick-control-visibility".equals(key))valid=java.util.Arrays.asList(CONTROL_VISIBILITY).contains(value);
-        else if("icon-size".equals(key))valid=java.util.Arrays.asList("small","medium","large").contains(value);
-        else if("clock-style".equals(key)){if(!galleryLayout())throw new IOException("时钟样式仅在艺术画廊布局中可设置");valid=validClockStyle(value);}
-        else if("app-title-position".equals(key))valid=java.util.Arrays.asList("hidden","below","top-left").contains(value);
-        else if(APP_FOCUS_STYLE.equals(key))valid=java.util.Arrays.asList(APP_FOCUS_STYLES).contains(value);
-        else if("icon-shape".equals(key))valid=java.util.Arrays.asList("rectangle","square","circle").contains(value);
-        else if("dock-magnify".equals(key))valid=value instanceof Boolean;
-        else if(GlassStyle.KEY.equals(key))valid=GlassStyle.Mode.find(value)!=null;
-        else if(value instanceof Integer){int n=(Integer)value;switch(key){case "dock-scale":valid=n>=70&&n<=130&&n%5==0;break;case "dock-magnification":valid=n>=100&&n<=160&&n%5==0;break;case "dock-limit":valid=n==5||n==7||n==10||n==12;break;}}
-        if(!valid)throw new IOException("外观参数无效");
-        saveValue(key,value);
+        if(!DesktopSettingsSchema.isValidAppearanceValue(key,value,GlassStyle.KEY.equals(key)&&GlassStyle.Mode.find(value)!=null))throw new IOException("外观参数无效");
+        // Each mode maps to the two existing backup keys. Publish both flags in one edit.
+        if(Option.TIME.key.equals(key))saveValue(Toggle.TIME.key,!"off".equals(value),Toggle.SECONDS.key,"hms".equals(value));
+        else if(Option.DATE.key.equals(key))saveValue(Toggle.DATE.key,!"off".equals(value),Toggle.LUNAR.key,"lunar".equals(value));
+        else saveValue(key,value);
     }}
     void savePhoneValue(String key,Object value)throws IOException {
-        boolean valid=java.util.Arrays.asList(DailyQuote.HOME,DailyQuote.SAVER,FORECAST,TOP_SHELF,"key-sounds","show-time","show-date","show-seconds","show-lunar-date",MOVIE_INFO,"show-app-title","show-home-apps","show-watch-tv","hide-home-apps-on-second-screen","recent-apps","auto-open-usb","show-all-apps-names","show-dock-background","greeting-enabled","greeting-avatar-enabled").contains(key)&&value instanceof Boolean
-            ||"home-wallpaper-brightness".equals(key)&&value instanceof Integer&&(Integer)value>=20&&(Integer)value<=100
+        boolean valid=DesktopSettingsSchema.isPhoneBooleanKey(key,DailyQuote.HOME,DailyQuote.SAVER)&&value instanceof Boolean
             ||"greeting-text".equals(key)&&value instanceof String&&((String)value).length()<=GreetingInputServer.MAX_TEXT
-            ||"home-layout".equals(key)&&java.util.Arrays.asList("classic","gallery").contains(value)
+            ||"home-layout".equals(key)&&Option.LAYOUT.accepts(value)
+            ||FORECAST_DAYS.equals(key)&&Option.DAYS.accepts(value)
             ||"key-sound-theme".equals(key)&&KeySoundTheme.valid(value);
         if(!valid)throw new IOException("设置内容无效");
         synchronized(MUTATIONS){
-            if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key)||FORECAST.equals(key))saveHomeContent(key,(Boolean)value);
+            if(WEATHER_SOUND.equals(key)){
+                if(!WallpaperStore.get(app).weatherEnabled()||!"weather".equals(WeatherWallpaperMode.selected(app)))
+                    throw new PhoneSettingsServer.Rejected("请先选择动态天气壁纸");
+                saveValue(key,value);
+            }else if(FORECAST_DAYS.equals(key)){
+                if(!showForecast(WallpaperStore.get(app).weatherEnabled()))throw new PhoneSettingsServer.Rejected("请先开启预报卡片");
+                saveValue(key,value);
+            }else if(DailyQuote.HOME.equals(key)||MOVIE_INFO.equals(key)||FORECAST.equals(key))saveHomeContent(key,(Boolean)value);
             else if(DailyQuote.SAVER.equals(key)){
                 WallpaperStore.get(app);
                 ScreensaverStore saver=ScreensaverStore.get(app);
@@ -161,37 +221,51 @@ final class DesktopSettingsStore {
         if("key-sound-theme".equals(key)||"key-sounds".equals(key)&&Boolean.FALSE.equals(value))KeySounds.stop();
         else if("key-sounds".equals(key))KeySounds.prepare(app);
     }
-    private void saveHomeContent(String key,boolean enabled)throws IOException{
-        WallpaperStore wallpaper=WallpaperStore.get(app);
-        synchronized(wallpaper){
-            boolean movieWallpaper=wallpaper.dailyMovieSelected();
-            if(FORECAST.equals(key)){
-                if(!wallpaper.weatherEnabled())throw new PhoneSettingsServer.Rejected("请先选择天气壁纸");
-                if(galleryLayout())throw new PhoneSettingsServer.Rejected("预报卡片仅适用于经典布局");
-                if(showHomeQuote(movieWallpaper))throw new PhoneSettingsServer.Rejected("请先关闭每日格言");
-                saveValue(key,enabled);
-                return;
+    String homeInfo(boolean movie,boolean weather){
+        if(showMovieInfo(movie))return "movie";
+        if(showHomeQuote(movie))return "quote";
+        return showForecast(weather)?"forecast":"off";
+    }
+    String[] homeInfoOptions(boolean movie,boolean weather){
+        if(movie)return new String[]{"off","quote","movie"};
+        if(weather&&!galleryLayout())return new String[]{"off","quote","forecast"};
+        return new String[]{"off","quote"};
+    }
+    static String[] homeInfoLabels(String[] options,boolean chinese){
+        if(options.length==2)return chinese?new String[]{"关闭","每日格言"}:new String[]{"Off","Daily quote"};
+        boolean movie="movie".equals(options[2]);
+        return chinese?new String[]{"关闭","每日格言",movie?"影片信息":"天气预报"}:
+            new String[]{"Off","Daily quote",movie?"Movie info":"Forecast"};
+    }
+    void saveHomeInfo(String value)throws IOException{
+        synchronized(MUTATIONS){
+            WallpaperStore wallpaper=WallpaperStore.get(app);
+            synchronized(wallpaper){
+                boolean movie=wallpaper.dailyMovieSelected(),forecast=wallpaper.weatherEnabled()&&!galleryLayout();
+                if("movie".equals(value)&&!movie)throw new PhoneSettingsServer.Rejected("选择每日电影后可设置影片信息");
+                if("forecast".equals(value)&&!forecast)throw new PhoneSettingsServer.Rejected("天气预报需要经典布局和天气壁纸");
+                if(!"movie".equals(value)&&!"forecast".equals(value)&&!"quote".equals(value)&&!"off".equals(value))
+                    throw new IllegalArgumentException("Unknown desktop information");
+                // Only replace the visible slot. Keep dormant preferences for other wallpaper types.
+                String related=movie?MOVIE_INFO:forecast?FORECAST:null;
+                saveValue(DailyQuote.HOME,"quote".equals(value),related,"movie".equals(value)||"forecast".equals(value));
             }
-            if(showForecast(wallpaper.weatherEnabled()))throw new PhoneSettingsServer.Rejected("请先关闭预报卡片");
-            boolean movie=MOVIE_INFO.equals(key);
-            if(movie&&!movieWallpaper)throw new PhoneSettingsServer.Rejected("选择每日电影后可设置影片信息");
-            if(movie&&showHomeQuote(movieWallpaper))throw new PhoneSettingsServer.Rejected("请先关闭每日格言");
-            if(!movie&&showMovieInfo(movieWallpaper))throw new PhoneSettingsServer.Rejected("请先关闭影片信息");
-            // An explicit choice clears the other flag, including older configurations with both flags on.
-            String clear=movie?DailyQuote.HOME:enabled?MOVIE_INFO:null;
-            saveValue(key,enabled,clear);
         }
     }
-    private void saveValue(String key,Object value)throws IOException{saveValue(key,value,null);}
-    private void saveValue(String key,Object value,String clear)throws IOException {
+    private void saveHomeContent(String key,boolean enabled)throws IOException{
+        if(enabled)saveHomeInfo(MOVIE_INFO.equals(key)?"movie":FORECAST.equals(key)?"forecast":"quote");
+        else saveValue(key,false);
+    }
+    private void saveValue(String key,Object value)throws IOException{saveValue(key,value,null,false);}
+    private void saveValue(String key,Object value,String relatedKey,boolean relatedValue)throws IOException {
         Map<String,?> before=preferences.getAll();
         SharedPreferences.Editor edit=preferences.edit();
         put(edit,key,value);
-        if(clear!=null)edit.putBoolean(clear,false);
+        if(relatedKey!=null)edit.putBoolean(relatedKey,relatedValue);
         if(!edit.commit()){
             SharedPreferences.Editor rollback=preferences.edit();
             restore(rollback,before,key);
-            if(clear!=null)restore(rollback,before,clear);
+            if(relatedKey!=null)restore(rollback,before,relatedKey);
             rollback.commit();
             DiagnosticLog.info("desktop.configuration.result","result=FAILED reason=commit_failed");
             throw new IOException("保存失败，已保留当前外观");
@@ -203,43 +277,25 @@ final class DesktopSettingsStore {
         if(old==null)editor.remove(key);else put(editor,key,old);
     }
     private static void put(SharedPreferences.Editor edit,String key,Object value){if(value instanceof String)edit.putString(key,(String)value);else if(value instanceof Boolean)edit.putBoolean(key,(Boolean)value);else edit.putInt(key,(Integer)value);}
-    String homeBlurMode(){return "progressive".equals(preferences.getString("home-blur-mode","uniform"))?"progressive":"uniform";}
-    void homeBlurMode(String mode)throws IOException{if(!"uniform".equals(mode)&&!"progressive".equals(mode))throw new IOException("模糊方式无效");synchronized(MUTATIONS){saveValue("home-blur-mode",mode);}}
-    int homeWallpaperBlur(){return Math.max(0,Math.min(100,preferences.getInt("home-wallpaper-blur",0)));}
-    int secondWallpaperBlur(){return Math.max(0,Math.min(100,preferences.getInt("second-wallpaper-blur",0)));}
-    void homeWallpaperBlur(int value){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-blur",Math.max(0,Math.min(100,value))).apply();DiagnosticLog.info("wallpaper.blur.saved","page=home requested="+value+" readback="+homeWallpaperBlur()+" persistence=shared_preferences_memory_disk_async");}}
-    void secondWallpaperBlur(int value){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-blur",Math.max(0,Math.min(100,value))).apply();DiagnosticLog.info("wallpaper.blur.saved","page=second requested="+value+" readback="+secondWallpaperBlur()+" persistence=shared_preferences_memory_disk_async");}}
-    int homeWallpaperBrightness(){return Math.max(20,Math.min(100,preferences.getInt("home-wallpaper-brightness",100)));}
-    int secondWallpaperBrightness(){return Math.max(20,Math.min(100,preferences.getInt("second-wallpaper-brightness",100)));}
-    void homeWallpaperBrightness(int value){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-brightness",Math.max(20,Math.min(100,value))).apply();}}
-    void secondWallpaperBrightness(int value){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-brightness",Math.max(20,Math.min(100,value))).apply();}}
-    int homeWallpaperFade(){return Math.max(0,Math.min(1200,preferences.getInt("home-wallpaper-fade",600)))/100*100;}
-    int secondWallpaperFade(){return Math.max(0,Math.min(1200,preferences.getInt("second-wallpaper-fade",600)))/100*100;}
-    void homeWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("home-wallpaper-fade",Math.max(0,Math.min(1200,millis))/100*100).apply();}}
-    void secondWallpaperFade(int millis){synchronized(MUTATIONS){preferences.edit().putInt("second-wallpaper-fade",Math.max(0,Math.min(1200,millis))/100*100).apply();}}
-    void saveWallpaperEffect(boolean second,String property,int value) throws IOException {saveWallpaperEffect(second,property,value,null);}
-    void saveWallpaperEffect(boolean second,String property,int value,Integer expected) throws IOException {synchronized(MUTATIONS){
-        if(!"blur".equals(property)&&!"brightness".equals(property)&&!"fade".equals(property))throw new IllegalArgumentException("Unknown wallpaper effect");
-        int minimum="brightness".equals(property)?20:0,maximum="fade".equals(property)?1200:100;
-        if(value<minimum||value>maximum||"fade".equals(property)&&value%100!=0)throw new IllegalArgumentException("Wallpaper effect outside range");
-        String key=(second?"second":"home")+"-wallpaper-"+property;
-        boolean existed=preferences.contains(key);int previous=preferences.getInt(key,"brightness".equals(property)?100:"fade".equals(property)?600:0);if(expected!=null&&expected!=previous)throw new IOException("背景参数已变化，请返回后重新调整");
-        if(!preferences.edit().putInt(key,value).commit()){
-            SharedPreferences.Editor rollback=preferences.edit();if(existed)rollback.putInt(key,previous);else rollback.remove(key);rollback.commit();
-            throw new IOException("保存失败，请检查电视存储空间后重试 / Unable to save settings");
-        }
+    String homeBlurMode(){return option(Option.BLUR);}
+    void homeBlurMode(String mode)throws IOException{if(!Option.BLUR.accepts(mode))throw new IOException("模糊方式无效");synchronized(MUTATIONS){saveValue("home-blur-mode",mode);}}
+    private static String adjustmentKey(boolean second,Range range){
+        return (second?"second-wallpaper-":"home-wallpaper-")+range.key;
+    }
+    int adjustment(boolean second,Range range){
+        if(!range.isWallpaperEffect())return appearance(range.key);
+        int value=preferences.getInt(adjustmentKey(second,range),range.fallback);
+        if(range==Range.BLUR)return DesktopSettingsSchema.clampBlur(value);
+        if(range==Range.BRIGHTNESS)return DesktopSettingsSchema.clampBrightness(value);
+        return DesktopSettingsSchema.clampFade(value);
+    }
+    void saveAdjustment(boolean second,Range range,int value,Integer expected)throws IOException {synchronized(MUTATIONS){
+        if(expected!=null&&expected!=adjustment(second,range))
+            throw new IOException("设置已变化，请重新调整 / Setting changed. Adjust again.");
+        if(!range.isWallpaperEffect()){saveAppearance(range.key,value);return;}
+        if(!DesktopSettingsSchema.validWallpaperEffect(range.key,value))throw new IllegalArgumentException("Wallpaper effect outside range");
+        saveValue(adjustmentKey(second,range),value);
     }}
     boolean showButtons(){return preferences.getBoolean("show-buttons",true);}
-    boolean showInput(){return preferences.getBoolean("show-input",showButtons());}
-    boolean showNetwork(){return preferences.getBoolean("show-network",showButtons());}
-    boolean showSettings(){return preferences.getBoolean("show-settings",showButtons());}
-    void showInput(boolean show){preferences.edit().putBoolean("show-input",show).apply();DiagnosticLog.info("desktop.setting","show-input="+show);}
-    void showNetwork(boolean show){preferences.edit().putBoolean("show-network",show).apply();DiagnosticLog.info("desktop.setting","show-network="+show);}
-    void showSettings(boolean show){preferences.edit().putBoolean("show-settings",show).apply();DiagnosticLog.info("desktop.setting","show-settings="+show);}
-    void showTime(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-time",show).apply();DiagnosticLog.info("desktop.setting","show-time="+show);}}
-    void showHomeApps(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-home-apps",show).apply();DiagnosticLog.info("desktop.setting","show-home-apps="+show);}}
     void showWatchTv(boolean show)throws IOException{savePhoneValue("show-watch-tv",show);}
-    void showDockBackground(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-dock-background",show).apply();DiagnosticLog.info("desktop.setting","show-dock-background="+show);}}
-    void showAllAppsNames(boolean show){synchronized(MUTATIONS){preferences.edit().putBoolean("show-all-apps-names",show).apply();DiagnosticLog.info("desktop.setting","show-all-apps-names="+show);}}
-    void showButtons(boolean show){preferences.edit().putBoolean("show-buttons",show).apply();DiagnosticLog.info("desktop.setting","show-buttons="+show);}
 }

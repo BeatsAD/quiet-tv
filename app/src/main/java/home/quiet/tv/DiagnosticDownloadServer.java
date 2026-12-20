@@ -25,14 +25,8 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
     DiagnosticDownloadServer(String host,File file,Assets assets,long lifetime){
         super(null,0);this.host=host;this.file=file;this.assets=assets;this.lifetime=lifetime;
         setServerSocketFactory(LocalServerSocketFactory.plain("diagnostic_download",null));
-        byte[] bytes=new byte[16];new SecureRandom().nextBytes(bytes);StringBuilder value=new StringBuilder();
-        for(byte b:bytes)value.append(String.format(Locale.ROOT,"%02x",b&255));token=value.toString();
-        setAsyncRunner(new AsyncRunner(){
-            private final Set<ClientHandler> clients=new HashSet<>();
-            public synchronized void exec(ClientHandler client){if(closed||clients.size()>=6){client.close();return;}clients.add(client);Thread t=new Thread(client,"diagnostic-http");t.setDaemon(true);t.start();}
-            public synchronized void closed(ClientHandler client){clients.remove(client);}
-            public synchronized void closeAll(){for(ClientHandler client:clients)client.close();clients.clear();}
-        });
+        token=LocalHttpSupport.randomHexToken(16);
+        setAsyncRunner(LocalHttpSupport.boundedThreadRunner(6,"diagnostic-http",()->closed));
     }
     DiagnosticDownloadServer(String host,File file,Assets assets,boolean inputExport){
         this(host,file,assets);
@@ -101,7 +95,6 @@ final class DiagnosticDownloadServer extends NanoHTTPD {
         return secure(response);
     }
     private Response secure(Response response){
-        response.addHeader("Cache-Control","no-store");response.addHeader("Connection","close");response.addHeader("Referrer-Policy","no-referrer");
-        response.addHeader("X-Content-Type-Options","nosniff");response.addHeader("Content-Security-Policy","default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");return response;
+        return LocalHttpSupport.secureHeaders(response,"default-src 'none'; style-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'","no-store");
     }
 }

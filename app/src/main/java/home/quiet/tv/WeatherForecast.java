@@ -2,16 +2,21 @@ package home.quiet.tv;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** A pair of consecutive civil days at the forecast location, independent of the TV time zone. */
+/** Consecutive civil days at the forecast location, independent of the TV time zone. */
 final class WeatherForecast {
     final long fetchedAt,dayStart,dayEnd;
-    final Day today,tomorrow;
+    final Day[] days;
+    final int firstWeekday;
+    final boolean legacy;
+    private static final String[] WEEK={"周日","周一","周二","周三","周四","周五","周六"};
+    private static final String[] WEEK_EN={"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
 
     static final class Day {
         final String condition,icon;
@@ -34,19 +39,33 @@ final class WeatherForecast {
     }
 
     static String source(String provider){return "openmeteo".equals(provider)?"Open-Meteo":"UAPI";}
-    private WeatherForecast(long fetchedAt,long start,long end,Day today,Day tomorrow){
-        this.fetchedAt=fetchedAt;dayStart=start;dayEnd=end;this.today=today;this.tomorrow=tomorrow;
+    private WeatherForecast(long fetchedAt,long start,long end,Day[] days,int firstWeekday,boolean legacy){
+        this.fetchedAt=fetchedAt;dayStart=start;dayEnd=end;this.days=days;this.firstWeekday=firstWeekday;this.legacy=legacy;
+    }
+    String label(int index,boolean chinese){
+        if(index==0)return chinese?"今天":"Today";
+        if(index==1)return chinese?"明天":"Tomorrow";
+        return (chinese?WEEK:WEEK_EN)[(firstWeekday+index)%7];
     }
     boolean usable(long now){
         return dayStart<=now&&now<dayEnd&&now>=fetchedAt&&now-fetchedAt<WeatherData.EXPIRE_MS;
     }
     JSONObject json()throws JSONException{
-        return new JSONObject().put("fetchedAt",fetchedAt).put("start",dayStart).put("end",dayEnd)
-            .put("today",today.json()).put("tomorrow",tomorrow.json());
+        JSONArray entries=new JSONArray();
+        for(int i=0;i<days.length;i++)entries.put(days[i].json().put("label",label(i,true)));
+        JSONObject result=new JSONObject().put("fetchedAt",fetchedAt).put("start",dayStart).put("end",dayEnd)
+            .put("firstWeekday",firstWeekday).put("days",entries).put("today",entries.get(0));
+        if(days.length>1)result.put("tomorrow",entries.get(1));
+        return result;
     }
     static WeatherForecast read(JSONObject json)throws JSONException{
-        return new WeatherForecast(json.getLong("fetchedAt"),json.getLong("start"),json.getLong("end"),
-            new Day(json.getJSONObject("today")),new Day(json.getJSONObject("tomorrow")));
+        boolean legacy=!json.has("days");
+        JSONArray entries=legacy?new JSONArray().put(json.getJSONObject("today")).put(json.getJSONObject("tomorrow")):json.getJSONArray("days");
+        int weekday=legacy?0:json.getInt("firstWeekday");
+        if(weekday<0||weekday>6||entries.length()<1||entries.length()>7)throw new JSONException("Invalid forecast days");
+        Day[] days=new Day[entries.length()];
+        for(int i=0;i<days.length;i++)days[i]=new Day(entries.getJSONObject(i));
+        return new WeatherForecast(json.getLong("fetchedAt"),json.getLong("start"),json.getLong("end"),days,weekday,legacy);
     }
 
     static WeatherForecast parse(JSONObject response,boolean meteo,boolean chinese,long now)throws JSONException{
@@ -58,20 +77,25 @@ final class WeatherForecast {
         long start=calendar.getTimeInMillis();
         SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.US);
         format.setTimeZone(zone);
-        String first=format.format(calendar.getTime());
-        calendar.add(Calendar.DAY_OF_MONTH,1);
-        String second=format.format(calendar.getTime());
-        Day today,tomorrow;
+        int weekday=calendar.get(Calendar.DAY_OF_WEEK)-Calendar.SUNDAY;
+        JSONObject daily=meteo?response.getJSONObject("daily"):null;
+        JSONArray entries=meteo?daily.getJSONArray("time"):response.getJSONArray("forecast");
         if(meteo){
-            JSONObject daily=response.getJSONObject("daily"),units=response.getJSONObject("daily_units");
+            JSONObject units=response.getJSONObject("daily_units");
             if(!"°C".equals(units.getString("temperature_2m_min"))||!"°C".equals(units.getString("temperature_2m_max")))
                 throw new JSONException("Unexpected forecast units");
-            today=meteoDay(daily,0,first,chinese);tomorrow=meteoDay(daily,1,second,chinese);
-        }else{
-            JSONArray days=response.getJSONArray("forecast");
-            today=uapiDay(days.getJSONObject(0),first);tomorrow=uapiDay(days.getJSONObject(1),second);
         }
-        return new WeatherForecast(now,start,calendar.getTimeInMillis(),today,tomorrow);
+        long end=0;
+        ArrayList<Day> days=new ArrayList<>();
+        for(int i=0;i<Math.min(7,entries.length());i++){
+            String date=format.format(calendar.getTime());
+            try{days.add(meteo?meteoDay(daily,i,date,chinese):uapiDay(entries.getJSONObject(i),date));}
+            catch(JSONException invalid){if(i==0)throw invalid;break;}
+            calendar.add(Calendar.DAY_OF_MONTH,1);
+            if(i==0)end=calendar.getTimeInMillis();
+        }
+        if(days.isEmpty())throw new JSONException("Empty forecast");
+        return new WeatherForecast(now,start,end,days.toArray(new Day[0]),weekday,false);
     }
     private static Day meteoDay(JSONObject data,int index,String date,boolean chinese)throws JSONException{
         if(!date.equals(data.getJSONArray("time").getString(index)))throw new JSONException("Forecast date mismatch");

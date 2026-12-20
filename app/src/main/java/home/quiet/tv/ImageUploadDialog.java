@@ -15,7 +15,7 @@ final class ImageUploadDialog {
     private final WallpaperUi ui;
     private final boolean chinese;
     private final SettingsSheetBackdrop backdrop;
-    private final java.util.concurrent.ExecutorService filter=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService filter=home.quiet.tv.core.QuietExecutors.serial("quiet-image-upload-dialog",30);
     ImageUploadDialog(Activity activity,boolean chinese,DockBackdropDrawable.Background background,String title,String requirements,String note,Runnable closeAction,Runnable reconnect){
         this(activity,chinese,background,title,requirements,note,closeAction,reconnect,null);
     }

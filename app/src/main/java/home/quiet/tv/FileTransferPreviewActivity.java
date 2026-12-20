@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 
 /** Reuses wallpaper admission and playback; receiving a file never changes the selected wallpaper. */
 public final class FileTransferPreviewActivity extends Activity {
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-file-transfer-preview-activity",30);
     private volatile boolean closed;
     private WallpaperCatalog.Entry entry;
     private VideoWallpaperPlayer video;
@@ -20,7 +20,7 @@ public final class FileTransferPreviewActivity extends Activity {
     private TextView status;
     private Button apply;
     private Bitmap bitmap,background;
-    private final ExecutorService filter=Executors.newSingleThreadExecutor();
+    private final ExecutorService filter=home.quiet.tv.core.QuietExecutors.serial("quiet-file-transfer-preview-activity",30);
     private float unit;
     private int px(int value){return Math.round(value*unit);}
     private void style(Button button){ControlStyle.useCustomFocus(button);button.setTextColor(ManagementUi.TEXT);button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(14));button.setBackgroundDrawable(ControlStyle.action(unit,24,0xff000000,0x22ffffff));ControlStyle.liquidFocusInk(button);}

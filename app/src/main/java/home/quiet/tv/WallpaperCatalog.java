@@ -3,10 +3,13 @@ package home.quiet.tv;
 import org.json.*;
 import java.text.*;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Stable wallpaper identities and policy, independent of Android views and file I/O. */
 final class WallpaperCatalog {
-    private static final java.util.regex.Pattern USER_ID=java.util.regex.Pattern.compile("user-[a-f0-9-]{36}"),HASH=java.util.regex.Pattern.compile("[a-f0-9]{64}"),UPSTREAM=java.util.regex.Pattern.compile("[0-9]{8}([0-9]{4})?");
+    private static final Pattern USER_ID=Pattern.compile("user-[a-f0-9-]{36}"),HASH=Pattern.compile("[a-f0-9]{64}"),UPSTREAM=Pattern.compile("[0-9]{8}([0-9]{4})?");
+    private static final Pattern FINGERPRINT=Pattern.compile("media-[a-f0-9]{20}"),TRANSFER=Pattern.compile("[a-f0-9-]{36}");
+    static boolean userId(String id){return id!=null&&USER_ID.matcher(id).matches();}
     static final String DEFAULT = "default", BUILTIN = "yosemite-valley";
     static final String DAILY = "daily", BING = "bing-cn", MICROSOFT = "spotlight-cn", MOVIE = "movie-daily", BT = "bt-landscape";
     // BT is accepted only for reading legacy caches until a Bing image is committed.
@@ -86,13 +89,19 @@ final class WallpaperCatalog {
     }
 
     List<Entry> entries() {
-        List<Entry> result=new ArrayList<>();
-        result.add(new Entry(DEFAULT,"",0,0,0));
-        result.add(new Entry(BUILTIN,"",1280,720,187415));
-        result.add(new Entry(DAILY,"",0,0,0));
-        result.addAll(custom); return result;
+        List<Entry> result=new ArrayList<>(custom.size()+3);
+        result.add(find(DEFAULT));
+        result.add(find(BUILTIN));
+        result.add(find(DAILY));
+        result.addAll(custom);
+        return result;
     }
-    Entry find(String id) { for (Entry entry:entries()) if (entry.id.equals(id)) return entry; return null; }
+    Entry find(String id) {
+        if(DEFAULT.equals(id)||DAILY.equals(id))return new Entry(id,"",0,0,0);
+        if(BUILTIN.equals(id))return new Entry(BUILTIN,"",1280,720,187415);
+        for(Entry entry:custom)if(entry.id.equals(id))return entry;
+        return null;
+    }
     List<Entry> pictures() { List<Entry> result=new ArrayList<>();for(Entry e:entries())if(!e.video()&&!DEFAULT.equals(e.id)&&!DAILY.equals(e.id)&&!builtinHidden(e.id,false))result.add(e);return result; }
     List<Entry> videos(){List<Entry> result=new ArrayList<>();for(Entry e:entries())if(e.video())result.add(e);return result;}
     boolean audible(){return sound&&!rotating&&!weather;}
@@ -128,8 +137,17 @@ final class WallpaperCatalog {
         rotating=chosen.enabled;
         normalize();
     }
+    void reconcileMissing(Set<String> missing){
+        // Resolve the successor before losing the current item's type and position.
+        if(rotating&&missing.contains(current)){
+            String replacement=nextPlayable(current,missing);
+            if(replacement!=null)current=replacement;
+        }
+        custom.removeIf(entry->missing.contains(entry.id));
+        normalize();
+    }
     void normalize() {
-        boolean selected=subset()||selection.includesCurrent(current)&&!rotating;
+        boolean selected=subset()||selection.needsFallback(current)&&!rotating;
         selection=selection.available(this,false);
         if(selected){
             if(!selection.ids.contains(current))current=selection.ids.isEmpty()?DEFAULT:selection.ids.get(0);
@@ -145,8 +163,15 @@ final class WallpaperCatalog {
         if (find(current)==null) {current=staticBeforeVideo;rotating=rotationBeforeVideo;}
         if(find(current)==null)current=DEFAULT;
         Entry previous=find(staticBeforeVideo);if(previous==null||previous.video()){staticBeforeVideo=DEFAULT;rotationBeforeVideo=false;}
-        Entry video=find(lastVideo);if(video==null||!video.video()){List<Entry> pool=videos();lastVideo=pool.isEmpty()?"":pool.get(0).id;}
-        if (!subset()&&(DEFAULT.equals(current) || DAILY.equals(current) || count(dynamic())<2)) rotating=false;
+        if(dynamic())lastVideo=current;
+        else {
+            Entry video=find(lastVideo);
+            if(video==null||!video.video()){
+                lastVideo="";
+                for(Entry entry:custom)if(entry.video()){lastVideo=entry.id;break;}
+            }
+        }
+        if (rotating&&!subset()&&(DEFAULT.equals(current) || DAILY.equals(current) || count(dynamic())<2)) rotating=false;
         if(!WallpaperRotation.valid(imageRotationSeconds))imageRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
         if(!WallpaperRotation.valid(videoRotationSeconds))videoRotationSeconds=WallpaperRotation.DEFAULT_SECONDS;
         rotationSeconds=imageInterval()?imageRotationSeconds:videoRotationSeconds;
@@ -163,7 +188,10 @@ final class WallpaperCatalog {
     }
     void stopVideo(){
         if(!dynamic())return;
-        if(subset()){selectFixed(DEFAULT);return;}
+        if(subset()){
+            if(selection.has(this,false)){selectFixed(DEFAULT);return;}
+            selection=selection.off();
+        }
         current=staticBeforeVideo;rotating=rotationBeforeVideo;normalize();
     }
     void updateDaily(DailyImage image,boolean apply){
@@ -180,27 +208,29 @@ final class WallpaperCatalog {
         select(start);rotationSeconds=seconds;if(video)videoRotationSeconds=seconds;else imageRotationSeconds=seconds;rotating=true;
     }
     void next() {
-        if(subset()){
-            current=selection.next(current,Collections.emptySet());
-            if(dynamic())lastVideo=current;
-            return;
-        }
-        List<Entry> pool=dynamic()?videos():pictures();
-        if (!rotating || pool.size()<2) { normalize(); return; }
-        int n=0;
-        for (int i=0;i<pool.size();i++) if (pool.get(i).id.equals(current)) n=i;
-        current=pool.get((n+1)%pool.size()).id;
+        String next=rotating?nextPlayable(current,Collections.emptySet()):null;
+        if(next==null){normalize();return;}
+        current=next;
         if(dynamic())lastVideo=current;
     }
-    String nextPlayableVideo(String after,Set<String> failed){
-        if(subset())return selection.next(after,failed);
-        List<Entry> pool=videos();int index=-1;for(int i=0;i<pool.size();i++)if(pool.get(i).id.equals(after))index=i;
-        for(int i=1;i<=pool.size();i++){String id=pool.get((index+i)%pool.size()).id;if(!failed.contains(id))return id;}return null;
+    String nextPlayable(String after,Set<String> failed){
+        if(subset()){
+            String next=selection.next(after,failed);
+            return after.equals(next)?null:next;
+        }
+        List<Entry> pool=dynamic()?videos():pictures();
+        int index=-1;
+        for(int i=0;i<pool.size();i++)if(pool.get(i).id.equals(after)){index=i;break;}
+        for(int i=1;i<=pool.size();i++){
+            String id=pool.get((index+i)%pool.size()).id;
+            if(!id.equals(after)&&!failed.contains(id))return id;
+        }
+        return null;
     }
     void remove(String id) {
         Entry entry=find(id); if (entry==null) return;
         if(!entry.custom())throw new IllegalArgumentException("Wallpaper entry cannot be removed");
-        if(subset()||!rotating&&selection.includesCurrent(current)){
+        if(subset()){
             if(current.equals(id)&&selection.ids.size()>1)current=selection.next(id,Collections.singleton(id));
             custom.remove(entry);
             normalize();
@@ -222,7 +252,12 @@ final class WallpaperCatalog {
     void rename(String id,String name) {
         for(int index=0;index<custom.size();index++){
             Entry entry=custom.get(index);if(!entry.id.equals(id))continue;
-            custom.set(index,new Entry(entry.id,name,entry.width,entry.height,entry.bytes,entry.kind,entry.videoMime,entry.durationMs,entry.fps,entry.rotation,entry.pixelRatio));return;
+            Entry renamed=new Entry(entry.id,name,entry.width,entry.height,entry.bytes,entry.kind,entry.videoMime,
+                entry.durationMs,entry.fps,entry.rotation,entry.pixelRatio);
+            renamed.diagnosticFingerprint=entry.diagnosticFingerprint;
+            renamed.diagnosticTransfer=entry.diagnosticTransfer;
+            custom.set(index,renamed);
+            return;
         }
         throw new IllegalArgumentException("素材已移除，请重新选择");
     }
@@ -278,13 +313,15 @@ final class WallpaperCatalog {
         result.imageRotationSeconds=readRotation(json,"imageRotationSeconds","imageRotationMinutes",result.rotationSeconds);
         result.videoRotationSeconds=readRotation(json,"videoRotationSeconds","videoRotationMinutes",result.rotationSeconds);
         JSONArray users=json.optJSONArray("custom");
+        Set<String> seen=new HashSet<>();
         if(users!=null) for(int i=0;i<users.length();i++) {
             JSONObject e=users.getJSONObject(i); String id=e.getString("id");
-            if(!USER_ID.matcher(id).matches() || result.find(id)!=null) continue;
             String kind=e.optString("kind","image");if(!"image".equals(kind)&&!"video".equals(kind))continue;
+            if(!userId(id)||!seen.add(id))continue;
             Entry entry=new Entry(id,e.getString("name"),e.getInt("width"),e.getInt("height"),e.getLong("bytes"),kind,e.optString("mime"),e.optLong("durationMs"),(float)e.optDouble("fps",0),e.optInt("rotation"),(float)e.optDouble("pixelRatio",1));
             String fingerprint=e.optString("diagnosticFingerprint"),transfer=e.optString("diagnosticTransfer");
-            if(fingerprint.matches("media-[a-f0-9]{20}"))entry.diagnosticFingerprint=fingerprint;if(transfer.matches("[a-f0-9-]{36}"))entry.diagnosticTransfer=transfer;
+            if(FINGERPRINT.matcher(fingerprint).matches())entry.diagnosticFingerprint=fingerprint;
+            if(TRANSFER.matcher(transfer).matches())entry.diagnosticTransfer=transfer;
             result.custom.add(entry);
         }
         JSONObject daily=json.optJSONObject("daily");

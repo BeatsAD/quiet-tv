@@ -13,17 +13,18 @@ final class PhoneSettingsGeneral {
     private final SystemSettingsTrial systemSettingsTrial,networkSettingsTrial;
     PhoneSettingsGeneral(Context context,PhoneSettingsTasks tasks,String scope,Runnable changed){this.context=context;this.tasks=tasks;this.scope=scope;this.changed=changed;actions=new PhoneSettingsActions(context);systemSettingsTrial=new SystemSettingsTrial(context);networkSettingsTrial=new SystemSettingsTrial(context,android.provider.Settings.ACTION_WIFI_SETTINGS);}
     JSONObject weather()throws JSONException{
-        WeatherStore store=new WeatherStore(context);WeatherData data=store.cached(true);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
+        WeatherStore store=new WeatherStore(context);return new JSONObject().put("weatherEnabled",store.enabled()).put("autoLocation",store.automatic()).put("provider",store.provider()).put("meteoFallback",store.meteoFallback()).put("city",store.city()).put("cityCode",store.adcode()).put("locationKey",store.key(true));
     }
     JSONObject weatherInfo(DesktopSettingsStore desktop)throws JSONException{
-        WeatherData data=new WeatherStore(context).cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
+        WeatherStore store=new WeatherStore(context);WeatherData data=store.cachedForDesktop();long now=System.currentTimeMillis();boolean usable=data!=null&&data.usable(now);
         JSONObject value=new JSONObject().put("weatherText",data==null?"":Math.round(data.temperature)+"°  "+data.description+"  "+data.city).put("weatherFetchedAt",data==null?0:data.fetchedAt).put("weatherSource",data==null?"":WeatherClient.providerName(data.provider)).put("locatedCity",data==null?"":data.city).put("weatherPreviewAvailable",usable);
         value.put("weatherAttribution",data==null?"":data.attribution(true));
         value.put("weatherAttributionUrl",data==null?"":data.desktopAttributionUrl());
-        WeatherStore store=new WeatherStore(context);String provider=data==null?store.provider():data.provider;
+        String provider=data==null?store.provider():data.provider;
         if(desktop.showForecast(WallpaperStore.get(context).weatherEnabled())){
             WeatherForecast pair=store.forecast(data,now);
             if(pair!=null)value.put("forecast",pair.json());
+            else value.put("forecastLoading",WeatherController.forecastLoading());
         }
         WeatherIllumination illumination=WeatherIllumination.at(now,data==null?Double.NaN:data.latitude,data==null?Double.NaN:data.longitude,WallpaperStore.get(context).snapshot().weatherDayNight);
         android.net.ConnectivityManager network=(android.net.ConnectivityManager)context.getSystemService(Context.CONNECTIVITY_SERVICE);android.net.NetworkInfo connection=network==null?null:network.getActiveNetworkInfo();
@@ -61,49 +62,34 @@ final class PhoneSettingsGeneral {
     }
 
     JSONObject systemSettings(String field,Object value,PhoneSettingsServer.Active active)throws IOException{
-        if("remember".equals(field)&&value instanceof String)return actions.onMain(()->{
-            if(!systemSettingsTrial.remember((String)value))throw new PhoneSettingsServer.Rejected("入口已变化或测试已过期，请重新打开设置");
-            return new JSONObject().put("message","已记住当前电视的打开方式");
-        },active);
-        if("tryEntry".equals(field)&&value instanceof JSONObject){
-            JSONObject req=(JSONObject)value;
-            String entry=req.optString("entry"),mode=req.optString("mode");
-            if(!("open".equals(mode)||"next".equals(mode)||"detect".equals(mode)))throw new PhoneSettingsServer.BadInput();
-            SystemSettingsTrial trial=entryTrial(entry);
-            return actions.onMain(()->{
-                if(!trial.open("next".equals(mode)))throw new PhoneSettingsServer.Rejected(trial.hasTried()
-                    ?"没有其他可用入口，可重新检测":"当前电视没有可用的"+("network".equals(entry)?"网络设置":"系统设置")+"入口");
-                return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认是否正常打开");
-            },active);
+        JSONObject request=value instanceof JSONObject?(JSONObject)value:null;
+        if("resetEntry".equals(field)&&value instanceof String){
+            SystemSettingsTrial trial=entryTrial((String)value);
+            return actions.onMain(()->{trial.reset();return new JSONObject().put("message","已恢复默认入口顺序");},active);
         }
-        if("openCandidate".equals(field)&&value instanceof JSONObject){
-            JSONObject req=(JSONObject)value;
-            String entry=req.optString("entry"),id=req.optString("id");
-            if(id.isEmpty())throw new PhoneSettingsServer.BadInput();
-            SystemSettingsTrial trial=entryTrial(entry);
-            return actions.onMain(()->{
-                if(!trial.openCandidate(id))throw new PhoneSettingsServer.Rejected("此入口暂不可用，请尝试其他入口");
-                return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认是否正常打开");
-            },active);
-        }
-        if("confirmEntry".equals(field)&&value instanceof JSONObject){
-            JSONObject req=(JSONObject)value;
-            String entry=req.optString("entry"),confirmation=req.optString("confirmation");
-            SystemSettingsTrial trial=entryTrial(entry);
+        // Both protocol versions use the same per-entry trial and acknowledgement.
+        boolean legacy="remember".equals(field)&&value instanceof String;
+        if(legacy||"confirmEntry".equals(field)&&request!=null){
+            SystemSettingsTrial trial=legacy?systemSettingsTrial:entryTrial(request.optString("entry"));
+            String confirmation=legacy?(String)value:request.optString("confirmation");
             return actions.onMain(()->{
                 if(!trial.remember(confirmation))throw new PhoneSettingsServer.Rejected("入口已变化或测试已过期，请重新打开设置");
                 return new JSONObject().put("message","已记住当前电视的打开方式");
             },active);
         }
-        if("resetEntry".equals(field)&&value instanceof String){
-            SystemSettingsTrial trial=entryTrial((String)value);
-            return actions.onMain(()->{trial.reset();return new JSONObject().put("message","已恢复默认入口顺序");},active);
-        }
-        if(!Boolean.TRUE.equals(value)||!("open".equals(field)||"next".equals(field)||"detect".equals(field)))throw new PhoneSettingsServer.BadInput();
+        boolean candidate="openCandidate".equals(field)&&request!=null;
+        boolean explicit=candidate||"tryEntry".equals(field)&&request!=null;
+        if(!explicit&&!Boolean.TRUE.equals(value))throw new PhoneSettingsServer.BadInput();
+        String mode=explicit?request.optString(candidate?"id":"mode"):field;
+        if(candidate?mode.isEmpty():!("open".equals(mode)||"next".equals(mode)||"detect".equals(mode)))throw new PhoneSettingsServer.BadInput();
+        String entry=explicit?request.optString("entry"):"settings";
+        SystemSettingsTrial trial=entryTrial(entry);
         return actions.onMain(()->{
-            if(!systemSettingsTrial.open("next".equals(field)))throw new PhoneSettingsServer.Rejected(systemSettingsTrial.hasTried()
-                ?"没有其他可用入口，可重新检测":"当前电视没有可用的系统设置入口");
-            return new JSONObject().put("state","waitingTelevision").put("message","请在电视确认系统设置是否正常打开");
+            if(candidate){
+                if(!trial.openCandidate(mode))throw new PhoneSettingsServer.Rejected("此入口暂不可用，请尝试其他入口");
+            }else if(!trial.open("next".equals(mode)))throw new PhoneSettingsServer.Rejected(trial.hasTried()
+                ?"没有其他可用入口，可重新检测":"当前电视没有可用的"+("network".equals(entry)?"网络设置":"系统设置")+"入口");
+            return new JSONObject().put("state","waitingTelevision").put("message",explicit?"请在电视确认是否正常打开":"请在电视确认系统设置是否正常打开");
         },active);
     }
     JSONObject management()throws JSONException{ManagementAdb management=ManagementAdb.get(context);return new JSONObject().put("connected",management.state()==AdbConnectionKeeper.State.CONNECTED).put("detail",management.description()).put("state",management.state().name()).put("label",management.label()).put("tone",management.tone()).put("debugging",management.debugging()).put("port",management.port()).put("paused",management.paused()).put("waitingAuthorization",management.waitingAuthorization()).put("authorizationSeconds",management.authorizationSeconds()).put("timedOut",management.timedOut()).put("developerSettingsAvailable",new SystemSettingsRouter(context).hasDirectDeveloperSettings());}
@@ -132,7 +118,7 @@ final class PhoneSettingsGeneral {
                     store.wakeEnabled((Boolean)value);changed.run();return null;
                 }
                 if(!field.equals("boot")||!(value instanceof String))throw new IllegalArgumentException();String target=(String)value;
-                if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||store.launchIntent(target)==null)throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
+                if(target.equals(BootAppStore.HDMI))store.hdmiBoot(true);else{String label="QuietTV 首页";if(!target.isEmpty()){android.content.pm.ResolveInfo app=new HomeAppCatalog(context).find(target);if(app==null||!store.allowedTarget(target))throw new PhoneSettingsServer.Rejected("此应用已不可用");label=app.loadLabel(context.getPackageManager()).toString();}if(!active.valid())throw new PhoneSettingsServer.Ended();store.select(target,label);}changed.run();return null;
             }
             if(domain.equals("management")){
                 if(!Boolean.TRUE.equals(value)||!Arrays.asList("connect","disconnect","check","developerSettings").contains(field))throw new IllegalArgumentException();
@@ -165,7 +151,8 @@ final class PhoneSettingsGeneral {
                         throw new PhoneSettingsServer.Rejected("系统授权入口不可用，请通过电脑继续");
                     message=DesktopGuardSetup.permissionPrompt(context,field);
                 }
-                else if(field.equals("pause")||field.equals("restore"))message=MaintenanceHelpActivity.perform(context,field.equals("restore"));else throw new IllegalArgumentException();changed.run();return new JSONObject().put("message",message).put("state","waitingTelevision");
+                else throw new IllegalArgumentException();
+                changed.run();return new JSONObject().put("message",message).put("state","waitingTelevision");
             },active);
             if(domain.equals("inputs")&&field.equals("autoEnter"))return inputAutoEnter(value,active);
             if(domain.equals("inputs"))return actions.onMain(()->{
@@ -201,8 +188,7 @@ final class PhoneSettingsGeneral {
             throw new PhoneSettingsServer.BadInput();
         if(tasks.restoring())throw new PhoneSettingsServer.Rejected("桌面正在恢复，请稍后核对。");
         String title=refresh?"检查开机广告":restore?"恢复开机广告设置":"关闭开机广告";
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/bootAds",title,field+":"+value,active,"bootAds",field);
-        tasks.start(job,work->{
+        return tasks.begin(scope+"/bootAds",title,field+":"+value,active,"bootAds",field).submit(work->{
             work.check();
             work.cancellable=false;
             work.stage("正在核对广告设置",-1);
@@ -229,7 +215,6 @@ final class PhoneSettingsGeneral {
             work.stage(message,100);
             return settings.snapshot();
         });
-        return tasks.receipt(job);
     }
     JSONObject desktopSwitch(String field,Object value,PhoneSettingsServer.Active active)throws IOException{
         if(!(value instanceof JSONObject)||!Arrays.asList("switch","manage","verify").contains(field))throw new PhoneSettingsServer.BadInput();
@@ -244,22 +229,20 @@ final class PhoneSettingsGeneral {
         PhoneSettingsTasks.Job job=systemSelection
                 ?tasks.begin(scope+"/desktopSwitch",title,field+":"+request.toString(),active,"desktopSwitch","default-selection")
                 :tasks.begin(scope+"/desktopSwitch",title,field+":"+request.toString(),active);
-        tasks.start(job,work->{work.check();work.cancellable=false;work.stage(verify?"正在记录用户确认结果":"正在核对并处理电视桌面",-1);try{
+        return job.submit(work->{work.check();work.cancellable=false;work.stage(verify?"正在记录用户确认结果":"正在核对并处理电视桌面",-1);try{
             DesktopSwitch engine=DesktopSwitch.get(context);JSONObject result=verify?engine.verify(action,request.optString("result"),revision,work::active):field.equals("manage")?engine.manage(action,revision,work::active):engine.execute(action,revision,work::active);
             if(systemSelection)result.put("waitingTelevision",true);
             work.stage(verify?"已记录用户确认的实际结果":result.optString("message","请核对电视画面和 HOME 行为"),100);changed.run();return result;
-        }catch(Exception failure){throw new PhoneSettingsTasks.Problem(DesktopSwitch.message(failure),true);}});return tasks.receipt(job);
+        }catch(Exception failure){throw new PhoneSettingsTasks.Problem(DesktopSwitch.message(failure),true);}});
     }
     private JSONObject legacyDesktop(boolean restore,PhoneSettingsServer.Active active)throws IOException {
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/desktopSwitch",restore?"恢复原桌面":"暂停桌面接管",restore?"legacy-restore":"legacy-pause",active);
-        tasks.start(job,work->{work.check();work.cancellable=false;try{String message=DesktopSwitch.get(context).legacy(restore,work::active);changed.run();return new JSONObject().put("message",message).put("state","waitingTelevision");}catch(Exception failure){throw new PhoneSettingsTasks.Problem(DesktopSwitch.message(failure),true);}});return tasks.receipt(job);
+        return tasks.begin(scope+"/desktopSwitch",restore?"恢复原桌面":"暂停桌面接管",restore?"legacy-restore":"legacy-pause",active).submit(work->{work.check();work.cancellable=false;try{String message=DesktopSwitch.get(context).legacy(restore,work::active);changed.run();return new JSONObject().put("message",message).put("state","waitingTelevision");}catch(Exception failure){throw new PhoneSettingsTasks.Problem(DesktopSwitch.message(failure),true);}});
     }
     private JSONObject inputAutoEnter(Object value,PhoneSettingsServer.Active active)throws IOException{
         if(!(value instanceof JSONObject))throw new PhoneSettingsServer.BadInput();JSONObject request=(JSONObject)value;
         if(request.length()!=3||!(request.opt("enabled") instanceof Boolean)||!(request.opt("revision") instanceof String)||!(request.opt("startup") instanceof String))throw new PhoneSettingsServer.BadInput();
         boolean enabled=request.optBoolean("enabled");String expected=request.optString("revision");
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/inputs/autoEnter","设置信号源开机自动进入",request.toString(),active);
-        tasks.start(job,work->{
+        return tasks.begin(scope+"/inputs/autoEnter","设置信号源开机自动进入",request.toString(),active).submit(work->{
             work.check();work.stage("正在核对已保存的信号源",-1);if(SourcePairing.get(context).blocksExternalInput())throw new PhoneSettingsTasks.Problem("另一项信号源任务尚未结束，请先确认或停止",false);SourcePairingStore sources=new SourcePairingStore(context);BootAppStore boot=new BootAppStore(context);
             if(!expected.equals(sources.revision())||!request.optString("startup").equals(boot.target()))throw new PhoneSettingsTasks.Problem("信号源或开机设置已变化，请重新读取",false);
             HdmiTarget target=enabled?HdmiTarget.decode(boot.watchTarget()):null;SavedInputLaunch launch=target==null?null:target.prepare(context);
@@ -269,14 +252,13 @@ final class PhoneSettingsGeneral {
                 work.check();boot.hdmiBoot(enabled);return new JSONObject().put("enabled",enabled);
             }},work::active);
             changed.run();work.stage(enabled?"已开启开机自动进入":"已关闭开机自动进入",100);return result;
-        });return tasks.receipt(job);
+        });
     }
     private JSONObject refreshWeather(PhoneSettingsServer.Active active)throws IOException{
-        if(!new WeatherStore(context).enabled())throw new PhoneSettingsServer.Rejected("请先开启天气");PhoneSettingsTasks.Job job=tasks.begin(scope+"/weather","更新电视天气","refresh",active);
-        tasks.start(job,work->{CountDownLatch done=new CountDownLatch(1);boolean[] armed={false},loading={false};String[] message={""};WeatherController[] controller={null};
+        if(!new WeatherStore(context).enabled())throw new PhoneSettingsServer.Rejected("请先开启天气");return tasks.begin(scope+"/weather","更新电视天气","refresh",active).submit(work->{CountDownLatch done=new CountDownLatch(1);boolean[] armed={false},loading={false};String[] message={""};WeatherController[] controller={null};
             main.post(()->{if(!work.active()){done.countDown();return;}controller[0]=new WeatherController(context,true,(data,error,busy)->{if(busy)loading[0]=true;if(armed[0]&&!busy&&(loading[0]||!error.isEmpty())){message[0]=error;done.countDown();}});controller[0].resume();armed[0]=true;controller[0].refresh(true);});
             try{work.stage("正在按电视位置和来源更新天气",-1);long deadline=SystemClock.elapsedRealtime()+90_000;while(!done.await(200,TimeUnit.MILLISECONDS)){work.check();if(SystemClock.elapsedRealtime()>deadline)throw new PhoneSettingsTasks.Problem("天气刷新尚未确认，已保留可用缓存，请稍后核对",true);}work.check();if(!message[0].isEmpty())throw new PhoneSettingsTasks.Problem("天气未更新，已保留可用缓存："+message[0],false);changed.run();work.stage("电视天气已更新",100);return new JSONObject();}
             finally{main.post(()->{if(controller[0]!=null)controller[0].destroy();});}
-        });return tasks.receipt(job);
+        });
     }
 }

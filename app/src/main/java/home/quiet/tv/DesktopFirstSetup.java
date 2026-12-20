@@ -102,16 +102,6 @@ final class DesktopFirstSetup {
     }
 
     static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
-                           boolean system,boolean connected,boolean writable)throws Exception{
-        return plan(resolved,own,recorded,choices,declaresHome,system,false,connected,writable,false,"");
-    }
-
-    static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
-                           boolean system,boolean systemFallback,boolean connected,boolean writable,boolean stockDisabled)throws Exception{
-        return plan(resolved,own,recorded,choices,declaresHome,system,systemFallback,connected,writable,stockDisabled,"");
-    }
-
-    static JSONObject plan(String resolved,boolean own,String recorded,JSONArray choices,boolean declaresHome,
                            boolean system,boolean systemFallback,boolean connected,boolean writable,boolean stockDisabled,
                            String preferredPrivateHome)throws Exception{
         JSONArray actions=new JSONArray();

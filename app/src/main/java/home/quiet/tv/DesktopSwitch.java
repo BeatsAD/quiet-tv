@@ -15,11 +15,7 @@ final class DesktopSwitch {
     static synchronized DesktopSwitch get(Context context){if(instance==null)instance=new DesktopSwitch(context.getApplicationContext());return instance;}
     private static final String[] GUARD_KEYS={"mode","enabled","adbGuardEnabled","status","vendorBoot"};
     private static final String[] IDENTITY_KEYS={"home","firmware","configured","routeHome","relaySource","observeHome","directHomeKeys","proxyPackage","proxyOriginal","proxyFirmware","windowGuardHome","windowGuardEnabled","windowGuardFirmware","windowGuardVersion","adbGuardHome","adbGuardFirmware"};
-    final ExecutorService worker=createWorker();
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-desktop-switch"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    final ExecutorService worker=SerialWorker.create("quiet-desktop-switch",30);
     private final Context context;
     private final AtomicBoolean running=new AtomicBoolean();
     private final Handler main=new Handler(Looper.getMainLooper());

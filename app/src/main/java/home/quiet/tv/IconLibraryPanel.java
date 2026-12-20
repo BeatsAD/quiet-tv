@@ -16,11 +16,10 @@ final class IconLibraryPanel extends ManagementPanel {
     private static final String[] SHAPE_ZH={"圆角矩形","圆形","圆角正方形"},SHAPE_EN={"Rounded rectangle","Circle","Rounded square"};
     private static final String[] FORM_ZH={"文字＋图标","纯图标","透明背景"},FORM_EN={"Text + icon","Icon only","Transparent"};
     private static final int PICKER_COLUMNS=4;
-    private final ExecutorService worker=Executors.newSingleThreadExecutor(),thumbnailWorkers=Executors.newFixedThreadPool(2);
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-icon-library-panel",30),thumbnailWorkers=home.quiet.tv.core.QuietExecutors.pool("quiet-icon-library-panel",2,30);
     private final Set<IconLibraryTransfer.Request> artworkRequests=Collections.newSetFromMap(new ConcurrentHashMap<IconLibraryTransfer.Request,Boolean>());
     private final Handler main=new Handler(Looper.getMainLooper());
     private final AppCoverStore covers;
-    private final Context artworkContext;
     private final String pkg,label;
     private final Runnable changed,closed;
     private ManagementUi.Sheet sheet;
@@ -45,13 +44,12 @@ final class IconLibraryPanel extends ManagementPanel {
     private IconUploadSession upload;
     private final Runnable catalogChanged=()->{if(showing){if(busy||refreshing||popup!=null||replacement!=null||restoreSheet!=null)reloadPending=true;else{remember();load();}}};
     private final Runnable phoneChanged=this::refreshCurrentIfChanged;
-    private final BroadcastReceiver packages=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent intent){if(showing){if(busy||refreshing||popup!=null||replacement!=null||restoreSheet!=null)reloadPending=true;else{remember();load();}}}};
+    private final BroadcastReceiver packages=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent intent){catalogChanged.run();}};
     IconLibraryPanel(AppManagementActivity activity,String pkg,String label,Runnable changed,Runnable closed){
         super(activity);
         this.pkg=pkg;this.label=label;this.changed=changed;this.closed=closed;
         covers=AppCoverStore.get(activity);
-        artworkContext=activity;
-        thumbs=IconLibraryRepository.get(artworkContext).thumbnails;
+        thumbs=IconLibraryRepository.get(activity).thumbnails;
     }
 
     private String tr(String zh,String en){return activity.tr(zh,en);}
@@ -64,12 +62,9 @@ final class IconLibraryPanel extends ManagementPanel {
         sheet.fixedSize(660,382);
         sheet.box.setTag("app-icon-picker");
         sheet.dialog.setOnDismissListener(dialog->release());
-        // The grid is its own bounded scrolling surface.
-        sheet.scroll.removeView(sheet.body);
-        sheet.scroll.setVisibility(View.GONE);
+        sheet.bodyOwnsScroll(true);
         pageRoot=sheet.body;
         pageRoot.setPadding(0,0,0,px(14));
-        sheet.box.addView(pageRoot,sheet.box.indexOfChild(sheet.scroll),new LinearLayout.LayoutParams(-1,0,1));
 
         LinearLayout toolbar=row();
         toolbar.setTag("icon-library-toolbar");
@@ -96,8 +91,8 @@ final class IconLibraryPanel extends ManagementPanel {
         library.setAdapter(adapter);
         gallery.addView(library,new FrameLayout.LayoutParams(-1,-1));
         empty=center(tr("正在读取图标库…","Loading icon library…"),14);
-        empty.setTag("icon-library-empty");
-        gallery.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+        empty.setTag("icon-library-empty");OperationFeedback.loading(empty,true);
+        gallery.addView(empty,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         status=muted("",12);
         status.setTag("icon-library-status");
         pageRoot.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -108,7 +103,7 @@ final class IconLibraryPanel extends ManagementPanel {
         registerReceiver(packages,changes);
         showing=true;
         PhoneSettingsSession.get(activity).observeConfiguration(phoneChanged);
-        IconLibraryRepository.get(artworkContext).observe(catalogChanged);
+        IconLibraryRepository.get(activity).observe(catalogChanged);
         updateSelectors();
         enabled();
         sheet.show(close);
@@ -181,7 +176,7 @@ final class IconLibraryPanel extends ManagementPanel {
         worker.execute(()->{
             IconLibraryCatalog next=null;
             boolean failed=false;
-            try{next=IconLibraryCatalog.read(artworkContext);}
+            try{next=IconLibraryCatalog.read(activity);}
             catch(IOException|RuntimeException unavailable){failed=true;}
             final IconLibraryCatalog loaded=next;
             final boolean artworkUnavailable=failed;
@@ -256,11 +251,12 @@ final class IconLibraryPanel extends ManagementPanel {
         library.scrollToPosition(0);
     }
     private void refreshOnline(){
-        if(refreshing)return;remember();refreshing=true;refreshMessage="";refresh.setText(tr("刷新中…","Refreshing…"));status.setText(tr("正在刷新图标库…","Refreshing icon library…"));enabled();
-        IconLibraryRepository.get(artworkContext).refresh((changed,error)->ui(()->{refreshing=false;refresh.setText(tr("刷新","Refresh"));enabled();refreshMessage=!error.isEmpty()?tr(error,"Unable to refresh. Try again later."):changed?tr("图标库已更新","Icon library updated"):tr("已是最新图标库","Icon library is up to date");if(changed)reloadPending=true;if(reloadPending)reloadIfPending();else{status.setText(refreshMessage);refreshMessage="";}}));
+        if(refreshing)return;remember();refreshing=true;OperationFeedback.loading(status,true);refreshMessage="";refresh.setText(tr("刷新中…","Refreshing…"));status.setText(tr("正在刷新图标库…","Refreshing icon library…"));enabled();
+        IconLibraryRepository.get(activity).refresh((changed,error)->ui(()->{refreshing=false;OperationFeedback.loading(status,false);refresh.setText(tr("刷新","Refresh"));enabled();refreshMessage=!error.isEmpty()?tr(error,"Unable to refresh. Try again later."):changed?tr("图标库已更新","Icon library updated"):tr("已是最新图标库","Icon library is up to date");if(changed)reloadPending=true;if(reloadPending)reloadIfPending();else{status.setText(refreshMessage);refreshMessage="";}}));
     }
     @android.annotation.SuppressLint("NotifyDataSetChanged") private void filter(){
         cancelArtwork();++thumbnails;items=catalog==null?Collections.emptyList():catalog.style(style,shape,form);adapter.notifyDataSetChanged();
+        OperationFeedback.loading(empty,false);
         empty.setVisibility(items.isEmpty()?View.VISIBLE:View.GONE);empty.setText(catalog!=null&&catalog.items.isEmpty()?tr("图标素材待接入","Icon artwork will be added in the next stage"):tr("此组合暂无图标","No artwork for these options"));
         IconLibraryCatalog.Item chosen=null;for(IconLibraryCatalog.Item item:items)if(item.id.equals(theme))chosen=item;if(chosen==null&&!items.isEmpty())chosen=items.get(0);if(chosen!=null)select(chosen);else theme="";enabled();
     }
@@ -380,7 +376,7 @@ final class IconLibraryPanel extends ManagementPanel {
     private void apply(){
         IconLibraryCatalog.Item chosen=item();
         if(busy||replacement!=null||restoreSheet!=null||chosen==null||target==null)return;
-        replacement=new IconLibraryReplaceSheet(activity,artworkContext,pkg,label,target,chosen,shape,form,catalog.revision,sheet,this::saved,this::showMatchingShape,()->{
+        replacement=new IconLibraryReplaceSheet(activity,activity,pkg,label,target,chosen,shape,form,catalog.revision,sheet,this::saved,this::showMatchingShape,()->{
             replacement=null;
             if(showing){refreshCurrentIfChanged();focusLibrary();reloadIfPending();}
         });
@@ -404,7 +400,7 @@ final class IconLibraryPanel extends ManagementPanel {
         confirm.box.setTag("icon-restore-sheet");
         confirm.text(label);
         ImageView[] art=IconLibraryReplaceSheet.comparison(activity,confirm.body,tr("默认图标","Default icon"));
-        TextView result=muted(tr("正在读取图标…","Loading icons…"),12);
+        TextView result=OperationFeedback.loading(muted(tr("正在读取图标…","Loading icons…"),12),true);
         confirm.body.addView(result);
         Bitmap[] preview=new Bitmap[2];
 
@@ -417,7 +413,7 @@ final class IconLibraryPanel extends ManagementPanel {
             confirm.dialog.setCancelable(false);
             confirm.box.setEnabled(false);
             for(int i=0;i<confirm.actions.getChildCount();i++)confirm.actions.getChildAt(i).setEnabled(false);
-            result.setText(tr("正在恢复默认图标…","Restoring default icon…"));
+            OperationFeedback.loading(result,true).setText(tr("正在恢复默认图标…","Restoring default icon…"));
             worker.execute(()->{
                 String error=null;
                 try{
@@ -440,7 +436,7 @@ final class IconLibraryPanel extends ManagementPanel {
                         saved();
                         activity.success(tr("已恢复「"+label+"」默认图标","Default icon restored for "+label));
                     }else if(restoreSheet==confirm){
-                        result.setText(failure);
+                        OperationFeedback.loading(result,false).setText(failure);
                         confirm.dialog.setCancelable(true);
                         confirm.box.setEnabled(true);
                         cancel.setEnabled(true);
@@ -475,14 +471,14 @@ final class IconLibraryPanel extends ManagementPanel {
                 if(destroyed||restoreSheet!=confirm||current==null||original==null){
                     if(current!=null)current.recycle();
                     if(original!=null)original.recycle();
-                    if(restoreSheet==confirm)result.setText(tr("无法读取图标，请重新打开","Unable to read icons; reopen the dialog"));
+                    if(restoreSheet==confirm)OperationFeedback.loading(result,false).setText(tr("无法读取图标，请重新打开","Unable to read icons; reopen the dialog"));
                     return;
                 }
                 preview[0]=current;
                 preview[1]=original;
                 art[0].setImageDrawable(new AppShapeDrawable(current,previewShape,AppArtwork.displayedAsContain(activity,pkg)));
                 art[1].setImageDrawable(new AppShapeDrawable(original,previewShape,false));
-                result.setText("");
+                OperationFeedback.loading(result,false).setText("");
                 accept.setEnabled(true);
             });
         });
@@ -519,7 +515,7 @@ final class IconLibraryPanel extends ManagementPanel {
         if(upload!=null)upload.close();
         if(popup!=null)popup.dismiss();
         cancelArtwork();
-        IconLibraryRepository.get(artworkContext).forget(catalogChanged);
+        IconLibraryRepository.get(activity).forget(catalogChanged);
         PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);
         unregisterReceiver(packages);
         library.setAdapter(null);
@@ -535,11 +531,11 @@ final class IconLibraryPanel extends ManagementPanel {
                 if(event.getAction()!=KeyEvent.ACTION_DOWN||!(getTag() instanceof String))return false;
                 int position=adapter.position((String)getTag());
                 if(position<0)return false;
-                if(key==KeyEvent.KEYCODE_DPAD_UP){if(position<PICKER_COLUMNS){++focusRequest;focusToolbar(this);}else focusLibraryPosition(position-PICKER_COLUMNS,true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_DOWN){if((position/PICKER_COLUMNS+1)*PICKER_COLUMNS<items.size())focusLibraryPosition(Math.min(position+PICKER_COLUMNS,items.size()-1),true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_LEFT){if(position%PICKER_COLUMNS>0)focusLibraryPosition(position-1,true);return true;}
-                if(key==KeyEvent.KEYCODE_DPAD_RIGHT){if(position%PICKER_COLUMNS<PICKER_COLUMNS-1&&position+1<items.size())focusLibraryPosition(position+1,true);return true;}
-                return false;
+                if(key<KeyEvent.KEYCODE_DPAD_UP||key>KeyEvent.KEYCODE_DPAD_RIGHT)return false;
+                int next=gridNeighbor(key,position,PICKER_COLUMNS,items.size());
+                if(next<0){++focusRequest;focusToolbar(this);}
+                else if(next!=position)focusLibraryPosition(next,true);
+                return true;
             });
         }
     }
@@ -551,7 +547,7 @@ final class IconLibraryPanel extends ManagementPanel {
             Tile tile=(Tile)holder.itemView;if(tile.request!=null)tile.request.cancel();tile.setEnabled(!busy&&target!=null);tile.squareArt(!"rectangle".equals(shape));IconLibraryCatalog.Item item=items.get(position);int available=Math.max(library.getWidth(),library.getMeasuredWidth())-library.getPaddingLeft()-library.getPaddingRight(),artWidth=Math.max(1,(available-px(4)*(PICKER_COLUMNS-1))/PICKER_COLUMNS-px(12)),width="rectangle".equals(shape)?Math.min(720,artWidth):Math.min(512,Math.round(artWidth*9/16f));String key=catalog.revision+":"+item.style+":"+item.id+":"+shape+":"+form+":"+width+":"+activity.chinese();tile.setTag("icon-item-"+item.id);tile.setContentDescription(item.label(activity.chinese()));tile.name.setText(item.label(activity.chinese()));tile.name.setTypeface(activity.navigationTypeface(tile.isFocused()));tile.name.setVisibility("text".equals(form)?View.INVISIBLE:View.VISIBLE);tile.setOnFocusChangeListener((v,focused)->{if(focused)select(item);});tile.setOnClickListener(v->{if(!theme.equals(item.id))select(item);apply();});tile.image.setTag(key);tile.image.setImageBitmap(thumbs.get(key));tile.requestLayout();
             if(thumbs.get(key)==null){int run=thumbnails;String selectedShape=shape,selectedForm=form;IconLibraryTransfer.Request request=new IconLibraryTransfer.Request();tile.request=request;artworkRequests.add(request);
                 thumbnailWorkers.execute(()->{try{request.check();if(run!=thumbnails||destroyed)return;
-                    Bitmap image=IconLibraryArtwork.render(artworkContext,item,selectedShape,selectedForm,width,activity.chinese(),true,request);
+                    Bitmap image=IconLibraryArtwork.render(activity,item,selectedShape,selectedForm,width,activity.chinese(),true,request);
                     ui(()->{if(run!=thumbnails){image.recycle();return;}thumbs.put(key,image);if(key.equals(tile.image.getTag()))tile.image.setImageBitmap(image);});
                 }catch(IOException|RuntimeException failure){/* Opening confirmation exposes download errors. */}finally{artworkRequests.remove(request);}});
             }

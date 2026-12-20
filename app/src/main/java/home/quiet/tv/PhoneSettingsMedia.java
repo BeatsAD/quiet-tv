@@ -132,13 +132,12 @@ final class PhoneSettingsMedia {
         }
     }
     JSONObject fromFile(String id,PhoneSettingsServer.Active active)throws IOException{
-        long expected=WallpaperStore.get(context).manualVersion();PhoneSettingsTasks.Job job=tasks.begin(scope+"/file-wallpaper/"+id,"应用文件为壁纸",id,active);
-        tasks.start(job,work->{work.check();WallpaperImport.Prepared prepared=null;boolean committing=false;
+        long expected=WallpaperStore.get(context).manualVersion();return tasks.begin(scope+"/file-wallpaper/"+id,"应用文件为壁纸",id,active).submit(work->{work.check();WallpaperImport.Prepared prepared=null;boolean committing=false;
             try{boolean received=!id.startsWith("source-");String known=received?context.getSharedPreferences("file-transfer-wallpapers",0).getString(id,""):"";WallpaperCatalog.Entry previous=WallpaperStore.get(context).snapshot().find(known);if(previous!=null){synchronized(WallpaperStore.get(context)){if(!work.active()||WallpaperStore.get(context).manualVersion()!=expected)throw new PhoneSettingsTasks.Problem("电视背景已变化，请从素材库重新选择使用",false);WallpaperStore.get(context).select(previous.id);}changed.run();work.stage("文件对应的壁纸已应用",100);return new JSONObject().put("mediaId",previous.id).put("applied",true);}
             PhoneSettingsServer.Download selected=files.download(id);try(InputStream input=selected.input){prepared=WallpaperImport.prepare(context,input,selected.bytes,selected.name,WallpaperImport.video(selected.name,null),work::active,"phone_file");}
                 work.check();committing=true;WallpaperCatalog.Entry entry=prepared.save(prepared.name,work::active);if(received&&!context.getSharedPreferences("file-transfer-wallpapers",0).edit().putString(id,entry.id).commit())throw new IOException("素材关联记录保存未确认");WallpaperStore store=WallpaperStore.get(context);boolean applied=false;synchronized(store){if(work.active()&&store.manualVersion()==expected){store.select(entry.id);applied=true;}}changed.run();work.stage(applied?"文件已导入并应用为壁纸":"素材已保存，电视背景已变化，请从素材库选择使用",100);return new JSONObject().put("mediaId",entry.id).put("saved",true).put("applied",applied).put("requiresReview",!applied);
             }catch(IOException failure){if(committing)throw new PhoneSettingsTasks.Problem("素材保存或应用结果待核对，请从电视素材库重新读取",true);throw failure;}finally{if(prepared!=null&&!committing)prepared.discard();}
-        });return tasks.receipt(job);
+        });
     }
     JSONObject daily(boolean apply,PhoneSettingsServer.Active active)throws IOException{
         return daily(apply,DailyWallpaperLoader.source(WallpaperStore.get(context).snapshot()),!apply,false,active);
@@ -150,8 +149,7 @@ final class PhoneSettingsMedia {
     private JSONObject daily(boolean apply,String source,boolean force,boolean switching,PhoneSettingsServer.Active active)throws IOException{
         WallpaperStore store=WallpaperStore.get(context);long expected=store.manualVersion();
         String kind=switching?"dailySource":apply?"dailyApply":"dailyRefresh";
-        PhoneSettingsTasks.Job job=tasks.begin(scope+"/daily",switching?"切换图片来源":apply?"应用每日壁纸":"刷新壁纸",source+"/"+kind,active,"wallpaper",kind);
-        tasks.start(job,work->{
+        return tasks.begin(scope+"/daily",switching?"切换图片来源":apply?"应用每日壁纸":"刷新壁纸",source+"/"+kind,active,"wallpaper",kind).submit(work->{
             DailyWallpaperClient client=new DailyWallpaperClient(context);DailyWallpaperLoader.Result result=null;long lease=0;
             try{
                 work.check();lease=store.beginDaily(source);long operation=lease;changed.run();
@@ -171,6 +169,6 @@ final class PhoneSettingsMedia {
             catch(InterruptedIOException error){throw error;}
             catch(IOException|OutOfMemoryError error){throw new PhoneSettingsTasks.Problem("壁纸获取失败，已保留当前背景，请检查电视网络或稍后重试",false);}
             finally{if(result!=null)result.close();store.finishDaily(lease);client.cancel();changed.run();}
-        });return tasks.receipt(job);
+        });
     }
 }

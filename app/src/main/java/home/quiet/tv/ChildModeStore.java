@@ -2,6 +2,8 @@ package home.quiet.tv;
 
 import android.content.*;
 import android.content.pm.*;
+import android.provider.Settings;
+import android.os.SystemClock;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import org.json.*;
@@ -42,10 +44,37 @@ final class ChildModeStore {
             catch(JSONException e){throw new IllegalStateException("儿童模式设置无法读取",e);}
         }
     }
+    // Readers can keep a snapshot after releasing LOCK. Replace whole rule entries, never edit them.
+    private static JSONObject copyRules(JSONObject source)throws JSONException{
+        JSONObject copy=new JSONObject();
+        for(Iterator<String> keys=source.keys();keys.hasNext();){String pkg=keys.next();copy.put(pkg,source.get(pkg));}
+        return copy;
+    }
+    private boolean saveRules(JSONObject next){
+        String raw=next.toString();
+        if(!commit(preferences.edit().putString("rules",raw).putLong("revision",revision()+1)))return false;
+        cachedRulesRaw=raw;cachedRules=next;return true;
+    }
+    private String boot;
+    private String bootId(){
+        if(boot==null)boot=BootAppStore.bootId(context);
+        return boot;
+    }
     ChildModePolicy.Rule rule(String pkg){synchronized(LOCK){
-        JSONObject data=rules().optJSONObject(pkg);ChildModePolicy.Rule r=read(data);String previous=r.day;r.newDay(today());
-        // Persist the date as well as the reset, including after an overnight restart without use.
-        if(data!=null && !previous.equals(r.day) && !save(pkg,r))throw new IllegalStateException("每日额度保存失败");return r;
+        JSONObject data=rules().optJSONObject(pkg);
+        ChildModePolicy.Rule r=read(data);
+        String previous=r.day;
+        r.newDay(today());
+        boolean changed=!previous.equals(r.day);
+        if(r.mode==ChildModePolicy.DAILY&&(r.cycling()||r.endMinute!=0)){
+            Calendar now=Calendar.getInstance();
+            int minute=now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE);
+            changed|=r.refresh(minute,now.getTimeInMillis(),SystemClock.elapsedRealtime(),
+                    r.roundUsed>0?bootId():"",ChildUsageService.watching(pkg));
+        }
+        // Persist a completed rest once. Merely reading a balance must never start or extend a break.
+        if(data!=null&&changed&&!save(pkg,r))throw new IllegalStateException("儿童模式用量保存失败");
+        return r;
     }}
     boolean appEnabled(String pkg,boolean quiz){return rule(pkg).enabled(quiz);}
     Set<String> uninstallParentPackages(Collection<String> packages)throws java.io.IOException{
@@ -65,40 +94,54 @@ final class ChildModeStore {
     boolean hidden(String pkg){return effectiveRule(pkg).hidden;}
     Set<String> hiddenPackages(Collection<String> packages){synchronized(LOCK){
         if(!enabled() || packages.isEmpty())return Collections.emptySet();
-        JSONObject values=rules();Set<String> hidden=new HashSet<>();String day=today();boolean changed=false;
+        JSONObject values=rules(),next=null;Set<String> hidden=new HashSet<>();String day=today();
         try{
             for(String pkg:packages){
                 JSONObject data=values.optJSONObject(pkg);ChildModePolicy.Rule rule=read(data);String previous=rule.day;rule.newDay(day);
                 if(rule.hidden&&!Boolean.FALSE.equals(rule.enabled))hidden.add(pkg);
-                if(data!=null&&!previous.equals(rule.day)){values.put(pkg,json(rule));changed=true;}
+                if(data!=null&&!previous.equals(rule.day)){
+                    if(next==null)next=copyRules(values);
+                    next.put(pkg,json(rule));
+                }
             }
-            if(changed&&!commit(preferences.edit().putString("rules",values.toString()).putLong("revision",revision()+1)))throw new IllegalStateException("每日额度保存失败");
-            if(changed){cachedRulesRaw=null;cachedRules=null;}
+            if(next!=null&&!saveRules(next))throw new IllegalStateException("每日额度保存失败");
             return hidden;
         }catch(JSONException e){throw new IllegalStateException("无法保存儿童模式设置",e);}
     }}
     static ChildModePolicy.Rule read(JSONObject data){
         ChildModePolicy.Rule r=new ChildModePolicy.Rule();if(data!=null){r.hidden=data.optBoolean("hidden");r.locked=data.optBoolean("locked");r.mode=data.optInt("mode");r.limit=data.optLong("limit",r.limit);r.singleUsed=data.optLong("singleUsed");r.dailyUsed=data.optLong("dailyUsed");r.singleExtra=data.optLong("singleExtra");r.dailyExtra=data.optLong("dailyExtra");r.day=data.optString("day");}
         if(data!=null){r.repeatDays=data.optInt("repeatDays",ChildModePolicy.EVERY_DAY);if(data.has("enabled")){Object enabled=data.opt("enabled");if(!(enabled instanceof Boolean))throw new IllegalStateException("应用儿童模式状态无效");r.enabled=(Boolean)enabled;}}
+        if(data!=null){
+            r.roundLimit=data.optLong("roundLimit");r.restDuration=data.optLong("restDuration",r.restDuration);
+            r.startMinute=data.optInt("startMinute");r.endMinute=data.optInt("endMinute");
+            r.allowExtra=data.optBoolean("allowExtra",true);r.roundUsed=data.optLong("roundUsed");
+            r.lastWatchWall=data.optLong("lastWatchWall");r.lastWatchElapsed=data.optLong("lastWatchElapsed");
+            r.lastWatchBoot=data.optString("lastWatchBoot","");
+        }
         // Older daily rules spent their base quota before any extra. Retain their remaining balance.
         if(data!=null)r.dailyExtraUsed=data.optLong("dailyExtraUsed",Math.min(r.dailyExtra,Math.max(0,r.dailyUsed-r.limit)));
         r.validate();return r;
     }
     boolean saveSettings(String pkg,ChildModePolicy.Rule edited){return saveSettings(pkg,edited,null);}
     boolean saveSettings(String pkg,ChildModePolicy.Rule edited,ChildModePolicy.Rule expected){synchronized(LOCK){
-        ChildModePolicy.Rule current=rule(pkg);if(expected!=null&&((current.enabled==null?expected.enabled!=null:!current.enabled.equals(expected.enabled))||current.hidden!=expected.hidden||current.locked!=expected.locked||current.mode!=expected.mode||current.limit!=expected.limit||current.repeatDays!=expected.repeatDays))return false;current.enabled=edited.enabled;current.hidden=edited.hidden;current.locked=edited.locked;current.mode=edited.mode;current.limit=edited.limit;current.repeatDays=edited.repeatDays;
+        ChildModePolicy.Rule current=rule(pkg);
+        if(expected!=null&&!current.sameSettings(expected))return false;
+        // Only replace settings. A stale editor must not write back a stale viewing balance.
+        current.settingsFrom(edited);
+        if(current.roundLimit==0)current.resetRound();
         boolean saved=save(pkg,current);if(saved)ChildUsageService.changed();return saved;
     }}
     boolean save(String pkg,ChildModePolicy.Rule rule){
         rule.validate();synchronized(LOCK){try{
-            JSONObject values=rules();values.put(pkg,json(rule));
-            boolean saved=commit(preferences.edit().putString("rules",values.toString()).putLong("revision",revision()+1));
-        if(saved){cachedRulesRaw=null;cachedRules=null;}
-        return saved;
+            return saveRules(copyRules(rules()).put(pkg,json(rule)));
         }catch(JSONException e){throw new IllegalStateException("无法保存儿童模式设置",e);}}
     }
     private static JSONObject json(ChildModePolicy.Rule rule)throws JSONException {
-        return new JSONObject().put("enabled",rule.enabled).put("hidden",rule.hidden).put("locked",rule.locked).put("mode",rule.mode).put("repeatDays",rule.repeatDays).put("limit",rule.limit).put("singleUsed",rule.singleUsed).put("dailyUsed",rule.dailyUsed).put("singleExtra",rule.singleExtra).put("dailyExtra",rule.dailyExtra).put("dailyExtraUsed",rule.dailyExtraUsed).put("day",rule.day);
+        return new JSONObject().put("enabled",rule.enabled).put("hidden",rule.hidden).put("locked",rule.locked).put("mode",rule.mode).put("repeatDays",rule.repeatDays).put("limit",rule.limit).put("singleUsed",rule.singleUsed).put("dailyUsed",rule.dailyUsed).put("singleExtra",rule.singleExtra).put("dailyExtra",rule.dailyExtra).put("dailyExtraUsed",rule.dailyExtraUsed).put("day",rule.day)
+            .put("roundLimit",rule.roundLimit).put("restDuration",rule.restDuration)
+            .put("startMinute",rule.startMinute).put("endMinute",rule.endMinute).put("allowExtra",rule.allowExtra)
+            .put("roundUsed",rule.roundUsed).put("lastWatchWall",rule.lastWatchWall)
+            .put("lastWatchElapsed",rule.lastWatchElapsed).put("lastWatchBoot",rule.lastWatchBoot);
     }
     void moveHiddenToAppManagement(){
         JSONObject values=rules();for(Iterator<String> keys=values.keys();keys.hasNext();){String pkg=keys.next();ChildModePolicy.Rule original=rule(pkg);if(!original.hidden)continue;
@@ -106,9 +149,13 @@ final class ChildModeStore {
             ChildModePolicy.Rule next=original.copy();next.hidden=false;if(!saveSettings(pkg,next,original))throw new IllegalStateException("隐藏状态移交未完成，请重新进入");
         }
     }
-    boolean consume(String pkg,long elapsed){
+    boolean consume(String pkg,long elapsed,String watchingDay){
         synchronized(LOCK){if(!enabled())return true;ChildModePolicy.Rule r=read(rules().optJSONObject(pkg));
-            r.consume(elapsed,today(),sinceMidnight());return save(pkg,r);
+            if(Boolean.FALSE.equals(r.enabled)||!r.limited())return true;
+            long previous=r.roundUsed;
+            r.consume(elapsed,today(),sinceMidnight(),watchingDay);
+            if(r.cycling()&&r.roundUsed>previous)r.markWatched(System.currentTimeMillis(),SystemClock.elapsedRealtime(),bootId());
+            return save(pkg,r);
         }
     }
     boolean restartSingle(String pkg,long expectedLimit)throws java.io.IOException{
@@ -124,12 +171,29 @@ final class ChildModeStore {
         return true;
     }
     boolean grant(String pkg,long amount){synchronized(LOCK){ChildModePolicy.Rule r=rule(pkg);r.grant(amount);return save(pkg,r);}}
-    boolean eligible(String pkg){
-        if(pkg.equals(context.getPackageName()) || pkg.startsWith("home.quiet.tv."))return false;
+    private Set<String> systemEntries(){
+        Set<String> entries=new HashSet<>();
+        for(Intent intent:new Intent[]{HomeController.homeIntent(),new Intent(Settings.ACTION_SETTINGS),
+                new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS),new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)}){
+            for(ResolveInfo info:context.getPackageManager().queryIntentActivities(intent,0)){
+                if(info.activityInfo!=null)entries.add(info.activityInfo.packageName);
+            }
+        }
+        return entries;
+    }
+    Collection<ResolveInfo> eligibleApps(){return eligibleApps(new HomeAppCatalog(context).launchable().values());}
+    Collection<ResolveInfo> eligibleApps(Collection<ResolveInfo> launchable){
+        Set<String> excluded=systemEntries();
+        List<ResolveInfo> apps=new ArrayList<>();
+        for(ResolveInfo app:launchable)if(eligible(app.activityInfo.packageName,excluded))apps.add(app);
+        return apps;
+    }
+    boolean eligible(String pkg){return eligible(pkg,null);}
+    private boolean eligible(String pkg,Set<String> excluded){
+        if(pkg.equals(context.getPackageName())||pkg.startsWith("home.quiet.tv."))return false;
+        if((excluded==null?systemEntries():excluded).contains(pkg))return false;
         PackageManager pm=context.getPackageManager();
-        for(ResolveInfo home:pm.queryIntentActivities(HomeController.homeIntent(),0))if(home.activityInfo!=null && pkg.equals(home.activityInfo.packageName))return false;
         try{ApplicationInfo info=pm.getApplicationInfo(pkg,0);if(!info.enabled || !AppAvailability.installed(pm,info))return false;
-            for(String action:new String[]{android.provider.Settings.ACTION_SETTINGS,android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS,android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS})for(ResolveInfo setting:pm.queryIntentActivities(new Intent(action),0))if(setting.activityInfo!=null && pkg.equals(setting.activityInfo.packageName))return false;
             return !new HomeGuardState(context).protects(pkg);
         }catch(PackageManager.NameNotFoundException e){return false;}
     }

@@ -4,6 +4,7 @@ import static home.quiet.components.ComponentManifest.WEATHER_STATIC;
 
 import android.app.ActivityManager;
 import android.content.*;
+import android.content.pm.ConfigurationInfo;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.os.*;
@@ -77,7 +78,8 @@ public final class ComponentRepository {
         if(WEATHER_STATIC.equals(id))return Build.VERSION.SDK_INT>=19?"":"需要安卓4.4及以上系统";
         if(Build.VERSION.SDK_INT<21)return "当前系统不支持动态天气";
         ActivityManager manager=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
-        if(manager==null||manager.isLowRamDevice()||manager.getDeviceConfigurationInfo()==null||manager.getDeviceConfigurationInfo().reqGlEsVersion<0x30000)return "当前设备不支持动态天气效果";return "";
+        ConfigurationInfo info=manager==null||manager.isLowRamDevice()?null:manager.getDeviceConfigurationInfo();
+        return info!=null&&info.reqGlEsVersion>=0x30000?"":"当前设备不支持动态天气效果";
     }
     public synchronized boolean isReady(String id){
         State s=states.get(id);if(s==null||s.uninstallPending)return false;
@@ -86,7 +88,7 @@ public final class ComponentRepository {
         if(modified>0&&!Long.valueOf(modified).equals(records.get(id))&&!busy(s)&&restoring.add(id))worker.execute(()->{
             try{restore(id);}finally{synchronized(this){restoring.remove(id);}notifyChanged();if(WEATHER_STATIC.equals(id))scheduleStaticCheck(0);}
         });
-        return reason(id).isEmpty()&&ready.containsKey(id);
+        return ready.containsKey(id)&&reason(id).isEmpty();
     }
     public synchronized String readyKey(String id){return isReady(id)?ready.get(id).getName():"";}
     public static final class Resources implements Closeable {

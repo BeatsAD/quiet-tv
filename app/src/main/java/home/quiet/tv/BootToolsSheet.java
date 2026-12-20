@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** The quick tool edits the existing single startup destination without launching it. */
-final class BootToolsSheet {
+final class BootToolsSheet extends ToolSheet<ManagementUi> {
     private static final int COLUMNS=4;
     private static final class Target {
         final String id,label;
@@ -19,38 +19,32 @@ final class BootToolsSheet {
         Target(String id,String label,boolean hdmi,boolean available){this(id,label,hdmi,available,null);}
         Target(String id,String label,boolean hdmi,boolean available,Drawable icon){this.id=id;this.label=label;this.hdmi=hdmi;this.available=available;this.icon=icon;}
     }
-    private final ManagementUi ui;
-    private final Runnable closed;
     private final BootAppStore store;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-boot-tools-sheet",30);
     private final List<Target> targets=new ArrayList<>();
-    private ManagementUi.Sheet sheet;
-    private View origin;
-    private Button close;
     private DesktopSettingsRow wakeRow;
-    private boolean destroyed,loading;
+    private boolean loading;
     private int generation;
-    private String focus="boot-home",pending,expected="",error="";
+    private String pending,expected="",error="";
     private String phoneKey="";
     private final Runnable phoneChanged=this::phoneChanged;
     private void phoneChanged(){if(!open()||pending!=null)return;String key=current()+":"+store.label()+":"+store.watchTarget()+":"+store.tested()+":"+store.wakeEnabled();if(key.equals(phoneKey))return;phoneKey=key;load();}
 
-    BootToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;store=new BootAppStore(ui);}
-    private boolean open(){return !destroyed&&sheet!=null;}
+    BootToolsSheet(ManagementUi ui,Runnable closed){super(ui,closed,"boot-home");store=new BootAppStore(ui);}
     private String current(){return store.hdmiBoot()?"hdmi:"+store.watchTarget():store.target();}
     private String currentLabel(){return store.enabled()?store.label():"Quiet TV 首页";}
     private String tag(Target target){return target.id.isEmpty()?"boot-home":"boot-target-"+target.id;}
-    private TextView text(String value,float size,float line,int color){TextView view=ui.label(value,12);QuickControlPreviewView.type(view,size,line,ui.unit,color);return view;}
-    private void identify(View view,String key){view.setTag(key);view.setId(androidx.core.view.ViewCompat.generateViewId());view.setFocusableInTouchMode(true);view.setOnFocusChangeListener((v,on)->{if(on&&(!loading||!"sheet-close".equals(key)))focus=key;});}
-    private Button button(String title,String key,Runnable action,boolean primary){
-        Button view=ui.button(title,action);identify(view,key);view.setAllCaps(false);view.setMinHeight(0);view.setMinimumHeight(0);view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);view.setPadding(ui.px(12.96f),ui.px(7.2f),ui.px(12.96f),ui.px(7.2f));view.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?(ui instanceof AppManagementActivity?UiPalette.SELECTED:0xe6ffffff):UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());view.setTextColor(SettingsFocusDrawable.textColors(primary&&!(ui instanceof AppManagementActivity)?UiPalette.INK:UiPalette.TEXT));SettingsTouchClick.attach(view);return view;
+    @Override void identify(View value,String key){
+        super.identify(value,key);
+        if("sheet-close".equals(key))value.setOnFocusChangeListener((view,on)->{if(on&&!loading)focus=key;});
     }
     void show(){if(open())return;String saved=current();focus=store.appBoot()?"boot-wake-enabled":saved.isEmpty()?"boot-home":"boot-target-"+saved;pending=null;expected=error="";create();}
+    @Override void leave(){++generation;}
     private void create(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet("开机直达");ManagementUi.Sheet own=sheet;close=sheet.settingsLayout("关闭",this::close);identify(close,"sheet-close");sheet.settingsActions(false);sheet.contentSize(448,380);
+        beginSheet("开机直达",this::close);identify(close,"sheet-close");sheet.settingsActions(false);sheet.contentSize(448,380);
         wakeRow=new DesktopSettingsRow(ui,"待机唤醒后也打开应用","",false);
-        wakeRow.hideIcon();wakeRow.textSizes(13.92f,11.52f);
+        wakeRow.textSizes(13.92f,11.52f);
         identify(wakeRow,"boot-wake-enabled");
         wakeRow.setOnClickListener(v->toggleWakeEnabled());
         wakeRow.setNextFocusUpId(close.getId());
@@ -72,7 +66,6 @@ final class BootToolsSheet {
             }
             return KeyFeedback.backKey(ui,event,sheet!=null,this::close);
         });
-        sheet.dialog.setOnDismissListener(dialog->{if(sheet!=own)return;sheet=null;++generation;if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();});
         String target=focus;render();sheet.show(null);focus=target;restoreFocus();load();
     }
     private void load(){
@@ -90,7 +83,7 @@ final class BootToolsSheet {
         });
     }
     private void note(LinearLayout parent,String value,float size,float line,float top,float bottom){TextView copy=text(value,size,line,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(top);lp.bottomMargin=ui.px(bottom);parent.addView(copy,lp);}
-    private void restoreFocus(){if(!open())return;String key=focus;sheet.body.post(()->{if(!open())return;View view=sheet.box.findViewWithTag(key);if(view==null||!view.isEnabled()||!view.isShown())view=loading?null:sheet.box.findViewWithTag("boot-home");if(view!=null){view.requestFocusFromTouch();android.graphics.Rect rect=new android.graphics.Rect();view.getDrawingRect(rect);view.requestRectangleOnScreen(rect,false);}});}
+    @Override View fallbackFocus(){return loading?null:sheet.box.findViewWithTag("boot-home");}
     private Target find(String id){for(Target value:targets)if(value.id.equals(id))return value;return null;}
     private void render(){
         if(!open())return;String target=focus;sheet.body.removeAllViews();sheet.actions.removeAllViews();sheet.settingsActions(false);
@@ -230,5 +223,5 @@ final class BootToolsSheet {
     void save(Bundle state){if(!open())return;Bundle value=new Bundle();value.putString("focus",focus);value.putString("pending",pending);value.putString("expected",expected);value.putString("error",error);state.putBundle("boot-tools",value);}
     void restore(Bundle state){Bundle value=state==null?null:state.getBundle("boot-tools");if(value==null)return;focus=value.getString("focus","boot-home");pending=value.getString("pending");expected=value.getString("expected","");error=value.getString("error","");create();}
     void close(){if(sheet!=null)sheet.dialog.dismiss();}
-    void destroy(){PhoneSettingsSession.get(ui).forgetConfiguration(phoneChanged);destroyed=true;++generation;if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}main.removeCallbacksAndMessages(null);worker.shutdown();}
+    void destroy(){PhoneSettingsSession.get(ui).forgetConfiguration(phoneChanged);destroyed=true;++generation;detachSheet();main.removeCallbacksAndMessages(null);worker.shutdown();}
 }

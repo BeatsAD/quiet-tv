@@ -12,23 +12,21 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** One visible file tool; receiving, browsing and previewing never publish a wallpaper. */
-final class FileToolsSheet {
+final class FileToolsSheet extends ToolSheet<ManagementUi> {
     static final int PICK=7441,TREE=7442,PERMISSION=7443,INSTALL=7444;
-    private final ManagementUi ui;
-    private final Runnable closed;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private final ExecutorService thumbnails=Executors.newSingleThreadExecutor();
-    private ManagementUi.Sheet sheet,confirmation;
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-file-tools-sheet",30);
+    private final ExecutorService thumbnails=home.quiet.tv.core.QuietExecutors.serial("quiet-file-tools-sheet",30);
+    private ManagementUi.Sheet confirmation;
     private FileTransferStore store;
     private final PhoneSettingsSession phone;
     private volatile int jobVersion;
     private int listVersion,source,treeSource;
-    private boolean active,destroyed,busy,loading,temporaryDirectory,retaining,external,applying,installerOpened;
+    private boolean active,busy,loading,temporaryDirectory,retaining,external,applying,installerOpened;
     private String deleteReturnFocus="file-source-0",deleteError="";
     private String phonePermission;
     private boolean receivedChanged,reopenDeleteAfterLoad;
-    private String phase="list",error="",notice="",focus="file-source-0",receivingName="";
+    private String phase="list",error="",notice="",receivingName="";
     private File folder,boundary,installSource;
     private Uri tree,current;
     private final ArrayDeque<Uri> parents=new ArrayDeque<>();
@@ -40,30 +38,28 @@ final class FileToolsSheet {
     private FileMediaViewer mediaViewer;
     private FrameLayout previewHost;
     private Bitmap photo;
-    private Button closeButton;
     private LinearLayout listPanel;
     private UsbFileGrid storageGrid;
     private SettingsTabBar sourceTabs;
     private TextView fileCount;
     private TextView progressText;
     private ProgressBar progress;
-    private View origin;
     private long lastProgress,receivedBytes,expectedBytes;
     private List<?> entries=Collections.emptyList();
-    FileToolsSheet(ManagementUi ui,Runnable closed){this.ui=ui;this.closed=closed;phone=PhoneSettingsSession.get(ui);}
-    private int p(float n){return ui.px(n*.75f);}
-    private boolean open(){return !destroyed&&sheet!=null;}
+    FileToolsSheet(ManagementUi ui,Runnable closed){super(ui,closed,"file-source-0");phone=PhoneSettingsSession.get(ui);}
     private String name(){return receipt!=null?receipt.name:selected!=null?selected.name:"";}
     private long bytes(){return receipt!=null?receipt.bytes:selected!=null?selected.bytes:0;}
-    private String kind(){return FileTransferPolicy.apk(name())?"应用安装包":FileTransferPolicy.image(name())?"图片":WallpaperImport.video(name(),null)?"视频":"文件";}
-    private TextView copy(String text,float size,float line,int color){TextView value=ui.label(text,12);QuickControlPreviewView.type(value,size,line,ui.unit,color);return value;}
-    private void note(String text){TextView value=copy(text,17.28f,29.376f,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(17.28f);lp.bottomMargin=p(17.28f);if(sheet.body.getChildCount()>0){Object tag=sheet.body.getChildAt(sheet.body.getChildCount()-1).getTag();if("file-body-heading".equals(tag))lp.topMargin=p(7.04f);else if("file-body-note".equals(tag))lp.topMargin=0;}value.setTag("file-body-note");sheet.body.addView(value,lp);}
-    private void muted(String text){TextView value=copy(text,14.464f,23.8656f,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(7.68f);lp.bottomMargin=ui.px(14.4f);sheet.body.addView(value,lp);}
-    private void heading(String text){TextView value=copy(text,17.28f,25.92f,UiPalette.SECONDARY);QuickControlPreviewView.weight(value,500);value.setTag("file-body-heading");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.px(7.68f);sheet.body.addView(value,lp);}
-    private Button button(String text,String tag,Runnable action,boolean primary){Button value=ui.button(text,()->{if(!busy||tag.equals("file-cancel-receive"))action.run();});value.setEnabled(!busy||tag.equals("file-cancel-receive"));value.setTag(tag);value.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});value.setId(androidx.core.view.ViewCompat.generateViewId());value.setFocusableInTouchMode(true);value.setAllCaps(false);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);value.setPadding(ui.px(12.96f),ui.px(7.2f),ui.px(12.96f),ui.px(7.2f));value.setMinHeight(0);value.setMinimumHeight(0);value.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?(ui instanceof AppManagementActivity?UiPalette.SELECTED:0xe6ffffff):UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());value.setTextColor(SettingsFocusDrawable.textColors(primary&&!(ui instanceof AppManagementActivity)?UiPalette.INK:UiPalette.TEXT));SettingsTouchClick.attach(value);return value;}
+    private void note(String text){TextView value=text(text,17.28f,29.376f,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(17.28f);lp.bottomMargin=p(17.28f);if(sheet.body.getChildCount()>0){Object tag=sheet.body.getChildAt(sheet.body.getChildCount()-1).getTag();if("file-body-heading".equals(tag))lp.topMargin=p(7.04f);else if("file-body-note".equals(tag))lp.topMargin=0;}value.setTag("file-body-note");sheet.body.addView(value,lp);}
+    private void muted(String text){TextView value=text(text,14.464f,23.8656f,UiPalette.SECONDARY);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=ui.px(7.68f);lp.bottomMargin=ui.px(14.4f);sheet.body.addView(value,lp);}
+    private void heading(String text){TextView value=text(text,17.28f,25.92f,UiPalette.SECONDARY);QuickControlPreviewView.weight(value,500);value.setTag("file-body-heading");LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=ui.px(7.68f);sheet.body.addView(value,lp);}
+    @Override Button button(String title,String tag,Runnable action,boolean primary){
+        boolean cancel=tag.equals("file-cancel-receive");
+        Button button=super.button(title,tag,()->{if(!busy||cancel)action.run();},primary);
+        button.setEnabled(!busy||cancel);
+        return button;
+    }
     private Button compact(String text,String tag,Runnable action,boolean primary){Button value=button(text,tag,action,primary);sheet.body.addView(value,new LinearLayout.LayoutParams(-2,ui.px(34.56f)));return value;}
     private Button menu(String text,String tag,Runnable action,boolean primary){Button value=button(text,tag,action,primary);value.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);value.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,14.4f*ui.unit);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,ui.px(39.36f));lp.bottomMargin=ui.px(7.2f);sheet.body.addView(value,lp);return value;}
-    private void identify(View value,String tag){value.setTag(tag);value.setOnFocusChangeListener((v,on)->{if(on)focus=tag;});value.setId(androidx.core.view.ViewCompat.generateViewId());value.setFocusableInTouchMode(true);}
     private boolean directUsb;
     private String mountedVolume;
     void show(){show(false,null);}
@@ -106,11 +102,19 @@ final class FileToolsSheet {
     }
     private void phonePermissionFailed(String failure){error=failure;finishPhonePermission(failure);render();}
     private void create(){
-        origin=ui.getCurrentFocus();sheet=ui.new Sheet("文件传输助手");ManagementUi.Sheet own=sheet;closeButton=sheet.settingsLayout("关闭",this::back);closeButton.setOnFocusChangeListener((v,on)->{if(on)focus="sheet-close";});sheet.settingsActions(false);
-        LinearLayout title=(LinearLayout)closeButton.getParent();
+        beginSheet("文件传输助手",this::back);close.setOnFocusChangeListener((v,on)->{if(on)focus="sheet-close";});sheet.settingsActions(false);
+        LinearLayout title=(LinearLayout)close.getParent();
         sheet.heading.getLayoutParams().height=-1;sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,22*ui.unit);title.getLayoutParams().height=ui.px(36);
-        sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,open()&&!applying&&(confirmation==null||!busy),this::back));sheet.dialog.setOnDismissListener(d->{if(sheet==own){finishPhonePermission("已关闭电视授权");dismissConfirmation();sheet=null;listPanel=null;storageGrid=null;sourceTabs=null;fileCount=null;++jobVersion;++listVersion;busy=false;closeMediaViewer();stopPreview();if(!retaining)discard();if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();closed.run();}});
+        sheet.dialog.setOnKeyListener((d,key,event)->KeyFeedback.backKey(ui,event,open()&&!applying&&(confirmation==null||!busy),this::back));
         String target=focus;render();sheet.show(null);focus=target;restoreFocus();if(store==null)worker.execute(()->{FileTransferStore ready=null;try{ready=new FileTransferStore(new File(ui.getFilesDir(),"received-files"));}catch(IOException ignored){}FileTransferStore result=ready;main.post(()->{if(!open())return;store=result;if(result==null){error="文件接收目录不可用，已有文件已保留";render();}else readList();});});else if(phase.equals("list"))readList();
+    }
+    @Override void leave(){
+        finishPhonePermission("已关闭电视授权");
+        dismissConfirmation();
+        listPanel=null;storageGrid=null;sourceTabs=null;fileCount=null;
+        ++jobVersion;++listVersion;busy=false;
+        closeMediaViewer();stopPreview();
+        if(!retaining)discard();
     }
     private void remember(){if(sheet==null||confirmation!=null)return;View view=sheet.dialog.getCurrentFocus();if(view!=null&&view.getTag() instanceof String)focus=(String)view.getTag();}
     private String detailFocus(){return FileTransferPolicy.apk(name())?"file-install":WallpaperImport.media(name())?"file-preview":receipt==null?"file-save":"file-download";}
@@ -125,9 +129,12 @@ final class FileToolsSheet {
             default:return detailFocus();
         }
     }
-    private View focusTarget(String tag){View value=sheet.box.findViewWithTag(tag);return value!=null&&value.isShown()&&value.isEnabled()&&value.isFocusable()?value:null;}
-    private void restoreFocus(){
-        if(sheet==null)return;ManagementUi.Sheet own=sheet;String target=focus;
+    @Override View focusTarget(String tag){
+        View target=super.focusTarget(tag);
+        return target!=null&&target.isFocusable()?target:null;
+    }
+    @Override void restoreFocus(){
+        if(sheet==null||!sheet.dialog.isShowing())return;ManagementUi.Sheet own=sheet;String target=focus;
         UsbFileGrid grid=storageGrid;
         own.body.post(()->{if(!open()||sheet!=own||confirmation!=null)return;
             View value=null;
@@ -165,20 +172,18 @@ final class FileToolsSheet {
         LinearLayout info=ui.row();
         info.setBackgroundDrawable(ui.surface(0x30201c18,0x30201c18,UiPalette.EDGE,9));
         info.setPadding(ui.px(12),ui.px(8),ui.px(12),ui.px(8));
-        TextView file=copy(receipt.name,16,24,UiPalette.TEXT);
+        TextView file=text(receipt.name,16,24,UiPalette.TEXT);
         file.setMaxLines(2);
         file.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(file,new LinearLayout.LayoutParams(0,-2,1));
-        TextView size=copy(FileTransferSource.size(receipt.bytes),13.44f,20,UiPalette.SECONDARY);
-        LinearLayout.LayoutParams sizeLayout=new LinearLayout.LayoutParams(-2,-2);
-        sizeLayout.leftMargin=ui.px(10);
-        info.addView(size,sizeLayout);
+        TextView size=text(FileTransferSource.size(receipt.bytes),13.44f,20,UiPalette.SECONDARY);
+        ui.marginAdd(info,size,-2,-2,10);
         LinearLayout.LayoutParams infoLayout=new LinearLayout.LayoutParams(-1,-2);
         infoLayout.topMargin=ui.px(6);
         modal.body.addView(info,infoLayout);
         modal.text("仅移除这份接收文件。");
 
-        TextView problem=copy(deleteError,13.44f,20,UiPalette.STATUS_ERROR);
+        TextView problem=text(deleteError,13.44f,20,UiPalette.STATUS_ERROR);
         problem.setVisibility(deleteError.isEmpty()?View.GONE:View.VISIBLE);
         modal.body.addView(problem);
         Button cancel=modal.action("取消",()->{if(!busy)modal.dialog.dismiss();});
@@ -202,13 +207,10 @@ final class FileToolsSheet {
     private void configureConfirmationFocus(Button cancel,Button remove){
         cancel.setId(androidx.core.view.ViewCompat.generateViewId());
         remove.setId(androidx.core.view.ViewCompat.generateViewId());
-        cancel.setFocusableInTouchMode(true);
-        remove.setFocusableInTouchMode(true);
-        cancel.setNextFocusLeftId(cancel.getId());
-        cancel.setNextFocusRightId(remove.getId());
-        remove.setNextFocusLeftId(cancel.getId());
-        remove.setNextFocusRightId(remove.getId());
         for(Button value:new Button[]{cancel,remove}){
+            value.setFocusableInTouchMode(true);
+            value.setNextFocusLeftId(cancel.getId());
+            value.setNextFocusRightId(remove.getId());
             value.setNextFocusUpId(value.getId());
             value.setNextFocusDownId(value.getId());
         }
@@ -228,7 +230,7 @@ final class FileToolsSheet {
         boolean listing=phase.equals("list");
         String storageFocus=listing&&source>0&&UsbFileGrid.focusTag(focus)?focus:null;
         storageGrid=null;
-        if(!phase.equals("preview"))stopPreview();closeButton.setText(listing&&folder==null&&tree==null?"关闭":"返回");closeButton.setEnabled(!applying);
+        if(!phase.equals("preview"))stopPreview();close.setText(listing&&folder==null&&tree==null?"关闭":"返回");close.setEnabled(!applying);
         if(listing&&listPanel!=null&&listPanel.getParent()==sheet.body){
             if(sheet.body.getChildCount()>1)sheet.body.removeViews(1,sheet.body.getChildCount()-1);
         }else{
@@ -245,7 +247,7 @@ final class FileToolsSheet {
         if(compact)sheet.fitContent(400,460);else{sheet.fixedSize(800,440);sheet.scroll.setFillViewport(true);}
         // Removing the focused tile can briefly hand focus to the source tabs during layout.
         if(storageFocus!=null&&source>0)focus=storageFocus;
-        if(!error.isEmpty()){TextView value=copy(error,15.36f,23.04f,UiPalette.TEXT);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(12.8f);sheet.body.addView(value,lp);restoreFocus();sheet.body.post(()->{if(open()&&value.getParent()!=null){Rect rect=new Rect();value.getDrawingRect(rect);value.requestRectangleOnScreen(rect,false);}});}else restoreFocus();
+        if(!error.isEmpty()){TextView value=text(error,15.36f,23.04f,UiPalette.TEXT);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=p(12.8f);sheet.body.addView(value,lp);restoreFocus();sheet.body.post(()->{if(open()&&value.getParent()!=null){Rect rect=new Rect();value.getDrawingRect(rect);value.requestRectangleOnScreen(rect,false);}});}else restoreFocus();
     }
     private void go(String next,String target){OperationFeedback.get(ui).hide();error="";phase=next;focus=target;render();}
     private void createListPanel(){
@@ -272,7 +274,7 @@ final class FileToolsSheet {
         }
         header.addView(sourceTabs,new LinearLayout.LayoutParams(-2,-1));
         header.addView(new View(ui),new LinearLayout.LayoutParams(0,1,1));
-        fileCount=copy("",13.44f,20,UiPalette.SECONDARY);
+        fileCount=text("",13.44f,20,UiPalette.SECONDARY);
         header.addView(fileCount);
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,ui.px(31));
         tp.bottomMargin=ui.px(5);listPanel.addView(header,tp);
@@ -288,8 +290,7 @@ final class FileToolsSheet {
         Button up=null,directoryOptions=null;
         if(source>0){
             LinearLayout location=ui.row();
-            location.setGravity(Gravity.CENTER_VERTICAL);
-            TextView currentPath=copy(tree!=null?current.toString():folder!=null?folder.getAbsolutePath():"选择电视存储目录",13.44f,20,UiPalette.SECONDARY);
+            TextView currentPath=text(tree!=null?current.toString():folder!=null?folder.getAbsolutePath():"选择电视存储目录",13.44f,20,UiPalette.SECONDARY);
             currentPath.setSingleLine();
             currentPath.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             location.addView(currentPath,new LinearLayout.LayoutParams(0,-2,1));
@@ -297,16 +298,14 @@ final class FileToolsSheet {
             up.setEnabled(folder!=null||tree!=null);
             location.addView(up,new LinearLayout.LayoutParams(-2,ui.px(32)));
             directoryOptions=button("选择目录","file-options",()->go("directory","file-system-pick"),false);
-            LinearLayout.LayoutParams optionSize=new LinearLayout.LayoutParams(-2,ui.px(32));
-            optionSize.leftMargin=ui.px(8);
-            location.addView(directoryOptions,optionSize);
+            ui.marginAdd(location,directoryOptions,-2,32,8);
             content.addView(location,new LinearLayout.LayoutParams(-1,ui.px(40)));
         }
         if(loading||entries.isEmpty())addListStatus(content);
         else if(source>0)addStorageGrid(content,up,directoryOptions);
         else addRows(content);
         String directions=source>0?"方向键选择  确定打开":"上下选择文件  左右选择操作  确定执行";
-        TextView hint=copy(directions,12.8f,19.2f,UiPalette.SECONDARY);
+        TextView hint=text(directions,12.8f,19.2f,UiPalette.SECONDARY);
         hint.setPadding(0,ui.px(8),0,0);
         content.addView(hint);
     }
@@ -340,7 +339,8 @@ final class FileToolsSheet {
         content.addView(status,new LinearLayout.LayoutParams(-1,0,1));
     }
     private void addRows(LinearLayout content){
-        ScrollView scroll=new ScrollView(ui){@Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(getScrollX(),getScrollY(),getScrollX()+getWidth(),getScrollY()+getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}};scroll.setTag("file-list-scroll");scroll.setVerticalScrollBarEnabled(false);LinearLayout rows=ui.column();rows.setTag("file-rows");scroll.addView(rows);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));for(Object value:entries)addFile(rows,value);
+        ScrollView scroll=new ScrollView(ui){@Override protected void dispatchDraw(Canvas canvas){int save=canvas.save();canvas.clipRect(getScrollX(),getScrollY(),getScrollX()+getWidth(),getScrollY()+getHeight());super.dispatchDraw(canvas);canvas.restoreToCount(save);}};scroll.setTag("file-list-scroll");scroll.setVerticalScrollBarEnabled(false);LinearLayout rows=ui.column();rows.setTag("file-rows");scroll.addView(rows);content.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        for(Object value:entries)if(value instanceof FileTransferStore.Entry)addFile(rows,(FileTransferStore.Entry)value);
     }
     private void readList(){
         if(!open()||store==null||!phase.equals("list")||confirmation!=null)return;receivedChanged=false;int version=++listVersion;
@@ -348,41 +348,37 @@ final class FileToolsSheet {
         loading=true;render();int at=source;File path=folder;Uri root=tree,location=current;
         worker.execute(()->{List<?> entries;String problem="";try{entries=at==0?store.list():root!=null?FileTransferSource.Documents.children(ui,root,location):path!=null?FileTransferSource.children(path):FileTransferSource.volumes(ui,at==2);}catch(IOException|RuntimeException failure){entries=Collections.emptyList();problem="目录无法读取，请检查连接或重新授权";}List<?> values=entries;String message=problem;main.post(()->{if(!open()||version!=listVersion||!phase.equals("list"))return;loading=false;if(enterUsbRoot(values))return;this.entries=values;if(gridFocus!=null)focus=gridFocus;if(!message.isEmpty())error=message;notice=values.isEmpty()?(source==1&&tree==null&&FileTransferSource.partialMediaAccess(ui)?"当前没有已授权的照片和视频，可在读取选项中重新选择":source==0?"还没有接收文件":folder!=null||tree!=null?"目录为空":source==2?"未发现可读取的 U 盘，请检查连接或授权目录":"没有可读取的文件，可通过读取选项选择文件或授权目录"):"";render();if(reopenDeleteAfterLoad){reopenDeleteAfterLoad=false;showDeleteConfirmation();}});});
     }
-    private void addFile(LinearLayout parent,Object item){
-        FileTransferStore.Entry entry=item instanceof FileTransferStore.Entry?(FileTransferStore.Entry)item:null;
-        FileTransferSource.Item local=entry==null?(FileTransferSource.Item)item:null;
-        String title=entry!=null?entry.name:local.name;
-        boolean directory=local!=null&&local.directory;
-        boolean apk=FileTransferPolicy.apk(title),media=WallpaperImport.media(title);
-        long size=entry!=null?entry.bytes:local.bytes;
-        String tag=entry!=null?"file-"+entry.id:"file-source-item-"+local.uri;
-        String kind=directory?"文件夹":apk?"应用安装包":FileTransferPolicy.image(title)?"图片":media?"视频":"文件";
-        int icon=directory?R.drawable.ic_transfer_folder:apk?R.drawable.ic_transfer_apk:
-                FileTransferPolicy.image(title)?R.drawable.ic_transfer_image:media?R.drawable.ic_transfer_video:R.drawable.ic_transfer_file;
+    private void addFile(LinearLayout parent,FileTransferStore.Entry entry){
+        String title=entry.name;
+        FileTransferPanel.Kind type=FileTransferPanel.kind(title,false);
+        boolean apk=type==FileTransferPanel.Kind.APK;
+        boolean media=type==FileTransferPanel.Kind.IMAGE||type==FileTransferPanel.Kind.VIDEO;
+        String tag="file-"+entry.id;
+        String description=type.label+"  "+FileTransferSource.size(entry.bytes);
 
         int rowCount=parent.getChildCount();
-        FileRow previousRow=rowCount==0?null:(FileRow)parent.getChildAt(rowCount-1);
-        FileRow line=new FileRow();
+        FileTransferPanel.Row previousRow=rowCount==0?null:(FileTransferPanel.Row)parent.getChildAt(rowCount-1);
+        FileTransferPanel.Row line=new FileTransferPanel.Row(ui);
         parent.addView(line,new LinearLayout.LayoutParams(-1,ui.px(58)));
 
         LinearLayout file=ui.row();
         file.setSoundEffectsEnabled(false);
         file.setPadding(ui.px(10),0,ui.px(10),0);
         identify(file,tag);
-        line.trackFocus(file,tag);
-        file.setContentDescription(title+"  "+kind+(directory?"":"  "+FileTransferSource.size(size)));
+        line.trackFocus(file);
+        file.setContentDescription(title+"  "+description);
         ImageView image=new ImageView(ui);
-        image.setImageDrawable(UiCompat.drawable(ui,icon));
+        image.setImageDrawable(UiCompat.drawable(ui,type.icon));
         LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(ui.px(26),ui.px(26));
         ip.rightMargin=ui.px(12);
         file.addView(image,ip);
 
         LinearLayout labels=ui.column();labels.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name=copy(title,16,21,UiPalette.TEXT);
+        TextView name=text(title,16,21,UiPalette.TEXT);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         labels.addView(name);
-        labels.addView(copy(kind+(directory?"":"  "+FileTransferSource.size(size)),11.52f,16,UiPalette.SECONDARY));
+        labels.addView(text(description,11.52f,16,UiPalette.SECONDARY));
         file.addView(labels,new LinearLayout.LayoutParams(0,-1,1));
         androidx.core.view.ViewCompat.setImportantForAccessibility(labels,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         line.addView(file,new LinearLayout.LayoutParams(0,-1,1));
@@ -390,112 +386,33 @@ final class FileToolsSheet {
         line.file=file;
         line.controls[0]=file;
 
-        Runnable select=()->{receipt=entry;selected=local;installerOpened=false;};
+        Runnable select=()->{receipt=entry;selected=null;installerOpened=false;};
         file.setOnClickListener(v->{
             if(busy||store==null)return;
             select.run();
-            if(directory)openDirectory(local);
-            else if(apk)install();
+            if(apk)install();
             else if(media)go("detail",detailFocus());
             else sendDownload();
             KeyFeedback.confirm(ui);
         });
         SettingsTouchClick.attach(file);
-        if(!directory){
-            if(apk)fileAction(line,1,"安装","file-install-"+tag,()->{select.run();install();});
-            else if(media)fileAction(line,1,FileMediaViewer.action(ui,title),"file-preview-"+tag,()->{select.run();viewMedia();});
-            else line.addView(new View(ui),fileActionSize());
-            fileAction(line,2,"发送","file-send-"+tag,()->{select.run();sendDownload();});
-            if(entry!=null)fileAction(line,3,"删除","file-delete-"+entry.id,()->{select.run();confirmDelete("file-delete-"+entry.id);});
-            else line.addView(new View(ui),fileActionSize());
-        }
-        View above=previousRow==null?focusTarget(source==0?"file-source-0":"file-options"):previousRow.file;
-        View previous=null;
-        for(View action:line.controls){
-            if(action==null)continue;
-            action.setNextFocusDownId(action.getId());
-            if(above!=null)action.setNextFocusUpId(above.getId());
-            if(previous!=null){
-                previous.setNextFocusRightId(action.getId());
-                action.setNextFocusLeftId(previous.getId());
-            }
-            previous=action;
-        }
-        if(previous!=null)previous.setNextFocusRightId(previous.getId());
-        file.setNextFocusLeftId(file.getId());
-        if(previousRow!=null)for(View action:previousRow.controls){
-            if(action!=null)action.setNextFocusDownId(file.getId());
-        }
+        if(apk)fileAction(line,1,"安装","file-install-"+tag,()->{select.run();install();});
+        else if(media)fileAction(line,1,FileMediaViewer.action(ui,title),"file-preview-"+tag,()->{select.run();viewMedia();});
+        else ui.marginAdd(line,new View(ui),66,28,8);
+        fileAction(line,2,"发送","file-send-"+tag,()->{select.run();sendDownload();});
+        fileAction(line,3,"删除","file-delete-"+entry.id,()->{select.run();confirmDelete("file-delete-"+entry.id);});
+        line.wireFocus(previousRow,previousRow==null?focusTarget("file-source-0"):null);
     }
 
-    private LinearLayout.LayoutParams fileActionSize(){
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(ui.px(66),ui.px(28));
-        size.leftMargin=ui.px(8);
-        return size;
-    }
-
-    private void fileAction(FileRow row,int column,String title,String tag,Runnable action){
+    private void fileAction(FileTransferPanel.Row row,int column,String title,String tag,Runnable action){
         Button button=button(title,tag,action,false);
-        row.trackFocus(button,tag);
+        row.trackFocus(button);
         button.setContentDescription(title+"  "+row.file.getContentDescription());
         button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.44f*ui.unit);
         button.setPadding(0,0,0,0);
         button.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,999,0x15ffffff,false,0x3dffffff));
-        row.addView(button,fileActionSize());
+        ui.marginAdd(row,button,66,28,8);
         row.controls[column]=button;
-    }
-
-    private final class FileRow extends LinearLayout {
-        final View[] controls=new View[4];
-        final SurfaceDrawable glass=new SurfaceDrawable(ui.unit);
-        final Paint rule=new Paint();
-        View file;
-
-        FileRow(){
-            super(ui);
-            setOrientation(HORIZONTAL);
-            setGravity(Gravity.CENTER_VERTICAL);
-            setPadding(0,0,ui.px(15),ui.px(6));
-            setClipChildren(false);
-            setClipToPadding(false);
-            glass.setCornerRadius(ui.px(12));
-            rule.setColor(UiPalette.EDGE);
-        }
-
-        void trackFocus(View view,String tag){
-            // Sibling focus transfer can bypass clearChildFocus() on this row.
-            view.setOnFocusChangeListener((v,focused)->{if(focused)focus=tag;invalidate();});
-        }
-
-        @Override public void requestChildFocus(View child,View focused){
-            super.requestChildFocus(child,focused);
-            invalidate();
-        }
-
-        @Override public void clearChildFocus(View child){
-            super.clearChildFocus(child);
-            invalidate();
-        }
-
-        @Override public void onWindowFocusChanged(boolean focused){
-            super.onWindowFocusChanged(focused);
-            invalidate();
-        }
-
-        @Override protected void dispatchDraw(Canvas canvas){
-            View current=getFocusedChild();
-            if(current!=null&&current.hasFocus()&&hasWindowFocus()){
-                boolean fileFocused=current==file;
-                glass.setColor(fileFocused?0x225a5b54:0x1953544e);
-                glass.setStroke(Math.max(1,ui.px(fileFocused?1.1f:.75f)),fileFocused?0xedfffdf4:0x72fffdf4);
-                glass.setBounds(0,0,getWidth(),getHeight()-getPaddingBottom());
-                glass.draw(canvas);
-            }else{
-                int y=getHeight()-ui.px(3);
-                canvas.drawRect(0,y,getWidth(),y+Math.max(1,ui.px(.5f)),rule);
-            }
-            super.dispatchDraw(canvas);
-        }
     }
 
     private void source(int at){
@@ -561,7 +478,7 @@ final class FileToolsSheet {
         readList();
     }
     private DesktopSettingsRow directoryRow(LinearLayout group,String title,String value,String tag,Runnable action,boolean enabled){
-        DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);row.hideIcon();row.value(value);row.tail("arrow");row.textSizes(14.016f,11.52f);identify(row,tag);row.setEnabled(enabled);row.setAlpha(1f);row.setOnClickListener(v->{if(!busy)action.run();});SettingsTouchClick.attach(row);group.addView(row,new LinearLayout.LayoutParams(-1,ui.px(44.535f)));return row;
+        DesktopSettingsRow row=new DesktopSettingsRow(ui,title,"",false);row.value(value);row.tail("arrow");row.textSizes(14.016f,11.52f);identify(row,tag);row.setEnabled(enabled);row.setAlpha(1f);row.setOnClickListener(v->{if(!busy)action.run();});group.addView(row,new LinearLayout.LayoutParams(-1,ui.px(44.535f)));return row;
     }
     private void directory(){
         heading("读取本地文件");LinearLayout group=ui.listGroup();LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,-2);gp.topMargin=p(10.24f);gp.bottomMargin=p(21.12f);sheet.body.addView(group,gp);
@@ -588,7 +505,7 @@ final class FileToolsSheet {
         }
     }
     private void detail(){
-        heading(name());muted(kind()+"  "+FileTransferSource.size(bytes()));((LinearLayout.LayoutParams)sheet.body.getChildAt(sheet.body.getChildCount()-1).getLayoutParams()).topMargin=0;if(busy){note("正在处理文件…");return;}if(phase.equals("preview"))previewBody();
+        heading(name());muted(FileTransferPanel.kind(name(),false).label+"  "+FileTransferSource.size(bytes()));((LinearLayout.LayoutParams)sheet.body.getChildAt(sheet.body.getChildCount()-1).getLayoutParams()).topMargin=0;if(busy){note("正在处理文件…");return;}if(phase.equals("preview"))previewBody();
         if(FileTransferPolicy.apk(name()))menu("安装应用","file-install",()->{installerOpened=false;go("install","file-installer");},false);
         if(WallpaperImport.media(name())){
             if(phase.equals("preview"))menu("设为壁纸","file-wallpaper",this::applyWallpaper,true).setEnabled(mediaEntry!=null);
@@ -643,7 +560,7 @@ final class FileToolsSheet {
     }
     private InputStream input(FileTransferSource.Item item)throws IOException{InputStream value=item.file!=null?new FileInputStream(item.file):ui.getContentResolver().openInputStream(item.uri);if(value==null)throw new IOException("文件无法读取");return value;}
     private void copyToReceived(String next){if(selected==null||busy)return;FileTransferSource.Item item=selected;busy=true;receivedBytes=expectedBytes=0;phase="receiving";focus="file-cancel-receive";receivingName=item.name;int version=++jobVersion;render();worker.execute(()->{try(InputStream in=input(item)){FileTransferStore.Entry entry=store.receive(in,item.bytes,item.name,()->!destroyed&&version==jobVersion,(bytes,total)->progress(bytes,total,version));main.post(()->{if(!open()||version!=jobVersion)return;busy=false;receipt=entry;selected=null;source=0;phone.configurationChanged();if(next.equals("download")){phase="detail";focus="file-download";download();}else{phase="list";focus="file-"+entry.id;readList();ui.success("文件已保存到已接收");}});}catch(IOException|RuntimeException failure){main.post(()->{if(!open()||version!=jobVersion)return;busy=false;phase="detail";focus=detailFocus();error="读取未完成，请检查文件、授权或存储空间";render();});}});}
-    private void receiving(){fileName(receivingName);progress=new ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);sheet.body.addView(progress,new LinearLayout.LayoutParams(-1,ui.px(10)));progress.setProgress(expectedBytes>0?(int)Math.min(1000,receivedBytes*1000/expectedBytes):0);progressText=copy(expectedBytes>0?Math.min(100,receivedBytes*100/expectedBytes)+"%":FileTransferSource.size(receivedBytes),16,26,UiPalette.SECONDARY);sheet.body.addView(progressText);compact("取消当前文件","file-cancel-receive",()->{++jobVersion;busy=false;go("list","file-source-"+source);readList();ui.feedback("已取消当前文件读取");},false);}
+    private void receiving(){fileName(receivingName);progress=new ProgressBar(ui,null,android.R.attr.progressBarStyleHorizontal);progress.setMax(1000);sheet.body.addView(progress,new LinearLayout.LayoutParams(-1,ui.px(10)));progress.setProgress(expectedBytes>0?(int)Math.min(1000,receivedBytes*1000/expectedBytes):0);progressText=text(expectedBytes>0?Math.min(100,receivedBytes*100/expectedBytes)+"%":FileTransferSource.size(receivedBytes),16,26,UiPalette.SECONDARY);sheet.body.addView(progressText);compact("取消当前文件","file-cancel-receive",()->{++jobVersion;busy=false;go("list","file-source-"+source);readList();ui.feedback("已取消当前文件读取");},false);}
     private void progress(long bytes,long total,int version){long now=SystemClock.elapsedRealtime();if(now-lastProgress<250&&bytes!=total)return;lastProgress=now;main.post(()->{if(!open()||!phase.equals("receiving")||version!=jobVersion)return;receivedBytes=bytes;expectedBytes=total;if(progress!=null)progress.setProgress(total>0?(int)Math.min(1000,bytes*1000/total):0);if(progressText!=null)progressText.setText(total>0?Math.min(100,bytes*100/total)+"%":FileTransferSource.size(bytes));});}
     private void sendDownload(){
         if(WallpaperUploadPanel.lanAddress(ui)==null){ui.error("未连接局域网，请连接 Wi-Fi 或网线");return;}
@@ -760,5 +677,5 @@ final class FileToolsSheet {
     void close(){if(applying||confirmation!=null&&busy)return;dismissConfirmation();if(sheet!=null)sheet.dialog.dismiss();}
     void savePhonePermission(Bundle state){state.putString(PhoneSettingsFiles.PERMISSION_JOB,phonePermission);}
     void restorePhonePermission(Bundle state){phonePermission=state.getString(PhoneSettingsFiles.PERMISSION_JOB);}
-    void destroy(){closeMediaViewer();phone.forgetConfiguration(phoneChanged);dismissConfirmation();destroyed=true;if(sheet!=null){sheet.dialog.setOnDismissListener(null);sheet.dialog.dismiss();sheet=null;}++jobVersion;++listVersion;stopPreview();if(!retaining||ui.isFinishing())finishPhonePermission("已关闭电视授权");if(!retaining)discard();main.removeCallbacksAndMessages(null);thumbnails.shutdownNow();worker.shutdown();}
+    void destroy(){closeMediaViewer();phone.forgetConfiguration(phoneChanged);dismissConfirmation();destroyed=true;detachSheet();++jobVersion;++listVersion;stopPreview();if(!retaining||ui.isFinishing())finishPhonePermission("已关闭电视授权");if(!retaining)discard();main.removeCallbacksAndMessages(null);thumbnails.shutdownNow();worker.shutdown();}
 }

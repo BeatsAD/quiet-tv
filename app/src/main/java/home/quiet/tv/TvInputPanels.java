@@ -85,9 +85,8 @@ final class TvInputPanels {
     TvInputPanels(Context context){this.context=context;pm=context.getPackageManager();}
     Snapshot inspect(){
         Snapshot result=new Snapshot();HashSet<String> seen=new HashSet<>();
-        try(InputStream in=context.getAssets().open("tv-input-profiles.json");ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buffer=new byte[4096];int count;while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
-            for(Profile profile:parseProfiles(out.toString("UTF-8"))){
+        try(InputStream in=context.getAssets().open("tv-input-profiles.json")){
+            for(Profile profile:parseProfiles(Charsets.readUtf8(in))){
                 try{if(!profile.feature.isEmpty()&&!pm.hasSystemFeature(profile.feature))continue;
                 List<ComponentName> names=components(profile);
                 if(names.isEmpty())DiagnosticLog.info("input.panel.inspect","type="+profile.type+" action="+profile.action+" result=unresolved");

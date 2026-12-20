@@ -68,8 +68,7 @@ final class DiagnosticSession {
         return value;
     }
     static String hash(byte[] bytes){try{
-        byte[] digest=MessageDigest.getInstance("SHA-256").digest(bytes);StringBuilder value=new StringBuilder();
-        for(byte item:digest)value.append(String.format(Locale.ROOT,"%02x",item&255));return value.toString();
+        return Hex.encode(MessageDigest.getInstance("SHA-256").digest(bytes));
     }catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}}
     @androidx.annotation.RequiresApi(24) private static final class Api24 {static Context storage(Context context){return context.createDeviceProtectedStorageContext();}}
 }

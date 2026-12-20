@@ -19,10 +19,11 @@ final class HomeOrderStore {
     boolean custom(){return preferences.contains("packages");}
     ArrayList<String> load(){
         synchronized(LOCK){
-            ArrayList<String> result=new ArrayList<>();
-            if(!custom())return result;
-            try{JSONArray values=new JSONArray(signature());for(int i=0;i<values.length();i++){String id=values.getString(i);if(!result.contains(id))result.add(id);}}
+            if(!custom())return new ArrayList<>();
+            Set<String> ids=new LinkedHashSet<>();
+            try{JSONArray values=new JSONArray(signature());for(int i=0;i<values.length();i++)ids.add(values.getString(i));}
             catch(JSONException e){throw new IllegalStateException("Invalid saved home order",e);}
+            ArrayList<String> result=new ArrayList<>(ids);
             ArrayList<String> unified=HomeAppCatalog.unifiedSettingsEntries(result);if(!unified.equals(result))preferences.edit().putString("packages",new JSONArray(unified).toString()).apply();return unified;
         }
     }
@@ -43,12 +44,11 @@ final class HomeOrderStore {
                     continue;
                 }
                 if(id.startsWith("quiet:"))continue;
-                if(installedPackages!=null){
-                    if(!installedPackages.contains(id))items.remove();
-                    continue;
-                }
+                // The saved order may include an installation newer than the snapshot.
+                if(installedPackages!=null&&installedPackages.contains(id))continue;
                 try{if(!AppAvailability.installed(context.getPackageManager(),context.getPackageManager().getApplicationInfo(id,0)))items.remove();}
                 catch(PackageManager.NameNotFoundException e){items.remove();}
+                catch(SecurityException denied){/* Restricted visibility does not establish removal. */}
             }
             addNewEntries(known,defaults);
             // Remember newly visible apps so a later installation cannot sort ahead of them.
@@ -58,7 +58,8 @@ final class HomeOrderStore {
     }
     boolean save(List<String> visible,List<String> defaults,boolean reset){synchronized(DesktopSettingsStore.MUTATIONS){
         if(new DesktopSettingsStore(context).recentApps())return false;
-        if(visible.size()!=new HashSet<>(visible).size() || !new HashSet<>(visible).equals(new HashSet<>(defaults)))throw new IllegalArgumentException("Home order must contain every visible entry once");
+        Set<String> ids=new HashSet<>(visible);
+        if(visible.size()!=ids.size() || !ids.equals(new HashSet<>(defaults)))throw new IllegalArgumentException("Home order must contain every visible entry once");
         synchronized(LOCK){
             SharedPreferences.Editor editor=preferences.edit();
             String previous=signature();boolean wasCustom=custom();
@@ -75,31 +76,34 @@ final class HomeOrderStore {
         synchronized(LOCK){ArrayList<String> saved=load();if(saved.remove(id))preferences.edit().putString("packages",new JSONArray(saved).toString()).apply();}
     }
     static ArrayList<String> project(List<String> order,List<String> visible){
-        Set<String> available=new HashSet<>(visible);ArrayList<String> result=new ArrayList<>();
-        for(String id:order)if(available.contains(id) && !result.contains(id))result.add(id);
-        for(String id:visible)if(!result.contains(id))result.add(id);
+        Set<String> remaining=new HashSet<>(visible);
+        ArrayList<String> result=new ArrayList<>(remaining.size());
+        for(String id:order)if(remaining.remove(id))result.add(id);
+        if(!remaining.isEmpty())for(String id:visible)if(remaining.remove(id))result.add(id);
         return result;
     }
     static void addNewEntries(List<String> known,List<String> defaults){
-        for(String id:defaults)if(!known.contains(id)){
-            int wallpaper=known.indexOf(HomeAppCatalog.WALLPAPER);
-            if(HomeAppCatalog.DESKTOP_SETTINGS.equals(id) && wallpaper>=0)known.add(wallpaper+1,id);
+        Set<String> seen=new HashSet<>(known);
+        for(String id:defaults)if(seen.add(id)){
+            if(HomeAppCatalog.DESKTOP_SETTINGS.equals(id) && seen.contains(HomeAppCatalog.WALLPAPER))known.add(known.indexOf(HomeAppCatalog.WALLPAPER)+1,id);
             else known.add(id);
         }
     }
     static ArrayList<String> merge(List<String> saved,List<String> visible){
-        Set<String> active=new HashSet<>(visible);ArrayList<String> result=new ArrayList<>();int next=0;
-        for(String id:saved){if(active.contains(id)){if(next<visible.size())result.add(visible.get(next++));}else if(!result.contains(id))result.add(id);}
+        Set<String> active=new HashSet<>(visible),hidden=new HashSet<>();ArrayList<String> result=new ArrayList<>();int next=0;
+        for(String id:saved){if(active.contains(id)){if(next<visible.size())result.add(visible.get(next++));}else if(hidden.add(id))result.add(id);}
         while(next<visible.size())result.add(visible.get(next++));
         return result;
     }
     static int target(int index,int count,int columns,int dx,int dy){
-        int row=index/columns+dy,column=index%columns+dx;
+        if(count<=0||columns<=0||index<0||index>=count)return index;
+        long row=index/columns+(long)dy,column=index%columns+(long)dx;
         if(row<0 || row>(count-1)/columns || column<0 || column>=columns)return index;
-        return Math.min(row*columns+column,count-1);
+        return (int)Math.min(row*columns+column,count-1);
     }
     static int moveTarget(int index,int count,int columns,int dx,int dy){
-        return dy==0?Math.max(0,Math.min(count-1,index+dx)):target(index,count,columns,dx,dy);
+        if(count<=0)return index;
+        return dy==0?(int)Math.max(0,Math.min(count-1,index+(long)dx)):target(index,count,columns,dx,dy);
     }
     static <T> void move(List<T> order,int from,int to){if(from!=to)order.add(to,order.remove(from));}
 }

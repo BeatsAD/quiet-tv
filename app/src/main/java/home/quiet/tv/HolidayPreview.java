@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -32,18 +31,17 @@ final class HolidayPreview {
     private HolidayOverlay layer;
     private Button selected;
     private HolidayTheme theme;
-    private boolean simple;
     private TextView caption;
+    private boolean ready;
     private final Runnable play=this::play;
 
     HolidayPreview(AppManagementActivity ui,boolean chinese,boolean fixedGreeting){
         this.ui=ui;this.chinese=chinese;this.fixedGreeting=fixedGreeting;
     }
 
-    void open(boolean simple,View origin){
+    void open(View origin){
         if(picker!=null)return;
-        this.simple=simple;
-        ManagementUi.Sheet sheet=ui.new Sheet(tr("动画预览","Animation preview"));
+        ManagementUi.Sheet sheet=ui.new Sheet(tr("祝福预览","Greeting preview"));
         picker=sheet;
         sheet.settingsLayout(tr("关闭","Close"),sheet.dialog::dismiss);
         sheet.settingsActions(false);sheet.fixedSize(838,476);sheet.bodyOwnsScroll(true);
@@ -75,7 +73,7 @@ final class HolidayPreview {
         caption=ui.muted("",12);caption.setSingleLine(true);
         controls.addView(caption,new LinearLayout.LayoutParams(0,-2,1));
         Button replay=ui.button(tr("重播","Replay"),this::play);
-        Button larger=ui.button(tr("全屏预览","Full screen"),()->full(theme.sample(chinese),simple,sheet.dialog.getCurrentFocus()));
+        Button larger=ui.button(tr("全屏预览","Full screen"),()->full(theme.sample(chinese),sheet.dialog.getCurrentFocus()));
         controls.addView(replay,new LinearLayout.LayoutParams(-2,-1));
         ui.marginAdd(controls,larger,-2,-1,9);
         ui.emphasize(larger,true);
@@ -91,17 +89,21 @@ final class HolidayPreview {
             button.setNextFocusRightId(replay.getId());
             button.setOnFocusChangeListener((v,focused)->{if(focused)select(item,button,replay);});
             choices.addView(button,new LinearLayout.LayoutParams(-1,ui.px(42)));
-            thumbnail(sheet,button,item);
         }
         sheet.dialog.setOnDismissListener(d->{
             main.removeCallbacks(play);
-            picker=null;selected=null;caption=null;layer.end();layer=null;
+            ready=false;picker=null;selected=null;caption=null;layer.end();layer=null;
             desktop.destroy();desktop=null;
             if(origin.isShown())origin.requestFocusFromTouch();
         });
         Button first=(Button)choices.getChildAt(0);
         select(HolidayTheme.SPRING,first,replay);
         sheet.show(first);desktop.resume();
+        desktop.firstFrameReady(()->{
+            if(picker!=sheet)return;
+            ready=true;play();
+            thumbnails(sheet,choices,0);
+        });
     }
     private void select(HolidayTheme item,Button row,Button replay){
         if(selected==row)return;
@@ -112,33 +114,44 @@ final class HolidayPreview {
     }
     private void play(){
         main.removeCallbacks(play);
-        if(picker==null||fullscreen!=null)return;
+        if(!ready||picker==null||fullscreen!=null)return;
         HolidaySettings.Greeting greeting=theme.sample(chinese);
-        layer.preview(greeting,simple,false,null);
+        layer.preview(greeting,false,null);
     }
 
-    private void thumbnail(ManagementUi.Sheet sheet,Button button,HolidayTheme item){
-        if(Build.VERSION.SDK_INT<18)return;
+    // Leave the decoder available for newly focused themes between thumbnail batches.
+    private void thumbnails(ManagementUi.Sheet sheet,LinearLayout choices,int start){
+        if(picker!=sheet||start>=choices.getChildCount())return;
+        int count=Math.min(9,choices.getChildCount()-start);
+        HolidayTheme[] themes=HolidayTheme.values();
         HolidayOverlay.WORK.execute(()->{
-            BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=4;
-            String file=item.images[item==HolidayTheme.LANTERN?1:0];
-            try(InputStream input=ui.getAssets().open("phone-settings/assets/holiday-"+file+".webp")){
-                Bitmap b=BitmapFactory.decodeStream(input,null,options);
-                if(b==null)return;
-                main.post(()->{
-                    if(picker!=sheet)return;
-                    int side=ui.px(28);
+            BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=8;
+            Bitmap[] images=new Bitmap[count];
+            for(int i=0;i<count;i++){
+                String file=HolidayTheme.asset(themes[start+i].art());
+                try(InputStream input=ui.getAssets().open(file)){
+                    images[i]=BitmapFactory.decodeStream(input,null,options);
+                }catch(IOException|RuntimeException|OutOfMemoryError ignored){/* The text label remains usable. */}
+            }
+            main.post(()->{
+                if(picker!=sheet)return;
+                int side=ui.px(28);
+                for(int i=0;i<count;i++){
+                    Bitmap b=images[i];
+                    if(b==null)continue;
+                    Button button=(Button)choices.getChildAt(start+i);
                     float scale=side/(float)Math.max(b.getWidth(),b.getHeight());
                     BitmapDrawable icon=new BitmapDrawable(ui.getResources(),b);
                     icon.setBounds(0,0,Math.round(b.getWidth()*scale),Math.round(b.getHeight()*scale));
                     button.setCompoundDrawables(icon,null,null,null);
                     button.setCompoundDrawablePadding(ui.px(9)+side-icon.getBounds().width());
-                });
-            }catch(IOException|RuntimeException|OutOfMemoryError ignored){/* The text label remains usable. */}
+                }
+                thumbnails(sheet,choices,start+count);
+            });
         });
     }
 
-    void full(HolidaySettings.Greeting greeting,boolean reduced,View origin){
+    void full(HolidaySettings.Greeting greeting,View origin){
         if(fullscreen!=null)return;
         if(desktop!=null){main.removeCallbacks(play);layer.end();desktop.pause();}
         Dialog dialog=new KeyFeedback.Dialog(ui);
@@ -155,10 +168,10 @@ final class HolidayPreview {
         window.getDecorView().setSystemUiVisibility(5894);window.setLayout(-1,-1);
         dialog.setOnDismissListener(d->{
             fullscreen=null;animation.end();home.destroy();
-            if(desktop!=null){desktop.resume();layer.preview(greeting,reduced,true,null);}
+            if(desktop!=null){desktop.resume();layer.preview(greeting,true,null);}
             if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();
         });
-        home.firstFrameReady(()->{if(fullscreen==dialog)animation.preview(greeting,reduced,false,dialog::dismiss);});
+        home.firstFrameReady(()->{if(fullscreen==dialog)animation.preview(greeting,false,dialog::dismiss);});
         dialog.show();home.resume();
     }
 

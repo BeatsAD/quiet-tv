@@ -48,7 +48,8 @@ final class WeatherCloudField {
         y[i]=eye+Math.max(altitudeDistance*Math.tan(angle),halfHeight[i]*1.04+d*.025);
         age[i]=initial?4:0;identities[i]=i+g*LIMIT;
     }
-    void sample(double time,double offsetX,double offsetZ,WeatherCamera camera,float[] heading,float eye,float cover){
+    // Return the length of the ordered uniform prefix, independent of the visibility statistic.
+    int sample(double time,double offsetX,double offsetZ,WeatherCamera camera,float[] heading,float eye,float cover){
         double wx=heading[1]*offsetX-heading[0]*offsetZ,wz=heading[0]*offsetX+heading[1]*offsetZ;
         double dt=Double.isNaN(lastTime)?0:Math.max(0,Math.min(.1,time-lastTime));
         if(!ready){
@@ -67,27 +68,34 @@ final class WeatherCloudField {
         }
         // Stable front-to-back ordering: identity order breaks ties without per-frame allocation.
         for(int i=1;i<LIMIT;i++){int n=order[i],j=i-1;while(j>=0&&z[order[j]]>z[n]){order[j+1]=order[j];j--;}order[j+1]=n;}
+        int count=0;
         visibleCount=0;
         for(int k=0;k<LIMIT;k++){
-            int i=order[k],o=k*4,l=Math.min(layerCount-1,i/3);double d=layers[l][0];
+            int i=order[k],l=Math.min(layerCount-1,i/3);double d=layers[l][0];
             double alpha=i<layerCount*3?smooth(random(i,generation[i],6)-.12,random(i,generation[i],6)+.12,Math.min(1,cover*layers[l][6])):0;
             alpha*=smooth(0,.03,cover)*smooth(0,3,age[i])*smooth(d*.45,d*.78,z[i])*(1-smooth(d*2.2,d*3.6,z[i]));
             if(changing[i])alpha*=transition[i]<.7?1-smooth(0,.7,transition[i]):smooth(.7,1.4,transition[i]);
+            // Match present.glsl's highp shape.w test after conversion to the uniform type.
+            float opacity=(float)alpha;
+            if(opacity<.0001f)continue;
             // As a bank recedes, blend into the distant ceiling instead of sinking behind the Dock.
             double floor=eye+.62*z[i],gap=y[i]-floor;
             float altitude=(float)(floor+.5*(gap+Math.sqrt(gap*gap+.0064*z[i]*z[i])));
-            positions[o]=(float)x[i];positions[o+1]=altitude;positions[o+2]=(float)z[i];positions[o+3]=(float)halfWidth[i];
-            // Integer selects the lighting atlas. Fraction seeds a stable shape warp per cloud.
-            materials[o]=(float)(tile[i]+.99*random(i,generation[i],10));materials[o+1]=(float)halfHeight[i];materials[o+2]=random(i,generation[i],7)>.5?-1:1;materials[o+3]=(float)alpha;
             float minX=10,minY=10,maxX=-10,maxY=-10;
             for(int corner=0;corner<4;corner++){
                 double xx=x[i]+((corner&1)==0?-halfWidth[i]:halfWidth[i]);
                 point[0]=(float)(heading[1]*xx+heading[0]*z[i]);point[1]=(float)(altitude-eye+((corner&2)==0?-halfHeight[i]:halfHeight[i]));point[2]=(float)(-heading[0]*xx+heading[1]*z[i]);camera.project(point,projected);
                 float px=.5f+.5f*projected[0],py=.5f+.5f*projected[1];minX=Math.min(minX,px);maxX=Math.max(maxX,px);minY=Math.min(minY,py);maxY=Math.max(maxY,py);
             }
+            if(maxX<0||minX>1||maxY<0||minY>1)continue;
+            int o=count*4;
+            positions[o]=(float)x[i];positions[o+1]=altitude;positions[o+2]=(float)z[i];positions[o+3]=(float)halfWidth[i];
+            // Integer selects the lighting atlas. Fraction seeds a stable shape warp per cloud.
+            materials[o]=(float)(tile[i]+.99*random(i,generation[i],10));materials[o+1]=(float)halfHeight[i];materials[o+2]=random(i,generation[i],7)>.5?-1:1;materials[o+3]=opacity;
             bounds[o]=minX-.002f;bounds[o+1]=minY-.002f;bounds[o+2]=maxX+.002f;bounds[o+3]=maxY+.002f;
-            if(maxX<0||minX>1||maxY<0||minY>1)materials[o+3]=0;
-            else if(alpha>.001)visibleCount++;
+            count++;
+            if(alpha>.001)visibleCount++;
         }
+        return count;
     }
 }

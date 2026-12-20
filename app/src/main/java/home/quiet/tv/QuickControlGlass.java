@@ -1,7 +1,10 @@
 package home.quiet.tv;
 
 import android.graphics.*;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
+import java.util.concurrent.Executor;
 import android.view.View;
 
 /** A single desktop sample supplies the panel and all the cards that scroll across it. */
@@ -34,8 +37,7 @@ final class QuickControlGlass {
     private boolean refracting, prepared;
     private int generation;
     private int width, height, left, top;
-    private int alignedLeft, alignedTop, alignedWidth, alignedHeight, alignedGeneration = -1;
-    private Bitmap alignedSoft, alignedSharp;
+    private boolean aligned;
 
     QuickControlGlass(QuickControlCards cards, View settingsStage) {
         this(cards, settingsStage, false, false);
@@ -43,10 +45,6 @@ final class QuickControlGlass {
 
     static QuickControlGlass settings(View stage) {
         return new QuickControlGlass(null, stage, true, false);
-    }
-
-    static QuickControlGlass header() {
-        return new QuickControlGlass(null, null, false, true);
     }
 
     private QuickControlGlass(QuickControlCards cards, View settingsStage, boolean page, boolean header) {
@@ -57,16 +55,19 @@ final class QuickControlGlass {
     }
 
     void source(Bitmap bitmap, boolean lens) {
-        source(bitmap, lens, page ? 160 : 320);
-    }
-
-    void source(Bitmap bitmap, boolean lens, int diffuseWidth) {
-        setSource(bitmap, lens, diffuseWidth, false);
+        if (!matches(bitmap, lens, false)) applyPrepared(prepare(bitmap, lens));
     }
 
     // The owning page has already blurred and exposed this frame.
     void preparedSource(Bitmap bitmap, boolean lens) {
-        setSource(bitmap, lens, 0, true);
+        if (matches(bitmap, lens, true)) return;
+        if (bitmap != null && bitmap.isRecycled()) bitmap = null;
+        applyPrepared(new Prepared(bitmap, bitmap, null, lens, true, bitmap == null ? 0 : bitmap.getGenerationId()));
+    }
+
+    private boolean matches(Bitmap bitmap, boolean lens, boolean ready) {
+        return sharp == bitmap && refracting == lens && prepared == ready &&
+                (bitmap == null || !bitmap.isRecycled() && generation == bitmap.getGenerationId());
     }
 
     static final class Prepared {
@@ -81,6 +82,13 @@ final class QuickControlGlass {
             this.refracting = refracting;
             this.prepared = prepared;
             this.generation = generation;
+        }
+
+        // Only for captures that have never been published to a view.
+        void discard() {
+            if (sharp != null) sharp.recycle();
+            if (soft != null && soft != sharp) soft.recycle();
+            if (bevel != null) bevel.recycle();
         }
     }
 
@@ -107,64 +115,90 @@ final class QuickControlGlass {
     }
 
     void applyPrepared(Prepared next) {
-        if (next == null) {
-            setSource(null, false, 0, false);
-            return;
-        }
-        if (sharp == next.sharp && generation == next.generation && refracting == next.refracting
-                && prepared == next.prepared && softShader != null) {
-            return;
-        }
         refracting = next.refracting;
         prepared = next.prepared;
         generation = next.generation;
-        alignedGeneration = -1;
+        aligned = false;
         sharp = next.sharp;
         soft = next.soft;
         bevel = next.bevel;
         contrast = null;
-        softShader = null;
-        sharpShader = null;
+        softShader = sharpShader = null;
         if (sharp != null && !sharp.isRecycled() && soft != null && !soft.isRecycled()) {
-            sharpShader = new BitmapShader(bevel != null ? bevel : sharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                QuickGlassOptics.filter(sharpShader);
-                QuickGlassOptics.filter(softShader);
+            try {
+                sharpShader = new BitmapShader(bevel != null ? bevel : sharp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    QuickGlassOptics.filter(sharpShader);
+                    QuickGlassOptics.filter(softShader);
+                }
+            } catch (OutOfMemoryError error) {
+                softShader = sharpShader = null;
+                soft = null;
+                DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
             }
         }
         if (cards != null) cards.glassFrameChanged(sharp == null);
     }
 
-    private void setSource(Bitmap bitmap, boolean lens, int diffuseWidth, boolean ready) {
-        int next = bitmap == null || bitmap.isRecycled() ? 0 : bitmap.getGenerationId();
-        if (sharp == bitmap && generation == next && refracting == lens && prepared == ready) return;
-        refracting = lens;
-        prepared = ready;
-        generation = next;
-        alignedGeneration = -1;
-        sharp = bitmap;
-        soft = null;
-        softShader = null;
-        sharpShader = null;
-        if (bitmap != null && !bitmap.isRecycled()) {
-            try {
-                soft = ready ? bitmap : diffuse(bitmap, diffuseWidth);
-                contrast = null;
-                if (!ready) QuickGlassContrast.soften(soft, page, header);
-                bevel = lens && !page && !ready ? QuickGlassContrast.bevel(bitmap,bevel,header) : null;
-                sharpShader = new BitmapShader(bevel!=null ? bevel : bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                softShader = new BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                if(android.os.Build.VERSION.SDK_INT>=33){
-                    QuickGlassOptics.filter(sharpShader);
-                    QuickGlassOptics.filter(softShader);
+    // Header and desktop each own one filter job. New invalidations never draw into
+    // a bitmap used by the worker. The next draw samples the latest position.
+    static final class Capture {
+        private final QuickControlGlass glass;
+        private final DockBackdropDrawable.Background background;
+        private final Executor worker;
+        private final Runnable redraw;
+        private final Handler main = new Handler(Looper.getMainLooper());
+        private final Paint sampler = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private int left, top, width, height, resolution, diffusion;
+        private boolean dirty = true, busy;
+        private volatile boolean closed;
+
+        Capture(boolean header, DockBackdropDrawable.Background background, Executor worker, Runnable redraw) {
+            glass = new QuickControlGlass(null, null, false, header);
+            this.background = background;
+            this.worker = worker;
+            this.redraw = redraw;
+        }
+
+        void invalidate() { dirty = true; }
+        void close() { closed = true; }
+
+        QuickControlGlass sample(int x, int y, int w, int h, int sharpWidth, int diffuseWidth) {
+            if (closed) return null;
+            if (!busy && (dirty || left != x || top != y || width != w || height != h ||
+                    resolution != sharpWidth || diffusion != diffuseWidth)) {
+                int pixelsHigh = Math.max(1, Math.round(sharpWidth * (h / (float) w)));
+                Bitmap frame;
+                try {
+                    frame = Bitmap.createBitmap(sharpWidth, pixelsHigh, Bitmap.Config.ARGB_8888);
+                    Canvas canvas = new Canvas(frame);
+                    canvas.drawColor(Color.BLACK);
+                    canvas.scale(sharpWidth / (float) w, pixelsHigh / (float) h);
+                    canvas.translate(-x, -y);
+                    background.draw(canvas, sampler);
+                } catch (OutOfMemoryError error) {
+                    return glass.hasSource() ? glass : null;
                 }
-            } catch (OutOfMemoryError error) {
-                soft = null;
-                DiagnosticLog.info("home.quick.glass_sample_unavailable", "using translucent fill");
+                left = x; top = y; width = w; height = h;
+                resolution = sharpWidth; diffusion = diffuseWidth;
+                dirty = false;
+                busy = true;
+                boolean lens = GlassStyle.refracting(GlassStyle.Mode.LIQUID);
+                worker.execute(() -> {
+                    if (closed) { frame.recycle(); return; }
+                    Prepared next = prepare(frame, lens, diffuseWidth, false, glass.header);
+                    main.post(() -> {
+                        if (closed) { next.discard(); return; }
+                        busy = false;
+                        if (next.soft == null) next.discard();
+                        else glass.applyPrepared(next);
+                        redraw.run();
+                    });
+                });
             }
-        }else {contrast=null;bevel=null;}
-        if (cards != null) cards.glassFrameChanged(bitmap == null);
+            return glass.hasSource() ? glass : null;
+        }
     }
 
     // Four bilinear samples form a small low-pass filter. Prepare it once per source frame.
@@ -189,38 +223,26 @@ final class QuickControlGlass {
     }
 
     boolean align(View view) {
-        if (soft == null || sharp == null || sharp.isRecycled()) return false;
+        if (!hasSource()) return false;
+        int w, h;
         if (settingsStage == null) {
             DisplayMetrics metrics = view.getResources().getDisplayMetrics();
-            width = metrics.widthPixels;
-            height = metrics.heightPixels;
+            w = metrics.widthPixels;
+            h = metrics.heightPixels;
         } else {
             settingsStage.getLocationOnScreen(origin);
-            width = settingsStage.getWidth();
-            height = settingsStage.getHeight();
+            w = settingsStage.getWidth();
+            h = settingsStage.getHeight();
         }
-        if (width <= 0 || height <= 0) return false;
         view.getLocationOnScreen(position);
-        left = origin[0] - position[0];
-        top = origin[1] - position[1];
-        return alignRegion(left, top, width, height);
+        return alignCrop(origin[0] - position[0], origin[1] - position[1], w, h);
     }
 
-    boolean alignCrop(View view, int xOffset, int yOffset, int regionWidth, int regionHeight) {
-        return alignRegion(xOffset, yOffset, regionWidth, regionHeight);
-    }
-
-    private boolean alignRegion(int xOffset, int yOffset, int regionWidth, int regionHeight) {
-        if (soft == null || sharp == null || sharp.isRecycled() || regionWidth < 1 || regionHeight < 1) return false;
-        if (soft == alignedSoft && sharp == alignedSharp && generation == alignedGeneration
-                && xOffset == alignedLeft && yOffset == alignedTop
-                && regionWidth == alignedWidth && regionHeight == alignedHeight) {
-            left = xOffset; top = yOffset; width = regionWidth; height = regionHeight;
-            return true;
-        }
+    boolean alignCrop(int xOffset, int yOffset, int regionWidth, int regionHeight) {
+        if (!hasSource() || regionWidth < 1 || regionHeight < 1) return false;
+        if (aligned && xOffset == left && yOffset == top && regionWidth == width && regionHeight == height) return true;
+        aligned = true;
         left = xOffset; top = yOffset; width = regionWidth; height = regionHeight;
-        alignedSoft = soft; alignedSharp = sharp; alignedGeneration = generation;
-        alignedLeft = xOffset; alignedTop = yOffset; alignedWidth = regionWidth; alignedHeight = regionHeight;
         float scale = Math.max(width / (float) soft.getWidth(), height / (float) soft.getHeight());
         matrix.setScale(scale, scale);
         float x = left + (width-soft.getWidth()*scale)/2;

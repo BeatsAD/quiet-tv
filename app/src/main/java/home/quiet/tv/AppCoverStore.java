@@ -29,7 +29,8 @@ final class AppCoverStore {
         }catch(IOException|JSONException e){unreadable=true;}
     }
     private void requireIndex() throws IOException {if(!unreadable)return;try{index=new JSONObject(new String(indexFile.readFully(),Charsets.UTF_8));unreadable=false;}catch(IOException|JSONException e){throw new IOException("无法读取封面记录，已保留原文件，请检查存储后重试",e);}}
-    static boolean packageName(String pkg){return pkg!=null&&pkg.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");}
+    private static final java.util.regex.Pattern PACKAGE=java.util.regex.Pattern.compile("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+");
+    static boolean packageName(String pkg){return pkg!=null&&PACKAGE.matcher(pkg).matches();}
     private void ensureDirectory() throws IOException {
         if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("无法保存封面，请检查电视存储空间 / Cover storage unavailable");
     }

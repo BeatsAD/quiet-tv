@@ -10,7 +10,7 @@ import java.util.concurrent.*;
 /** Reads observed configuration only. It never applies HOME, package or accessibility changes. */
 final class SystemDiagnosticTimeline {
     private static SystemDiagnosticTimeline instance;
-    private static final ExecutorService worker=createWorker();
+    private static final ExecutorService worker=SerialWorker.daemon("quiet-diag-timeline",15);
     private final Context context;
     private final Handler main=new Handler(Looper.getMainLooper());
     private final SharedPreferences preferences;
@@ -18,10 +18,6 @@ final class SystemDiagnosticTimeline {
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
         if(key!=null&&java.util.Arrays.asList("mode","configured","observeHome","directHomeKeys","home","relaySource","adbGuardEnabled","keepAdb").contains(key))scheduleRecord("preference_"+key);
     };
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,15L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-diag-timeline");t.setDaemon(true);return t;});
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
     private SystemDiagnosticTimeline(Context context){this.context=context.getApplicationContext();preferences=new HomeGuardState(context,false).preferences;}
     static synchronized void init(Context context){
         if(instance!=null)return;

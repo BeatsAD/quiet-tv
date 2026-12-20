@@ -6,7 +6,7 @@ final class UpdatePolicy {
     static boolean due(long now,long success,long failure){
         return (success==0||now<success||now-success>=DAY)&&(failure==0||now<failure||now-failure>=FAILURE_DELAY);
     }
-    static boolean nearlyDone(long downloaded,long total){return total>0&&(downloaded>=total-total/20||total-downloaded<=512*1024);}
+    static boolean nearlyDone(long downloaded,long total){return total>0&&downloaded>0&&(downloaded>=total-total/20||(downloaded>=total/2&&total-downloaded<=512*1024));}
     static final class Speed {
         private final long initialAt,initialBytes;
         private long started,bytes;private int slow;

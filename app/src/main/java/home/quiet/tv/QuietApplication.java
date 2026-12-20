@@ -3,21 +3,27 @@ package home.quiet.tv;
 import android.app.*;
 import android.content.*;
 import android.os.*;
+import home.quiet.tv.core.QuietMemory;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Process startup, rather than opening the export dialog, starts recording. */
 public class QuietApplication extends Application {
+    private static final QuietMemory.Trimmable DIAGNOSTIC_TRIM = DiagnosticLog::trim;
+    private static final QuietMemory.Trimmable APP_LIST_TRIM = level -> AppListCache.trimMemory(level < 0 ? ComponentCallbacks2.TRIM_MEMORY_COMPLETE : level);
+    private static final QuietMemory.Trimmable PREVIEW_TRIM = level -> {
+        if (level < 0) PhoneSettingsPreview.clearCache();
+        else PhoneSettingsPreview.trimMemory(level);
+    };
+    private static final QuietMemory.Trimmable SAVER_TRIM = level -> {
+        if (level < 0) SaverLibrary.clearCache();
+        else SaverLibrary.trimMemory(level);
+    };
+    private static final QuietMemory.Trimmable ICON_TRIM = level -> IconLibraryRepository.trimMemory(level < 0 ? ComponentCallbacks2.TRIM_MEMORY_COMPLETE : level);
     private static final AtomicBoolean tier2Started=new AtomicBoolean();
     private static volatile QuietApplication appInstance;
     private final Handler mainHandler=new Handler(Looper.getMainLooper());
-    private final ExecutorService startupWorker=createStartupWorker();
-    private static ExecutorService createStartupWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,15L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{
-            Thread t=new Thread(r,"quiet-app-startup");t.setDaemon(true);return t;
-        });
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private final ExecutorService startupWorker=SerialWorker.daemon("quiet-app-startup",15);
     static void notifyHomeFirstDraw(Context context){
         QuietApplication app=appInstance;
         if(app!=null)app.scheduleTier2(0L);
@@ -43,7 +49,7 @@ public class QuietApplication extends Application {
         if(delayMs<=0L)mainHandler.post(task);
         else mainHandler.postDelayed(task,delayMs);
     }
-    @Override public void onLowMemory(){super.onLowMemory();if(!playbackProcess()){DiagnosticLog.trim(-1);AppListCache.trimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);}}
+    @Override public void onLowMemory(){super.onLowMemory();if(!playbackProcess())QuietMemory.dispatchLowMemory();}
     protected boolean playbackProcess(){
         // Do not start HOME recovery, ADB, or the shared log writer in the codec process.
         try(java.io.FileInputStream input=new java.io.FileInputStream("/proc/self/cmdline")){
@@ -58,10 +64,15 @@ public class QuietApplication extends Application {
             return false;
         }
     }
-    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess()){DiagnosticLog.trim(level);AppListCache.trimMemory(level);}}
+    @Override public void onTrimMemory(int level){super.onTrimMemory(level);if(!playbackProcess())QuietMemory.dispatchTrim(level);}
     @Override public void onCreate(){
         super.onCreate();if(playbackProcess())return;
         appInstance=this;
+        QuietMemory.register(DIAGNOSTIC_TRIM);
+        QuietMemory.register(APP_LIST_TRIM);
+        QuietMemory.register(PREVIEW_TRIM);
+        QuietMemory.register(SAVER_TRIM);
+        QuietMemory.register(ICON_TRIM);
         DiagnosticLog.init(this);
         if(HomeGuardState.unlocked(this)){
             DesktopBackups.initializeFast(this);
@@ -103,6 +114,7 @@ public class QuietApplication extends Application {
         androidx.core.content.ContextCompat.registerReceiver(this,homeChange,packages,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         androidx.core.content.ContextCompat.registerReceiver(this,homeChange,new IntentFilter("android.intent.action.ACTION_PREFERRED_ACTIVITY_CHANGED"),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         BroadcastReceiver screen=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){
+            if(Intent.ACTION_SHUTDOWN.equals(intent.getAction())){PhonePowerReceiver.systemShuttingDown(context);return;}
             boolean screenOn=Intent.ACTION_SCREEN_ON.equals(intent.getAction());
             boolean screenOff=Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
             String trigger=screenOn?"screen_on":screenOff?"screen_off":"user_unlocked";
@@ -118,6 +130,7 @@ public class QuietApplication extends Application {
             if(!screenOff){HomeGuardSync.refresh(context);HomeGuardAdb.ensure(context,trigger);HomeGuardRecovery.ensureBinding(context,"亮屏或解锁恢复");if(HomeGuardState.unlocked(context))ManagementAdb.get(context).request(trigger);}
         }};
         IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_ON);filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SHUTDOWN);
         if(android.os.Build.VERSION.SDK_INT>=24)filter.addAction(Intent.ACTION_USER_UNLOCKED);
         androidx.core.content.ContextCompat.registerReceiver(this,screen,filter,androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
     }

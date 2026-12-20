@@ -22,7 +22,7 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private static final int DELETE=7202;
     private static final int MENU_WIDTH=200, MENU_PADDING=16, MENU_MIN_PADDING=8, MENU_GAP=10, MENU_ROW_HEIGHT=43, MENU_MIN_ROW_HEIGHT=40;
     private static final String ADD_APP="添加应用", REPLACE_APP="替换应用", MORE_ACTIONS="更多操作";
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-home-app-actions-activity",30);
     private final String instance=Integer.toHexString(System.identityHashCode(this));
     private Dialog dialog;
     private ManagementUi.Sheet sheet;
@@ -41,9 +41,11 @@ public final class HomeAppActionsActivity extends ManagementUi {
     private boolean pickerLoading;
     private AppFolderSheets folderSheets;
     private final HashMap<String,Bitmap> pictures=new HashMap<>();
+    private final RectF backdropBounds=new RectF();
+    private final Paint backdropPaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     @Override boolean unifiedSettings(){return true;}
     @Override boolean loadWallpaper(){return false;}
-    @Override void drawSheetBackdrop(Canvas canvas){if(backdrop==null||!GlassStyle.get(this).rendering())canvas.drawColor(0xe6000000);else canvas.drawBitmap(backdrop,null,new RectF(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels),new Paint(3));}
+    @Override void drawSheetBackdrop(Canvas canvas){if(backdrop==null||!GlassStyle.get(this).rendering())canvas.drawColor(0xe6000000);else{backdropBounds.set(0,0,getResources().getDisplayMetrics().widthPixels,getResources().getDisplayMetrics().heightPixels);canvas.drawBitmap(backdrop,null,backdropBounds,backdropPaint);}}
     @Override public void glassChanged(boolean samplingChanged){super.glassChanged(samplingChanged);if(menuBox!=null)menuBox.invalidate();if(stage!=null)stage.invalidate();}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);stage.removeAllViews();stage.setBackgroundColor(Color.TRANSPARENT);
@@ -86,6 +88,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
         else if(state!=null&&mode.equals("unpin"))confirmUnpin();
         else if(state!=null&&mode.equals("uninstall"))confirmUninstall();
         else if(state!=null&&mode.equals("auth"))authorizeUninstall();
+        else if("replace".equals(getIntent().getStringExtra("dock-action")))picker(false,true);
+        else if("unpin".equals(getIntent().getStringExtra("dock-action")))confirmUnpin();
         else if(getIntent().getBooleanExtra("add",false))picker(false,false);else menu();
         if(waitingForDelete)dialog.hide();
     }
@@ -591,7 +595,9 @@ public final class HomeAppActionsActivity extends ManagementUi {
         pickerLoading=true;
         final int request=generation;
         final long startedAt=SystemClock.uptimeMillis();
-        box.addView(center("正在加载应用",16));
+        LinearLayout.LayoutParams loadingSize=new LinearLayout.LayoutParams(-2,-2);
+        loadingSize.gravity=Gravity.CENTER_HORIZONTAL;
+        box.addView(OperationFeedback.loading(center(tr("正在加载应用","Loading apps"),16),true),loadingSize);
         show(707.82f,sheet.box.findViewWithTag("sheet-close"),false);
         final HashMap<String,Bitmap> existing=new HashMap<>(pictures);
         worker.execute(()->{
@@ -724,7 +730,8 @@ public final class HomeAppActionsActivity extends ManagementUi {
         else if(mode.equals("picker")&&pickerFromMenu){
             retainedFocus="app-menu-"+(replacing?REPLACE_APP:ADD_APP);
             menu();
-        }else if(mode.equals("unpin")||mode.equals("uninstall")){
+        }else if(mode.equals("unpin")&&getIntent().hasExtra("dock-action"))finish();
+        else if(mode.equals("unpin")||mode.equals("uninstall")){
             if(moreActions)retainedFocus="app-menu-卸载应用";
             menu();
         }

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { usePopupMenu } from './AppFilterMenu';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { PhoneClient, Value } from './api';
-import type { View } from './settingsNavigation';
+import { tabKey, type View } from './settingsNavigation';
 import { EmptyState, Group, Icon, Row, fileSize } from './widgets';
 
 export const FILE_TRANSFER_TITLE='文件传输助手';
@@ -29,14 +30,8 @@ function fileType(entry:Entry){
 }
 
 function FileMenu({name,children,menuDisabled}:{name:string;children:(close:()=>void)=>ReactNode;menuDisabled:boolean}){
-  const [open,setOpen]=useState(false),[above,setAbove]=useState(false),id=useId();
-  const root=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null);
-  useEffect(()=>{
-    if(!open)return;
-    const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node))setOpen(false);};
-    document.addEventListener('pointerdown',outside);
-    return ()=>document.removeEventListener('pointerdown',outside);
-  },[open]);
+  const {open,setOpen,root,trigger,id,menu:panel,close,onBlur}=usePopupMenu();
+  const [above,setAbove]=useState(false);
   useLayoutEffect(()=>{
     if(!open)return;
     const rect=trigger.current?.getBoundingClientRect(),height=panel.current?.offsetHeight||0;
@@ -44,13 +39,7 @@ function FileMenu({name,children,menuDisabled}:{name:string;children:(close:()=>
     setAbove(!!rect&&rect.bottom+height>(footer??window.innerHeight)&&rect.top>height);
     panel.current?.querySelector<HTMLElement>('button,a')?.focus({preventScroll:true});
   },[open]);
-  function close(){
-    setOpen(false);
-    trigger.current?.focus({preventScroll:true});
-  }
-  return <div className="file-menu-anchor" ref={root} onBlur={event=>{
-    if(event.relatedTarget&&!event.currentTarget.contains(event.relatedTarget))setOpen(false);
-  }} onKeyDown={event=>{
+  return <div className="file-menu-anchor" ref={root} onBlur={onBlur} onKeyDown={event=>{
     if(open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}
   }}>
     <button type="button" ref={trigger} className="icon-button file-menu-trigger" aria-label={`更多操作：${name}`}
@@ -183,14 +172,10 @@ export function FileTransfer({client,view,open,run,busy,canWrite,setLocation}:Om
     <div className="file-source-tabs" role="tablist" aria-label="电视文件来源">
       {sources.map(([id,label],index)=><button type="button" role="tab" key={id} id={`${statusId}-${id}`}
         aria-controls={statusId} aria-selected={source===id} tabIndex={source===id?0:-1} disabled={locked}
-        onClick={()=>{if(id!==source)setLocation(id);}} onKeyDown={event=>{
-          const next=event.key==='ArrowRight'?(index+1)%sources.length:event.key==='ArrowLeft'?(index+sources.length-1)%sources.length:
-            event.key==='Home'?0:event.key==='End'?sources.length-1:-1;
-          if(next<0||locked)return;
-          event.preventDefault();
+        onClick={()=>{if(id!==source)setLocation(id);}} onKeyDown={event=>!locked&&tabKey(event,index,sources.length,next=>{
           setLocation(sources[next][0]);
           requestAnimationFrame(()=>document.getElementById(`${statusId}-${sources[next][0]}`)?.focus());
-        }}>{label}</button>)}
+        })}>{label}</button>)}
     </div>
     <div id={statusId} role="tabpanel" aria-labelledby={`${statusId}-${source}`} aria-busy={working||undefined}>
       {received?(files.length?<>

@@ -18,7 +18,7 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
     private final boolean row,primary;
     private GlassStyle glassControl;
     private LiquidGlassMaterial film;
-    private boolean focused,frosted,focusOutline;
+    private boolean focused,focusOutline;
     private float lift;
     private ValueAnimator animator;
     private int alpha=255;
@@ -34,11 +34,9 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
         finally{backdropSampleDepth--;}
     }
     SettingsFocusDrawable outlineOnFocus(){focusOutline=true;invalidateSelf();return this;}
-    SettingsFocusDrawable frosted(){frosted=true;invalidateSelf();return this;}
     SettingsFocusDrawable liquidControl(GlassStyle style){glassControl=style;style.observe(this);return this;}
     @Override public void glassChanged(boolean samplingChanged){invalidateSelf();}
     static Shader focusFill(float top,float bottom){return new LinearGradient(0,top,0,bottom,UiPalette.TEXT,UiPalette.TEXT,Shader.TileMode.CLAMP);}
-    static Shader frostedFill(float top,float bottom){return new LinearGradient(0,top,0,bottom,0xadffffff,0x99ffffff,Shader.TileMode.CLAMP);}
     static int selectedFill(){return UiPalette.SELECTED;}
     static ColorStateList textColors(int normal){
         int ink=(Color.alpha(normal)==Color.alpha(UiPalette.SECONDARY)||Color.alpha(normal)==Color.alpha(UiPalette.INK_SECONDARY))?UiPalette.INK_SECONDARY:Color.alpha(normal)==Color.alpha(UiPalette.FAINT)?UiPalette.INK_FAINT:UiPalette.INK;
@@ -68,12 +66,10 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
         if(row){if(focused&&!SettingsFocusMotion.reduced())area.inset(3*unit-(3*unit+Math.min(area.width()*.01f,3*unit))*lift,3*unit-(3*unit+area.height()*.01f)*lift);else area.inset(3*unit,3*unit);}
         paint.setAlpha(alpha);
         if(focused){
-            paint.setShader(frosted&&!liquid?frostedFill(area.top,area.bottom):null);
-            if(!frosted||liquid){
-                if(!liquid&&!SettingsFocusMotion.reduced())SHADOW.draw(canvas,getBounds(),area,corner,unit,Math.round(68*lift*alpha/255));
-                paint.setColor(Color.WHITE);
-                paint.setAlpha(alpha);
-            }
+            paint.setShader(null);
+            if(!liquid&&!SettingsFocusMotion.reduced())SHADOW.draw(canvas,getBounds(),area,corner,unit,Math.round(68*lift*alpha/255));
+            paint.setColor(Color.WHITE);
+            paint.setAlpha(alpha);
         }
         else if(primary){paint.setShader(null);paint.setColor(UiPalette.SELECTED);paint.setAlpha(Color.alpha(UiPalette.SELECTED)*alpha/255);}
         else{
@@ -89,7 +85,7 @@ final class SettingsFocusDrawable extends Drawable implements GlassStyle.Listene
             film.drawReflection(canvas,area,corner,unit);
             return;
         }
-        if(border!=0&&!focused||focused&&(frosted||focusOutline)){int edge=focused?0xb8ffffff:border;float stroke=.75f*unit;area.inset(stroke/2,stroke/2);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(edge);paint.setAlpha(Color.alpha(edge)*alpha/255);SurfaceCorners.draw(canvas,area,Math.max(0,corner-stroke/2),Math.max(0,corner-stroke/2),paint);paint.setStyle(Paint.Style.FILL);}
+        if(border!=0&&!focused||focused&&focusOutline){int edge=focused?0xb8ffffff:border;float stroke=.75f*unit;area.inset(stroke/2,stroke/2);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);paint.setColor(edge);paint.setAlpha(Color.alpha(edge)*alpha/255);SurfaceCorners.draw(canvas,area,Math.max(0,corner-stroke/2),Math.max(0,corner-stroke/2),paint);paint.setStyle(Paint.Style.FILL);}
     }
     @Override public void jumpToCurrentState(){if(animator!=null)animator.cancel();lift=focused?1:0;invalidateSelf();}
     @android.annotation.TargetApi(21) private static final class Api21 {static android.animation.TimeInterpolator curve(){return new PathInterpolator(.2f,.8f,.2f,1);}}

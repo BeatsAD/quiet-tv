@@ -42,11 +42,16 @@ final class WallpaperBackdropCache {
     }
     private static String imagePrefix(String imageKey){return "1|"+imageKey+"|";}
     WallpaperBackdropCache(Context context){file=new AtomicFile(new File(context.getFilesDir(),"wallpaper-backdrop"));}
-    static String key(WallpaperStore store,String id,int width,int height){return imagePrefix(store.imageKey(id))+width+"x"+height;}
+    static String key(WallpaperStore store,String id,int width,int height){return key(store.imageKey(id),width,height);}
+    static String key(String imageKey,int width,int height){return imagePrefix(imageKey)+width+"x"+height;}
     Picture read(String key,boolean glass){
         try(DataInputStream input=new DataInputStream(file.openRead())){
             if(!key.equals(input.readUTF()))return null;
-            Bitmap image=readBitmap(input,MAX_EDGE),blur=glass?readBitmap(input,320):null;
+            Bitmap image=readBitmap(input,MAX_EDGE),blur=null;
+            // The cover is usable without the optional glass layer, even after a style change.
+            if(glass)try{blur=readBitmap(input,320);}
+            catch(EOFException absent){}
+            catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached glass unreadable");}
             return new Picture(image,blur);
         }catch(FileNotFoundException ignored){return null;}
         catch(IOException|RuntimeException|OutOfMemoryError e){DiagnosticLog.info("wallpaper.backdrop.unavailable","cached cover unreadable");return null;}
@@ -72,7 +77,8 @@ final class WallpaperBackdropCache {
         FileOutputStream stream=null;
         try{
             stream=file.startWrite();DataOutputStream output=new DataOutputStream(stream);output.writeUTF(key);
-            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
+            writeBitmap(output,image,Bitmap.CompressFormat.JPEG,92);
+            if(blur!=null)writeBitmap(output,blur,Bitmap.CompressFormat.JPEG,85);
             output.flush();file.finishWrite(stream);
         }catch(IOException|RuntimeException|OutOfMemoryError e){if(stream!=null)file.failWrite(stream);DiagnosticLog.info("wallpaper.backdrop.save_failed","previous cover retained");}
     }}

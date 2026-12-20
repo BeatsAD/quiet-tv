@@ -21,7 +21,7 @@ public final class ChildQuizActivity extends ManagementUi implements ChildQuizVi
     private long last,pending;
     private int authGeneration;
     private final Handler clock=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-child-quiz-activity",30);
     private android.media.AudioManager audio;
     private final android.media.AudioManager.OnAudioFocusChangeListener audioFocus=change->{};
     private final Runnable tick=new Runnable(){public void run(){if(!active||leaving)return;if(restrictions())return;if(!parent&&interactive()){long now=SystemClock.elapsedRealtime();if(last>0)pending+=Math.max(0,now-last);last=now;if(pending>=1000)flush();}else last=0;clock.postDelayed(this,1000);}};

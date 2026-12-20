@@ -18,7 +18,7 @@ final class SettingsPageCapture {
     private final Context context;
     private final AdbController adb;
     private final SettingsRouteMemory.Attempt attempt;
-    private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService worker=home.quiet.tv.core.QuietExecutors.scheduled("quiet-settings-page-capture-sched");
     private final Handler main=new Handler(Looper.getMainLooper());
     private final String id=Long.toHexString(System.currentTimeMillis());
     private final long started=SystemClock.elapsedRealtime();

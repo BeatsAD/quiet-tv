@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PhoneClient } from './api';
 import { motionPreference } from './motion';
-import { EmptyState, ResourceImage } from './widgets';
+import { EmptyState, Icon, ResourceImage } from './widgets';
 
 const FLIP_INTERVAL_MS=5000;
 
@@ -103,5 +103,7 @@ function WallGrid({ids,client,active,onError,posterRevision,children}:{ids:strin
           onError={()=>onError(image)}/>)}
       </div>;
     })}
-  </div>{allReady&&children}</>;
+  </div>{allReady?children:<div className="saver-wall-loading" role="status" aria-busy={active}>
+    <Icon name="ReloadIcon"/>{posters?'正在加载海报':'正在加载壁纸'}
+  </div>}</>;
 }

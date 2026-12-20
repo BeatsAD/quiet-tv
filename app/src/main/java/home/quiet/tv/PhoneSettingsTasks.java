@@ -22,6 +22,10 @@ final class PhoneSettingsTasks {
         final DiagnosticOperation diagnostic;
         private int diagnosticProgress=-1;
         Job(String key,String title,String fingerprint,PhoneSettingsServer.Active authority,String domain,String kind){this.key=key;this.title=title;this.fingerprint=fingerprint;this.authority=authority;this.domain=domain;this.kind=kind;diagnostic=new DiagnosticOperation("phone.task","task="+DiagnosticLog.anonymous("task",id)+" domain="+DiagnosticOperation.domain(domain)+" kind="+safeKind(kind)+("backup".equals(domain)&&"restore".equals(kind)?" backup="+DiagnosticLog.anonymous("backup",fingerprint):""));}
+        JSONObject submit(Work work)throws IOException{
+            start(this,work);
+            return receipt(this);
+        }
         boolean active(){return !cancelled&&(committed||authority.valid());}
         void check()throws InterruptedIOException{if(!active()||Thread.currentThread().isInterrupted())throw new InterruptedIOException("任务已取消或连接已结束");}
         void stage(String message,int progress){this.message=message;this.progress=progress;int bucket=progress<0?-1:Math.min(4,progress/25);if(bucket!=diagnosticProgress){diagnosticProgress=bucket;diagnostic.stage("PROGRESS_"+(bucket<0?"INDETERMINATE":bucket*25));}}

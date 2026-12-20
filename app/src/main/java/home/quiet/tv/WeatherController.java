@@ -15,17 +15,23 @@ final class WeatherController {
     private final WeatherClient client;
     private final WeatherLocationResolver locations;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=createWorker();
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"quiet-weather");t.setDaemon(true);return t;});
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private final ExecutorService worker=SerialWorker.daemon("quiet-weather",30);
     private final Runnable refresh=()->refresh(false);
     private final Runnable ageTick=new Runnable(){public void run(){if(active){render();main.postDelayed(this,60000);}}};
     private final BroadcastReceiver network=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(connected())refresh(false);}};
     private WeatherData data;
     private Future<?> request,forecastRequest;
     private Runnable forecastChanged;
+    // Home and Settings may briefly overlap. Count on the main thread, read from the phone server.
+    private static volatile int forecastLoads;
+    private boolean reportingForecast,refreshQueued;
+    static boolean forecastLoading(){return forecastLoads>0;}
+    private void updateForecastStatus(){
+        boolean pending=active&&forecastChanged!=null&&(loading||refreshQueued||forecastRequest!=null);
+        if(reportingForecast==pending)return;
+        reportingForecast=pending;
+        forecastLoads+=pending?1:-1;
+    }
     private int forecastGeneration;
     private long nextForecastAttempt;
     private DiagnosticOperation diagnostic;
@@ -63,16 +69,33 @@ final class WeatherController {
         if(needed()){render();refresh(false);}else{main.removeCallbacks(refresh);cancel();render();}
     }
     String errorMessage(){return error;}
+    void syncSelection(){
+        if(!active)return;
+        if(!store.key(chinese).equals(key)){
+            settingsChanged();
+            return;
+        }
+        WeatherData cached=store.cached(chinese);
+        if(cached!=null&&(data==null||data.fetchedAt!=cached.fetchedAt)){
+            cancel();data=cached;error="";nextForecastAttempt=0;refresh(false);
+        }
+    }
     void settingsChanged(){cancel();nextForecastAttempt=0;key=store.key(chinese);data=store.cached(chinese);if(!rateLimited)nextAttempt=0;error="";render();refresh(true);}
     void refresh(boolean force){
         main.removeCallbacks(refresh);
+        refreshQueued=false;
         if(!active||!needed()||loading){skip(loading?"already_loading":"inactive_or_not_needed");render();return;}
         long elapsed=SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
         if(elapsed<nextAttempt&&(!force||rateLimited)){skip(rateLimited?"rate_limited":"backoff");schedule(nextAttempt-elapsed);render();return;}
         if(!force&&data!=null&&data.usable(now)&&now-data.fetchedAt>=0&&now-data.fetchedAt<WeatherData.REFRESH_MS){if(DiagnosticProbe.allow("weather.cache",60000))DiagnosticLog.info("weather.cache","fresh=true ageMs="+(now-data.fetchedAt));schedule(WeatherData.REFRESH_MS-(now-data.fetchedAt));render();return;}
         if(!connected()){DiagnosticLog.info("weather.refresh.skipped","reason=offline");error=tr("天气暂不可用","Weather unavailable");render();return;}
         // A remote cannot create a burst by repeatedly pressing Refresh.
-        if(lastAttempt>0&&elapsed-lastAttempt<10000){schedule(10000-(elapsed-lastAttempt));return;}
+        if(lastAttempt>0&&elapsed-lastAttempt<10000){
+            schedule(10000-(elapsed-lastAttempt));
+            refreshQueued=true;
+            render();
+            return;
+        }
         String provider=store.provider();diagnostic=new DiagnosticOperation("weather.refresh","automatic="+store.automatic()+" provider="+(java.util.Arrays.asList("auto","qweather","uapi","openweather","openmeteo").contains(provider)?provider:"other"));lastAttempt=elapsed;cancelForecast();loading=true;error="";render();final int version=++generation;final String selected=key;
         if(store.automatic())locations.resolve(location->{
             if(!active||version!=generation)return;
@@ -111,7 +134,7 @@ final class WeatherController {
     private void skip(String reason){if(DiagnosticProbe.allow("weather.skipped",60000))DiagnosticLog.info("weather.refresh.skipped","reason="+reason);}
     private boolean accept(int version,String selected){return active&&version==generation&&selected.equals(store.key(chinese));}
     private void schedule(long delay){main.removeCallbacks(refresh);if(active&&needed())main.postDelayed(refresh,Math.max(1000,delay));}
-    private void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_settings_changed");++generation;cancelForecast();locations.cancel();if(request!=null)request.cancel(true);client.cancel();loading=false;}
+    private void cancel(){if(diagnostic!=null)diagnostic.finish("CANCELLED","inactive_or_settings_changed");++generation;cancelForecast();locations.cancel();if(request!=null)request.cancel(true);client.cancel();loading=false;refreshQueued=false;updateForecastStatus();}
     private void cancelForecast(){
         if(forecastRequest==null)return;
         ++forecastGeneration;
@@ -124,7 +147,7 @@ final class WeatherController {
                 SystemClock.elapsedRealtime()<nextForecastAttempt)return;
         long now=System.currentTimeMillis();
         WeatherForecast saved=store.forecast(current,now);
-        if(saved!=null&&now-saved.fetchedAt<WeatherData.REFRESH_MS)return;
+        if(saved!=null&&!saved.legacy&&now-saved.fetchedAt<WeatherData.REFRESH_MS)return;
         if(!connected())return;
         final int version=generation,attempt=++forecastGeneration;
         final String selected=key,provider=store.provider();
@@ -136,12 +159,11 @@ final class WeatherController {
             main.post(()->{
                 if(attempt!=forecastGeneration)return;
                 forecastRequest=null;
+                updateForecastStatus();
                 if(!accept(version,selected)||forecastChanged==null||current!=data)return;
                 if(pair==null){
                     nextForecastAttempt=SystemClock.elapsedRealtime()+5*60*1000L;
-                    return;
-                }
-                store.saveForecast(current,pair);
+                }else store.saveForecast(current,pair);
                 forecastChanged.run();
             });
         });
@@ -154,6 +176,7 @@ final class WeatherController {
         String message=visible!=null?(!error.isEmpty()||visible.stale(System.currentTimeMillis())?tr("未更新","Not updated"):""):error;
         if(visible==null&&message.isEmpty()&&!loading)message=tr("天气暂不可用","Weather unavailable");
         updateForecast(visible);
+        updateForecastStatus();
         listener.changed(visible,message,loading);
     }
 }

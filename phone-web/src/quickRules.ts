@@ -13,7 +13,12 @@ export const isQuickRange=(id:string)=>QUICK_RANGES.includes(id);
 export const quickButtonCount=(ids:string[])=>ids.filter(id=>!isQuickRange(id)&&id!==QUICK_SETTINGS).length;
 export function quickButtons(ids:string[]){const buttons=ids.filter(id=>!isQuickRange(id));if(!buttons.includes(QUICK_SETTINGS))buttons.unshift(QUICK_SETTINGS);return buttons;}
 export const quickOverflow=(ids:string[])=>quickButtons(ids).filter(id=>id!==QUICK_SETTINGS).slice(QUICK_BUTTON_LIMIT);
-export const canAddQuick=(ids:string[],id:string,replace='')=>id!==QUICK_SETTINGS&&replace!==QUICK_SETTINGS&&!shortcutAlreadyAdded(ids,id,replace)&&(isQuickRange(id)?quickRanges(ids).length-(isQuickRange(replace)&&ids.includes(replace)?1:0)<QUICK_RANGE_LIMIT:quickButtonCount(ids)-(replace&&!isQuickRange(replace)?1:0)<QUICK_BUTTON_LIMIT);
+export const canAddQuick=(ids:string[],id:string,replace='')=>{
+  if(replace&&(!ids.includes(replace)||replace===QUICK_SETTINGS))return false;
+  if(id===QUICK_SETTINGS||shortcutAlreadyAdded(ids,id,replace))return false;
+  return isQuickRange(id)?quickRanges(ids).length-(isQuickRange(replace)?1:0)<QUICK_RANGE_LIMIT
+    :quickButtonCount(ids)-(replace&&!isQuickRange(replace)?1:0)<QUICK_BUTTON_LIMIT;
+};
 
 export const quickRanges=(ids:string[])=>ids.filter(isQuickRange);
 export const quickChangeAllowed=(before:string[],next:string[])=>quickButtonCount(next)<=QUICK_BUTTON_LIMIT

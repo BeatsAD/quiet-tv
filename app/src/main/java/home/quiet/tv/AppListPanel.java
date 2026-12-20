@@ -1,8 +1,9 @@
 package home.quiet.tv;
 
+import home.quiet.tv.ManagementUi.Sheet;
+
 import android.content.*;
 import android.os.*;
-import android.provider.Settings;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.content.res.ColorStateList;
@@ -119,11 +120,15 @@ final class AppListPanel extends ManagementPanel {
         super.onCreate(state);repository=new AppRepository(this);operations=new AppOperations(this);
         adb=session.adb;
         shape=new DesktopSettingsStore(activity).iconShape();renameSheet=new AppRenameSheet(activity);
-        LinearLayout body=managementContent(),filters=managementInfo;pageRoot.setClipChildren(false);pageRoot.setClipToPadding(false);body.setClipChildren(false);body.setClipToPadding(false);
-        filters.getLayoutParams().height=px(34.56f);((LinearLayout.LayoutParams)body.getLayoutParams()).topMargin=px(12);
+        LinearLayout body=managementContent(),filters=managementInfo;
         SettingsTabBar filterTabs=activity.addSettingsFilters(filters);
-        int filterLabelInset=px(AppManagementActivity.FILTER_TAB_LABEL_INSET);
-        for(int i=0;i<FILTERS.length;i++){final int chosen=i;SettingsTabBar.Tab option=activity.settingsTab(filterTabs,FILTERS[i],()->{filterButtons.get(chosen).requestFocusFromTouch();if(filter!=chosen){filter=chosen;applyFilter();}});option.setId(androidx.core.view.ViewCompat.generateViewId());option.setTag("app-filter-"+i);option.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);option.setPadding(filterLabelInset,0,filterLabelInset,px(3));option.underlineSelection();option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
+        for(int i=0;i<FILTERS.length;i++){
+            final int chosen=i;
+            SettingsTabBar.Tab option=filterTab(filterTabs,FILTERS[i],"app-filter-"+i,()->{
+                filterButtons.get(chosen).requestFocusFromTouch();
+                if(filter!=chosen){filter=chosen;applyFilter();}
+            });
+            option.setOnFocusChangeListener((v,focused)->{if(focused&&filter!=chosen){filter=chosen;applyFilter();}});
             option.setOnKeyListener((v,key,event)->{
                 if(key!=KeyEvent.KEYCODE_DPAD_LEFT&&key!=KeyEvent.KEYCODE_DPAD_RIGHT&&key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN)return false;
                 if(event.getAction()==KeyEvent.ACTION_UP)return true;
@@ -135,7 +140,9 @@ final class AppListPanel extends ManagementPanel {
                 }
                 return true;
             });
-            option.setNextFocusUpId(managementTab().getId());filterButtons.add(option);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,px(33));if(i>0)p.leftMargin=px(12);filterTabs.addView(option,p);}
+            option.setNextFocusUpId(managementTab().getId());
+            filterButtons.add(option);
+        }
         for(int i=0;i<filterButtons.size();i++){Button b=filterButtons.get(i);if(i>0)b.setNextFocusLeftId(filterButtons.get(i-1).getId());if(i+1<filterButtons.size())b.setNextFocusRightId(filterButtons.get(i+1).getId());}
         filters.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         batchButton=toolbarButton(filters,activity.tr("批量换图标","Replace icons"),"apps-batch",this::openBatch);
@@ -156,7 +163,7 @@ final class AppListPanel extends ManagementPanel {
         grid.addView(list,new FrameLayout.LayoutParams(-1,-1));
         empty=center("",14);
         empty.setTextColor(UiPalette.SECONDARY);
-        grid.addView(empty,new FrameLayout.LayoutParams(-1,-1));
+        grid.addView(empty,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         Bundle previous=state==null?cache.navigation():state;
         if(previous!=null){
             restoreScroll=previous.getParcelable("app-scroll");
@@ -177,13 +184,8 @@ final class AppListPanel extends ManagementPanel {
         IntentFilter packages=new IntentFilter(Intent.ACTION_PACKAGE_ADDED);packages.addAction(Intent.ACTION_PACKAGE_REMOVED);packages.addAction(Intent.ACTION_PACKAGE_CHANGED);packages.addDataScheme("package");registerReceiver(packagesChanged,packages);
     }
     private Button toolbarButton(LinearLayout toolbar,String title,String tag,Runnable action){
-        Button button=button(title,action);
-        button.setTag(tag);
+        Button button=headerAction(title,tag,12,action);
         button.setId(androidx.core.view.ViewCompat.generateViewId());
-        button.setSingleLine(true);
-        button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12*unit);
-        button.setPadding(px(12),0,px(12),0);
-        button.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.CONTROL,false,UiPalette.EDGE));
         button.setNextFocusUpId(managementTab().getId());
         button.setOnKeyListener((v,key,event)->{
             if(event.getAction()!=KeyEvent.ACTION_DOWN)return false;
@@ -191,14 +193,10 @@ final class AppListPanel extends ManagementPanel {
             if(key==KeyEvent.KEYCODE_DPAD_LEFT&&button==batchButton){filterButtons.get(filter).requestFocusFromTouch();return true;}
             return key==KeyEvent.KEYCODE_DPAD_RIGHT&&button==refreshButton;
         });
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-2,px(33));
-        size.leftMargin=px(9);
-        toolbar.addView(button,size);
+        activity.marginAdd(toolbar,button,-2,33,9);
         return button;
     }
     private void ui(Runnable action){runOnUiThread(()->{if(!isDestroyed() && !isFinishing())action.run();});}
-    @Override void managementConnected(){managementConnectionChanged();}
-    @Override void managementMoreOptions(LinearLayout menu){managementMoreOption(menu,"应用自启",this::startupSettings);super.managementMoreOptions(menu);}
     @Override protected void onResume(){
         super.onResume();active=true;cache.addListener(cacheChanged);getSharedPreferences("dock",0).registerOnSharedPreferenceChangeListener(namesListener);
         if(cache.available()&&cacheVersion!=cache.version()){readCache();namesSignature="";namesChanged(true);}
@@ -210,40 +208,34 @@ final class AppListPanel extends ManagementPanel {
     @Override View managementEntryFocus(){return filterButtons.get(filter);}
     @Override void resetTabEntry(){focusFirstAppOnEntry=true;}
     @Override protected void onStop(){
-        active=false;
-        cancelConfirm();
-        closeAppDialogs();
-        artworkWorker.getQueue().clear();
-        cache.removeListener(cacheChanged);
-        getSharedPreferences("dock",0).unregisterOnSharedPreferenceChangeListener(namesListener);
-        PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);
-        session.removeListener(connectionChanged);
+        deactivate();
         refreshAfterConnection=false;
         refreshGeneration++;
         if(reading)busy=false;
         reading=false;
         updateRefresh();
-        artworkCache.evictAll();
         super.onStop();
     }
-    private void closeAppDialogs(){
+    private void deactivate(){
+        active=false;
+        cancelConfirm();
         renameSheet.close();
         ChildModeAuth.dismiss(activity);
         if(detailSheet!=null)detailSheet.dialog.dismiss();
         if(appSheet!=null)appSheet.dialog.dismiss();
         if(picker!=null)picker.close();
         if(batch!=null){batch.destroy();batch=null;}
-    }
-    @Override protected void onDestroy(){
-        active=false;
-        closeAppDialogs();
-        artworkWorker.shutdownNow();
+        artworkWorker.getQueue().clear();
         artworkCache.evictAll();
         cache.removeListener(cacheChanged);
+        getSharedPreferences("dock",0).unregisterOnSharedPreferenceChangeListener(namesListener);
         PhoneSettingsSession.get(activity).forgetConfiguration(phoneChanged);
         session.removeListener(connectionChanged);
+    }
+    @Override protected void onDestroy(){
+        deactivate();
+        artworkWorker.shutdownNow();
         unregisterReceiver(packagesChanged);
-        getSharedPreferences("dock",0).unregisterOnSharedPreferenceChangeListener(namesListener);
         super.onDestroy();
     }
     @Override protected void onSaveInstanceState(Bundle state){
@@ -253,7 +245,10 @@ final class AppListPanel extends ManagementPanel {
         super.onSaveInstanceState(state);
     }
     private void readCache(){synchronized(cache){all.clear();all.addAll(cache.snapshot());cacheVersion=cache.version();}}
-    private void updateRefresh(){refreshButton.setText(reading?"刷新中…":"刷新");}
+    private void updateRefresh(){
+        OperationFeedback.loading(refreshButton,reading);
+        refreshButton.setText(reading?activity.tr("刷新中","Refreshing"):activity.tr("刷新","Refresh"));
+    }
     private void refresh(){
         if(!active){dirty=true;return;}if(reading)return;if(busy){refreshAfterConnection=true;return;}
         rememberActionFocus();reading=true;busy=!cache.available();final int run=++refreshGeneration;updateRefresh();if(busy)updateEmpty();
@@ -271,10 +266,10 @@ final class AppListPanel extends ManagementPanel {
         filtered.clear();
         boolean showCounts=cache.available();
         int[] counts=new int[FILTERS.length];
-        HomeVisibilityStore visibility=new HomeVisibilityStore(this);ChildModeStore children=new ChildModeStore(this);
+        Set<String> hidden=new HomeVisibilityStore(this).hiddenPackages();ChildModeStore children=new ChildModeStore(this);
         for(AppRepository.App app:all){
             for(int i=0;i<FILTERS.length;i++){
-                if(!matchesFilter(i,app,visibility,children))continue;
+                if(!matchesFilter(i,app,hidden,children))continue;
                 counts[i]++;
                 if(i==filter)filtered.add(app);
             }
@@ -302,21 +297,24 @@ final class AppListPanel extends ManagementPanel {
     }
     private void updateEmpty(){
         empty.setVisibility(filtered.isEmpty()?View.VISIBLE:View.GONE);
-        empty.setText(reading||!cache.available()&&!active?activity.tr("正在读取应用…","Loading apps…"):activity.tr("没有符合条件的应用","No matching apps"));
+        boolean loading=reading||!cache.available()&&!active;
+        OperationFeedback.loading(empty,loading);
+        empty.setText(loading?activity.tr("正在读取应用…","Loading apps…"):activity.tr("没有符合条件的应用","No matching apps"));
     }
-    private boolean matchesFilter(int index,AppRepository.App app,HomeVisibilityStore visibility,ChildModeStore children){
+    private boolean matchesFilter(int index,AppRepository.App app,Set<String> hidden,ChildModeStore children){
         if(index==USER_FILTER)return !app.system&&app.installed;
         if(index==SYSTEM_FILTER)return app.system;
-        if(index==HIDDEN_FILTER)return app.installed&&visibility.hidden(app.pkg)&&!children.hidden(app.pkg);
+        if(index==HIDDEN_FILTER)return app.installed&&hidden.contains(app.pkg)&&!children.hidden(app.pkg);
         if(index==DISABLED_FILTER)return app.installed&&!app.enabled;
         if(index==RECOVERABLE_FILTER)return app.recoverable&&!app.installed;
         return false;
     }
     private int filterForPackage(String pkg){
-        HomeVisibilityStore visibility=new HomeVisibilityStore(this);ChildModeStore children=new ChildModeStore(this);
-        for(AppRepository.App app:all){
-            if(!app.pkg.equals(pkg))continue;
-            for(int i=0;i<FILTERS.length;i++)if(matchesFilter(i,app,visibility,children))return i;
+        // Hidden and disabled entries also match an earlier installed-app category.
+        for(AppRepository.App app:all)if(app.pkg.equals(pkg)){
+            if(app.system)return SYSTEM_FILTER;
+            if(app.installed)return USER_FILTER;
+            if(app.recoverable)return RECOVERABLE_FILTER;
         }
         return -1;
     }
@@ -338,20 +336,7 @@ final class AppListPanel extends ManagementPanel {
         requestedPackage="";
         selected=pkg;
         list.scrollToPosition(index);
-        AppRepository.App app=filtered.get(index);
-        if(requestedPicker&&canChangeIcon(app)){openPicker(app);}
-        else openAppSheet(app);
-    }
-    private boolean canChangeIcon(AppRepository.App app){
-        return app.installed&&app.enabled&&AppCoverPolicy.allowed(this,app.pkg);
-    }
-    private void openPicker(AppRepository.App app){
-        if(busy||!active||picker!=null||appSheet!=null)return;
-        picker=new IconLibraryPanel(activity,app.pkg,app.label,()->refreshArtwork(app.pkg,false),()->{
-            picker=null;
-            focusList(true);
-        });
-        picker.show();
+        activate(filtered.get(index),!requestedPicker);
     }
     private void openBatch(){
         if(busy||!active)return;
@@ -362,18 +347,21 @@ final class AppListPanel extends ManagementPanel {
     private void activate(AppRepository.App app,boolean manage){
         if(busy||!active)return;
         selected=app.pkg;
-        if(!manage&&canChangeIcon(app))openPicker(app);
-        else openAppSheet(app);
-    }
-    private void openAppSheet(AppRepository.App app){
-        if(busy||!active||appSheet!=null||picker!=null)return;
-        selected=app.pkg;
-        Sheet sheet=new Sheet(activity.tr("管理此应用","Manage this app"));
+        if(appSheet!=null||picker!=null)return;
+        if(!manage&&app.installed&&app.enabled&&AppCoverPolicy.allowed(this,app.pkg)){
+            picker=new IconLibraryPanel(activity,app.pkg,app.label,()->refreshArtwork(app.pkg,false),()->{
+                picker=null;
+                focusList(true);
+            });
+            picker.show();
+            return;
+        }
+        Sheet sheet=activity.new Sheet(activity.tr("管理此应用","Manage this app"));
         appSheet=sheet;
-        appSheetClose=sheet.delegate.settingsLayout(activity.tr("关闭","Close"),sheet.dialog::dismiss);
+        appSheetClose=sheet.settingsLayout(activity.tr("关闭","Close"),sheet.dialog::dismiss);
         appSheetClose.setId(androidx.core.view.ViewCompat.generateViewId());
-        sheet.delegate.settingsActions(false);
-        sheet.delegate.box.setTag("manage-app-sheet");
+        sheet.settingsActions(false);
+        sheet.box.setTag("manage-app-sheet");
         details=sheet.body;
         sheet.dialog.setOnDismissListener(dialog->{
             if(appSheet!=sheet)return;
@@ -386,7 +374,7 @@ final class AppListPanel extends ManagementPanel {
         renderDetails();
         sheet.show(firstAction==null?appSheetClose:firstAction);
     }
-    private AppRepository.App current(){for(AppRepository.App app:filtered)if(app.pkg.equals(selected))return app;return null;}
+    private AppRepository.App current(){int index=position(selected);return index<0?null:filtered.get(index);}
     private void focusList(){focusList(false);}
     private void focusList(boolean restoring){focusList(restoring,false);}
     private void focusList(boolean restoring,boolean directionKey){
@@ -395,19 +383,15 @@ final class AppListPanel extends ManagementPanel {
             if(!active||appSheet!=null||picker!=null||!restoring&&managementTabFocused())return;
             if(directionKey&&focusFirstAppOnEntry&&!filtered.isEmpty())selected=filtered.get(0).pkg;
             String requested=selected;
-            for(int i=0;i<filtered.size();i++){
-                if(!filtered.get(i).pkg.equals(requested))continue;
-                int position=i;
-                if(list.findViewHolderForAdapterPosition(position)==null)list.scrollToPosition(position);
-                list.post(()->{
-                    if(!active||appSheet!=null||picker!=null||!restoring&&managementTabFocused()||!requested.equals(selected))return;
-                    RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
-                    if(holder==null||!("managed-app-"+requested).equals(holder.itemView.getTag()))return;
-                    focusListTarget(holder.itemView,directionKey);
-                });
-                return;
-            }
-            focusListTarget(filterButtons.get(filter),directionKey);
+            int position=position(requested);
+            if(position<0){focusListTarget(filterButtons.get(filter),directionKey);return;}
+            if(list.findViewHolderForAdapterPosition(position)==null)list.scrollToPosition(position);
+            list.post(()->{
+                if(!active||appSheet!=null||picker!=null||!restoring&&managementTabFocused()||!requested.equals(selected))return;
+                RecyclerView.ViewHolder holder=list.findViewHolderForAdapterPosition(position);
+                if(holder==null||!("managed-app-"+requested).equals(holder.itemView.getTag()))return;
+                focusListTarget(holder.itemView,directionKey);
+            });
         });
     }
     private void focusListTarget(View target,boolean directionKey){
@@ -433,10 +417,10 @@ final class AppListPanel extends ManagementPanel {
         int actionCount=actions.getChildCount();
         if(!busy){
             compactAppSheet=actionCount<=1;
-            appSheet.delegate.heading.setText(actionCount==0?activity.tr("应用详情","App details"):
+            appSheet.heading.setText(actionCount==0?activity.tr("应用详情","App details"):
                 activity.tr("管理此应用","Manage this app"));
         }
-        appSheet.delegate.contentSize(compactAppSheet?520:672,420);
+        appSheet.contentSize(compactAppSheet?520:672,420);
 
         LinearLayout card=column();
         card.setBackgroundDrawable(surface(0x19ffffff,0x19ffffff,0,SurfaceCorners.PANEL));
@@ -589,14 +573,14 @@ final class AppListPanel extends ManagementPanel {
         if(busy)return;
         String problem=hideProblem(app);
         if(!problem.isEmpty()){error(problem);return;}
-        Sheet sheet=settingsSheet("隐藏应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,AppActionConfirmationUi.HIDE,false);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
+        Sheet sheet=settingsSheet("隐藏应用？",true);AppActionConfirmationUi.content(activity,sheet,app.pkg,app.label,AppActionConfirmationUi.HIDE,false);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         Button confirm=sheet.action("确认隐藏",()->{
             if(!active||busy)return;busy=true;sheetBusy(sheet,true);
             worker.execute(()->{
                 String failure=null;try{String currentProblem=hideProblem(app);if(!active||!currentProblem.isEmpty())throw new java.io.IOException("应用状态已变化，请刷新后重试");if(!new HomeVisibilityStore(this).hide(app.pkg))throw new java.io.IOException("保存失败，请重试");}catch(Exception error){failure=error.getMessage()==null?"隐藏未完成，请重试":error.getMessage();}
                 String error=failure;ui(()->{busy=false;if(!active)return;sheetBusy(sheet,false);if(error==null){sheet.dialog.dismiss();applyFilter();focusList(true);success("已隐藏，可在隐藏应用中恢复");}else inlineFailure(sheet,new java.io.IOException(error));});
             });
-        });AppActionConfirmationUi.actions(activity,sheet.delegate,cancel,confirm,false);sheet.show(cancel);
+        });AppActionConfirmationUi.actions(activity,sheet,cancel,confirm,false);sheet.show(cancel);
     }
     private void restoreHiddenApp(AppRepository.App app){
         if(busy)return;busy=true;renderDetails();
@@ -613,43 +597,44 @@ final class AppListPanel extends ManagementPanel {
     }
     private Sheet settingsSheet(String title,boolean confirmation){
         View origin=appSheet==null?getCurrentFocus():appSheet.dialog.getCurrentFocus();restoreAction=origin!=null&&origin.getTag() instanceof String?(String)origin.getTag():"";restorePackage=selected;
-        Sheet sheet=new Sheet(title,appSheet==null?null:appSheet.delegate);detailSheet=sheet;if(confirmation)sheet.delegate.confirmationLayout(sheet.dialog::dismiss);else sheet.delegate.settingsLayout("关闭",sheet.dialog::dismiss);sheet.dialog.setOnDismissListener(d->{if(detailSheet==sheet)detailSheet=null;if(appSheet!=null){if(!restorePackage.equals(selected)&&!restorePackage.isEmpty())appSheet.dialog.dismiss();else renderDetails();}restoreActionFocus();});return sheet;
+        Sheet sheet=activity.new Sheet(title,appSheet);detailSheet=sheet;if(confirmation)sheet.confirmationLayout(sheet.dialog::dismiss);else sheet.settingsLayout("关闭",sheet.dialog::dismiss);sheet.dialog.setOnDismissListener(d->{if(detailSheet==sheet)detailSheet=null;if(appSheet!=null){if(!restorePackage.equals(selected)&&!restorePackage.isEmpty())appSheet.dialog.dismiss();else renderDetails();}restoreActionFocus();});return sheet;
     }
     private void rememberActionFocus(){if(details==null)return;View focused=details.findFocus();if(focused!=null&&focused.getTag() instanceof String){restoreAction=(String)focused.getTag();restorePackage=selected;}}
     private void restoreActionFocus(){
         if(details==null||busy||detailSheet!=null||restoreAction.isEmpty()||!active)return;
-        details.post(()->{if(details==null||busy||detailSheet!=null||!active)return;View target=selected.equals(restorePackage)?details.findViewWithTag(restoreAction):null;restoreAction="";
+        LinearLayout owner=details;
+        owner.post(()->{if(details!=owner||busy||detailSheet!=null||!active)return;View target=selected.equals(restorePackage)?details.findViewWithTag(restoreAction):null;restoreAction="";
             if(target!=null&&!target.isEnabled()&&target.getParent() instanceof ViewGroup){ViewGroup group=(ViewGroup)target.getParent();int index=group.indexOfChild(target);target=null;for(int offset=1;offset<group.getChildCount()&&target==null;offset++){int before=index-offset,after=index+offset;if(before>=0&&group.getChildAt(before).isEnabled()&&group.getChildAt(before).isFocusable())target=group.getChildAt(before);else if(after<group.getChildCount()&&group.getChildAt(after).isEnabled()&&group.getChildAt(after).isFocusable())target=group.getChildAt(after);}}
             if(target==null||!target.isEnabled())target=firstAction==null?appSheetClose:firstAction;
             if(target!=null)target.requestFocusFromTouch();});
     }
     private Button primary(Sheet sheet,String text,Runnable action){Button b=sheet.action(text,action);b.setBackgroundDrawable(new SettingsFocusDrawable(unit,999,UiPalette.SELECTED,false,0x4dffffff));return b;}
-    private void sheetBusy(Sheet sheet,boolean value){sheet.dialog.setCancelable(!value);sheet.delegate.box.setEnabled(!value);View close=sheet.delegate.box.findViewWithTag("sheet-close");if(close!=null)close.setEnabled(!value);for(int i=0;i<sheet.delegate.actions.getChildCount();i++)sheet.delegate.actions.getChildAt(i).setEnabled(!value);}
+    private void sheetBusy(Sheet sheet,boolean value){sheet.dialog.setCancelable(!value);sheet.box.setEnabled(!value);View close=sheet.box.findViewWithTag("sheet-close");if(close!=null)close.setEnabled(!value);for(int i=0;i<sheet.actions.getChildCount();i++)sheet.actions.getChildAt(i).setEnabled(!value);}
     private void confirmOperation(AppRepository.App app,AppOperations.Action action){
-        Sheet sheet=settingsSheet(action.label+"应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,operations.explanation(app,action),action==AppOperations.Action.UNINSTALL);
+        Sheet sheet=settingsSheet(action.label+"应用？",true);AppActionConfirmationUi.content(activity,sheet,app.pkg,app.label,operations.explanation(app,action),action==AppOperations.Action.UNINSTALL);
         Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         Button confirm=sheet.action("确认"+action.label,()->{
             if(busy)return;
             if(action==AppOperations.Action.UNINSTALL)ChildModeAuth.uninstall(activity,app.pkg,stamp->performOperation(sheet,app,action,stamp),()->cancel.requestFocusFromTouch());
             else performOperation(sheet,app,action,"");
-        });AppActionConfirmationUi.actions(activity,sheet.delegate,cancel,confirm,action==AppOperations.Action.UNINSTALL);sheet.show(cancel);
+        });AppActionConfirmationUi.actions(activity,sheet,cancel,confirm,action==AppOperations.Action.UNINSTALL);sheet.show(cancel);
     }
     private void performOperation(Sheet sheet,AppRepository.App app,AppOperations.Action action,String stamp){
         if(!active||busy)return;busy=true;sheetBusy(sheet,true);sheet.body.removeAllViews();sheet.text("正在核对并执行，请稍候…");
         worker.execute(()->{
             String result;
             try{result=new AppOperations(this).perform(adb,app,action,()->{if(action==AppOperations.Action.UNINSTALL)new ChildModeStore(this).requireUninstallAuthorization(app.pkg,stamp);return active;});}catch(Exception e){result=e.getMessage()==null?"操作未完成":e.getMessage();}
-            String outcome=result;ui(()->{busy=false;dirty=true;cache.invalidate();if(active){sheetBusy(sheet,false);sheet.body.removeAllViews();sheet.text(outcome);sheet.delegate.actions.removeAllViews();Button close=sheet.action("关闭",sheet.dialog::dismiss);close.requestFocus();refresh();}});
+            String outcome=result;ui(()->{busy=false;dirty=true;cache.invalidate();if(active){sheetBusy(sheet,false);sheet.body.removeAllViews();sheet.text(outcome);sheet.actions.removeAllViews();Button close=sheet.action("关闭",sheet.dialog::dismiss);close.requestFocus();refresh();}});
         });
     }
     private void confirmSystemUninstall(AppRepository.App app){
-        Sheet sheet=settingsSheet("卸载应用？",true);AppActionConfirmationUi.content(activity,sheet.delegate,app.pkg,app.label,operations.explanation(app,AppOperations.Action.UNINSTALL),true);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
+        Sheet sheet=settingsSheet("卸载应用？",true);AppActionConfirmationUi.content(activity,sheet,app.pkg,app.label,operations.explanation(app,AppOperations.Action.UNINSTALL),true);Button cancel=sheet.action("取消",sheet.dialog::dismiss);
         Button confirm=sheet.action("确认卸载",()->ChildModeAuth.uninstall(activity,app.pkg,stamp->{
             if(!active)return;
             try{AppRepository.App current=repository.find(app.pkg);if(current==null||!current.installed||current.system||current.versionCode!=app.versionCode||!operations.protection(current).isEmpty())throw new java.io.IOException("应用状态已变化，请刷新后重新确认");new ChildModeStore(this).requireUninstallAuthorization(app.pkg,stamp);
                 Intent intent=new Intent(Intent.ACTION_DELETE,android.net.Uri.parse("package:"+app.pkg)).putExtra(Intent.EXTRA_RETURN_RESULT,true);pendingUninstall=app.pkg;if(ExternalActivityLauncher.dispatch("entry=app.uninstall "+DiagnosticLog.intent(intent),()->activity.startActivityForResult(intent,UNINSTALL_RESULT))){dirty=true;cache.invalidate();sheet.dialog.dismiss();}else{pendingUninstall="";message("系统卸载入口不可用。");}
             }catch(Exception error){inlineFailure(sheet,error);}
-        },()->cancel.requestFocusFromTouch()));AppActionConfirmationUi.actions(activity,sheet.delegate,cancel,confirm,true);sheet.show(cancel);
+        },()->cancel.requestFocusFromTouch()));AppActionConfirmationUi.actions(activity,sheet,cancel,confirm,true);sheet.show(cancel);
     }
     @Override void activityResult(int request,int result,Intent data){
         if(request!=UNINSTALL_RESULT||pendingUninstall.isEmpty())return;String pkg=pendingUninstall;pendingUninstall="";
@@ -678,7 +663,7 @@ final class AppListPanel extends ManagementPanel {
     private void startupSettings(){
         BootAppStore store=new BootAppStore(this);Sheet sheet=settingsSheet("应用自启",false);
         sheet.text(store.target().isEmpty()?"未设置自启应用。可在应用详情选择“设为开机自启”。":"当前自启应用："+store.label()+"  "+(store.wakeEnabled()?"开机或待机唤醒后打开":"仅在完整开机后打开")+"。可在通用设置的“开机直达”调整。");
-        Button close=(Button)sheet.delegate.box.findViewWithTag("sheet-close");
+        Button close=(Button)sheet.box.findViewWithTag("sheet-close");
         if(!store.target().isEmpty())primary(sheet,"关闭自启",()->{try{store.select("","");renderDetails();sheet.dialog.dismiss();success("开机自启设置已保存");}catch(java.io.IOException failure){inlineFailure(sheet,failure);}});
         sheet.show(close);
     }

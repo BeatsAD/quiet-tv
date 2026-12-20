@@ -200,10 +200,6 @@ final class DiagnosticLog {
             .put("observerLimits","Only registered and permitted observers during process lifetime; absent channels are not evidence of absence")
             .put("incidentError",incidentError.isEmpty()?JSONObject.NULL:incidentError);
     }
-    static File structured(Context supplied,String snapshot)throws Exception{
-        DiagnosticLog log=instance;if(log==null)throw new IOException("Diagnostic log unavailable");
-        return log.worker.submit(()->{log.flushBuffered(DiagnosticEventBuffer.CAPACITY);return log.writeStructured(supplied.getApplicationContext(),snapshot,log.crashes.read());}).get(10,TimeUnit.SECONDS);
-    }
     private File writeStructured(Context context,String snapshot,JSONObject crash)throws Exception{
             if(this.journal==null)throw new IOException("Diagnostic log unavailable");
             DiagnosticJournal.Tail tail=this.journal.tail(1024*1024,1000);JSONArray events=new JSONArray();int unparsed=0;
@@ -227,10 +223,6 @@ final class DiagnosticLog {
             File json=log.writeStructured(context,evidence,crash);
             return DiagnosticBundle.create(text,json,new File(context.getCacheDir(),"diagnostic-export-"+UUID.randomUUID()+".zip"));
         }).get(15,TimeUnit.SECONDS);
-    }
-    static File export(Context supplied,String snapshot)throws Exception{
-        DiagnosticLog log=instance;if(log==null)throw new IOException("Diagnostic log unavailable");
-        return log.worker.submit(()->{log.flushBuffered(DiagnosticEventBuffer.CAPACITY);return log.writeText(supplied.getApplicationContext(),snapshot,log.crashes.read());}).get(10,TimeUnit.SECONDS);
     }
     static String boundedSnapshot(String value){
         if(value==null)return "未采集";

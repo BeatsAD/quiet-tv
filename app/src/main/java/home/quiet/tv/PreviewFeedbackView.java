@@ -25,9 +25,6 @@ final class PreviewFeedbackView extends LinearLayout {
         addView(supporting,new LayoutParams(-1,-2));
         androidx.core.view.ViewCompat.setImportantForAccessibility(icon,androidx.core.view.ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
-    void render(String text,PreviewSyncState.Status phase,boolean visible){
-        render(text,phase,visible,null);
-    }
     void render(String text,PreviewSyncState.Status phase,boolean visible,String workingLabel){
         if(!note.getText().toString().equals(text))note.setText(text);
         int color=phase==PreviewSyncState.Status.SYNCED?UiPalette.STATUS_SUCCESS:phase==PreviewSyncState.Status.FAILED?UiPalette.STATUS_ERROR:UiPalette.STATUS_PROGRESS;
@@ -35,7 +32,8 @@ final class PreviewFeedbackView extends LinearLayout {
         if(!status.getText().toString().equals(label))status.setText(label);
         status.setTextColor(color);icon.render(color,phase);state.setVisibility(visible?VISIBLE:INVISIBLE);syncing=visible&&phase==PreviewSyncState.Status.SYNCING;animateIcon();
     }
-    void supportingText(String text){
+    void supportingText(String text,boolean warning){
+        supporting.setTextColor(warning?UiPalette.STATUS_WARNING:UiPalette.SECONDARY);
         if(!supporting.getText().toString().equals(text))supporting.setText(text);
         supporting.setVisibility(text.isEmpty()?GONE:VISIBLE);
     }

@@ -8,11 +8,7 @@ import java.util.concurrent.*;
 
 /** Shader circles also work on API19. Immutable filenames avoid decoding on clock ticks. */
 final class GreetingAvatarView extends View {
-    private static final ExecutorService IMAGES=createImagesWorker();
-    private static ExecutorService createImagesWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->{Thread t=new Thread(r,"greeting-avatar");t.setDaemon(true);return t;});
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private static final ExecutorService IMAGES=SerialWorker.daemon("greeting-avatar",30);
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private Bitmap bitmap;
     private File source;

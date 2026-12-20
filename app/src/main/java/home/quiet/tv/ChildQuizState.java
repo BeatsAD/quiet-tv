@@ -7,6 +7,7 @@ import org.json.*;
 
 /** Each managed application owns its timer, pending question and draw history. */
 final class ChildQuizState {
+    private static final java.util.regex.Pattern DAY_PATTERN=java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
     static final long MINUTE=60_000L,MAX_ROUND=5*MINUTE;
     static final class Settings {
         final int interval;
@@ -147,7 +148,8 @@ final class ChildQuizState {
     private void validateCustomPools()throws IOException,JSONException{
         if(pool(settings()).isEmpty())throw new IOException("请至少保留一道可用题目，或先选择其他科目");JSONObject overrides=data.optJSONObject("appSettings");if(overrides!=null)for(Iterator<String> keys=overrides.keys();keys.hasNext();){String pkg=keys.next();if(pool(settings(pkg)).isEmpty())throw new IOException("仍有应用使用这些题目，请先修改该应用的答题设置");}
     }
-    void watch(String pkg,long elapsed,String today,boolean mayStart)throws IOException,JSONException{if(elapsed<0)throw new IOException("观看计时无效");atDay(today);if(!enabled(pkg)||pending(pkg))return;elapsed(pkg,elapsed(pkg)+elapsed);if(mayStart&&untilDue(pkg)==0)begin(pkg,"");}
+    private static long saturatingAdd(long a,long b){return a>=Long.MAX_VALUE-b?Long.MAX_VALUE:a+b;}
+    void watch(String pkg,long elapsed,String today,boolean mayStart)throws IOException,JSONException{if(elapsed<0)throw new IOException("观看计时无效");atDay(today);if(!enabled(pkg)||pending(pkg))return;elapsed(pkg,saturatingAdd(elapsed(pkg),elapsed));if(mayStart&&untilDue(pkg)==0)begin(pkg,"");}
     void startNow(String pkg,String request)throws IOException,JSONException{
         if(pkg.isEmpty()||request.isEmpty())throw new IOException("立即答题目标无效");
         JSONArray rounds=data.getJSONArray("rounds");
@@ -227,10 +229,10 @@ final class ChildQuizState {
         append("attempts",new JSONObject().put("questionId",q.id).put("bankVersion",bank.version).put("correct",correct).put("day",day()).put("round",round),300);
     }
     void next(long round)throws IOException,JSONException{JSONObject session=findRound(round);if(session==null||!"feedback".equals(session.getString("status")))throw new IOException("答题状态已变化");session.put("status",session.optBoolean("passed")?"complete":"question").remove("feedback");}
-    void spend(long round,long elapsed)throws IOException,JSONException{if(elapsed<0)throw new IOException("答题计时无效");JSONObject session=findRound(round);if(session==null||!"question".equals(session.optString("status")))return;long spent=Math.min(MAX_ROUND,session.getLong("spent")+elapsed);session.put("spent",spent);if(spent>=MAX_ROUND)session.put("status","limit").put("reason","请家长帮忙后再继续");}
+    void spend(long round,long elapsed)throws IOException,JSONException{if(elapsed<0)throw new IOException("答题计时无效");JSONObject session=findRound(round);if(session==null||!"question".equals(session.optString("status")))return;long spent=Math.min(MAX_ROUND,saturatingAdd(session.getLong("spent"),elapsed));session.put("spent",spent);if(spent>=MAX_ROUND)session.put("status","limit").put("reason","请家长帮忙后再继续");}
     void finish(long round,boolean skipped,String today)throws IOException,JSONException{
         atDay(today);JSONObject session=findRound(round);if(session==null||!skipped&&!session.optBoolean("passed"))throw new IOException("答对后才能继续观看");append("rounds",new JSONObject().put("id",round).put("package",session.optString("package")).put("requestId",session.optString("requestId")).put("day",day()).put("count",session.getJSONArray("seen").length()).put("errors",session.getInt("errors")).put("skipped",skipped).put("passed",!skipped),60);String pkg=session.optString("package");data.getJSONObject("sessions").remove(pkg);elapsed(pkg,0);
     }
     private void append(String field,JSONObject item,int limit)throws JSONException{JSONArray before=data.getJSONArray(field),after=new JSONArray();for(int i=Math.max(0,before.length()-limit+1);i<before.length();i++)after.put(before.get(i));after.put(item);data.put(field,after);}
-    static String validDay(String value)throws IOException{try{if(value==null||!value.matches("\\d{4}-\\d{2}-\\d{2}"))throw new ParseException("date",0);SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);format.setLenient(false);format.parse(value);return value;}catch(ParseException failure){throw new IOException("学习日期无效",failure);}}
+    static String validDay(String value)throws IOException{try{if(value==null||!DAY_PATTERN.matcher(value).matches())throw new ParseException("date",0);SimpleDateFormat format=new SimpleDateFormat("yyyy-MM-dd",Locale.ROOT);format.setLenient(false);format.parse(value);return value;}catch(ParseException failure){throw new IOException("学习日期无效",failure);}}
 }

@@ -29,7 +29,6 @@ final class TvInputController {
         final ArrayList<TvInputInfo> raw=new ArrayList<>();
         final Map<String,String> exclusions=new HashMap<>();
         List<TvInputPanels.Panel> availablePanels(){return nativePanels.availablePanels();}
-        TvInputPanels.Panel directPanel(){return nativePanels.directPanel(inputs.isEmpty());}
     }
 
     private final Context context;
@@ -199,9 +198,6 @@ final class TvInputController {
             int source=Integer.parseInt(((String)value).trim());return source>0?source:null;
         }catch(Exception|LinkageError unavailable){return null;}
     }
-    static boolean hiddenInput(String model,String provider,String id){
-        return hiddenInput(model,provider,id,"");
-    }
     static boolean hiddenInput(String model,String provider,String id,String firmware){
         return TvInputRoutes.current().hidden(model,provider,id,firmware);
     }
@@ -243,12 +239,6 @@ final class TvInputController {
         catch(RuntimeException e){DiagnosticLog.error("input.xiaomi.failed","component="+target.flattenToShortString(),e);return null;}
     }
 
-    boolean openKnownInput(TvInputInfo input){
-        InputTransitionEvidence.target("known_tv_input",input.getId());
-        Intent intent=knownInputIntent(input);if(intent==null)return false;
-        try{context.startActivity(intent);DiagnosticLog.info("input.xiaomi.dispatch",intent.getComponent().flattenToShortString());return true;}
-        catch(RuntimeException failure){DiagnosticLog.error("input.xiaomi.failed",failure);return false;}
-    }
     /** Resolve one direct HDMI route without dispatching or opening a source picker. */
     Intent hdmiIntent(TvInputInfo input){
         if(input.getType()!=TvInputInfo.TYPE_HDMI || !enabledSystem(context,input.getServiceInfo()))return null;

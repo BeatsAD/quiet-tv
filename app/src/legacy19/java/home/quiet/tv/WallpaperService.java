@@ -1,6 +1,5 @@
 package home.quiet.tv;
 
-import android.app.Service;
 import android.content.*;
 import android.media.*;
 import android.os.*;
@@ -8,20 +7,8 @@ import android.view.Surface;
 import java.io.IOException;
 
 /** Private, bound-only codec process. The service main Looper never calls MediaPlayer. */
-public class WallpaperService extends Service {
-    @android.annotation.SuppressLint("StaticFieldLeak") // Retains application context only.
-    private static DiagnosticSession diagnosticSession;
-    static final int OPEN=1,VOLUME=2,PAUSE=3,RELEASE=4,SWITCH=6;
-    static final int PREPARED=11,FRAME=12,SIZE=13,FAILED=14,RELEASED=15,NOTE=16,LOG=17,SOFTWARE_AVAILABLE=18,RETRY_SOFTWARE=19,LOOP=20,REPORT_LOOP=5;
-    static final long OPERATION_TIMEOUT_MS=2500;
+public class WallpaperService extends WallpaperServiceBase {
     static WallpaperPlayback.LocalPlayer localPlayer(Context source,Handler worker,Surface surface,android.net.Uri uri,int rotation,String context,boolean softwareOnly,VideoWallpaperPlayer.PlaybackEvents events){return null;}
-    private final Handler main=new Handler(Looper.getMainLooper());
-    private Handler worker;
-    private HandlerThread thread;
-    private Messenger endpoint;
-    private volatile Messenger reply;
-    private volatile int session;
-    private boolean terminating,destroyed,releasing;
     // Only the codec Looper owns these fields.
     interface SoftwarePlayer {
         void prepare();void setSound(boolean sound);void setVolume(float value);void setPaused(boolean paused);void release(Runnable completed);
@@ -36,12 +23,8 @@ public class WallpaperService extends Service {
     private int volume;
     private AudioManager audio;
     private AudioManager.OnAudioFocusChangeListener audioFocus;
-    @Override public void onCreate(){
-        super.onCreate();if(diagnosticSession==null)diagnosticSession=new DiagnosticSession(this,false);thread=new HandlerThread("QuietTV-legacy-codec");thread.start();worker=new Handler(thread.getLooper());
-        endpoint=new Messenger(new Handler(Looper.getMainLooper()){@Override public void handleMessage(Message message){receive(message);}});
-    }
-    @Override public IBinder onBind(Intent intent){return endpoint.getBinder();}
-    private void receive(Message message){
+    @Override protected String codecThreadName(){return "QuietTV-legacy-codec";}
+    @Override protected void receive(Message message){
         Bundle data=message.getData();data.setClassLoader(Surface.class.getClassLoader());
         if(terminating||destroyed||releasing){closeInput(data);return;}
         if(message.what==OPEN){
@@ -146,23 +129,6 @@ public class WallpaperService extends Service {
         if(software!=null){SoftwarePlayer old=software;software=null;old.release(retired);return;}
         if(player!=null){player.setOnCompletionListener(null);player.setOnPreparedListener(null);player.setOnInfoListener(null);player.setOnVideoSizeChangedListener(null);player.setOnErrorListener(null);player.release();player=null;}
         retired.run();
-    }
-    private void diagnostic(int expected,boolean error,String event,String detail){
-        Bundle data=new Bundle();data.putBoolean("error",error);data.putString("event",event);data.putString("detail",detail);send(expected,LOG,0,data);
-    }
-    private void send(int what,int reason,Bundle data){send(session,what,reason,data);}
-    private void send(int expected,int what,int reason,Bundle data){
-        if(expected!=session)return;
-        if(data==null)data=new Bundle();if(diagnosticSession!=null)data.putString("diagnosticOrigin",diagnosticSession.forwardedOrigin());
-        Messenger callback=reply;if(callback==null)return;
-        Message message=Message.obtain(null,what,expected,reason);if(data!=null)message.setData(data);
-        try{callback.send(message);}catch(RemoteException e){main.post(()->terminateProcess("client_died"));}
-    }
-    protected void terminateProcess(String reason){
-        if(terminating)return;terminating=true;
-        Bundle detail=new Bundle();detail.putString("phase",reason);send(NOTE,0,detail);
-        // Only this manifest-private playback process is terminated. The HOME process stays alive.
-        android.os.Process.killProcess(android.os.Process.myPid());
     }
     private static void closeInput(Bundle data){
         ParcelFileDescriptor input=data.getParcelable("file");if(input!=null){try{input.close();}catch(IOException ignored){}data.remove("file");}

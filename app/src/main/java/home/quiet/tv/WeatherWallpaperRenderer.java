@@ -100,7 +100,6 @@ final class WeatherWallpaperRenderer {
         wind.target(value);
         if(previous!=wind.sunBreaks()){celestialDirty=true;invalidateBackground();}
     }
-    void moon(WeatherMoon value){moon=value;}
     void camera(double pitch,double fov,double azimuth,float scale){cameraPitch=pitch;cameraFov=fov;cameraAzimuth=azimuth;moonScale=scale;cameraSettingsDirty=true;}
     private void configureCamera(int w,int h){
         int revision=view.revision;boolean jump=view.configure(cameraPitch,cameraFov,(illumination!=null&&illumination.latitude<0?0:180)+cameraAzimuth,1.7f,w,h);
@@ -269,7 +268,6 @@ final class WeatherWallpaperRenderer {
         return sceneParticleCount>0||sceneAirStreaks>0||sceneLightning;
     }
 
-    void render(double time,int w,int h,int destination)throws IOException,JSONException{render(time,w,h,w,h,destination);}
     void render(double time,int w,int h,int ow,int oh,int destination)throws IOException,JSONException{
         background(time,w,h,ow,oh,destination,false);
         particles(time,ow,oh);
@@ -305,13 +303,14 @@ final class WeatherWallpaperRenderer {
         float radius=updateLightning(time);
         float ceiling=sceneCeilingDepth;
         float cover=(float)wind.coverage(sceneCoverage);
+        float density=cloudDensity();
         float activeCeiling=ceiling==0?0:Math.max(.10f,Math.min(.36f,ceiling+.065f*(cover-sceneCoverage)));
         boolean updateCloud=directionalBanks||cloudClock.sample(time,frames==0||view.revision!=sampledCameraRevision||time<=lastTime||Math.abs(flash[3]-lastFlash)>.02f);cloudUpdated=updateCloud;
         if(updateCloud){
         cloudSamples++;double magnitude=Math.hypot(shear[0],shear[2])/3.85;float stretch=(float)((Math.sqrt(magnitude*magnitude+4)+magnitude)*.5);jitter[0]=jitter[1]=0;
         if(!directionalBanks){if(timings!=null)timings.stage("march");glDisable(GL_BLEND);raw.bind();march.use();march.f("ceilingDepth",activeCeiling);gl.bind(0,materialClouds?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_3D,materialClouds?cumulus:shape);gl.bind(1,materialClouds?GL_TEXTURE_2D_ARRAY:GL_TEXTURE_3D,materialClouds?cloudNegative:detail);march.f("jitter",jitter);march.f("translation",translation);march.f("shear",shear);march.f("deformationStretch",stretch);march.f("evolution",sample[2],0,sample[3]);march.f("origin",motion.origin);march.i("frameIndex",0);march.f("sharedSun",sun);march.f("solarDirection",illumination==null?sun:illumination.solar);march.f("nightAmount",night());march.f("sunGlow",sceneSunGlow);march.f("cloudStructure",sceneCloudStructure);
         if(materialClouds)gl.bind(12,GL_TEXTURE_3D,shape);gl.bind(9,GL_TEXTURE_2D,blue);gl.bind(10,GL_TEXTURE_3D,relief);gl.bind(11,GL_TEXTURE_3D,body);
-        march.f("cloudParameters",(float)wind.coverage(sceneCoverage),cloudDensity());march.f("skyOverride",sceneSkyMix*(1-night())+night());march.f("skyZenith",light("zenith"));march.f("skyHorizon",light("horizon"));march.f("directLight",light("direct"));march.f("ambientLight",light("ambient"));march.f("hazeAmount",sceneHaze);march.i("cloudKind",sceneCloudKind);march.f("skyFalloff",sceneSkyFalloff);march.f("sunDisc",disc());march.f("lightning",flash);march.f("lightningRadius",radius);float[] fogColor=cachedFog;float fogGain=illumination==null?1:1-night()*.96f;march.f("fogParameters",fogColor[0]*fogGain,fogColor[1]*fogGain,fogColor[2]*fogGain,sceneFogDensity);
+        march.f("cloudParameters",cover,density);march.f("skyOverride",sceneSkyMix*(1-night())+night());march.f("skyZenith",light("zenith"));march.f("skyHorizon",light("horizon"));march.f("directLight",light("direct"));march.f("ambientLight",light("ambient"));march.f("hazeAmount",sceneHaze);march.i("cloudKind",sceneCloudKind);march.f("skyFalloff",sceneSkyFalloff);march.f("sunDisc",disc());march.f("lightning",flash);march.f("lightningRadius",radius);float[] fogColor=cachedFog;float fogGain=illumination==null?1:1-night()*.96f;march.f("fogParameters",fogColor[0]*fogGain,fogColor[1]*fogGain,fogColor[2]*fogGain,sceneFogDensity);
         gl.bind(6,GL_TEXTURE_2D,sky.textures[0]);gl.bind(7,GL_TEXTURE_2D,trans.textures[0]);gl.bind(8,GL_TEXTURE_3D,curl);gl.draw();
         if(timings!=null)timings.stage("accumulate");next.bind();accumulate.use();accumulate.f("ceilingDepth",activeCeiling);gl.bind(2,GL_TEXTURE_2D,raw.textures[0]);gl.bind(3,GL_TEXTURE_2D,raw.textures[1]);gl.bind(4,GL_TEXTURE_2D,past.textures[0]);gl.bind(5,GL_TEXTURE_2D,past.textures[1]);accumulate.f("reactive",Math.min(1,Math.abs(flash[3]-lastFlash)*4));accumulate.f("jitter",jitter);accumulate.f("previousJitter",frames==0?jitter:lastJitter);accumulate.f("deltaTranslation",displayTranslation);accumulate.f("deltaShear",displayShear);accumulate.f("previousCamera",frames==0?camera:previousCamera);accumulate.f("previousHeading",frames==0?view.heading:previousHeading);accumulate.i("valid",valid?1:0);gl.draw();}
         }else next=past;
@@ -322,10 +321,24 @@ final class WeatherWallpaperRenderer {
         present.f("ceilingDepth",activeCeiling);
         present.f("sunBreak",sunBreaks()?1f:0f);
         present.f("detailStructure",sceneCloudStructure);
-        present.f("detailParameters",(float)wind.coverage(sceneCoverage),cloudDensity());
+        present.f("detailParameters",cover,density);
         present.f("detailTranslation",translation[0]+motion.origin[0],0,translation[2]+motion.origin[2]);
         present.f("detailShear",shear);
-        gl.bind(7,GL_TEXTURE_2D,sky.textures[0]);if(materialClouds){gl.bind(6,GL_TEXTURE_2D_ARRAY,cumulus);gl.bind(8,GL_TEXTURE_2D_ARRAY,cloudNegative==0?cumulus:cloudNegative);present.f("detailEvolution",sample[2],0,sample[3]);clouds.sample(time,wind.offsetX,wind.offsetZ,view,cloudHeading,camera[3],Math.max(0,Math.min(1,((float)wind.coverage(sceneCoverage)+.45f)/.75f)));present.i("cloudCount",WeatherCloudField.LIMIT);glUniform4fv(present.u("cloudPosition"),WeatherCloudField.LIMIT,clouds.positions,0);glUniform4fv(present.u("cloudMaterial"),WeatherCloudField.LIMIT,clouds.materials,0);glUniform4fv(present.u("cloudBounds"),WeatherCloudField.LIMIT,clouds.bounds,0);}if(foregroundWidth!=outputWidth||foregroundHeight!=outputHeight){foregroundWidth=outputWidth;foregroundHeight=outputHeight;present.f("viewSize",outputWidth,outputHeight);}
+        gl.bind(7,GL_TEXTURE_2D,sky.textures[0]);
+        if(materialClouds){
+            gl.bind(6,GL_TEXTURE_2D_ARRAY,cumulus);
+            gl.bind(8,GL_TEXTURE_2D_ARRAY,cloudNegative==0?cumulus:cloudNegative);
+            present.f("detailEvolution",sample[2],0,sample[3]);
+            float normalizedCover=Math.max(0,Math.min(1,(cover+.45f)/.75f));
+            int count=clouds.sample(time,wind.offsetX,wind.offsetZ,view,cloudHeading,camera[3],normalizedCover);
+            present.i("cloudCount",count);
+            if(count>0){
+                glUniform4fv(present.u("cloudPosition"),count,clouds.positions,0);
+                glUniform4fv(present.u("cloudMaterial"),count,clouds.materials,0);
+                glUniform4fv(present.u("cloudBounds"),count,clouds.bounds,0);
+            }
+        }
+        if(foregroundWidth!=outputWidth||foregroundHeight!=outputHeight){foregroundWidth=outputWidth;foregroundHeight=outputHeight;present.f("viewSize",outputWidth,outputHeight);}
         if(celestialDirty){present.f("solarDirection",illumination==null?sun:illumination.solar);present.f("sharedSun",sun);present.f("sunDisc",disc());present.f("sunSoftness",sceneSunSoftness);present.f("nightAmount",night());if(timings!=null)timings.stage("celestial-cache");gl.bind(3,GL_TEXTURE_2D,0);celestial.bind();present.i("celestialOnly",1);gl.draw();celestialDirty=false;celestialCacheBuilds++;cachedNight=night();cachedDisc=disc()[3];}
         glBindFramebuffer(GL_FRAMEBUFFER,destination);glViewport(0,0,outputWidth,outputHeight);flashPosition[0]=flash[0];flashPosition[1]=flash[1]-camera[3];flashPosition[2]=flash[2];
         view.project(flashPosition,projectedFlash);

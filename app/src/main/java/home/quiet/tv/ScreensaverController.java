@@ -15,7 +15,7 @@ final class ScreensaverController {
         boolean allowed();
         void captureFocus();
         void restoreFocus();
-        void desktopVisible(boolean visible);
+        void desktopVisible(boolean visible,boolean opaqueWall);
         void weatherDemand(boolean enabled);
     }
     private enum State { OFF,ENTERING,ACTIVE,EXITING }
@@ -43,20 +43,14 @@ final class ScreensaverController {
     private ScreensaverSettings settings;
     private String mediaKey="",rotationId="";
     private final Set<String> failedMedia=new HashSet<>();
+    private long retryMediaAt;
     private final Runnable nextImage=()->advance(rotationId,false);
     private Runnable rotationPrepared;
     private WeatherData weatherData;
     private FlipClockSound flipSound;
     private final Runnable idle=this::enter;
     private long renderedMinute=-1;
-    private final Runnable tick=this::tick;
-    private void tick(){
-        if(state!=State.ACTIVE)return;
-        long now=System.currentTimeMillis();
-        if(now/60000!=renderedMinute)render(now);
-        else information.updateTime(now);
-        scheduleTick(now);
-    }
+    private final Runnable tick=this::clockTick;
     private void scheduleTick(long now){
         main.removeCallbacks(tick);
         main.postDelayed(tick,HomeHeaderView.nextTickDelayMs(now,settings.tickMillis()==1000));
@@ -76,18 +70,18 @@ final class ScreensaverController {
     private void ensureViews(){
         if(wall==null){
             wall=new WallpaperWallView(activity,media,this::wallReady);
-            wall.setVisibility(View.GONE);
+            wall.setVisibility(View.INVISIBLE);
             root.addView(wall,new FrameLayout.LayoutParams(-1,-1));
         }
         if(information==null){
-            information=new ScreensaverInformationView(activity,96*unit,19.2f*unit);information.setVisibility(View.GONE);
+            information=new ScreensaverInformationView(activity,96*unit,19.2f*unit,chinese);information.setVisibility(View.INVISIBLE);
             information.onLanded(()->{if(state==State.ACTIVE&&settings!=null&&settings.flipping()&&settings.flipSound&&allowed()&&flipSound!=null)flipSound.play();});
             root.addView(information,new FrameLayout.LayoutParams(-1,-1));
         }
     }
     private boolean allowed(){PowerManager power=(PowerManager)activity.getSystemService(Context.POWER_SERVICE);return !destroyed&&!screenOff&&host.allowed()&&power!=null&&(Build.VERSION.SDK_INT>=20?power.isInteractive():power.isScreenOn());}
     private ScreensaverSettings read(){
-        try{return store.snapshot(media.snapshot());}
+        try{return media.screensaverSettings();}
         catch(IOException e){DiagnosticLog.error("screensaver.load.failed",e);return null;}
     }
     boolean doubleOkEnabled(){
@@ -111,7 +105,12 @@ final class ScreensaverController {
         settings=read();if(settings==null){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,chinese?"屏保配置无法读取":"Unable to read screensaver settings");return;}
         host.captureFocus();present();
     }
+    private static boolean followsRotation(ScreensaverSettings value,WallpaperCatalog catalog){
+        return ScreensaverSettings.FOLLOW.equals(value.mode)&&catalog.rotating;
+    }
     private String mediaKey(ScreensaverSettings value,WallpaperCatalog catalog){
+        // The desktop owns the running playlist. Changing its current item must not restart the saver.
+        if(followsRotation(value,catalog))return value.mode+":rotation";
         if(value.rotating())return value.mode+":"+value.selection.ids+":"+value.imageSeconds;
         List<String> ids=value.wall()?WallpaperWall.ids(catalog):Collections.emptyList();
         if(value.movieWall())return value.mode+":"+movieWall().revision();
@@ -121,10 +120,12 @@ final class ScreensaverController {
     private void present(){
         stopRotation();
         ensureViews();
-        information.active(false);state=State.ENTERING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
+        information.active(false);state=State.ENTERING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(!settings.greetingMode()&&settings.showWeather);if(flipSound!=null)flipSound.stop();updateFlipSound();
         WallpaperCatalog catalog=media.snapshot();mediaKey=mediaKey(settings,catalog);Runnable prepared=()->{
             if(version!=generation||state!=State.ENTERING)return;
-            DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");state=State.ACTIVE;host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();refreshQuote(true);
+            DiagnosticLog.info("screensaver.transition","state=active evidence=background_callback");
+            activate(catalog);
+            refreshQuote(true);
             wallpapers.setScreensaverDrift(staticImageScreensaver(catalog));
         };
         List<String> ids=settings.movieWall()?movieWall().ids():settings.wall()?WallpaperWall.ids(catalog):Collections.emptyList();
@@ -137,29 +138,39 @@ final class ScreensaverController {
         }
         if(ids.isEmpty()){prepareBackground(catalog,prepared);return;}
         wallBackground=true;
-        wallPrepared=()->wallpapers.showTemporaryBlank(()->{
-            if(version!=generation||state!=State.ENTERING)return;
+        wallPrepared=()->wallpapers.showTemporaryBlank(true,()->{
+            if(version!=generation||state!=State.ENTERING||!wallBackground)return;
             wall.setVisibility(View.VISIBLE);
             prepared.run();
         });
-        wall.setVisibility(View.INVISIBLE);
         wall.show(ids,settings.movieWall(),settings.movieWall()?movieWall().revision():"");
         wall.active(true);
+    }
+    private void activate(WallpaperCatalog catalog){
+        state=State.ACTIVE;
+        host.desktopVisible(false,wallBackground);
+        // Cover the retained desktop bitmap only for the lifetime of this screensaver.
+        boolean black=settings.blackBackground(catalog)||settings.movieWall()&&!wallBackground;
+        information.setBackgroundColor(black?Color.BLACK:Color.TRANSPARENT);
+        information.setVisibility(View.VISIBLE);
+        information.active(true);
+        refreshClock();
     }
     private void stopRotation(){
         main.removeCallbacks(nextImage);
         wallpapers.temporaryRotation(null);
-        rotationId="";rotationPrepared=null;failedMedia.clear();
+        rotationId="";rotationPrepared=null;failedMedia.clear();retryMediaAt=0;
     }
     private void advance(String id,boolean failed){
         if(!id.equals(rotationId)||!settings.rotating()||state!=State.ACTIVE&&state!=State.ENTERING)return;
-        if(failed)failedMedia.add(id);
+        if(failed){
+            failedMedia.add(id);
+            retryMediaAt=SystemClock.uptimeMillis()+settings.imageSeconds*1000L;
+        }else if(!failedMedia.isEmpty()&&SystemClock.uptimeMillis()>=retryMediaAt)failedMedia.clear();
         String next=settings.selection.next(id,failedMedia);
-        if(next==null){
-            Runnable prepared=rotationPrepared;
-            stopRotation();
-            wallpapers.showTemporary(WallpaperCatalog.DEFAULT,prepared);
-        }else if(!next.equals(id))showRotationItem(next);
+        // If all items failed, keep the normal image timer on a blank background before retrying.
+        if(next==null)showRotationItem(WallpaperCatalog.DEFAULT);
+        else if(!next.equals(id))showRotationItem(next);
     }
     private void showRotationItem(String id){
         main.removeCallbacks(nextImage);
@@ -174,7 +185,7 @@ final class ScreensaverController {
                 Runnable ready=rotationPrepared;rotationPrepared=null;ready.run();
             }
             if(!entry.video()){
-                wallpapers.setScreensaverDrift(true);
+                wallpapers.setScreensaverDrift(!WallpaperCatalog.DEFAULT.equals(id));
                 main.postDelayed(nextImage,settings.imageSeconds*1000L);
             }
         });
@@ -185,13 +196,17 @@ final class ScreensaverController {
     }
     private void prepareBackground(WallpaperCatalog catalog,Runnable prepared){
         boolean follow=ScreensaverSettings.FOLLOW.equals(settings.mode)||settings.wall();
-        if(settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(prepared);
+        if(followsRotation(settings,catalog))wallpapers.followRotation(videoVolume(catalog),prepared);
+        else if(settings.greetingMode()||settings.movieWall()||settings.customBlank(catalog))wallpapers.showTemporaryBlank(false,prepared);
         else wallpapers.showTemporary(settings.resolved(catalog),follow&&catalog.weather&&WeatherWallpaperMode.ready(activity),
             catalog.weatherDayNight,videoVolume(catalog),prepared);
     }
     private int videoVolume(WallpaperCatalog catalog){
+        if(!settings.sound)return 0;
+        // A followed playlist can switch from a picture to a video without re-entering the saver.
+        if(followsRotation(settings,catalog))return settings.hasVideo(catalog)?settings.volume:0;
         boolean video=settings.wall()?settings.content(ScreensaverSettings.FOLLOW).video(catalog):currentVideo(catalog);
-        return settings.sound&&video?settings.volume:0;
+        return video?settings.volume:0;
     }
     private void wallReady(boolean available){
         if(!wallBackground||state==State.OFF||state==State.EXITING)return;
@@ -203,22 +218,22 @@ final class ScreensaverController {
         }
         hideWall();
         int version=generation;
-        prepareBackground(media.snapshot(),()->{
+        WallpaperCatalog catalog=media.snapshot();
+        prepareBackground(catalog,()->{
             if(version!=generation||state==State.OFF||state==State.EXITING)return;
-            state=State.ACTIVE;host.desktopVisible(false);information.setVisibility(View.VISIBLE);information.active(true);refreshClock();
+            activate(catalog);
         });
     }
     private void hideWall(){
+        if(!wallBackground)return;
         wallBackground=false;
         wallPrepared=null;
-        if(wall!=null){
-            wall.clear();
-            wall.setVisibility(View.GONE);
-        }
+        wall.setVisibility(View.INVISIBLE);
+        wall.clear();
     }
     private boolean staticImageScreensaver(WallpaperCatalog catalog){
-        return !wallBackground&&settings!=null&&!settings.clockOnly()&&!settings.movieWall()
-            &&!settings.customBlank(catalog)&&!currentVideo(catalog)
+        return !wallBackground&&settings!=null&&!settings.clockOnly()&&!settings.movieWall()&&!settings.greetingMode()
+            &&!WallpaperCatalog.DEFAULT.equals(rotationId)&&!settings.customBlank(catalog)&&!currentVideo(catalog)
             &&!(ScreensaverSettings.FOLLOW.equals(settings.mode)&&catalog.weather);
     }
     void settingsChanged(){
@@ -226,7 +241,7 @@ final class ScreensaverController {
         if(state==State.OFF){if(changed)interaction();return;}if(state==State.EXITING)return;
         WallpaperCatalog catalog=media.snapshot();
         if(!mediaKey.equals(mediaKey(settings,catalog)))present();else{
-            if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
+            if(!wallBackground)wallpapers.temporaryVolume(videoVolume(catalog));wallpapers.setScreensaverDrift(state==State.ACTIVE&&staticImageScreensaver(catalog));host.weatherDemand(!settings.greetingMode()&&settings.showWeather);if(state==State.ACTIVE){if(changed)refreshClock();else render(System.currentTimeMillis());}}
     }
     private Runnable pendingExit;
     void exit(){exit(null);}
@@ -244,7 +259,7 @@ final class ScreensaverController {
         DiagnosticLog.info("screensaver.transition","state=exiting");if(wall!=null)wall.active(false);if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);state=State.EXITING;int version=++generation;main.removeCallbacks(tick);host.weatherDemand(false);
         wallpapers.restoreDesktop(()->{
             if(version!=generation||state!=State.EXITING)return;
-            hideWall();if(information!=null)information.setVisibility(View.GONE);host.desktopVisible(true);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
+            hideWall();information.setVisibility(View.INVISIBLE);host.desktopVisible(true,false);state=State.OFF;DiagnosticLog.info("screensaver.transition","state=off evidence=background_callback");host.restoreFocus();interaction();
             Runnable done=pendingExit;pendingExit=null;if(done!=null)done.run();
         });
     }
@@ -252,7 +267,7 @@ final class ScreensaverController {
         stopRotation();
         pendingExit=null;
         hideWall();if(information!=null)information.active(false);if(flipSound!=null)flipSound.stop();wallpapers.setScreensaverDrift(false);eligible=false;main.removeCallbacks(idle);main.removeCallbacks(tick);++generation;
-        if(state!=State.OFF){state=State.OFF;if(information!=null)information.setVisibility(View.GONE);host.desktopVisible(true);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
+        if(state!=State.OFF){state=State.OFF;information.setVisibility(View.INVISIBLE);host.desktopVisible(true,false);host.weatherDemand(false);wallpapers.cancelTemporary();host.restoreFocus();}
         // Retain held wake gestures across focus/lifecycle transitions until their releases arrive.
     }
     static boolean systemKey(int key){return key==KeyEvent.KEYCODE_HOME||key==KeyEvent.KEYCODE_POWER||key==KeyEvent.KEYCODE_TV_POWER||key==KeyEvent.KEYCODE_STB_POWER||key==KeyEvent.KEYCODE_AVR_POWER||key==KeyEvent.KEYCODE_SLEEP||key==KeyEvent.KEYCODE_WAKEUP||key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_MUTE||key==KeyEvent.KEYCODE_MUTE;}
@@ -296,14 +311,13 @@ final class ScreensaverController {
         scheduleTick(now);
     }
     void refreshQuote(boolean retry){
-        if(state==State.ACTIVE)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
+        if(state==State.ACTIVE)information.refreshQuote(System.currentTimeMillis(),settings!=null&&!settings.greetingMode()&&!settings.digitalMode()&&new DesktopSettingsStore(activity).showScreensaverQuote(),true,retry);
     }
     private void render(long now){
         if(settings==null)return;
         renderedMinute=now/60000;
         boolean emptyMovieWall=settings.movieWall()&&!wallBackground;
         ScreensaverSettings displayed=emptyMovieWall?settings.content(ScreensaverSettings.CLOCK):settings;
-        information.setBackgroundColor(displayed.clockOnly()?0xff000000:Color.TRANSPARENT);
         boolean visible=weatherData!=null&&weatherData.usable(now);
         refreshQuote(false);
         information.show(displayed,now,visible?String.format(Locale.ROOT,"%s  %s  %s",weatherData.city,weatherData.temperatureText(),weatherData.description):"");

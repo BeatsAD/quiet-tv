@@ -241,11 +241,14 @@ __pycache__/
 !/app/src/main/res/raw/key_bell_*.wav
 !/app/src/main/res/raw/key_drop_*.wav
 !/app/src/main/res/raw/flip_clock.wav
+!/app/src/main/res/raw/holiday_chime.ogg
+!/app/src/main/res/raw/weather_*.ogg
 !/scripts/generate_key_sound_themes.py
 
 # The browser settings page is a bundled production input.
 !/app/src/main/assets/phone-settings/
 !/app/src/main/assets/phone-settings/*
+!/app/src/main/assets/phone-settings/assets/holiday-*.png
 
 # Built-in profiles for OEM settings and network entry detection.
 !/app/src/main/assets/system-entry-profiles.json
@@ -286,6 +289,15 @@ __pycache__/
 !/app/src/main/assets/icon-library/catalog.json
 !/docs/ICON_LIBRARY.md
 !/scripts/validate_icon_library.py
+
+# First-run screensaver previews only. Full artwork lives in the separate library.
+!/scripts/build_saver_library.py
+!/docs/SCREENSAVER_LIBRARY.md
+!/app/src/main/assets/saver-library/
+!/app/src/main/assets/saver-library/catalog.json
+!/app/src/main/assets/saver-library/public-key.der
+!/app/src/main/assets/saver-library/previews/
+!/app/src/main/assets/saver-library/previews/*.jpg
 
 # Signed online icon metadata; raster artwork is served separately.
 !/scripts/build_icon_library.py

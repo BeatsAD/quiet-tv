@@ -14,8 +14,9 @@ final class FileTransferPolicy {
     static String name(String value)throws IOException{
         if(value==null)throw new IOException("缺少文件名");
         String clean=value.replaceAll("[\\p{Cntrl}/\\\\]"," ").trim();
+        if(clean.length()>160)clean=clean.substring(0,Character.isHighSurrogate(clean.charAt(159))?159:160).trim();
         if(clean.isEmpty()||clean.equals(".")||clean.equals(".."))throw new IOException("文件名无效");
-        return clean.substring(0,Math.min(160,clean.length()));
+        return clean;
     }
     static boolean apk(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".*\\.apk(?:\\.[0-9]+)?");}
     static boolean image(String name){return name!=null&&name.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|webp)$");}

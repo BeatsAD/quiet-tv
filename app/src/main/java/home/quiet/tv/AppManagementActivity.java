@@ -7,7 +7,7 @@ import android.widget.*;
 import androidx.core.view.MarginLayoutParamsCompat;
 import androidx.core.view.ViewCompat;
 
-/** One window, header and ADB session; tabs retain their content instead of launching Activities. */
+/** One window, tab strip and ADB session; tabs retain their content instead of launching Activities. */
 public class AppManagementActivity extends ManagementUi {
     static final float SETTING_ACTION_ROW_HEIGHT=44.535f;
     static final float FILTER_TAB_LABEL_INSET=9;
@@ -55,7 +55,6 @@ public class AppManagementActivity extends ManagementUi {
     private SourceToolsSheet sources;
     private HelpToolsSheet help;
     private boolean resumed,chinese=true,fixedGreeting;
-    @Override boolean localManagement(){return false;}
     @Override boolean unifiedSettings(){return true;}
     String tr(String zh,String en){return chinese?zh:en;}
     boolean chinese(){return chinese;}
@@ -63,22 +62,25 @@ public class AppManagementActivity extends ManagementUi {
     int initialPage(){return SettingsPages.valid(getIntent().getIntExtra("management-page",0));}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
-        try(java.io.InputStream input=getAssets().open("launcher.json");java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
-            byte[] bytes=new byte[4096];int count;while((count=input.read(bytes))!=-1)out.write(bytes,0,count);
-            org.json.JSONObject config=new org.json.JSONObject(out.toString("UTF-8"));chinese=!"en".equals(config.optString("language","zh"));fixedGreeting="home".equals(config.optString("greeting"));
-        }catch(java.io.IOException|org.json.JSONException error){throw new IllegalStateException("Invalid bundled launcher configuration",error);}
-        ((TextView)header.getChildAt(1)).setText(tr("桌面设置","Desktop Settings"));
-        toolbar(SettingsPages.valid(saved==null?initialPage():saved.getInt("management-page",initialPage())));
+        HomeAppCatalog.Defaults config=HomeAppCatalog.defaults(this);
+        chinese=config.chinese;fixedGreeting=config.fixedGreeting;
+        int initial=SettingsPages.valid(saved==null?initialPage():saved.getInt("management-page",initialPage()));
+        toolbar(initial);
         panelHost=new FrameLayout(this){@Override protected void dispatchDraw(android.graphics.Canvas canvas){int save=canvas.save();canvas.clipRect(-getLeft(),0,root.getWidth()-getLeft(),getHeight()+root.getPaddingBottom());super.dispatchDraw(canvas);canvas.restoreToCount(save);}};panelHost.setPadding(0,px(18),0,0);panelHost.setClipChildren(false);panelHost.setClipToPadding(false);root.addView(panelHost,new LinearLayout.LayoutParams(-1,0,1));
-        files=new FileToolsSheet(this,()->{if(current instanceof ToolsSettingsPanel)((ToolsSettingsPanel)current).filesToolReturned();});
+        files=new FileToolsSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).filesToolReturned();});
         boot=new BootToolsSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).startupToolReturned();});
         backups=new DesktopBackupSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).backupToolReturned();});
         guard=new DesktopGuardSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).guardToolReturned();});
         adbManagement=new AdbManagementSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).adbToolReturned();});
         sources=new SourceToolsSheet(this,()->{if(current instanceof WeatherSettingsPanel)((WeatherSettingsPanel)current).sourceToolReturned();});
         help=new HelpToolsSheet(this,()->{if(current instanceof SettingsHubPanel)((SettingsHubPanel)current).toolReturned(help.entry());});
-        if(saved!=null)for(int i=0;i<panels.length;i++)savedPanels[i]=saved.getBundle("panel-"+i);
-        selectManagementPage(SettingsPages.valid(saved==null?initialPage():saved.getInt("management-page",initialPage())));
+        if(saved!=null){
+            for(int i=0;i<panels.length;i++)savedPanels[i]=saved.getBundle("panel-"+i);
+            if(saved.getInt("management-page")==SettingsPages.TOOLS&&savedPanels[SettingsPages.TOOLS]!=null)
+                savedPanels[SettingsPages.GENERAL]=savedPanels[SettingsPages.TOOLS];
+            savedPanels[SettingsPages.TOOLS]=null;
+        }
+        selectManagementPage(initial);
         if(saved==null||saved.getInt("management-page")==SettingsPages.ICONS)openAppEntry(getIntent());
         if(saved!=null){files.restorePhonePermission(saved);files.restore(saved);}
         if(saved!=null)boot.restore(saved);
@@ -109,7 +111,7 @@ public class AppManagementActivity extends ManagementUi {
     void wireRows(DesktopSettingsRow[] rows,View tab){for(int i=0;i<rows.length;i++){DesktopSettingsRow row=rows[i];row.setNextFocusUpId(i==0?tab.getId():rows[i-1].getId());row.setNextFocusDownId(rows[Math.min(rows.length-1,i+1)].getId());row.setNextFocusLeftId(row.getId());row.setNextFocusRightId(row.getId());}}
     TextView section(String name){TextView label=muted(name,13);label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,12.96f*unit);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,px(19.44f));p.bottomMargin=px(6);label.setLayoutParams(p);return label;}
     LinearLayout group(){return listGroup();}
-    DesktopSettingsRow setting(String label,String icon,String tag){DesktopSettingsRow row=new DesktopSettingsRow(this,label,icon,false);row.hideIcon();row.setTag(tag);return row;}
+    DesktopSettingsRow setting(String label,String icon,String tag){DesktopSettingsRow row=new DesktopSettingsRow(this,label,"",false);row.setTag(tag);return row;}
     void addSetting(LinearLayout group,DesktopSettingsRow row){group.addView(row,new LinearLayout.LayoutParams(-1,px(row.checkedControl()?42:SETTING_ACTION_ROW_HEIGHT)));}
     SettingsTabBar addSettingsFilters(LinearLayout parent){
         SettingsTabBar tabs=settingsTabs();
@@ -125,14 +127,14 @@ public class AppManagementActivity extends ManagementUi {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-1);p.setMargins(-overflow,-overflow,-overflow,-overflow);parent.setClipChildren(false);parent.setClipToPadding(false);parent.addView(scroll,p);
     }
     void attachPanel(View view){view.setVisibility(View.GONE);panelHost.addView(view,new FrameLayout.LayoutParams(-1,-1));}
-    @Override void selectManagementPage(int next){cancelPendingTab();if(next==SettingsPages.FILES||next==SettingsPages.STARTUP||next==SettingsPages.ABOUT||next==SettingsPages.DIAGNOSTICS){int request=++pageRequest;Runnable open=()->{if(request!=pageRequest||isFinishing()||UiCompat.destroyed(this))return;int destination=next==SettingsPages.FILES?SettingsPages.TOOLS:next==SettingsPages.STARTUP?SettingsPages.GENERAL:SettingsPages.HELP;if(page!=destination)showPage(destination);if(next==SettingsPages.FILES)openFileTool();else if(next==SettingsPages.STARTUP)sourceTool();else helpTool(next==SettingsPages.ABOUT?"about":"logs");};if(current!=null)current.leaveManagement(open);else open.run();return;}navigate(next,false);}
+    @Override void selectManagementPage(int next){cancelPendingTab();if(next==SettingsPages.FILES||next==SettingsPages.STARTUP||next==SettingsPages.ABOUT||next==SettingsPages.DIAGNOSTICS){int request=++pageRequest;Runnable open=()->{if(request!=pageRequest||isFinishing()||UiCompat.destroyed(this))return;int destination=SettingsPages.section(next);if(page!=destination)showPage(destination);if(next==SettingsPages.FILES)openFileTool();else if(next==SettingsPages.STARTUP)sourceTool();else helpTool(next==SettingsPages.ABOUT?"about":"logs");};if(current!=null)current.leaveManagement(open);else open.run();return;}navigate(next,false);}
     private void openFileTool(){
         String job=getIntent().getStringExtra(PhoneSettingsFiles.PERMISSION_JOB);
         if(job==null){files.show();return;}
         getIntent().removeExtra(PhoneSettingsFiles.PERMISSION_JOB);
         panelHost.post(()->{if(!isFinishing()&&!UiCompat.destroyed(this))files.authorizeFromPhone(job);});
     }
-    void componentSettings(String id){cancelPendingTab();++pageRequest;if(home.quiet.components.ComponentRepository.isWeather(id)){if(page!=SettingsPages.DESKTOP)showPage(SettingsPages.DESKTOP);((DesktopDisplayPanel)current).weatherComponent(id);}else{showPage(SettingsPages.TOOLS);OptionalComponentsUi.show(this,id);}}
+    void componentSettings(String id){cancelPendingTab();++pageRequest;if(home.quiet.components.ComponentRepository.isWeather(id)){if(page!=SettingsPages.DESKTOP)showPage(SettingsPages.DESKTOP);((DesktopDisplayPanel)current).weatherComponent(id);}else{if(page!=SettingsPages.GENERAL)showPage(SettingsPages.GENERAL);OptionalComponentsUi.show(this,id);}}
     // Keep panel creation out of key dispatch, and resolve a burst against its latest requested tab.
     @Override void shiftManagementTab(int focusedTab,int direction){
         KeyFeedback.ownMove(panelHost);
@@ -183,7 +185,13 @@ public class AppManagementActivity extends ManagementUi {
         page=next;
         managementPageSelected(next);
         if(panels[next]==null){
-            panels[next]=next==SettingsPages.QUICK?new QuickControlEditorPanel(this):next==SettingsPages.APPS?new AppListPanel(this):next==SettingsPages.CHILD?new ChildModePanel(this):next==SettingsPages.TOOLS?new ToolsSettingsPanel(this):next==SettingsPages.ABOUT?new VersionUpdatePanel(this):next==SettingsPages.FILES?new FileTransferPanel(this):next==SettingsPages.DESKTOP?new DesktopDisplayPanel(this):next==SettingsPages.STARTUP?new StartupDestinationPanel(this):next==SettingsPages.WEATHER||next==SettingsPages.GENERAL?new WeatherSettingsPanel(this,next==SettingsPages.GENERAL):new SettingsHubPanel(this,next);
+            // File transfer, input selection, diagnostics and About open over their parent tabs.
+            panels[next]=next==SettingsPages.QUICK?new QuickControlEditorPanel(this)
+                    :next==SettingsPages.APPS?new AppListPanel(this)
+                    :next==SettingsPages.CHILD?new ChildModePanel(this)
+                    :next==SettingsPages.DESKTOP?new DesktopDisplayPanel(this)
+                    :next==SettingsPages.WEATHER||next==SettingsPages.GENERAL?new WeatherSettingsPanel(this,next==SettingsPages.GENERAL)
+                    :new SettingsHubPanel(this);
             current=panels[next];current.onCreate(savedPanels[next]);
         }else current=panels[next];
         if(previous!=null&&SettingsPages.section(oldPage)!=SettingsPages.section(next)){
@@ -255,13 +263,6 @@ public class AppManagementActivity extends ManagementUi {
         View focus=contentFocus[page];
         if(focus==null||!focus.isShown()||!focus.isEnabled()||!focus.requestFocus())current.focusManagementContent();
     }
-    @Override void managementConnected(){for(ManagementPanel panel:panels)if(panel!=null)panel.managementConnected();}
-    @Override void connectionPanel(){if(current==null)super.connectionPanel();else current.connectionPanel();}
-    void defaultConnectionPanel(){guardTool();}
-    @Override void managementMore(){if(current==null)super.managementMore();else current.managementMore();}
-    void defaultManagementMore(){super.managementMore();}
-    @Override void managementMoreOptions(LinearLayout menu){if(current==null)super.managementMoreOptions(menu);else current.managementMoreOptions(menu);}
-    void defaultManagementMoreOptions(LinearLayout menu){super.managementMoreOptions(menu);}
     @Override boolean useSettingListStyle(){return current==null||current.useSettingListStyle();}
     @Override public void handleBack(){
         cancelPendingTab();++pageRequest;

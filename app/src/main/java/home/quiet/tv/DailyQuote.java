@@ -15,13 +15,10 @@ import java.net.URL;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.TimeZone;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executor;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLSocketFactory;
@@ -58,17 +55,8 @@ final class DailyQuote {
     private final SharedPreferences cache;
     private final ConnectivityManager connectivity;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Executor worker = createWorker();
-    private static Executor createWorker() {
-        ThreadPoolExecutor pool = new ThreadPoolExecutor(0, 1, 30L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r -> {
-            Thread t = new Thread(r, "quiet-daily-quote");
-            t.setDaemon(true);
-            return t;
-        });
-        pool.allowCoreThreadTimeOut(true);
-        return pool;
-    }
-    private final Set<Runnable> observers = new HashSet<>();
+    private final Executor worker = SerialWorker.daemon("quiet-daily-quote",30);
+    private final Set<Runnable> observers = new CopyOnWriteArraySet<>();
     private volatile Entry entry;
     private String attempted = "";
     private boolean fetching;
@@ -145,7 +133,7 @@ final class DailyQuote {
             PhoneSettingsSession.get(context).dailyQuoteChanged();
         }
         if (response != null || !day.equals(date(System.currentTimeMillis()))) {
-            for (Runnable observer : new ArrayList<>(observers)) observer.run();
+            for (Runnable observer : observers) observer.run();
         }
     }
 

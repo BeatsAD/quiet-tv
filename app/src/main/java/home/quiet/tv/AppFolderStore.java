@@ -151,7 +151,8 @@ final class AppFolderStore {
                     }
                     state.parked.clear();
                 }else{
-                    state.parked.addAll(pins);
+                    state.parked.clear();
+                    for(String pin:pins)if(state.parked.size()<DockStore.CAPACITY&&!state.parked.contains(pin))state.parked.add(pin);
                     pins.removeAll(state.folders.keySet());
                 }
                 state.enabled=enabled;
@@ -212,6 +213,7 @@ final class AppFolderStore {
         if(source==destination)return;
         if(source!=null)source.apps.remove(pkg);
         destination.apps.add(pkg);
+        state.membership.put(pkg,destination);
         pins.remove(pkg);
     }
     private void save(State state,List<String> pins)throws IOException{

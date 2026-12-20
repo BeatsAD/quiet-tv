@@ -46,7 +46,7 @@ final class HisenseInputs {
             do{
                 if(Boolean.TRUE.equals(connected.invoke(manager))){Object value=inputs.invoke(manager);if(value instanceof List)ports=(List<?>)value;}
                 if(ports!=null&&!ports.isEmpty())break;
-                if(!worker||System.nanoTime()>=deadline)return Collections.emptyList();
+                if(!worker||System.nanoTime()-deadline>=0)return Collections.emptyList();
                 Thread.sleep(50);
             }while(true);
             ArrayList<VendorTvInputs.Source> result=new ArrayList<>();Set<Integer> seen=new HashSet<>();

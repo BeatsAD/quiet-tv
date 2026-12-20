@@ -36,8 +36,8 @@ export function desktopIconShape(client:PhoneClient){
 }
 export function iconResource(client:PhoneClient,filters:IconFilters,id:string,revision:number,preview=false){return client.resource(`api/resources/icon-library/${filters.style}/${id}/${filters.shape}/${filters.form}/${preview?'preview':'thumb'}?v=${revision}`);}
 export function filteredIcons(catalog:IconCatalog,filters:IconFilters){return catalog.items.filter(item=>item.style===filters.style&&(!item.variants||item.variants.some(variant=>variant.shape===filters.shape&&variant.form===filters.form)));}
-export function iconFilterChoices(catalog:IconCatalog,filters:IconFilters,key:'style'|'form',forms?:string[]){
-  const values=key==='style'?catalog.styles:forms??(filters.shape==='rectangle'?['text','icon','transparent']:['icon','transparent']);
+export function iconFilterChoices(catalog:IconCatalog,filters:IconFilters,key:'style'|'form'){
+  const values=key==='style'?catalog.styles:(filters.shape==='rectangle'?['text','icon','transparent']:['icon','transparent']);
   return values.map(value=>({value,title:key==='style'?catalog.styleNames?.[value]||iconTitles[value]||value:iconTitles[value]||value}));
 }
 export function IconMaterialTile({item,src,selected,disabled,onSelect,styleName}:{item:IconItem;src:string;selected:boolean;disabled:boolean;onSelect:()=>void;styleName?:string}){
@@ -50,7 +50,8 @@ export function IconMaterialTile({item,src,selected,disabled,onSelect,styleName}
   </button>;
 }
 export function IconMaterialGrid({client,catalog,filters,selected,ids,onSelect,disabled}:{client:PhoneClient;catalog:IconCatalog;filters:IconFilters;selected:string;ids?:string[];onSelect:(item:IconItem)=>void;disabled:boolean}){
-  const items=filteredIcons(catalog,filters).filter(item=>!ids||ids.includes(item.id));
+  const candidates=ids&&new Set(ids);
+  const items=filteredIcons(catalog,filters).filter(item=>!candidates||candidates.has(item.id));
   return items.length?<div className={`icon-material-grid shape-${filters.shape}`} data-form={filters.form}>
     {items.map(item=><IconMaterialTile key={item.id} item={item} src={iconResource(client,filters,item.id,catalog.revision)}
       selected={selected===item.id} disabled={disabled} onSelect={()=>onSelect(item)}/>)}

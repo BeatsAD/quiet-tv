@@ -1,158 +1,204 @@
 package home.quiet.tv;
 
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
-import android.content.pm.PackageInfo;
-import android.net.Uri;
-import android.os.Bundle;
-import android.util.Log;
-import android.view.KeyEvent;
-import android.view.View;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
-import android.widget.Toast;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.util.concurrent.*;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.view.*;
+import android.widget.*;
+import java.util.List;
 
-/** Retained version-update tab; the web engine is used only for the offline license document. */
-final class VersionUpdatePanel extends ManagementPanel {
-    private static final String ORIGIN="https://quiet-tv.invalid/about/";
-    private static final String UPSTREAM="https://github.com/Gathin23/tv-vibehack";
-    private AboutView scene;
-    private UpdatePanel updates;
-    private final UpdateRepository.Listener updateListener=()->{if(scene!=null)scene.updateAvailable(UpdateRepository.get(this).available!=null);if(updates!=null)updates.changed();};
-    private FrameLayout content;
-    private WebView web;
-    private boolean license, licenseReady;
-    private long navigation;
-    private final ExecutorService deviceWorker=new ThreadPoolExecutor(0,1,5,TimeUnit.SECONDS,new LinkedBlockingQueue<>());
-    private int deviceRead;
+/** Version metadata and release notes for the update sheet and the startup reminder. */
+final class VersionUpdatePanel {
+    private final ManagementUi activity;
+    private final float unit;
+    private TextView readingTitle,readingHint;
+    private View detailsHeader,detailsFooterRule;
+    private int compactSheetWidth;
 
-    VersionUpdatePanel(AppManagementActivity activity){super(activity);}
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);updates=new UpdatePanel(activity);
-        try {
-            PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
-            scene=new AboutView(this,getApplicationInfo().loadLabel(getPackageManager()),info.versionName,
-                    UpdatePanel.channel(BuildConfig.UPDATE_CHANNEL),new AboutDeviceInfo(this),()->managementTab().requestFocus(),this::openLicense,this::openUpstream,updates::check,this::recovery);
-        } catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException("Own package unavailable",e);}
-        pageRoot=column();content=new FrameLayout(this);
-        content.addView(scene,new FrameLayout.LayoutParams(-1,-1));pageRoot.addView(content,new android.widget.LinearLayout.LayoutParams(-1,-1));activity.attachPanel(pageRoot);
-        UiCompat.onDraw(scene,new Runnable(){
-            private boolean drawn;
-            @Override public void run(){if(!drawn){drawn=true;scene.post(()->{if(!isFinishing()){activity.reportFullyDrawn();Log.i("QuietTVAbout","Native About first frame complete");}});}}
-        });
-        if(state!=null && state.getBoolean("license"))openLicense();
+    VersionUpdatePanel(ManagementUi activity,float unit){
+        this.activity=activity;
+        this.unit=unit;
     }
 
-    private void recovery(){
-        ChildModeStore store=new ChildModeStore(this);
-        if(!store.configured()){message("请先在儿童模式设置家长密码");return;}
-        ChildModeAuth.show(activity,()->{if(showing&&!license)scene.revealRecovery();});
+    private int px(float value){return Math.round(value*unit);}
+    private int p(float value){return Math.round(value*1.5f*unit);}
+
+    LinearLayout versionLine(String title,String channel,float font,float badge){
+        LinearLayout row=activity.row();row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name=detailsText(title,font,font+8,UiPalette.TEXT);QuickControlPreviewView.weight(name,font>25?650:500);
+        row.addView(name,new LinearLayout.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams badgeSize=new LinearLayout.LayoutParams(-2,-2);badgeSize.leftMargin=px(font>25?15:10);
+        row.addView(UpdateVersionLabel.badge(activity,channel,badge),badgeSize);
+        return row;
     }
-    private void openLicense() {
-        scene.hideRecovery();
-        license=true;licenseReady=false;++navigation;
-        if(web==null){
-            web=new WebView(this);web.setVerticalScrollBarEnabled(false);web.setTag("about-license");web.setBackgroundColor(0xff000000);
-            web.setVisibility(View.INVISIBLE);content.addView(web,new FrameLayout.LayoutParams(-1,-1));
-            web.setNextFocusUpId(managementTab().getId());
-            web.setOnKeyListener((view,key,event)->{if(key!=KeyEvent.KEYCODE_DPAD_UP || web.getScrollY()!=0)return false;if(event.getAction()==KeyEvent.ACTION_DOWN)managementTab().requestFocus();return true;});
-            WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(false);settings.setDomStorageEnabled(false);
-            settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);settings.setBlockNetworkLoads(true);
-            if(android.os.Build.VERSION.SDK_INT>=21)settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-            settings.setJavaScriptCanOpenWindowsAutomatically(false);settings.setSupportMultipleWindows(false);
-            web.setWebViewClient(android.os.Build.VERSION.SDK_INT>=21?new Api21Client():new OfflineClient());
+
+    void notes(LinearLayout box,LinearLayout actions,UpdateManifest.Artifact target,
+               Button close,Button later,Button next,Button initial){
+        readingHint=detailsText("",11,18,UiPalette.SECONDARY);readingHint.setVisibility(View.GONE);
+        actions.addView(readingHint,0,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout notes=activity.column();
+        section(notes,"新增功能",target.release.features);
+        section(notes,"问题修复",target.release.fixes);
+        box.addView(new UpdateNotesScroll(notes,close,later,next,initial),new LinearLayout.LayoutParams(-1,-2));
+    }
+
+    void prepare(ManagementUi.Sheet sheet,UpdateManifest.Artifact target,boolean hasNotes,String size){
+        FrameLayout.LayoutParams frame=(FrameLayout.LayoutParams)sheet.box.getLayoutParams();
+        compactSheetWidth=frame.width;
+        frame.width=ViewGroup.LayoutParams.WRAP_CONTENT;
+        sheet.box.setLayoutParams(frame);
+        sheet.contentWidth(560,560);
+        sheet.heading.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(26));
+        sheet.scroll.scrollTo(0,0);
+        sheet.scroll.setVisibility(hasNotes?View.VISIBLE:View.GONE);
+
+        LinearLayout header=activity.column();
+        detailsHeader=header;
+        header.setTag("update-version-header");
+        LinearLayout release=activity.row();release.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon=new ImageView(activity);icon.setImageResource(R.drawable.launcher_icon);
+        LinearLayout.LayoutParams iconSize=new LinearLayout.LayoutParams(px(53),px(53));iconSize.rightMargin=px(18);
+        release.addView(icon,iconSize);
+        LinearLayout copy=activity.column();release.addView(copy,new LinearLayout.LayoutParams(0,-2,1));
+        copy.addView(versionLine("Quiet TV "+target.version(),target.release.channel,28,12.5f));
+        LinearLayout metadata=activity.row();metadata.setGravity(Gravity.CENTER_VERTICAL);
+        metadata.addView(detailsText(size,11,18,UiPalette.TEXT));
+        View divider=detailsRule();LinearLayout.LayoutParams ruleSize=new LinearLayout.LayoutParams(Math.max(1,px(1)),px(23));
+        ruleSize.leftMargin=ruleSize.rightMargin=px(17);metadata.addView(divider,ruleSize);
+        metadata.addView(detailsText("当前版本  ",11,18,UiPalette.SECONDARY));
+        metadata.addView(versionLine(BuildConfig.VERSION_NAME,BuildConfig.UPDATE_CHANNEL,11,10));
+        copy.addView(metadata);
+        LinearLayout.LayoutParams releaseSize=new LinearLayout.LayoutParams(-1,-2);releaseSize.topMargin=px(16);releaseSize.bottomMargin=px(22);
+        header.addView(release,releaseSize);
+        if(hasNotes){
+            header.addView(detailsRule(),new LinearLayout.LayoutParams(-1,Math.max(1,px(1))));
+            readingTitle=detailsText("更新说明",11,18,UiPalette.SECONDARY);readingTitle.setVisibility(View.GONE);
+            LinearLayout.LayoutParams titleSize=new LinearLayout.LayoutParams(-1,-2);titleSize.topMargin=px(12);header.addView(readingTitle,titleSize);
         }
-        web.setVisibility(View.INVISIBLE);web.loadUrl(ORIGIN+"license.html");
+        sheet.box.addView(header,sheet.box.indexOfChild(sheet.scroll),new LinearLayout.LayoutParams(-1,-2));
+
+        detailsFooterRule=detailsRule();
+        LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,Math.max(1,px(1)));
+        rule.bottomMargin=px(16);
+        sheet.box.addView(detailsFooterRule,sheet.box.indexOfChild(sheet.actions),rule);
     }
-    private class OfflineClient extends WebViewClient {
-        @Override public WebResourceResponse shouldInterceptRequest(WebView view,String url){return localResource(url);}
-        @Override public boolean shouldOverrideUrlLoading(WebView view,String url){
-            if((ORIGIN+"index.html").equals(url))returnToAbout();return true;
+    private View detailsRule(){
+        View rule=new View(activity);
+        rule.setBackgroundColor(0x32ffffff);
+        return rule;
+    }
+    TextView detailsText(String title,float size,float height,int color){
+        TextView label=activity.label(title,12);
+        QuickControlPreviewView.type(label,size,height,activity.unit,color);
+        return label;
+    }
+    void clear(ManagementUi.Sheet sheet){
+        if(detailsHeader==null||sheet==null)return;
+        sheet.box.removeView(detailsHeader);
+        sheet.box.removeView(detailsFooterRule);
+        detailsHeader=null;
+        detailsFooterRule=null;
+        readingTitle=readingHint=null;
+        FrameLayout.LayoutParams frame=(FrameLayout.LayoutParams)sheet.box.getLayoutParams();
+        frame.width=compactSheetWidth;
+        sheet.box.setLayoutParams(frame);
+        sheet.contentWidth(450,450);
+        ManagementUi.styleSheetHeading(sheet.heading,activity.unit);
+        sheet.scroll.setVisibility(View.VISIBLE);
+        sheet.scroll.scrollTo(0,0);
+        sheet.settingsActions(false);
+        sheet.actions.removeAllViews();
+        View close=sheet.box.findViewWithTag("sheet-close");
+        close.setNextFocusDownId(View.NO_ID);
+    }
+    /** The full-width release notes keep the version header and actions outside their viewport. */
+    private final class UpdateNotesScroll extends ScrollView {
+        private final LinearLayout notes;
+        private final Button close,later,next,preferred;
+        UpdateNotesScroll(LinearLayout notes,Button close,Button later,Button next,Button preferred){
+            super(activity);
+            this.notes=notes;this.close=close;this.later=later;this.next=next;this.preferred=preferred;
+            addView(notes,new FrameLayout.LayoutParams(-1,-2));
+            setId(androidx.core.view.ViewCompat.generateViewId());
+            setTag("update-full-notes");
+            setFocusableInTouchMode(true);
+            setScrollbarFadingEnabled(false);
+            setVerticalFadingEdgeEnabled(true);
+            setFadingEdgeLength(px(18));
+            if(Build.VERSION.SDK_INT>=29)Api29.styleScrollBar(this,Math.max(2,px(5)));
+            setOverScrollMode(View.OVER_SCROLL_NEVER);
+            setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            setPadding(0,0,p(10),0);
+            StateListDrawable outline=new StateListDrawable();
+            outline.addState(new int[]{android.R.attr.state_focused},activity.surface(Color.TRANSPARENT,Color.TRANSPARENT,0x75ffffff,8));
+            setBackgroundDrawable(outline);
         }
-        @Override public void onPageFinished(WebView view,String url){
-            if(!(ORIGIN+"license.html").equals(url))return;
-            long completed=navigation;
-            if(android.os.Build.VERSION.SDK_INT>=23)Api23.whenDrawn(view,completed,()->showLicense(view,completed));
-            // Android 4/5 have no visual-state callback; reveal the finished offline page on the next frame.
-            else androidx.core.view.ViewCompat.postOnAnimation(view,()->showLicense(view,completed));
+        @Override protected void onMeasure(int width,int height){
+            int screenHeight=activity.getResources().getDisplayMetrics().heightPixels;
+            int viewport=Math.min(p(252),Math.max(p(64),screenHeight-px(450)));
+            if(View.MeasureSpec.getMode(height)!=View.MeasureSpec.UNSPECIFIED)
+                viewport=Math.min(viewport,View.MeasureSpec.getSize(height));
+            super.onMeasure(width,View.MeasureSpec.makeMeasureSpec(viewport,View.MeasureSpec.AT_MOST));
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+            super.onLayout(changed,l,t,r,b);
+            boolean overflow=notes.getHeight()>getHeight();
+            setVerticalScrollBarEnabled(overflow);
+            setFocusable(overflow);
+            close.setNextFocusDownId(overflow?getId():preferred.getId());
+            int up=overflow?getId():close.getId();
+            later.setNextFocusUpId(up);
+            next.setNextFocusUpId(up);
+            if(readingTitle!=null)readingTitle.setVisibility(overflow?VISIBLE:GONE);
+            if(readingHint!=null)readingHint.setVisibility(overflow?VISIBLE:GONE);
+            updateHint();
+        }
+        @Override protected void onFocusChanged(boolean focused,int direction,android.graphics.Rect before){super.onFocusChanged(focused,direction,before);updateHint();}
+        @Override protected void onScrollChanged(int x,int y,int oldX,int oldY){super.onScrollChanged(x,y,oldX,oldY);updateHint();}
+        private void updateHint(){
+            if(readingHint==null||readingHint.getVisibility()!=VISIBLE)return;
+            String label=!isFocused()?"↑ 阅读说明":getScrollY()>=notes.getHeight()-getHeight()?"↓ 返回「"+next.getText()+"」":"↑ ↓ 滚动说明";
+            if(!label.contentEquals(readingHint.getText()))readingHint.setText(label);
+        }
+        @Override public boolean dispatchKeyEvent(KeyEvent event){
+            int key=event.getKeyCode();
+            if(!isFocused()||(key!=KeyEvent.KEYCODE_DPAD_UP&&key!=KeyEvent.KEYCODE_DPAD_DOWN))
+                return super.dispatchKeyEvent(event);
+            if(event.getAction()==KeyEvent.ACTION_DOWN){
+                if(key==KeyEvent.KEYCODE_DPAD_UP&&getScrollY()==0)close.requestFocusFromTouch();
+                else if(key==KeyEvent.KEYCODE_DPAD_DOWN&&getScrollY()>=notes.getHeight()-getHeight())
+                    next.requestFocusFromTouch();
+                else scrollBy(0,key==KeyEvent.KEYCODE_DPAD_DOWN?p(50):-p(50));
+            }
+            return true;
         }
     }
-    @android.annotation.TargetApi(21)
-    private final class Api21Client extends OfflineClient {
-        @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest resource){
-            return "GET".equals(resource.getMethod())?localResource(resource.getUrl().toString()):blocked();
-        }
-        @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest resource){
-            if((ORIGIN+"index.html").equals(resource.getUrl().toString()))returnToAbout();return true;
-        }
-    }
-    private void showLicense(WebView view,long completed){
-        if(!license || completed!=navigation || isFinishing() || isDestroyed())return;
-        boolean focus=showing && scene.hasFocus();
-        view.setVisibility(View.VISIBLE);scene.setVisibility(View.INVISIBLE);
-        if(focus)view.requestFocus();licenseReady=true;
-        Log.i("QuietTVAbout","Offline license ready");
-    }
-    @android.annotation.TargetApi(23)
-    private static final class Api23 {
-        static void whenDrawn(WebView view,long completed,Runnable ready){
-            view.postVisualStateCallback(completed,new WebView.VisualStateCallback(){
-                @Override public void onComplete(long id){ready.run();}
-            });
+    @android.annotation.TargetApi(29)
+    private static final class Api29 {
+        static void styleScrollBar(ScrollView view,int width){
+            GradientDrawable track=new GradientDrawable();
+            track.setColor(0x2effffff);
+            track.setCornerRadius(width/2f);
+            GradientDrawable thumb=new GradientDrawable();
+            thumb.setColor(0xccffffff);
+            thumb.setCornerRadius(width/2f);
+            view.setScrollBarSize(width);
+            view.setVerticalScrollbarTrackDrawable(track);
+            view.setVerticalScrollbarThumbDrawable(thumb);
         }
     }
-    private WebResourceResponse localResource(String url){
-        if(!(ORIGIN+"license.html").equals(url))return blocked();
-        try{return new WebResourceResponse("text/html","UTF-8",AboutLicenses.openHtml(this));}
-        catch(IOException e){return blocked();}
-    }
-    private WebResourceResponse blocked(){return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));}
-    private void openUpstream(){
-        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(UPSTREAM)));}
-        catch(ActivityNotFoundException e){OperationFeedback.get(activity).show(OperationFeedback.Kind.ERROR,"当前电视没有可用的浏览器");}
-    }
-    private void returnToAbout(){
-        license=false;licenseReady=false;++navigation;web.stopLoading();web.setVisibility(View.INVISIBLE);
-        scene.setVisibility(View.VISIBLE);scene.focusLicense();
-    }
-    @Override public boolean dispatchKeyEvent(KeyEvent event){
-        int code=event.getKeyCode();
-        if(managementTabFocused() || (!license && !scene.hasFocus()) || (license && !web.hasFocus()))return false;
-        if(code==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_DOWN && event.getRepeatCount()==0)handleBack();return true;}
-        if(license){
-            if(!licenseReady && code!=KeyEvent.KEYCODE_BACK)return true;
-            return false;
+    private void section(LinearLayout notes,String title,List<String> entries){
+        if(entries.isEmpty())return;
+        TextView label=detailsText(title,17.28f,23.04f,0xffa8ccea);
+        QuickControlPreviewView.weight(label,600);
+        LinearLayout.LayoutParams group=new LinearLayout.LayoutParams(-1,-2);
+        group.topMargin=px(notes.getChildCount()==0?17:20);
+        group.bottomMargin=px(4);
+        notes.addView(label,group);
+        for(String entry:entries){
+            TextView line=detailsText(entry,17.28f,26.4f,0xe6ffffff);
+            notes.addView(line,new LinearLayout.LayoutParams(-1,-2));
         }
-        if(code==KeyEvent.KEYCODE_DPAD_UP||code==KeyEvent.KEYCODE_DPAD_DOWN||code==KeyEvent.KEYCODE_DPAD_LEFT||code==KeyEvent.KEYCODE_DPAD_RIGHT){
-            if(event.getAction()==KeyEvent.ACTION_DOWN)scene.move(code);return true;
-        }
-        if(code==KeyEvent.KEYCODE_DPAD_CENTER||code==KeyEvent.KEYCODE_ENTER||code==KeyEvent.KEYCODE_NUMPAD_ENTER){
-            // Activate on release, as HOME does, so finishing cannot send this key-up back to HOME.
-            if(event.getAction()==KeyEvent.ACTION_DOWN)scene.press(true);
-            if(event.getAction()==KeyEvent.ACTION_UP)scene.activate();return true;
-        }
-        return false;
     }
-    @Override void focusManagementContent(){if(license)web.requestFocus();else scene.focusUpdate();}
-    @Override public void handleBack(){if(license)returnToAbout();else if(!managementTabFocused())managementTab().requestFocus();else super.handleBack();}
-    @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("license",license);super.onSaveInstanceState(state);}
-    private void refreshDevice(){
-        int read=++deviceRead;
-        scene.screen(AboutDeviceInfo.screen(getWindow().getWindowManager().getDefaultDisplay()));
-        deviceWorker.execute(()->{
-            AboutDeviceInfo.Resources info=AboutDeviceInfo.resources(getApplicationContext());
-            runOnUiThread(()->{if(showing && read==deviceRead && !isDestroyed() && !isFinishing())scene.resources(info);});
-        });
-    }
-    @Override protected void onPause(){ChildModeAuth.dismiss(activity);++deviceRead;if(scene!=null)scene.hideRecovery();if(web!=null)web.onPause();super.onPause();}
-    @Override protected void onResume(){super.onResume();refreshDevice();UpdateRepository.get(this).add(updateListener);UpdateRepository.get(this).reconcile();updateListener.changed();updates.resumed();if(web!=null)web.onResume();}
-    @Override protected void onStop(){UpdateRepository.get(this).remove(updateListener);if(updates!=null)updates.suspend();super.onStop();}
-    @Override protected void onDestroy(){++deviceRead;deviceWorker.shutdownNow();if(updates!=null)updates.suspend();if(web!=null){web.stopLoading();content.removeView(web);web.destroy();}super.onDestroy();}
 }

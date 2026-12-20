@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { type PhoneClient } from './api';
-import { EmptyState, Group, Icon, ResourceImage, Row, Switch } from './widgets';
+import { EmptyState, Group, Icon, ResourceImage, SwitchRow } from './widgets';
 import { AppFilterMenu } from './AppFilterMenu';
 import { desktopIconShape, IconMaterialGrid, filteredIcons, filterTitles, iconFilterChoices, iconResource, iconTitles, type IconCatalog, type IconFilters } from './IconLibraryPicker';
 
@@ -47,6 +47,8 @@ export function IconBatch({client,catalog,filters,onFilters,working,feedback,onS
   }
   const canApply=!!currentPlan&&count>0;
   const visibleRows=currentPlan?.rows.filter(row=>group(row)===tab)||[];
+  const targets=new Map<string,IconCatalog['targets'][number]>();
+  if(visibleRows.length)for(const app of catalog.targets)if(!targets.has(app.id))targets.set(app.id,app);
   return <div className="icon-batch-page">
     {candidate?<button className="text-action" onClick={()=>setCandidate(null)}><Icon name="ChevronLeftIcon"/>返回匹配结果</button>:
       <div className="icon-batch-toolbar">
@@ -73,7 +75,7 @@ export function IconBatch({client,catalog,filters,onFilters,working,feedback,onS
         visibleRows.length?<Group>{visibleRows.map(row=>{
           const ids=choices(row),id=selected[row.package]||(row.status==='unmatched'?'':row.id);
           const enabled=!!ids.length&&row.status!=='current'&&(!row.custom||coverCustom);
-          const current=catalog.targets.find(target=>target.id===row.package);
+          const current=targets.get(row.package);
           return <div className="icon-batch-row" key={row.package}>
             <button type="button" role="checkbox" aria-checked={!!selected[row.package]} aria-label={`选择 ${row.name}`}
               className="icon-batch-check" disabled={disabled||!enabled} onClick={()=>toggle(row)}>
@@ -90,9 +92,7 @@ export function IconBatch({client,catalog,filters,onFilters,working,feedback,onS
           </div>;
         })}</Group>:<EmptyState icon="ImageIcon" title={matchTabs.find(item=>item.id===tab)!.empty}/>}
     </div>
-      {currentPlan&&currentPlan.rows.length>0&&<Group><Row title="覆盖已有自定义图标" icon="LayersIcon">
-        <Switch title="覆盖已有自定义图标" checked={coverCustom} onChange={override} disabled={disabled}/>
-      </Row></Group>}
+      {currentPlan&&currentPlan.rows.length>0&&<Group><SwitchRow title="覆盖已有自定义图标" icon="LayersIcon" checked={coverCustom} onChange={override} disabled={disabled}/></Group>}
       {feedback}
       {actionsHost&&createPortal(<div className="paired-actions icon-batch-actions">
         <button type="button" className={canApply?'secondary-button':'primary-button'} disabled={disabled}

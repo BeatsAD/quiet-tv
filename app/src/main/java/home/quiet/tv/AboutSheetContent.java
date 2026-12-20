@@ -28,15 +28,13 @@ import java.util.concurrent.ExecutorService;
 /** The three About tabs share one header and keep the remote focused while readings change. */
 final class AboutSheetContent {
     private static final int DEVICE=0,RUNTIME=1,SOURCE=2;
-    private static final String[] TITLES={"设备信息","运行状态","开源信息"};
-    private static final String[] TAGS={"help-device","help-runtime","help-opensource"};
     private static final int BLUE=0xff9adaf7;
     private static final int DEVICE_VALUE_SIZE=18;
     private final AppManagementActivity ui;
     private final Button close;
     private final ExecutorService worker;
-    private final Button[] tabs=new Button[TITLES.length];
-    private final FrameLayout panel;
+    private final Button[] tabs;
+    private final AboutView panel;
     private final AboutDeviceInfo device;
     private final Runnable refresh=this::readRuntime;
     private int tab=-1,generation;
@@ -53,84 +51,18 @@ final class AboutSheetContent {
                       ExecutorService worker){
         this.ui=ui;this.close=close;this.worker=worker;
         device=new AboutDeviceInfo(ui);
-        header(sheet);
-        // Give the About tabs a bounded viewport with their own scroll targets.
-        int contentIndex=sheet.box.indexOfChild(sheet.scroll);
-        ViewGroup.LayoutParams contentSize=sheet.scroll.getLayoutParams();
-        sheet.body.setPadding(sheet.scroll.getPaddingLeft(),sheet.scroll.getPaddingTop(),
-                sheet.scroll.getPaddingRight(),sheet.scroll.getPaddingBottom());
-        sheet.scroll.removeView(sheet.body);
-        sheet.box.removeViewAt(contentIndex);
-        sheet.box.addView(sheet.body,contentIndex,contentSize);
-        LinearLayout layout=ui.row();
-        sheet.body.addView(layout,new LinearLayout.LayoutParams(-1,-1));
-        LinearLayout navigation=ui.column();
-        layout.addView(navigation,new LinearLayout.LayoutParams(px(180),-1));
-        for(int i=0;i<tabs.length;i++){
-            final int index=i;
-            Button button=ui.button(TITLES[i],()->select(index));
-            button.setId(ViewCompat.generateViewId());
-            button.setTag(TAGS[i]);
-            button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,DesktopSettingsRow.TITLE_SIZE*ui.unit);
-            button.setGravity(Gravity.CENTER_VERTICAL|Gravity.LEFT);
-            button.setPadding(px(16),0,px(10),0);
-            button.setTextColor(SettingsFocusDrawable.textColors(UiPalette.TEXT));
-            button.setOnFocusChangeListener((view,focused)->{if(focused)select(index);});
-            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,px(49));
-            size.topMargin=px(i==0?6:8);
-            navigation.addView(button,size);
-            tabs[i]=button;
-        }
-        for(int i=0;i<tabs.length;i++){
-            tabs[i].setNextFocusUpId(i==0?close.getId():tabs[i-1].getId());
-            tabs[i].setNextFocusDownId(tabs[Math.min(tabs.length-1,i+1)].getId());
-            tabs[i].setNextFocusLeftId(tabs[i].getId());
-        }
-        panel=new FrameLayout(ui);
-        panel.setBackgroundDrawable(ui.surface(0x101f2830,0x100c0c0f,UiPalette.EDGE,15));
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-1,1);
-        size.leftMargin=px(19);
-        layout.addView(panel,size);
+        panel=new AboutView(ui,sheet,close,this::select);
+        tabs=panel.tabs;
     }
 
     private int px(float size){return ui.px(size);}
-
-    private void header(ManagementUi.Sheet sheet){
-        LinearLayout header=(LinearLayout)sheet.heading.getParent();
-        header.removeView(sheet.heading);
-        header.setGravity(Gravity.TOP);
-        header.getLayoutParams().height=px(81);
-        LinearLayout brand=ui.row();
-        brand.setGravity(Gravity.CENTER_VERTICAL);
-        brand.setPadding(px(17),0,px(12),px(8));
-        ImageView icon=new ImageView(ui);
-        icon.setImageResource(R.drawable.launcher_icon);
-        ViewCompat.setImportantForAccessibility(icon,ViewCompat.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        brand.addView(icon,new LinearLayout.LayoutParams(px(64),px(64)));
-
-        LinearLayout labels=ui.column();
-        LinearLayout.LayoutParams textSize=new LinearLayout.LayoutParams(0,-2,1);
-        textSize.leftMargin=px(18);
-        brand.addView(labels,textSize);
-        TextView title=label("QuietTV "+BuildConfig.VERSION_NAME+" "+UpdatePanel.channel(BuildConfig.UPDATE_CHANNEL),
-                25,true,UiPalette.TEXT);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        add(labels,title,0);
-        add(labels,label(AboutDeviceInfo.INTRO,15,false,UiPalette.SECONDARY),4);
-        header.addView(brand,0,new LinearLayout.LayoutParams(0,-1,1));
-        close.getLayoutParams().width=px(61);
-        close.getLayoutParams().height=px(30);
-        ((LinearLayout.LayoutParams)close.getLayoutParams()).topMargin=px(3);
-        close.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13*ui.unit);
-    }
 
     void start(int initial,boolean visible){
         active=visible;
         select(initial>=DEVICE&&initial<=SOURCE?initial:DEVICE);
     }
     int tab(){return tab;}
-    String tabFocus(){return TAGS[Math.max(0,tab)];}
+    String tabFocus(){return (String)tabs[Math.max(0,tab)].getTag();}
     void pause(){
         active=false;
         ++generation;
@@ -180,25 +112,10 @@ final class AboutSheetContent {
         return viewport;
     }
 
-    private TextView label(String value,float size,boolean bold,int color){
-        TextView text=ui.label(value,12);
-        text.setTextColor(color);
-        text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,size*ui.unit);
-        text.setIncludeFontPadding(false);
-        if(bold)text.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
-        return text;
-    }
-
     private TextView sectionHeading(String title){
         TextView heading=ui.label(title,12);
         ManagementUi.styleSheetHeading(heading,ui.unit);
         return heading;
-    }
-
-    private void add(LinearLayout parent,View child,int gap){
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,-2);
-        size.topMargin=px(gap);
-        parent.addView(child,size);
     }
 
     private void spacer(LinearLayout parent,int size){
@@ -207,7 +124,7 @@ final class AboutSheetContent {
 
     private LinearLayout gridRow(int gap){
         LinearLayout row=ui.row();
-        add(body,row,gap);
+        panel.add(body,row,gap);
         return row;
     }
 
@@ -219,20 +136,20 @@ final class AboutSheetContent {
     }
 
     private TextView field(LinearLayout cell,String name,String value,float valueSize,boolean bold){
-        add(cell,label(name,14,false,UiPalette.SECONDARY),0);
-        TextView text=label(value,valueSize,bold,UiPalette.TEXT);
-        add(cell,text,4);
+        panel.add(cell,panel.label(name,14,false,UiPalette.SECONDARY),0);
+        TextView text=panel.label(value,valueSize,bold,UiPalette.TEXT);
+        panel.add(cell,text,4);
         return text;
     }
 
     private void device(){
         body.setPadding(body.getPaddingLeft(),px(8),body.getPaddingRight(),px(8));
         LinearLayout identity=gridRow(0);
-        identity.addView(label("电视型号",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,1));
-        TextView brand=label(device.brand,14,false,UiPalette.TEXT);
+        identity.addView(panel.label("电视型号",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,1));
+        TextView brand=panel.label(device.brand,14,false,UiPalette.TEXT);
         brand.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         identity.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-        add(body,label(device.model,25,false,UiPalette.TEXT),4);
+        panel.add(body,panel.label(device.model,25,false,UiPalette.TEXT),4);
         LinearLayout row=gridRow(6);
         field(half(row),"安卓版本",device.android,DEVICE_VALUE_SIZE,false);
         field(half(row),"芯片型号",device.chipset,DEVICE_VALUE_SIZE,false);
@@ -241,7 +158,7 @@ final class AboutSheetContent {
         field(half(row),screen.label,screen.value,DEVICE_VALUE_SIZE,false);
         gpu=field(half(row),"GPU 型号","读取中…",DEVICE_VALUE_SIZE,false);
         LinearLayout firmware=ui.column();
-        add(body,firmware,6);
+        panel.add(body,firmware,6);
         field(firmware,"固件版本",device.firmware,DEVICE_VALUE_SIZE,false);
         row=gridRow(8);
         memory=new Usage(half(row),"运行内存");
@@ -274,11 +191,11 @@ final class AboutSheetContent {
             value=field(cell,title,"读取中…",23,true);
             track=ui.row();
             track.setGravity(Gravity.CENTER_VERTICAL);
-            add(cell,track,6);
+            panel.add(cell,track,6);
             bar=new Bar();
             track.addView(bar,new LinearLayout.LayoutParams(0,px(9),1));
             spacer(track,11);
-            percent=label("",14,false,UiPalette.TEXT);
+            percent=panel.label("",14,false,UiPalette.TEXT);
             track.addView(percent);
             track.setVisibility(View.INVISIBLE);
         }
@@ -295,11 +212,11 @@ final class AboutSheetContent {
     private void runtime(){
         LinearLayout title=gridRow(0);
         title.addView(sectionHeading("运行状态"),new LinearLayout.LayoutParams(0,-2,1));
-        title.addView(label("自动刷新",14,false,UiPalette.SECONDARY));
+        title.addView(panel.label("自动刷新",14,false,UiPalette.SECONDARY));
         LinearLayout columns=gridRow(16);
-        columns.addView(label("当前应用",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,42));
-        columns.addView(label("内存占用",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,26));
-        columns.addView(label("占整机内存",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,32));
+        columns.addView(panel.label("当前应用",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,42));
+        columns.addView(panel.label("内存占用",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,26));
+        columns.addView(panel.label("占整机内存",14,false,UiPalette.SECONDARY),new LinearLayout.LayoutParams(0,-2,32));
         runtimeRows=ui.column();
         ScrollView appsViewport=createScroll(runtimeRows,"about-runtime-app-scroll");
         LinearLayout.LayoutParams listSize=new LinearLayout.LayoutParams(-1,0,1);
@@ -311,9 +228,9 @@ final class AboutSheetContent {
         desktop.name.setText("Quiet TV 桌面");
         desktop.usage.setText("读取中…");
         tabs[RUNTIME].setNextFocusRightId(desktop.getId());
-        note=label("",13,false,UiPalette.SECONDARY);
+        note=panel.label("",13,false,UiPalette.SECONDARY);
         note.setVisibility(View.GONE);
-        add(body,note,12);
+        panel.add(body,note,12);
         readRuntime();
     }
 
@@ -378,11 +295,11 @@ final class AboutSheetContent {
             setBackgroundDrawable(background);
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(px(35));
-            name=label("",15,false,UiPalette.TEXT);
+            name=panel.label("",15,false,UiPalette.TEXT);
             name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
             addView(name,new LinearLayout.LayoutParams(0,-2,42));
-            usage=label("",15,false,UiPalette.TEXT);
+            usage=panel.label("",15,false,UiPalette.TEXT);
             addView(usage,new LinearLayout.LayoutParams(0,-2,26));
             LinearLayout share=ui.row();
             share.setGravity(Gravity.CENTER_VERTICAL);
@@ -390,7 +307,7 @@ final class AboutSheetContent {
             bar=new Bar();
             share.addView(bar,new LinearLayout.LayoutParams(0,px(7),1));
             spacer(share,8);
-            percent=label("",14,false,UiPalette.TEXT);
+            percent=panel.label("",14,false,UiPalette.TEXT);
             percent.setGravity(Gravity.RIGHT);
             share.addView(percent,new LinearLayout.LayoutParams(px(44),-2));
         }
@@ -408,7 +325,7 @@ final class AboutSheetContent {
     }
 
     private void source(){
-        add(body,sectionHeading("开源信息"),0);
+        panel.add(body,sectionHeading("开源信息"),0);
         View address=sourceRow("开源地址",AboutDeviceInfo.PROJECT.substring(8),"help-project",this::openProject,13);
         license=sourceRow("许可证","MIT 许可证","help-license",this::showLicense,3);
         sourceRow("致谢",AboutDeviceInfo.THANKS,null,null,3);
@@ -422,12 +339,12 @@ final class AboutSheetContent {
     private View sourceRow(String title,String value,String tag,Runnable action,int gap){
         LinearLayout row=ui.row();
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView caption=label(title,17,false,UiPalette.SECONDARY);
-        TextView detail=label(value,17,false,UiPalette.TEXT);
+        TextView caption=panel.label(title,17,false,UiPalette.SECONDARY);
+        TextView detail=panel.label(value,17,false,UiPalette.TEXT);
         row.addView(caption,new LinearLayout.LayoutParams(px(133),-2));
         row.addView(detail,new LinearLayout.LayoutParams(0,-2,1));
         row.setMinimumHeight(px(43));
-        add(body,row,gap);
+        panel.add(body,row,gap);
         if(action!=null){
             row.setId(ViewCompat.generateViewId());
             row.setTag(tag);
@@ -491,7 +408,7 @@ final class AboutSheetContent {
                 if(document!=list)return;
                 list.setAdapter(new ArrayAdapter<String>(ui,android.R.layout.simple_list_item_1,lines){
                     @Override public View getView(int position,View recycled,ViewGroup parent){
-                        TextView text=recycled instanceof TextView?(TextView)recycled:label("",14,false,UiPalette.TEXT);
+                        TextView text=recycled instanceof TextView?(TextView)recycled:panel.label("",14,false,UiPalette.TEXT);
                         text.setPadding(px(24),px(7),px(24),px(7));
                         text.setText(getItem(position));
                         return text;

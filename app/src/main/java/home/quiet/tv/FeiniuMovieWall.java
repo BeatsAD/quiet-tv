@@ -28,7 +28,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -71,12 +70,12 @@ final class FeiniuMovieWall {
     private final AtomicFile archive;
     private final AtomicFile smbArchive;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService worker = SerialWorker.daemon("quiet-feiniu-wall", 30);
     private final List<Runnable> listeners = new ArrayList<>();
     private final List<Runnable> statusListeners = new ArrayList<>();
     private volatile List<FeiniuMediaClient.Item> libraries = Collections.emptyList();
-    private volatile List<String> ids = Collections.emptyList();
-    private volatile String library = "", source = "", revision = "", status = "";
+    private volatile CachedPosters mediaPosters = CachedPosters.EMPTY;
+    private volatile String library = "", source = "", status = "";
     private volatile boolean busy;
     private volatile long operation;
     private volatile String operationProvider = "";
@@ -117,8 +116,14 @@ final class FeiniuMovieWall {
     SyncProgress syncProgress() { return syncProgress; }
     String feiniuLibrary() { return library; }
     List<FeiniuMediaClient.Item> libraries() { return libraries; }
-    List<String> ids() { return smbActive ? smb.posters.ids : ids; }
-    String revision() { return smbActive ? smb.posters.revision : revision; }
+    private CachedPosters posters(boolean sharedFolder) {
+        if (!sharedFolder) return mediaPosters;
+        // The saved SMB selection is known before its archive has been read.
+        SmbCache cache = smb;
+        return cache == null ? CachedPosters.EMPTY : cache.posters;
+    }
+    List<String> ids() { return posters(smbActive).ids; }
+    String revision() { return posters(smbActive).revision; }
     void addListener(Runnable listener) { listeners.add(listener); }
     void removeListener(Runnable listener) { listeners.remove(listener); }
     void addStatusListener(Runnable listener) { statusListeners.add(listener); }
@@ -130,7 +135,7 @@ final class FeiniuMovieWall {
             mediaLibraries.put(new JSONObject().put("id", item.id).put("name", item.name));
         }
         boolean sharedFolder = smbActive;
-        SmbCache cache = smb;
+        CachedPosters posters = posters(sharedFolder);
         String mediaProvider = mediaProvider();
         JSONArray choices = sharedFolder ? new JSONArray().put(new JSONObject().put("id", SMB).put("name", "SMB")) : mediaLibraries;
         JSONObject sources = new JSONObject()
@@ -141,8 +146,7 @@ final class FeiniuMovieWall {
         return new JSONObject().put("connected", sharedFolder || feiniuConnected()).put("busy", busy).put("status", status)
                 .put("provider", sharedFolder ? SMB : mediaProvider).put("canSync", !sharedFolder || smbCanSync())
                 .put("library", sharedFolder ? SMB : library).put("libraries", choices)
-                .put("ids", new JSONArray(sharedFolder ? cache.posters.ids : ids))
-                .put("revision", sharedFolder ? cache.posters.revision : revision)
+                .put("ids", new JSONArray(posters.ids)).put("revision", posters.revision)
                 .put("sources", sources).put("operation", operation).put("operationProvider", operationProvider)
                 .put("syncProgress", progress == null ? JSONObject.NULL : progress.state());
     }
@@ -270,8 +274,7 @@ final class FeiniuMovieWall {
         if (smbActive && !prefs.edit().putBoolean("smb-active", false).commit())
             throw new IOException("Unable to save active source");
         library = id;
-        revision = posters.revision;
-        ids = posters.ids;
+        mediaPosters = posters;
         smbActive = false;
         status = "synced";
     }
@@ -370,7 +373,7 @@ final class FeiniuMovieWall {
     private void publish() {
         main.post(() -> {
             notifyStatus();
-            for (Runnable listener : new ArrayList<>(listeners)) listener.run();
+            notifyListeners();
             PhoneSettingsSession.get(context).configurationChanged();
         });
     }
@@ -404,8 +407,7 @@ final class FeiniuMovieWall {
 
     private void restoreIndex() {
         library = "";
-        revision = "";
-        ids = Collections.emptyList();
+        mediaPosters = CachedPosters.EMPTY;
         if (!feiniuConnected()) return;
         try {
             JSONObject index = readIndex(archive);
@@ -414,8 +416,7 @@ final class FeiniuMovieWall {
             if (!containsLibrary(selected)) return;
             CachedPosters restored = CachedPosters.from(index);
             library = selected;
-            revision = restored.revision;
-            ids = restored.ids;
+            mediaPosters = restored;
         } catch (IOException | JSONException ignored) {
         }
     }
@@ -436,6 +437,7 @@ final class FeiniuMovieWall {
     }
 
     private static final class CachedPosters {
+        static final CachedPosters EMPTY = new CachedPosters("", Collections.emptyList());
         final String revision;
         final List<String> ids;
 
@@ -468,7 +470,7 @@ final class FeiniuMovieWall {
 
     byte[] posterBytes(String id) throws IOException {
         boolean sharedFolder = smbActive;
-        List<String> available = sharedFolder ? smb.posters.ids : ids;
+        List<String> available = posters(sharedFolder).ids;
         if (!FeiniuMediaClient.validId(id) || !available.contains(id)) throw new IOException("Poster unavailable");
         return readZip(sharedFolder ? smbArchive : archive, id + ".jpg", FeiniuMediaClient.IMAGE_LIMIT);
     }

@@ -44,7 +44,7 @@ final class WeatherSettingsSheet {
         String failure=controller.errorMessage();
         error=failure.isEmpty()?message:failure;
         refresh();
-        String signature=weatherState(data,error);
+        String signature=weatherState(data,error)+":"+WeatherController.forecastLoading();
         if(!signature.equals(lastWeatherState)){lastWeatherState=signature;changed.run();}
         if(completed){
             if(failure.isEmpty()&&data!=null)ui.success(tr("天气已更新","Weather updated"));
@@ -77,7 +77,6 @@ final class WeatherSettingsSheet {
     private String tr(String zh,String en){return ui.tr(zh,en);}
     private TextView copy(String value){TextView text=ui.muted(value,14);text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,13.44f*ui.unit);text.setLineSpacing(ui.px(3.84f),1);return text;}
     private DesktopSettingsRow row(LinearLayout parent,String text,String tag,Runnable action,boolean toggle){DesktopSettingsRow row=new DesktopSettingsRow(ui,text,"",false);row.displayStyle();row.textSizes(14.016f,11.52f);row.hideIcon();row.setTag(tag);row.setOnClickListener(v->action.run());if(!toggle)row.tail("arrow");parent.addView(row,new LinearLayout.LayoutParams(-1,ui.px(toggle?42:45)));return row;}
-    void show(){showSources();}
     void showLocation(){show("location");}
     void showSources(){show("sources");}
     private void show(String target){if(sheet!=null||destroyed)return;root=target;serviceExpanded=false;create();}
@@ -258,6 +257,9 @@ final class WeatherSettingsSheet {
         boolean forecast=wallpaperPreview&&new DesktopSettingsStore(ui).showForecast(WallpaperStore.get(ui).weatherEnabled());
         controller.wallpaperWeather(needed,forecast?changed:null);
         if(active&&needed)controller.resume();else controller.pause();
+    }
+    void syncPreview(){
+        if(wallpaperPreview){controller.syncSelection();updateDemand();}
     }
     void wallpaperPreview(boolean value){wallpaperPreview=value;updateDemand();}
     void resume(){active=true;if(sheet!=null){sheet.dialog.show();refresh();}updateDemand();}

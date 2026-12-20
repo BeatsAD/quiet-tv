@@ -30,7 +30,7 @@ Keep favorite apps, folders, and inputs within easy reach. Set your own wallpape
 | **Child Mode** | Hide or lock individual apps and set one-time or recurring time limits. Show a break screen when time runs out, or start a parent verification quiz from a phone. |
 | **Files and maintenance** | Transfer files between the TV and phone, browse TV storage and USB drives, preview files, and install APKs. Manage app categories, back up and restore the desktop, and check for and verify in-app updates. |
 
-Dynamic weather wallpapers download their assets separately. The optional Tailscale core targets ARM64 televisions and phones running Android 8 or later. Check the component release status before use. Boot ad troubleshooting and system app management depend on the model, firmware, and permissions. See [optional components](docs/OPTIONAL_COMPONENTS.md), [app management](docs/APP_MANAGEMENT.md), and [in-app updates](docs/UPDATES.md).
+Dynamic weather wallpapers download their assets separately. The Tailscale setup option has been removed from both TV and phone settings. Boot ad troubleshooting and system app management depend on the model, firmware, and permissions. See [optional components](docs/OPTIONAL_COMPONENTS.md), [app management](docs/APP_MANAGEMENT.md), and [in-app updates](docs/UPDATES.md).
 
 ## Screenshots
 

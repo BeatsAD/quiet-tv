@@ -51,7 +51,8 @@ final class OptionalComponentsUi {
             message.setText(running?ui.tr("下载完成后自动使用","Applies when downloaded")+"  "+status:
                 "failed".equals(state.optString("state"))?detail(ui,id,state):ui.tr(DESCRIPTION,DESCRIPTION_EN));
             progress.setVisibility(running?View.VISIBLE:View.GONE);
-            progress.setIndeterminate(total<=0);
+            OperationFeedback.loading(message,running);
+            progress.setIndeterminate(total<=0||!"downloading".equals(state.optString("state")));
             progress.setProgress(percent);
             cancel.setVisibility(running?View.GONE:View.VISIBLE);
             action.setText(running?ui.tr("取消下载","Cancel download"):ui.tr("下载并使用","Download and use"));
@@ -86,6 +87,8 @@ final class OptionalComponentsUi {
             boolean running=WeatherComponentActions.pending()&&WeatherComponentActions.busy(state);
             long total=state.optLong("totalBytes");
             String percent=total>0?"  "+100*state.optLong("downloadedBytes")/total+"%":"";
+            TextView message=dialog.findViewById(android.R.id.message);
+            if(message!=null)OperationFeedback.loading(message,running);
             dialog.setTitle(running?(chinese?"正在下载静态天气壁纸":"Downloading static weather wallpapers"):(chinese?OFFER:OFFER_EN));
             dialog.setMessage(running?(chinese?"下载完成后自动使用":"Applies when downloaded")+percent:
                 "failed".equals(state.optString("state"))?state.optString("message"):(chinese?DESCRIPTION:DESCRIPTION_EN));
@@ -184,7 +187,7 @@ final class OptionalComponentsUi {
                 if(!failure.isEmpty())check+=(check.isEmpty()?"":"\n")+failure;
                 checked.setText(check);checked.setVisibility(check.isEmpty()?View.GONE:View.VISIBLE);
             }
-            boolean removing=s.optString("state").equals("removing");progress.setVisibility(busy||removing?android.view.View.VISIBLE:android.view.View.GONE);progress.setIndeterminate(removing||total==0);if(total>0)progress.setProgress((int)(100*done/total));
+            boolean removing=s.optString("state").equals("removing");progress.setVisibility(busy||removing?android.view.View.VISIBLE:android.view.View.GONE);progress.setIndeterminate(total<=0||!"downloading".equals(s.optString("state")));if(total>0)progress.setProgress((int)(100*done/total));
             boolean retry=s.optString("state").equals("failed")||s.optString("state").equals("cancelled")||s.optString("state").equals("missing")&&!s.optString("message").isEmpty();
             action.setEnabled(s.optBoolean("supported")&&!removing&&!s.optString("state").equals("remove_failed"));action.setText(busy?ui.tr("取消下载","Cancel download"):s.optBoolean("updateAvailable")?ui.tr("更新天气资源","Update weather"):s.optBoolean("ready")?ui.tr("检查更新","Check for updates"):retry?ui.tr("重试下载","Retry download"):weather?ui.tr("下载天气资源","Download weather"):ui.tr("下载组网组件","Download component"));
             boolean fallback="weather".equals(id)&&offerOnDownloadFailure(ui,s);

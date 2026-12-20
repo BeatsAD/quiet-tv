@@ -8,9 +8,7 @@ import android.net.*;
 import android.os.*;
 import android.view.*;
 import android.widget.*;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
-import com.google.zxing.qrcode.QRCodeWriter;
+import com.google.zxing.WriterException;
 import java.io.*;
 import java.net.*;
 import java.util.concurrent.*;
@@ -23,7 +21,7 @@ final class WallpaperUploadPanel {
     private final WallpaperStore store;
     private final boolean chinese;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-wallpaper-upload-panel",30);
     private Dialog dialog;
     private WallpaperUploadServer server;
     private ImageUploadDialog view;
@@ -45,7 +43,7 @@ final class WallpaperUploadPanel {
     void show(DockBackdropDrawable.Background backdrop,Closed callback){
         if(dialog!=null)return;this.callback=callback;lastImported=null;
         view=new ImageUploadDialog(activity,chinese,backdrop,
-            tr("上传壁纸","Upload wallpaper"),requirements(chinese,true),null,this::close,this::start,
+            tr("上传","Upload"),requirements(chinese,true),null,this::close,this::start,
             tr("文件要求","File requirements"));
         dialog=view.dialog;address=view.address;status=view.status;retry=view.retry;qr=view.qr;
         ImageUploadDialog current=view;dialog.setOnDismissListener(d->{dialog=null;view=null;stopServer("dialog_dismissed");current.release();Closed finished=this.callback;this.callback=null;if(finished!=null)finished.closed(lastImported);});
@@ -67,9 +65,7 @@ final class WallpaperUploadPanel {
             WallpaperUploadServer candidate=server(selectedHost,8765,attempt);
             try{
                 try{candidate.listen();}catch(IOException occupied){candidate.stop();candidate=server(selectedHost,0,attempt);candidate.listen();}
-                String url=candidate.address();int size=Math.max(384,activity.getResources().getDisplayMetrics().widthPixels/4);BitMatrix matrix=new QRCodeWriter().encode(url,BarcodeFormat.QR_CODE,size,size,java.util.Collections.singletonMap(EncodeHintType.MARGIN,1));
-                int[] pixels=new int[size*size];for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;
-                Bitmap bitmap=Bitmap.createBitmap(pixels,size,size,Bitmap.Config.ARGB_8888);WallpaperUploadServer ready=candidate;
+                String url=candidate.address();int size=Math.max(384,activity.getResources().getDisplayMetrics().widthPixels/4);Bitmap bitmap=QrCodeView.encode(url,size,1);WallpaperUploadServer ready=candidate;
                 main.post(()->{
                     if(dialog==null||attempt!=generation){ready.stop();bitmap.recycle();return;}server=ready;view.connected(ready.shortAddress(),ready.connectionCode());qr.setImageBitmap(bitmap);main.postDelayed(check,2000);
                 });

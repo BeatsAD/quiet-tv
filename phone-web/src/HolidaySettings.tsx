@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { PhoneClient, Value } from './api';
-import { ConfirmDialog, Group, Icon, Row, Switch } from './widgets';
+import { ChoiceField, ConfirmDialog, Group, Icon, Row, SwitchRow } from './widgets';
 import { icon, showGreeting, themes, type GreetingPlacement } from './holidayArt.js';
 
 type Scheduled={id:string;name:string;date:string;minute:number;theme:string};
@@ -9,7 +9,7 @@ type Event=Scheduled & {
   year:number;month:number;day:number;playedToday:boolean;
 };
 export type HolidayState={
-  enabled:boolean;simple:boolean;southern:boolean;minute:number;revision:number;today:string;
+  southern:boolean;minute:number;revision:number;today:string;
   next:(Scheduled & {title:string;wish:string})|null;
   events:Event[];
   builtin:{id:string;name:string;international:boolean;enabled:boolean;rule:string;date:string}[];
@@ -32,8 +32,8 @@ function schedule(event:Scheduled){
 
 type DesktopFrame=GreetingPlacement & {url:string;width:number;height:number};
 
-export function HolidayDesktop({client,theme,title,wish,simple,play=false}:{
-  client:PhoneClient;theme?:string;title?:string;wish?:string;simple:boolean;play?:boolean;
+export function HolidayDesktop({client,theme,title,wish,play=false,replay=0}:{
+  client:PhoneClient;theme?:string;title?:string;wish?:string;play?:boolean;replay?:number;
 }){
   const canvas=useRef<HTMLCanvasElement>(null),progress=useRef<HTMLSpanElement>(null);
   const [frame,setFrame]=useState<DesktopFrame>(),[failed,setFailed]=useState(false),[reload,setReload]=useState(0);
@@ -46,14 +46,14 @@ export function HolidayDesktop({client,theme,title,wish,simple,play=false}:{
     setFrame(undefined);setFailed(false);
     async function load(){
       const response=await fetch(client.resource('api/holiday/desktop'),{cache:'no-store',signal:controller.signal});
-      const [x,y,scale]=(response.headers.get('X-Quiet-Greeting')||'').split(',').map(Number);
-      if(!response.ok||![x,y,scale].every(Number.isFinite)||scale<=0)throw new Error();
+      const [x,y,scale,,textOffset=0]=(response.headers.get('X-Quiet-Greeting')||'').split(',').map(Number);
+      if(!response.ok||![x,y,scale,textOffset].every(Number.isFinite)||scale<=0)throw new Error();
       const blob=await response.blob();
       if(controller.signal.aborted)return;
       const image=new Image();
       image.src=url=URL.createObjectURL(blob);
       await image.decode();
-      if(!controller.signal.aborted)setFrame({url,x,y,scale,width:image.naturalWidth,height:image.naturalHeight});
+      if(!controller.signal.aborted)setFrame({url,x,y,scale,textOffset,width:image.naturalWidth,height:image.naturalHeight});
     }
     load().catch(()=>{if(!controller.signal.aborted)setFailed(true);}).finally(()=>clearTimeout(timeout));
     return ()=>{
@@ -63,8 +63,8 @@ export function HolidayDesktop({client,theme,title,wish,simple,play=false}:{
     };
   },[client,reload]);
   useEffect(()=>{
-    if(frame&&theme)return showGreeting(canvas.current!,theme,title,wish,simple,play,progress.current,frame);
-  },[frame,theme,title,wish,simple,play]);
+    if(frame&&theme)return showGreeting(canvas.current!,theme,title,wish,play,progress.current,frame);
+  },[frame,theme,title,wish,play,replay]);
   return <div className="tv-preview holiday-desktop" aria-label="电视首屏预览" style={frame?{aspectRatio:frame.width+'/'+frame.height}:undefined}>
     {frame?<>
       <img src={frame.url} alt="电视当前首屏"/>
@@ -74,7 +74,7 @@ export function HolidayDesktop({client,theme,title,wish,simple,play=false}:{
   </div>;
 }
 
-export function HolidayEntry({state,disabled,run,open,expanded,toggle}:Props & {open:Route;expanded:boolean;toggle:()=>void}){
+export function HolidayEntry({state,open,expanded,toggle}:{state:HolidayState;open:Route;expanded:boolean;toggle:()=>void}){
   const group=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(expanded)group.current?.scrollIntoView({block:'nearest'});},[expanded]);
   const count=state.builtin.filter(item=>item.enabled).length;
@@ -82,25 +82,23 @@ export function HolidayEntry({state,disabled,run,open,expanded,toggle}:Props & {
   return <>
     <button type="button" className="setting-row holiday-entry" aria-expanded={expanded} onClick={toggle}>
       <Icon name="CalendarIcon" className="row-icon"/><span className="row-title">节日祝福</span>
-      <span className="row-value">{!state.enabled?'已关闭':next?schedule(next):'未安排'}</span>
+      <span className="row-value">{next?schedule(next):'未安排'}</span>
       <Icon name="ChevronDownIcon" className="chevron"/>
     </button>
     {expanded&&<div ref={group} className="holiday-options">
-      <Row title="自动播放"><Switch title="自动播放" checked={state.enabled} disabled={disabled} onChange={()=>void run('enabled',!state.enabled)}/></Row>
-      <Row title="动画预览" navigate onClick={()=>open('holiday-preview','动画预览')}/>
+      <Row title="祝福预览" navigate onClick={()=>open('holiday-preview','祝福预览')}/>
       <Row title="内置节日" value={'已选 '+count+' / '+state.builtin.length} navigate onClick={()=>open('holiday-builtin','内置节日')}/>
       <Row title="我的节日" value={state.events.length?state.events.length+' 项':'添加'} navigate onClick={()=>open('holiday-mine','我的节日')}/>
-      <Row title="简洁效果"><Switch title="简洁效果" checked={state.simple} disabled={disabled} onChange={()=>void run('simple',!state.simple)}/></Row>
     </div>}
   </>;
 }
 
-export function HolidayPreview({client,state,disabled,run}:Props & {client:PhoneClient}){
+export function HolidayPreview({client,disabled,run}:{client:PhoneClient;disabled:boolean;run:Run}){
   const movie=useRef<HTMLDivElement>(null);
   const [sample,setSample]=useState(themes[0]),[replay,setReplay]=useState(0);
   return <>
     <div ref={movie} className="holiday-movie">
-      <HolidayDesktop key={replay} client={client} theme={sample.id} simple={state.simple} play/>
+      <HolidayDesktop client={client} theme={sample.id} play replay={replay}/>
       <div className="holiday-actions">
         <span>{sample.name}</span>
         <button type="button" className="text-action" onClick={()=>setReplay(old=>old+1)}>重播</button>
@@ -109,7 +107,7 @@ export function HolidayPreview({client,state,disabled,run}:Props & {client:Phone
     </div>
     <div className="holiday-gallery">{themes.map(theme=>
       <button key={theme.id} type="button" aria-pressed={sample===theme} onClick={()=>{if(sample===theme)setReplay(n=>n+1);else setSample(theme);movie.current?.scrollIntoView({block:'nearest'});}}>
-        <img alt="" src={icon(theme)} width="32" height="32"/>{theme.name}
+        <img alt="" loading="lazy" decoding="async" src={icon(theme)} width="32" height="32"/>{theme.name}
       </button>)}</div>
   </>;
 }
@@ -126,11 +124,16 @@ export function HolidayBuiltins({state,disabled,run}:Props){
       </form>
     </Group>
     {[false,true].map(international=><Group key={String(international)} title={international?'国际':'国内'}>
-      {state.builtin.filter(item=>item.international===international).map(item=>
-        <Row key={item.id} title={item.name} hint={item.rule}>
-          <Switch title={item.name} checked={item.enabled} disabled={disabled}
+      {state.builtin.filter(item=>item.international===international).map(item=>{
+        const chooseDate=item.id==='small-year'&&item.enabled;
+        return <Fragment key={item.id}>
+          <SwitchRow title={item.name} hint={chooseDate?undefined:item.rule} checked={item.enabled} disabled={disabled}
             onChange={()=>void run('builtin',{id:item.id,enabled:!item.enabled,southern:state.southern})}/>
-        </Row>)}
+          {chooseDate&&<ChoiceField title="小年日期" value={state.southern?24:23} disabled={disabled}
+            options={[{value:23,title:'腊月二十三'},{value:24,title:'腊月二十四'}]}
+            onChange={day=>void run('builtin',{id:item.id,enabled:true,southern:day===24})}/>}
+        </Fragment>;
+      })}
     </Group>)}
   </>;
 }
@@ -218,7 +221,7 @@ export function HolidayEditor({client,state,id,disabled,run,back}:{
       <div className="holiday-field"><label htmlFor="holiday-time">播放时间</label>
         <input id="holiday-time" type="time" required value={time} disabled={disabled} onChange={event=>update('time',event.target.value)}/>
       </div>
-      <div className="holiday-field"><label htmlFor="holiday-theme">动画</label>
+      <div className="holiday-field"><label htmlFor="holiday-theme">祝福主题</label>
         <select id="holiday-theme" value={draft.theme} disabled={disabled} onChange={event=>update('theme',event.target.value)}>
           {themes.map(theme=><option key={theme.id} value={theme.id}>{theme.name}</option>)}
         </select>

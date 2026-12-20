@@ -1,11 +1,13 @@
 package home.quiet.tv;
 
 import android.content.*;
+import home.quiet.tv.data.DesktopSettingsSchema.Range;
 import android.graphics.Bitmap;
 import android.os.*;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.*;
 
 /** Application-owned authorization survives closing or recreating the Quick controls window. */
@@ -13,17 +15,13 @@ final class PhoneSettingsSession {
     private static final int PORT=8766;
     private static PhoneSettingsSession instance;
     static synchronized PhoneSettingsSession get(Context context){if(instance==null)instance=new PhoneSettingsSession(context.getApplicationContext());return instance;}
-    private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=createWorker();
-    private static ExecutorService createWorker(){
-        ThreadPoolExecutor pool=new ThreadPoolExecutor(0,1,30L,TimeUnit.SECONDS,new LinkedBlockingQueue<>(),r->new Thread(r,"quiet-phone-session"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private final Context context;private final Handler main=new Handler(Looper.getMainLooper());private final ExecutorService worker=SerialWorker.create("quiet-phone-session",30);
     private final PhonePairing pairing;
     private final Set<BrowserBackend> browserBackends=new CopyOnWriteArraySet<>();private volatile String offeredFile="";
     private final PhoneSettingsTasks tasks=new PhoneSettingsTasks();
     private final Object stateLock=new Object();
-    private final java.util.concurrent.atomic.AtomicBoolean checkPending=new java.util.concurrent.atomic.AtomicBoolean();
-    private final Set<Runnable> observers=new HashSet<>(),configurationObservers=new HashSet<>(),mediaNameObservers=new HashSet<>();private volatile PhoneSettingsServer server;private volatile boolean starting;private volatile int generation;private int startRequest;private volatile String failure="",fallback="";
+    private final AtomicBoolean checkPending=new AtomicBoolean(),notificationPending=new AtomicBoolean();
+    private final Set<Runnable> observers=new CopyOnWriteArraySet<>(),configurationObservers=new CopyOnWriteArraySet<>(),mediaNameObservers=new CopyOnWriteArraySet<>();private volatile PhoneSettingsServer server;private volatile boolean starting;private volatile int generation;private int startRequest;private volatile String failure="",fallback="";
     private PhoneSettingsSession(Context context){
         this.context=context;SharedPreferences preferences=context.getSharedPreferences("phone-pairing",0);
         pairing=new PhonePairing(new PhonePairing.Storage(){public String get(String key){return preferences.getString(key,"");}public boolean put(String key,String value){return preferences.edit().putString(key,value).commit();}});
@@ -38,10 +36,34 @@ final class PhoneSettingsSession {
     void forgetConfiguration(Runnable observer){configurationObservers.remove(observer);}
     void observeMediaNames(Runnable observer){mediaNameObservers.add(observer);}
     void forgetMediaNames(Runnable observer){mediaNameObservers.remove(observer);}
-    private void mediaNamesChanged(){if(Looper.myLooper()!=Looper.getMainLooper()){main.post(this::mediaNamesChanged);return;}for(Runnable observer:new ArrayList<>(mediaNameObservers))observer.run();}
-    void dailyQuoteChanged(){fire();}
-    private void fire(){main.post(()->{for(Runnable observer:new ArrayList<>(observers))observer.run();});}
-    void configurationChanged(){if(Looper.myLooper()!=Looper.getMainLooper()){String operation=DiagnosticOperation.current();main.post(()->{String previous=DiagnosticOperation.enter(operation);try{configurationChanged();}finally{DiagnosticOperation.restore(previous);}});return;}for(Runnable observer:new ArrayList<>(configurationObservers))observer.run();DiagnosticLog.info("phone.configuration.notified","parent="+DiagnosticOperation.current()+" observers="+configurationObservers.size()+" evidence=callbacks_not_presentation");fire();}
+    private void invalidateSnapshots(){for(BrowserBackend backend:browserBackends)backend.protocol.invalidate();}
+    private void mediaNamesChanged(){
+        invalidateSnapshots();
+        if(Looper.myLooper()==Looper.getMainLooper())notifyMediaNames();else main.post(this::notifyMediaNames);
+    }
+    private void notifyMediaNames(){for(Runnable observer:mediaNameObservers)observer.run();}
+    void dailyQuoteChanged(){invalidateSnapshots();fire();}
+    private void fire(){
+        // Session observers read the latest state. Configuration callbacks still run once per operation.
+        if(notificationPending.compareAndSet(false,true))main.post(()->{
+            notificationPending.set(false);
+            for(Runnable observer:observers)observer.run();
+        });
+    }
+    void configurationChanged(){
+        invalidateSnapshots();
+        if(Looper.myLooper()==Looper.getMainLooper()){notifyConfiguration();return;}
+        String operation=DiagnosticOperation.current();
+        main.post(()->{
+            String previous=DiagnosticOperation.enter(operation);
+            try{notifyConfiguration();}finally{DiagnosticOperation.restore(previous);}
+        });
+    }
+    private void notifyConfiguration(){
+        for(Runnable observer:configurationObservers)observer.run();
+        DiagnosticLog.info("phone.configuration.notified","parent="+DiagnosticOperation.current()+" observers="+configurationObservers.size()+" evidence=callbacks_not_presentation");
+        fire();
+    }
     String state(){if(starting)return "starting";String error=failure;if(!error.isEmpty())return "error";PhoneSettingsServer current=server;if(current==null)return "closed";String state=current.state();return paired()&&!"connected".equals(state)?"waiting":state;}
     String failure(){return failure;}
     String address(){PhoneSettingsServer current=server;return current==null?"":current.address();}
@@ -60,14 +82,11 @@ final class PhoneSettingsSession {
         else tasks.complete(job,new JSONObject(),"电视已确认读取权限");
     }
     private PhoneSettingsServer createServer(String network,int job)throws IOException {
-        boolean chinese;
-        try(InputStream input=context.getAssets().open("launcher.json");ByteArrayOutputStream output=new ByteArrayOutputStream()){
-            byte[] bytes=new byte[4096];int n;while((n=input.read(bytes))!=-1)output.write(bytes,0,n);
-            JSONObject launcher=new JSONObject(output.toString("UTF-8"));
-            chinese=!"en".equals(launcher.optString("language"));
-            fallback="home".equals(launcher.optString("greeting"))?(chinese?"欢迎回家":"Welcome home"):"";
-        }catch(JSONException problem){throw new IOException("桌面配置不可用",problem);}
-        boolean language=chinese;
+        HomeAppCatalog.Defaults config;
+        try{config=HomeAppCatalog.defaults(context);}
+        catch(IllegalStateException problem){throw new IOException("桌面配置不可用",problem);}
+        boolean language=config.chinese;
+        fallback=config.fixedGreeting?(language?"欢迎回家":"Welcome home"):"";
         PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
         candidate.listen();
         return candidate;
@@ -162,23 +181,16 @@ final class PhoneSettingsSession {
             return;
         }
         int job;
+        synchronized(stateLock){
+            if(request!=startRequest)return;
+            if(current!=null&&server==current)server=null;
+            starting=true;
+            failure="";
+            job=++generation;
+        }
         if(current!=null){
-            synchronized(stateLock){
-                if(request!=startRequest)return;
-                if(server==current)server=null;
-                starting=true;
-                failure="";
-                job=++generation;
-            }
             fire();
             current.stop();
-        }else{
-            synchronized(stateLock){
-                if(request!=startRequest)return;
-                starting=true;
-                failure="";
-                job=++generation;
-            }
         }
         PhoneSettingsServer candidate=null;
         String error="",network=WallpaperUploadPanel.lanAddress(context);
@@ -187,8 +199,7 @@ final class PhoneSettingsSession {
             candidate=createServer(network,job);
         }catch(IOException|RuntimeException problem){
             DiagnosticLog.error("phone.session.start_failed",problem);
-            if(candidate!=null)candidate.stop();
-            candidate=null;error="手机设置服务启动失败，请检查局域网和端口后重试";
+            error="手机设置服务启动失败，请检查局域网和端口后重试";
         }
         String latest=WallpaperUploadPanel.lanAddress(context);
         boolean changedDuringStart=!android.text.TextUtils.equals(network,latest);
@@ -237,10 +248,10 @@ final class PhoneSettingsSession {
     private JSONObject snapshot()throws IOException {synchronized(DesktopSettingsStore.MUTATIONS){WallpaperStore wallpapers=WallpaperStore.get(context);synchronized(wallpapers){
         DesktopSettingsStore desktop=new DesktopSettingsStore(context);WallpaperCatalog catalog=wallpapers.snapshot();
         try{
-            JSONArray revisionValues=new JSONArray().put(desktop.keySounds()).put(desktop.homeWallpaperBrightness()).put(desktop.greetingText(fallback)).put(catalog.current).put(catalog.rotating);
-            byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(revisionValues.toString().getBytes(Charsets.UTF_8));StringBuilder revision=new StringBuilder();for(byte b:digest)revision.append(String.format(Locale.ROOT,"%02x",b&255));
+            JSONArray revisionValues=new JSONArray().put(desktop.keySounds()).put(desktop.adjustment(false,Range.BRIGHTNESS)).put(desktop.greetingText(fallback)).put(catalog.current).put(catalog.rotating);
+            byte[] digest=java.security.MessageDigest.getInstance("SHA-256").digest(revisionValues.toString().getBytes(Charsets.UTF_8));
             JSONArray library=new JSONArray();for(WallpaperCatalog.Entry entry:catalog.entries())library.put(new JSONObject().put("id",entry.id).put("name",entry.label(true)).put("video",entry.video()));
-            return new JSONObject().put("revision",revision.toString()).put("keySounds",desktop.keySounds()).put("brightness",desktop.homeWallpaperBrightness()).put("greeting",desktop.greetingText(fallback)).put("wallpaper",catalog.current).put("wallpapers",library);
+            return new JSONObject().put("revision",Hex.encode(digest)).put("keySounds",desktop.keySounds()).put("brightness",desktop.adjustment(false,Range.BRIGHTNESS)).put("greeting",desktop.greetingText(fallback)).put("wallpaper",catalog.current).put("wallpapers",library);
         }catch(JSONException|java.security.NoSuchAlgorithmException error){throw new IOException("设置读取失败",error);}
     }}}
     private byte[] cachedBgBytes;
@@ -257,26 +268,20 @@ final class PhoneSettingsSession {
         main.post(()->{try{HomeActivity.capturePhoneBackground(placement,image->{synchronized(waiting){if(waiting.get())captured.set(image);else if(image!=null)image.recycle();done.countDown();}});}catch(RuntimeException|OutOfMemoryError unavailable){done.countDown();}});
         try{done.await(3,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}finally{synchronized(waiting){waiting.set(false);}}
         Bitmap image=captured.get();if(Thread.currentThread().isInterrupted()){if(image!=null)image.recycle();throw new IOException("背景预览已中断");}if(image==null)throw new IOException("电视当前背景暂不可用，请返回 QuietTV 桌面后重试");
-        try{ByteArrayOutputStream output=new ByteArrayOutputStream();if(!image.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");return output.toByteArray();}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
+        try{return jpeg(image,85);}catch(RuntimeException|OutOfMemoryError unavailable){throw new IOException("背景预览不可用",unavailable);}finally{image.recycle();}
+    }
+    private static byte[] jpeg(Bitmap image,int quality)throws IOException{
+        ByteArrayOutputStream output=new ByteArrayOutputStream();
+        if(!image.compress(Bitmap.CompressFormat.JPEG,quality,output))throw new IOException("背景预览不可用");
+        return output.toByteArray();
     }
     private final class BrowserBackend implements PhoneSettingsServer.Backend {
         private final PhoneSettingsConfiguration configuration;private final PhoneSettingsState protocol;
         BrowserBackend(int job,boolean chinese){configuration=new PhoneSettingsConfiguration(context,chinese,fallback,tasks,PhoneSettingsSession.this::configurationChanged,PhoneSettingsSession.this::mediaNamesChanged,()->revokeForRestore(job));protocol=new PhoneSettingsState(configuration);browserBackends.add(this);try{syncOffer();}catch(IOException missing){DiagnosticLog.info("phone.file.offer_unavailable","source=browser_connect");}}
-        synchronized void syncOffer()throws IOException{String id=offeredFile;if(!id.isEmpty())configuration.offerFile(id);}
+        synchronized void syncOffer()throws IOException{String id=offeredFile;if(!id.isEmpty()){configuration.offerFile(id);protocol.invalidate();}}
         public PhoneSettingsState protocol(){return protocol;}
         public void connectionEnded(){configuration.closed();browserBackends.remove(this);}
-        public PhoneSettingsServer.Download previewFile(String id)throws IOException{return configuration.previewFile(id);}
-        public PhoneSettingsServer.Download previewVideo(String id)throws IOException{return configuration.previewVideo(id);}
-        public byte[] resource(String route)throws IOException{return configuration.resource(route);}
-        public void delivered(String id){configuration.delivered(id);}
-        public PhoneSettingsServer.Download download(String route)throws IOException{return configuration.download(route);}
-        public JSONObject about(boolean runtime)throws IOException{return configuration.about(runtime);}
-        public JSONObject places(String query)throws IOException{return configuration.places(query);}
-        public JSONObject holidayDate(JSONObject form)throws IOException{return configuration.holidayDate(form);}
-        public JSONObject parent(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.parent(value,active);}
-        public JSONObject connectMovieWall(JSONObject value,PhoneSettingsServer.Active active)throws IOException{return configuration.connectMovieWall(value,active);}
-        public JSONObject task(String id)throws IOException{return configuration.task(id);}
-        public JSONObject upload(String id,InputStream input,long length,PhoneSettingsServer.Active active)throws IOException{return configuration.upload(id,input,length,active);}
+        public PhoneSettingsConfiguration configuration(){return configuration;}
         public JSONObject snapshot()throws IOException{return PhoneSettingsSession.this.snapshot();}
         public JSONObject change(String field,Object value,String revision,PhoneSettingsServer.Active active)throws IOException{
             synchronized(DesktopSettingsStore.MUTATIONS){WallpaperStore wallpapers=WallpaperStore.get(context);synchronized(wallpapers){
@@ -284,8 +289,8 @@ final class PhoneSettingsSession {
                 DesktopSettingsStore desktop=new DesktopSettingsStore(context);
                 switch(field){
                     case "keySounds":if(!(value instanceof Boolean))throw new IllegalArgumentException();desktop.savePhoneValue("key-sounds",value);break;
-                    case "brightness":if(!(value instanceof Number)||((Number)value).doubleValue()!=((Number)value).intValue()||((Number)value).intValue()<20||((Number)value).intValue()>100)throw new IllegalArgumentException();desktop.savePhoneValue("home-wallpaper-brightness",((Number)value).intValue());break;
-                    case "greeting":if(!(value instanceof String))throw new IllegalArgumentException();String text=((String)value).replace('\r',' ').replace('\n',' ').replace('\t',' ').trim();if(text.length()>GreetingInputServer.MAX_TEXT)throw new IllegalArgumentException();for(int i=0;i<text.length();i++){char c=text.charAt(i);if(c<32||c==127)throw new IllegalArgumentException();if(Character.isHighSurrogate(c)){if(++i>=text.length()||!Character.isLowSurrogate(text.charAt(i)))throw new IllegalArgumentException();}else if(Character.isLowSurrogate(c))throw new IllegalArgumentException();}desktop.savePhoneValue("greeting-text",text);break;
+                    case "brightness":desktop.saveAdjustment(false,Range.BRIGHTNESS,PhoneSettingsConfiguration.integer(value,Range.BRIGHTNESS.min,Range.BRIGHTNESS.max),null);break;
+                    case "greeting":desktop.savePhoneValue("greeting-text",PhoneSettingsConfiguration.greeting(value));break;
                     case "wallpaper":if(!(value instanceof String)||wallpapers.snapshot().find((String)value)==null)throw new IllegalArgumentException();if(WallpaperCatalog.DAILY.equals(value)&&!wallpapers.cached(wallpapers.snapshot().dailyImages.get(wallpapers.snapshot().dailySource)))throw new PhoneSettingsServer.Rejected("每日壁纸尚未准备，请使用每日更新入口");wallpapers.select((String)value);break;
                     default:throw new IllegalArgumentException();
                 }
@@ -296,15 +301,23 @@ final class PhoneSettingsSession {
             return captureImage(placement);
         }
         public byte[] previewImage(String id)throws IOException {
+            if(id.startsWith("saver-library/"))return configuration.saverImage(id.substring("saver-library/".length()));
             if(WallpaperCatalog.DEFAULT.equals(id))return currentBackground();
-            WallpaperStore wallpapers=WallpaperStore.get(context);WallpaperCatalog.Entry entry=wallpapers.snapshot().find(id);if(entry==null)throw new IOException("背景不可用");
-            Bitmap bitmap=null;try{bitmap=WallpaperImages.decode(context,wallpapers,entry,1280,720);ByteArrayOutputStream output=new ByteArrayOutputStream();if(!bitmap.compress(Bitmap.CompressFormat.JPEG,92,output))throw new IOException("背景预览不可用");return output.toByteArray();}catch(OutOfMemoryError error){throw new IOException("背景预览不可用",error);}finally{if(bitmap!=null)bitmap.recycle();}
+            return wallpaperImage(id,1280,720,92);
         }
         public byte[] thumbnail(String id)throws IOException {
             if("__current-background".equals(id))return currentBackground();
+            return wallpaperImage(id,480,270,85);
+        }
+        private byte[] wallpaperImage(String id,int width,int height,int quality)throws IOException {
             WallpaperStore wallpapers=WallpaperStore.get(context);WallpaperCatalog.Entry entry=wallpapers.snapshot().find(id);if(entry==null)throw new IOException("背景不可用");
             if(WallpaperCatalog.DEFAULT.equals(id))return onMain(HomeActivity::phoneBackground);
-            Bitmap bitmap=null;try{bitmap=WallpaperImages.decode(context,wallpapers,entry,480,270);ByteArrayOutputStream output=new ByteArrayOutputStream();if(!bitmap.compress(Bitmap.CompressFormat.JPEG,85,output))throw new IOException("背景预览不可用");return output.toByteArray();}catch(OutOfMemoryError error){throw new IOException("背景预览不可用",error);}finally{if(bitmap!=null)bitmap.recycle();}
+            Bitmap bitmap=null;
+            try{
+                bitmap=WallpaperImages.decode(context,wallpapers,entry,width,height);
+                return jpeg(bitmap,quality);
+            }catch(OutOfMemoryError error){throw new IOException("背景预览不可用",error);}
+            finally{if(bitmap!=null)bitmap.recycle();}
         }
     }
 }

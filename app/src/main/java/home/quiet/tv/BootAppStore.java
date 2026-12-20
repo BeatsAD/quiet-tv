@@ -101,8 +101,12 @@ final class BootAppStore {
     void cancelHdmiBoot(){synchronized(BootAppStore.class){
         if(hdmiBoot()){String boot=bootId();if(!boot.isEmpty()&&!boot.equals(preferences.getString("handled-boot","")))preferences.edit().putString("handled-boot",boot).commit();}
     }}
+    // A broad launcher query can include an app missing from package-scoped results.
+    boolean allowedTarget(String pkg){
+        return !pkg.isEmpty()&&!pkg.equals(context.getPackageName())&&!"home.quiet.tv.test".equals(pkg);
+    }
     Intent launchIntent(String pkg){
-        if(pkg.isEmpty() || pkg.equals(context.getPackageName()) || "home.quiet.tv.test".equals(pkg))return null;
+        if(!allowedTarget(pkg))return null;
         ResolveInfo info=new HomeAppCatalog(context).find(pkg);
         return info==null?null:new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             .setComponent(new ComponentName(pkg,info.activityInfo.name))
@@ -236,6 +240,8 @@ final class BootAppStore {
         return preferences.edit().putBoolean("cover-used",true).putBoolean("cover-pending",true).putBoolean("cover-armed",false).commit();
     }}
     void userAction(String reason){synchronized(BootAppStore.class){
+        // Skip the system setting or kernel read on ordinary key presses after startup.
+        if(!HomeGuardPolicy.bootRecheck(SystemClock.elapsedRealtime()))return;
         String boot=bootId();if(boot.isEmpty() || !HomeGuardPolicy.bootRecheck(SystemClock.elapsedRealtime()))return;
         if(boot.equals(preferences.getString("boot-user-cycle","")) && preferences.getBoolean("cover-stopped",true))return;
         preferences.edit().putString("boot-user-cycle",boot).putBoolean("cover-stopped",true).putBoolean("cover-armed",false).putBoolean("cover-pending",false).commit();

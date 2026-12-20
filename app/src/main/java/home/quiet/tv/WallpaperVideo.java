@@ -21,7 +21,6 @@ final class WallpaperVideo {
         }
         catch(JSONException e){throw new IllegalStateException(e);}
     }
-    static Info inspect(File file)throws IOException {return inspect(file,"");}
     static Info inspect(File file,String context)throws IOException {
         String details=context+" bytes="+file.length()+" container="+VideoDiagnostics.container(file);
         try{

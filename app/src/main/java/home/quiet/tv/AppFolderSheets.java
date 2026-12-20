@@ -158,16 +158,6 @@ final class AppFolderSheets {
         show(first==null?add:first);
     }
 
-    void members(String id){
-        AppFolderStore.Folder folder=folder(id);
-        if(folder==null){manage();return;}
-        Runnable previous=()->members(id);
-        page("管理应用",()->details(id));
-        Button add=item("添加应用",()->addApps(id,previous,previous));
-        for(String pkg:folder.apps)item(appName(pkg),()->member(id,pkg,previous,false));
-        show(add);
-    }
-
     void addApps(String id,Runnable previous,Runnable done){
         AppFolderStore.State state=store.read();
         AppFolderStore.Folder folder=state.folders.get(id);

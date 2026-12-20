@@ -35,7 +35,7 @@ final class SettingsRouteMemory {
     private final SharedPreferences prefs;
     SettingsRouteMemory(Context context){this.context=context;prefs=context.getSharedPreferences("settings-route-memory",Context.MODE_PRIVATE);}
     static String identity(String value){
-        try{byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(Charsets.UTF_8));StringBuilder out=new StringBuilder();for(byte b:bytes)out.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return out.toString();}
+        try{byte[] bytes=java.security.MessageDigest.getInstance("SHA-256").digest(value.getBytes(Charsets.UTF_8));return Hex.encode(bytes);}
         catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
     static String scope(Context context,SystemSettingsRouter.Route route) throws Exception {

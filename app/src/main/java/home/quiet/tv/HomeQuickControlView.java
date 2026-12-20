@@ -49,16 +49,12 @@ final class HomeQuickControlView extends LinearLayout {
     private Runnable inlineDraw;
     private final Runnable afterInlineDraw=this::afterInlineDraw;
     private String focus="",restoredFocus="",phoneRender="",qrAddress="";
-    private int restoreScroll,memoCount=-1;private String pendingRange="";
+    private int restoreScroll;private String pendingRange="";
     private Bitmap qr;
     private QrCodeView qrView;
     private TextView folderLabel;
     private String folderId="";
-    private static final java.util.concurrent.ExecutorService SHARED_QR_WORKER=createQrWorker();
-    private static java.util.concurrent.ExecutorService createQrWorker(){
-        java.util.concurrent.ThreadPoolExecutor pool=new java.util.concurrent.ThreadPoolExecutor(0,1,30L,java.util.concurrent.TimeUnit.SECONDS,new java.util.concurrent.LinkedBlockingQueue<>(),r->new Thread(r,"quiet-qr"));
-        pool.allowCoreThreadTimeOut(true);return pool;
-    }
+    private static final java.util.concurrent.ExecutorService SHARED_QR_WORKER=SerialWorker.create("quiet-qr",30);
     private final java.util.concurrent.ExecutorService qrWorker=SHARED_QR_WORKER;
     private final ViewTreeObserver.OnPreDrawListener revealOnPreDraw=this::reveal;
     private final Runnable sessionChanged=this::sessionChanged;
@@ -93,7 +89,7 @@ final class HomeQuickControlView extends LinearLayout {
         modules=new QuickControlCards(context,unit);backdrop.quickPanel(modules);scroll.addView(modules,new ScrollView.LayoutParams(-1,-2));LayoutParams sp=new LayoutParams(-1,-2);sp.leftMargin=sp.rightMargin=-p(8);sp.topMargin=0;addView(scroll,sp);
         adjustHint=text("确定保存  返回取消",14,21);LayoutParams hp=new LayoutParams(-1,p(21));hp.setMargins(p(8),p(4),p(8),0);addView(adjustHint,hp);adjustHint.setVisibility(GONE);
         phoneBody=column();phoneBody.setMinimumHeight(p(152));LayoutParams pp=new LayoutParams(-1,-2);pp.topMargin=p(4);addView(phoneBody,pp);
-        if(inline)modules.addView(text(chinese?"正在读取快捷控制…":"Loading controls…",16,24));
+        if(inline)modules.addView(OperationFeedback.loading(text(chinese?"正在读取快捷控制…":"Loading controls…",16,24),true));
         getViewTreeObserver().addOnPreDrawListener(revealOnPreDraw);
     }
     private boolean reveal(){
@@ -173,7 +169,6 @@ final class HomeQuickControlView extends LinearLayout {
             track.invalidate();
         });
     }
-    void memoCount(int count){memoCount=count;refresh();}
     void refresh(){
         if(destroyed)return;
         if(folderLabel!=null){
@@ -182,7 +177,7 @@ final class HomeQuickControlView extends LinearLayout {
         }
         WallpaperCatalog wall=WallpaperStore.get(context).snapshot();
         setToggleState("keySounds",desktop.keySounds(),true);
-        setToggleState("mute",wall.audible(),true);
+        setToggleState("mute",desktop.wallpaperSound(wall),true);
         if(targets.containsKey(QuickControlStore.SCREENSAVER_SOUND)){
             ScreensaverSettings saver=ScreensaverStore.get(context).current();
             boolean available=saver!=null&&saver.hasVideo(wall);
@@ -223,7 +218,7 @@ final class HomeQuickControlView extends LinearLayout {
         final String id;final boolean sound;final SettingsRangeDraft draft;final LinearLayout card;final TextView level;private final Paint paint=new Paint(3);
         private final Runnable autoCommit=this::commit;
         private int ink = UiPalette.TEXT;
-        RangeSlider(String id,LinearLayout card,TextView level){super(context);this.id=id;sound="volume".equals(id);this.card=card;this.level=level;draft=new SettingsRangeDraft(minimum(),maximum(),sound?1:5);setBackgroundColor(Color.TRANSPARENT);}
+        RangeSlider(String id,LinearLayout card,TextView level){super(context);this.id=id;sound="volume".equals(id);this.card=card;this.level=level;draft=new SettingsRangeDraft(minimum(),maximum(),sound?1:QuickControlStore.adjustment(id).step);setBackgroundColor(Color.TRANSPARENT);}
         int current(){return sound?volumeValue():QuickControlStore.rangeValue(id,desktop);}
         int minimum(){return QuickControlStore.rangeMinimum(id);}int maximum(){return sound?volumeMaximum():"dockScale".equals(id)?HomeActivity.maximumQuickDockScale(context):QuickControlStore.rangeMaximum(id);}
         boolean available(){return sound?volumeAvailable():!"dockMagnification".equals(id)||desktop.dockMagnify();}
@@ -231,9 +226,9 @@ final class HomeQuickControlView extends LinearLayout {
         boolean cancel(){settingsMain.removeCallbacks(autoCommit);if(!draft.editing())return false;if(sound&&draft.value()!=draft.original())writeVolume(draft.original());draft.cancel();setActivated(false);if(!sound)HomeActivity.previewQuickAdjustment(id,null);refresh();return true;}
         boolean commit(){
             settingsMain.removeCallbacks(autoCommit);
-            if(!draft.editing())return true;int candidate=draft.value(),original=draft.original();draft.commit();setActivated(false);if(sound){HomeQuickControlView.this.refresh();return true;}
+            if(!draft.editing())return true;int candidate=draft.value(),original=draft.original(),expected=draft.base();draft.commit();setActivated(false);if(sound){HomeQuickControlView.this.refresh();return true;}
             if(candidate==original){HomeActivity.previewQuickAdjustment(id,null);HomeQuickControlView.this.refresh();return true;}
-            savingValues.put(id,candidate);qrWorker.execute(()->{String failure="";try{String key=QuickControlStore.rangeProperty(id);if("brightness".equals(id)||"homeBlur".equals(id))desktop.saveWallpaperEffect(false,key,candidate);else desktop.saveAppearance(key,candidate);}catch(IOException error){failure=error.getMessage();}String result=failure;settingsMain.post(()->{Integer latest=savingValues.get(id);if(latest!=null&&latest==candidate){savingValues.remove(id);HomeActivity.previewQuickAdjustment(id,null);}if(destroyed)return;if(result.isEmpty())phone.configurationChanged();else feedback(result);HomeQuickControlView.this.refresh();});});return true;
+            savingValues.put(id,candidate);qrWorker.execute(()->{String failure="";try{desktop.saveAdjustment(false,QuickControlStore.adjustment(id),candidate,expected);}catch(IOException error){failure=error.getMessage();}String result=failure;settingsMain.post(()->{Integer latest=savingValues.get(id);if(latest!=null&&latest==candidate){savingValues.remove(id);HomeActivity.previewQuickAdjustment(id,null);}if(destroyed)return;if(result.isEmpty())phone.configurationChanged();else feedback(result);HomeQuickControlView.this.refresh();});});return true;
         }
         void preview(int value,boolean scheduleCommit){
             if(sound){
@@ -488,7 +483,7 @@ final class HomeQuickControlView extends LinearLayout {
         phone.forget(sessionChanged);phone.forgetConfiguration(configurationChanged);
         context.getSharedPreferences("desktop-settings",0).unregisterOnSharedPreferenceChangeListener(preferencesChanged);
     }
-    void save(Bundle state){state.putString("quick-focus",focus);state.putFloat("quick-scroll",scroll.getScrollY()/unit);state.putStringArrayList("quick-forced-ranges",new ArrayList<>(forcedRange.isEmpty()?Collections.emptyList():Collections.singletonList(forcedRange)));for(RangeSlider track:rangeViews.values())if(track.draft.editing()){state.putInt("quick-"+track.id+"-base",track.draft.original());state.putInt("quick-"+track.id+"-value",track.draft.value());}}
+    void save(Bundle state){state.putString("quick-focus",focus);state.putFloat("quick-scroll",scroll.getScrollY()/unit);state.putStringArrayList("quick-forced-ranges",new ArrayList<>(forcedRange.isEmpty()?Collections.emptyList():Collections.singletonList(forcedRange)));for(RangeSlider track:rangeViews.values())if(track.draft.editing()){state.putInt("quick-"+track.id+"-base",track.draft.base());state.putInt("quick-"+track.id+"-value",track.draft.value());}}
     void restore(Bundle state){if(state==null)return;focus=state.getString("quick-focus","");restoredFocus=focus;restoreScroll=Math.round(state.getFloat("quick-scroll",0)*unit);ArrayList<String> forced=state.getStringArrayList("quick-forced-ranges");if(forced!=null)for(String id:forced)if(QuickControlStore.range(id))forcedRange=id;if(state.getBoolean("quick-force-brightness"))forcedRange="brightness";if(state.getBoolean("quick-force-volume"))forcedRange="volume";for(String id:QuickControlStore.RANGES)if(state.containsKey("quick-"+id+"-base"))restoredRanges.put(id,new int[]{state.getInt("quick-"+id+"-base"),state.getInt("quick-"+id+"-value")});}
     void refreshBackdrop(){if(!destroyed&&(inline?inlineDecorated&&isShown():revealed))backdrop.refresh();}
     void destroy(){destroyed=true;if(inline&&!revealed)backdrop.release();animate().cancel();getViewTreeObserver().removeOnPreDrawListener(revealOnPreDraw);pause();qrView=null;if(qr!=null){qr.recycle();qr=null;}}

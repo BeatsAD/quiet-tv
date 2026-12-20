@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import type { View } from './settingsNavigation';
-import { ConfirmDialog, EmptyState, Group, Row, Switch } from './widgets';
+import { ConfirmDialog, EmptyState, Group, Row, SwitchRow } from './widgets';
 
 type Folder = {id:string; name:string; apps:string[]};
 type FolderApp = {id:string; name:string};
@@ -33,9 +33,7 @@ export function AppFolderSettings({client,view,open,back,run,busy,canWrite}:{
   const submit=async (action:string,id:string,value='')=>{if(await change(action,id,value))back();};
 
   if(view.id==='app-folders')return <Group>
-    <Row title="启用应用文件夹">
-      <Switch title="启用应用文件夹" checked={enabled} disabled={disabled} onChange={()=>void run('appFolders','enable',!enabled)}/>
-    </Row>
+    <SwitchRow title="启用应用文件夹" checked={enabled} disabled={disabled} onChange={()=>void run('appFolders','enable',!enabled)}/>
     {enabled&&<>
       <Row title="新建文件夹" icon="PlusIcon" disabled={disabled} navigate onClick={()=>go('app-folder-create','新建文件夹')}/>
       {folders.map(item=><Row key={item.id} title={item.name} value={`${item.apps.length} 个应用`} icon="FolderIcon"
@@ -88,9 +86,7 @@ export function AppFolderSettings({client,view,open,back,run,busy,canWrite}:{
   const onHome=pinned.includes(id);
   return <>
     <Group>
-      <Row title="显示在首页">
-        <Switch title="显示在首页" checked={onHome} disabled={disabled} onChange={()=>void change(onHome?'unpin':'pin',id)}/>
-      </Row>
+      <SwitchRow title="显示在首页" checked={onHome} disabled={disabled} onChange={()=>void change(onHome?'unpin':'pin',id)}/>
       <Row title="重命名" icon="Pencil1Icon" disabled={disabled} navigate onClick={()=>go('app-folder-rename','重命名',[id])}/>
       <Row title="删除文件夹" icon="TrashIcon" danger disabled={disabled} onClick={()=>setConfirm(true)}/>
     </Group>

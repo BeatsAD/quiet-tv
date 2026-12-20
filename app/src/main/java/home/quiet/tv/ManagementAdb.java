@@ -13,7 +13,7 @@ final class ManagementAdb {
     static synchronized ManagementAdb get(Context context){if(instance==null)instance=new ManagementAdb(context.getApplicationContext());return instance;}
     static synchronized ManagementAdb existing(){return instance;}
     final AdbController adb;
-    final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    final ScheduledExecutorService worker=home.quiet.tv.core.QuietExecutors.scheduled("quiet-management-adb-sched");
     private final Handler main=new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners=new CopyOnWriteArrayList<>();
     private boolean wasConnected;

@@ -152,12 +152,8 @@ final class TvInputRoutes {
         if (context == null || !loaded.corrections.isEmpty() || !loaded.routes.isEmpty() || !loaded.hidden.isEmpty()) {
             return;
         }
-        try (InputStream in = context.getAssets().open("tv-input-routes.json");
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[4096];
-            int count;
-            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-            loaded = parse(out.toString("UTF-8"));
+        try (InputStream in = context.getAssets().open("tv-input-routes.json")) {
+            loaded = parse(Charsets.readUtf8(in));
         } catch (IOException | JSONException failure) {
             DiagnosticLog.error("input.routes.unavailable", failure);
         }

@@ -18,6 +18,7 @@ final class WeatherRegions {
         final int level;
         final double latitude,longitude;
         final String adcode,aliases;
+        private String searchPath,searchName;
         Region(String code,String name,String province,String city,String parent,int level){
             this(code,name,province,city,parent,level,Double.NaN,Double.NaN,ADCODE.matcher(code).matches()?code:"","");
         }
@@ -25,17 +26,19 @@ final class WeatherRegions {
             this.code=code;this.name=name;this.province=province;this.city=city;this.parent=parent;this.level=level;
             this.latitude=latitude;this.longitude=longitude;this.adcode=adcode;this.aliases=aliases;
         }
+        private String path(){
+            if(searchPath==null)searchPath=fold(province+city+name+aliases)+" "+code;
+            return searchPath;
+        }
         boolean located(){return coordinates(latitude,longitude);}
         Region at(double lat,double lon){return new Region(code,name,province,city,parent,level,lat,lon,adcode,aliases);}
         String area(){return province+(city.isEmpty()||city.equals(province)||city.equals(name)?"":"  "+city);}
         String label(){return name+(area().isEmpty()||area().equals(name)?"":"  "+area());}
     }
     private final List<Region> all=new ArrayList<>();
-    private final Map<String,Region> byCode=new LinkedHashMap<>();
+    private final Map<String,Region> byCode=new HashMap<>();
     WeatherRegions(InputStream input)throws IOException,JSONException{
-        ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] bytes=new byte[4096];int count;
-        while((count=input.read(bytes))!=-1)out.write(bytes,0,count);
-        JSONArray provinces=new JSONArray(out.toString("UTF-8"));
+        JSONArray provinces=new JSONArray(Charsets.readUtf8(input));
         for(int p=0;p<provinces.length();p++){
             JSONObject province=provinces.getJSONObject(p);String provinceName=province.getString("name"),provinceCode=province.getString("code")+"0000";
             add(new Region(provinceCode,provinceName,provinceName,"","",0));
@@ -55,7 +58,7 @@ final class WeatherRegions {
     }
     static boolean coordinates(double lat,double lon){return !Double.isNaN(lat)&&!Double.isInfinite(lat)&&!Double.isNaN(lon)&&!Double.isInfinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;}
     void addPlaces(InputStream input)throws IOException,JSONException{
-        JSONArray places=new JSONArray(new String(read(input),"UTF-8"));
+        JSONArray places=new JSONArray(Charsets.readUtf8(input));
         for(int i=0;i<places.length();i++){
             JSONObject place=places.getJSONObject(i);Region city=find(place.getString("cityCode")),province=city==null?null:find(city.parent);
             if(city==null||province==null)throw new JSONException("Invalid weather place parent");
@@ -64,7 +67,6 @@ final class WeatherRegions {
             JSONArray legacy=place.optJSONArray("legacyCodes");if(legacy!=null)for(int n=0;n<legacy.length();n++)byCode.put(legacy.getString(n),region);
         }
     }
-    private static byte[] read(InputStream input)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=input.read(buffer))!=-1)out.write(buffer,0,n);return out.toByteArray();}
     static Region readPlace(JSONObject json)throws JSONException{
         String code=json.getString("code"),name=json.getString("name"),adcode=json.optString("adcode","");
         if(code.length()>100||name.trim().isEmpty()||name.length()>120||(!adcode.isEmpty()&&!ADCODE.matcher(adcode).matches()))throw new JSONException("Invalid weather place");
@@ -76,22 +78,52 @@ final class WeatherRegions {
         JSONObject json=new JSONObject().put("code",region.code).put("name",region.name).put("province",region.province).put("city",region.city).put("parent",region.parent).put("level",region.level).put("adcode",region.adcode);
         if(region.located())json.put("latitude",region.latitude).put("longitude",region.longitude);return json;
     }
-    private void add(Region region){all.add(region);byCode.put(region.code,region);}
-    Region find(String code){return byCode.get(code);}
-    List<Region> children(String parent){List<Region> result=new ArrayList<>();for(Region region:all)if(region.parent.equals(parent))result.add(region);return result;}
-    List<Region> search(String query,int limit){
-        String trimmed=query.trim();if(trimmed.isEmpty()||trimmed.length()>60)return Collections.emptyList();
-        String[] words=fold(trimmed).split("\\s+");List<Region> result=new ArrayList<>();
-        for(Region region:all){
-            if(region.level==0)continue;
-            String path=fold(region.province+region.city+region.name+region.aliases)+" "+region.code;boolean match=true;
-            for(String word:words)if(!path.contains(word)){match=false;break;}
-            if(match)result.add(region);
-        }
-        Collections.sort(result,(a,b)->Integer.compare(score(a,trimmed),score(b,trimmed)));
-        return new ArrayList<>(result.subList(0,Math.min(limit,result.size())));
+    private final Map<String,List<Region>> byParent=new HashMap<>();
+    private final Map<String,List<Region>> index=new LinkedHashMap<String,List<Region>>(64,0.75f,true){
+        @Override protected boolean removeEldestEntry(Map.Entry<String,List<Region>> entry){return size()>64;}
+    };
+    private void add(Region region){
+        all.add(region);byCode.put(region.code,region);index.clear();
+        List<Region> siblings=byParent.get(region.parent);
+        if(siblings==null)byParent.put(region.parent,siblings=new ArrayList<>());
+        siblings.add(region);
     }
-    private static int score(Region region,String query){return fold(region.name).equals(fold(query))?0:region.name.contains(query)?1:2;}
+    Region find(String code){return byCode.get(code);}
+    List<Region> children(String parent){
+        List<Region> rows=byParent.get(parent);
+        return rows==null?new ArrayList<>():new ArrayList<>(rows);
+    }
+    // Index the final one or two characters of a term. Verify all words before ranking.
+    private List<Region> candidates(String term){
+        String suffix=term.substring(Math.max(0,term.length()-2));
+        char ch=suffix.isEmpty()?0:suffix.charAt(suffix.length()-1);
+        List<Region> rows=index.get(suffix);
+        if(rows!=null)return rows;
+        rows=new ArrayList<>();
+        for(Region row:all)if(row.level!=0){
+            // Folding can't introduce Han characters or decimal digits.
+            if((ch>='\u4e00'&&ch<='\u9fff'||ch>='0'&&ch<='9')&&row.province.indexOf(ch)<0&&row.city.indexOf(ch)<0
+                &&row.name.indexOf(ch)<0&&row.aliases.indexOf(ch)<0&&row.code.indexOf(ch)<0)continue;
+            if(row.path().contains(suffix))rows.add(row);
+        }
+        index.put(suffix,rows);
+        return rows;
+    }
+    synchronized List<Region> search(String query,int limit){
+        if(query==null||limit<=0)return Collections.emptyList();
+        String trimmed=query.trim();if(trimmed.isEmpty()||trimmed.length()>60)return Collections.emptyList();
+        String key=fold(trimmed);if(key.isEmpty())return Collections.emptyList();String[] words=key.split("\\s+");
+        List<Region> candidates=candidates(words.length==0?"":words[words.length-1]);
+        List<Region> exact=new ArrayList<>(),partial=new ArrayList<>(),other=new ArrayList<>();
+        next:for(Region row:candidates){
+            for(String word:words)if(!row.path().contains(word))continue next;
+            if(row.searchName==null)row.searchName=fold(row.name);
+            List<Region> bucket=row.searchName.equals(key)?exact:row.name.contains(trimmed)?partial:other;
+            if(bucket.size()<limit)bucket.add(row);
+        }
+        exact.addAll(partial);exact.addAll(other);
+        return new ArrayList<>(exact.subList(0,Math.min(limit,exact.size())));
+    }
     static String fold(String value){return value.toLowerCase(Locale.ROOT).replace("省","").replace("市","").replace("区","").replace("县","").replace("　"," ").trim();}
     static String administrativeName(String value){return value.replaceFirst("(特别行政区|维吾尔自治区|壮族自治区|回族自治区|自治区|省|市|区|县)$","");}
     JSONObject item(Region region)throws JSONException{

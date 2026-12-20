@@ -7,10 +7,7 @@ import android.view.*;
 import android.widget.*;
 import java.io.File;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.concurrent.*;
-import com.google.zxing.*;
-import com.google.zxing.common.BitMatrix;
 
 /** Export content can replace its caller's body without creating another dialog. */
 final class DiagnosticExportUi {
@@ -18,7 +15,7 @@ final class DiagnosticExportUi {
     private static final int BLUETOOTH_PERMISSION=206;
     private final ManagementUi ui;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=home.quiet.tv.core.QuietExecutors.serial("quiet-diagnostic-export-ui",30);
     private ManagementUi.Sheet sheet;
     private DiagnosticDownloadServer server;
     private volatile DiagnosticDownloadServer preparing;
@@ -40,8 +37,12 @@ final class DiagnosticExportUi {
     private int p(float value){return ui.px(value*.75f);}
     private TextView text(String value,float size,float line,int color){TextView v=ui.label(value,12);QuickControlPreviewView.type(v,size,line,ui.unit,color);return v;}
     private void block(View view,float top,float bottom){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);int previous=sheet.body.getChildCount()==0?0:((LinearLayout.LayoutParams)sheet.body.getChildAt(sheet.body.getChildCount()-1).getLayoutParams()).bottomMargin;lp.topMargin=Math.max(0,p(top)-previous);lp.bottomMargin=p(bottom);sheet.body.addView(view,lp);}
-    private void copy(String value,boolean muted){block(text(value,muted?14.464f:17.28f,muted?23.8656f:29.376f,UiPalette.SECONDARY),muted?10.24f:17.28f,muted?19.2f:17.28f);}
-    private Button button(String title,String tag,Runnable operation,boolean primary){Button v=ui.button(title,operation);v.setTag(tag);v.setId(androidx.core.view.ViewCompat.generateViewId());v.setFocusableInTouchMode(true);v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,11.712f*ui.unit);v.setPadding(p(17.28f),p(9.6f),p(17.28f),p(9.6f));v.setBackgroundDrawable(new SettingsFocusDrawable(ui.unit,21.12f,primary?UiPalette.SELECTED:UiPalette.CONTROL,false,primary?0x4dffffff:UiPalette.EDGE).outlineOnFocus());return v;}
+    private Button button(String title,String tag,Runnable action,boolean primary){
+        Button button=ui.toolButton(title,action,primary,false,p(17.28f),p(9.6f));
+        button.setTag(tag);
+        button.setId(androidx.core.view.ViewCompat.generateViewId());
+        return button;
+    }
     void show(ManagementUi.Sheet value){show(value,Page.LOGS);}
     void show(ManagementUi.Sheet value,Page destination){
         if(sheet!=value||page!=destination){
@@ -58,7 +59,7 @@ final class DiagnosticExportUi {
         recordingRow=null;bluetoothPermission=null;
         if(page==Page.LOGS){
             recordingRow=new DesktopSettingsRow(ui,"记录诊断日志","",false);
-            recordingRow.hideIcon();recordingRow.setTag("diagnostic-recording");recordingRow.setFocusableInTouchMode(true);
+            recordingRow.setTag("diagnostic-recording");
             recordingRow.checked(DiagnosticLog.recording());
             recordingRow.setOnClickListener(v->DiagnosticLog.setRecording(ui,!DiagnosticLog.recording()));
             block(recordingRow,14.08f,0);recordingRow.getLayoutParams().height=ui.px(42);
@@ -144,7 +145,7 @@ final class DiagnosticExportUi {
         int attempt=++generation;
         worker.execute(()->{DiagnosticDownloadServer candidate=null;Bitmap image=null;
             try{if(source&&InputSourceObservation.busy())throw new IOException("请在信号源记录结束后下载");if(attempt!=generation)return;File file=source?DiagnosticExports.inputs(ui):DiagnosticExports.create(ui,window);if(attempt!=generation)return;candidate=new DiagnosticDownloadServer(address,file,name->ui.getAssets().open("diagnostic-download/"+name),source);preparing=candidate;candidate.listen();if(attempt!=generation){candidate.stop();return;}
-                BitMatrix matrix=new com.google.zxing.qrcode.QRCodeWriter().encode(candidate.address(),BarcodeFormat.QR_CODE,384,384,Collections.singletonMap(EncodeHintType.MARGIN,2));int[] pixels=new int[384*384];for(int y=0;y<384;y++)for(int x=0;x<384;x++)pixels[y*384+x]=matrix.get(x,y)?Color.BLACK:Color.WHITE;image=Bitmap.createBitmap(pixels,384,384,Bitmap.Config.ARGB_8888);DiagnosticDownloadServer ready=candidate;Bitmap qr=image;
+                image=QrCodeView.encode(candidate.address(),384,2);DiagnosticDownloadServer ready=candidate;Bitmap qr=image;
                 main.post(()->{if(destroyed||sheet==null||attempt!=generation){qr.recycle();return;}preparing=null;server=ready;bitmap=qr;busy=false;render();main.postDelayed(check,2000);});
             }catch(Exception unavailable){DiagnosticLog.error("diagnostic.export_failed",unavailable);if(image!=null)image.recycle();if(candidate!=null)candidate.stop();main.post(()->{if(sheet!=null&&attempt==generation)fail(source&&InputSourceObservation.busy()?"请在信号源记录结束后下载":"日志生成失败，请重试");});}
         });

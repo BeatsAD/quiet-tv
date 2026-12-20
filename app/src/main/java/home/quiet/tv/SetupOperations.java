@@ -32,7 +32,7 @@ final class SetupOperations {
             if(!current.isOwn(context) || !current.ownUsable)throw new IOException("默认桌面已改变或未确认，请返回第一屏");
             // Choices may be made before authorization. Validate the entire frozen selection before the first write.
             if(!selected.isEmpty() || !"KEEP".equals(choice)){
-                adb.validateUser();Map<String,AppRepository.App> actual=new HashMap<>();for(AppRepository.App app:repository.load(adb))actual.put(app.pkg,app);
+                adb.validateUser();Map<String,AppRepository.App> actual=new HashMap<>();for(AppRepository.App app:repository.load(adb,Collections.emptyList(),false))actual.put(app.pkg,app);
                 for(AppRepository.App app:selected){AppRepository.App now=actual.get(app.pkg);if(!unchanged(app,now) || !home.presets.recommended(app.pkg) || !operations.actions(now).contains(AppOperations.Action.DISABLE))throw new IOException("应用状态或推荐资格已变化，请重新选择");}
                 if(!"KEEP".equals(choice)){
                     AppRepository.App now=original==null?null:actual.get(original.pkg);

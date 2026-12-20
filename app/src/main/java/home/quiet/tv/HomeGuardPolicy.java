@@ -118,15 +118,20 @@ final class HomeGuardPolicy {
             || status.startsWith("启动被系统拒绝") || status.startsWith("原主页或适用条件已变化")
             || status.startsWith("检测到独立中转助手");
     }
+    private static String canonicalComponent(String entry){
+        if(entry==null||entry.isEmpty())return "";
+        String[] parts=entry.split("/",2);
+        return parts.length==2 && parts[1].startsWith(".")?parts[0]+"/"+parts[0]+parts[1]:entry;
+    }
     static String services(String current,String own,boolean include){
+        String canonicalOwn=canonicalComponent(own);
         LinkedHashSet<String> entries=new LinkedHashSet<>();
         if(current!=null)for(String entry:current.split(":")){
             if(entry.isEmpty() || "null".equals(entry))continue;
-            String[] parts=entry.split("/",2);
-            String canonical=parts.length==2 && parts[1].startsWith(".")?parts[0]+"/"+parts[0]+parts[1]:entry;
-            if(!own.equals(canonical))entries.add(entry);
+            String canonical=canonicalComponent(entry);
+            if(!canonicalOwn.equals(canonical))entries.add(entry);
         }
-        if(include)entries.add(own);
+        if(include && !canonicalOwn.isEmpty())entries.add(canonicalOwn);
         StringBuilder joined=new StringBuilder();for(String entry:entries){if(joined.length()>0)joined.append(':');joined.append(entry);}return joined.toString();
     }
     boolean observe(String selected,String pkg,String cls,long now){return observe(Collections.singleton(selected),pkg,cls,now);}
@@ -174,7 +179,10 @@ final class HomeGuardPolicy {
     // A second boot check may answer a previously consumed home window, but never another app.
     boolean bootRecheck(String selected,boolean allowUnknown){return bootRecheck(Collections.singleton(selected),allowUnknown);}
     boolean bootRecheck(Collection<String> selected,boolean allowUnknown){
-        return !incompleteWindow() && (window.isEmpty()?allowUnknown:selected.contains(window));
+        return bootRecheck(selected,allowUnknown,false);
+    }
+    boolean bootRecheck(Collection<String> selected,boolean allowUnknown,boolean matchPackage){
+        return !incompleteWindow() && (window.isEmpty()?allowUnknown:selectedWindow(selected,matchPackage));
     }
     void confirmed(){unknownUsed=true;}
     void invalidateWindow(){window=null;arrived=0;consumed=false;}

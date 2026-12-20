@@ -14,7 +14,7 @@ final class SourcePairing {
     static synchronized SourcePairing existing(){return instance;}
     private final Context context;
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final ExecutorService worker=SerialWorker.daemon("quiet-source-pairing",30);
     private final SourcePairingStore store;
     private final List<SourceSearch.Candidate> candidates=new ArrayList<>();
     private JSONObject channels=new JSONObject();

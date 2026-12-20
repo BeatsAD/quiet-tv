@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -202,6 +203,10 @@ class SettingsTabBar extends LinearLayout {
         private final TextPaint measurePaint=new TextPaint();
         private final Paint underlinePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF underlineBounds=new RectF();
+        private final Matrix labelGradientMatrix=new Matrix();
+        private final float[] labelStops=new float[4];
+        private LinearGradient labelGradient;
+        private float labelGradientWidth=-1f;
         private Typeface regularLabel,selectedLabel;
         private boolean underline;
 
@@ -283,11 +288,18 @@ class SettingsTabBar extends LinearLayout {
             // A single-line TextView may scroll its wide internal layout to center the label.
             float origin=getScrollX()-getLeft();
             float left=bar.capsule.left+origin, right=bar.capsule.right+origin;
-            float edge=1/(right-left+1);
+            float width=Math.max(1f,right-left+1f);
+            float edge=1f/width;
+            if (labelGradient==null || Math.abs(width-labelGradientWidth)>0.5f) {
+                labelStops[0]=0f; labelStops[1]=edge; labelStops[2]=1f-edge; labelStops[3]=1f;
+                labelGradient=new LinearGradient(0f,0f,width,0f,LABEL_COLORS,labelStops,Shader.TileMode.CLAMP);
+                labelGradientWidth=width;
+            }
+            labelGradientMatrix.setTranslate(left-.5f,0f);
+            labelGradient.setLocalMatrix(labelGradientMatrix);
             labelPaint.set(getPaint());
             labelPaint.setColor(UiPalette.TEXT);
-            labelPaint.setShader(new LinearGradient(left-.5f,0,right+.5f,0,LABEL_COLORS,
-                    new float[]{0,edge,1-edge,1},Shader.TileMode.CLAMP));
+            labelPaint.setShader(labelGradient);
             canvas.drawText(getText().toString(),getCompoundPaddingLeft()+layout.getLineLeft(0),getBaseline(),labelPaint);
             labelPaint.setShader(null);
         }
