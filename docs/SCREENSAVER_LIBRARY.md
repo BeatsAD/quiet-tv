@@ -4,7 +4,7 @@
 
 ## 分发与离线使用
 
-[独立资源库](https://github.com/BeatsAD/quiet-tv-screensavers) 将[当前签名目录](https://beatsad.github.io/quiet-tv-screensavers/latest.signed.json) 放在 `main` 分支根目录。电视与在线图标库共用 [镜像列表](../app/src/main/java/home/quiet/components/DownloadSources.java) 和 [地址生成逻辑](../app/src/main/java/home/quiet/tv/IconLibrarySources.java)。签名目录、在线缩略图、高清预览和 ZIP 均按镜像优先级请求。遇到网络错误、错误响应或验证失败后依次换源，镜像耗尽后尝试 GitHub Pages 和 GitHub Raw。镜像请求只能重定向到允许的镜像站点。
+[统一组件仓库](https://github.com/BeatsAD/quiet-tv-components/tree/main/screensavers) 将[当前签名目录](https://beatsad.github.io/quiet-tv-components/screensavers/latest.signed.json) 放在 `main` 分支的 `screensavers/` 目录。电视与在线图标库共用 [镜像列表](../app/src/main/java/home/quiet/components/DownloadSources.java) 和 [地址生成逻辑](../app/src/main/java/home/quiet/tv/OnlineSources.java)。签名目录、在线缩略图、高清预览和 ZIP 均按镜像优先级请求。遇到网络错误、错误响应或验证失败后依次换源，镜像耗尽后尝试 GitHub Pages 和 GitHub Raw。镜像请求只能重定向到允许的镜像站点。
 
 | 路径 | 内容 |
 | --- | --- |
