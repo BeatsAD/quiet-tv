@@ -105,6 +105,7 @@ __pycache__/
 !/prototypes/install-guide/assets/desktop-lock.png
 !/prototypes/install-guide/assets/children.png
 !/prototypes/install-guide/assets/tools.png
+!/prototypes/install-guide/assets/sony-*.webp
 !/prototypes/install-guide/assets/beetle/
 /prototypes/install-guide/assets/beetle/*
 !/prototypes/install-guide/assets/beetle/*.webp
@@ -145,6 +146,7 @@ __pycache__/
 /docs/assets/*
 !/docs/assets/README.md
 !/docs/assets/cover.png
+!/docs/assets/quiet-tv-banner.webp
 !/docs/assets/home.png
 !/docs/assets/media-wall.png
 !/docs/assets/desktop-settings.png

@@ -136,19 +136,20 @@ def webp(source, width):
     return f'assets/{target.name}?v={hashlib.sha256(target.read_bytes()).hexdigest()[:12]}'
 
 
-def responsive_images(html, output):
+def responsive_images(html, site, output):
     icon = webp(output / 'assets/quiettv_launcher.png', 96)
     html = html.replace('assets/quiettv_launcher.webp', icon)
 
     def picture(match):
         original, attributes = match.groups()
         source = output / original
-        mobile, desktop = (800, 1600) if source.name == 'desktop.png' else (640, 800)
+        shutil.copyfile(site / original, source)
+        mobile, desktop = (800, 1600) if source.name == 'sony-home.webp' else (640, 960)
         return (f'<picture><source type="image/webp" media="(max-width: 600px)" srcset="{webp(source, mobile)}">'
                 f'<source type="image/webp" srcset="{webp(source, desktop)}">'
                 f'<img src="{original}"{attributes}></picture>')
 
-    return re.sub(r'<img src="(assets/[a-z-]+\.png)"([^>]*)>', picture, html)
+    return re.sub(r'<img src="(assets/sony-[a-z-]+\.webp)"([^>]*)>', picture, html)
 
 
 def build_site(output, releases):
@@ -166,8 +167,7 @@ def build_site(output, releases):
     index = release_index(releases, profiles)
     source = ROOT / 'prototypes/install-guide'
     output.mkdir(parents=True, exist_ok=True)
-    for name in ('styles.css', 'app.js', 'assets/icon.svg', 'assets/home.jpg', 'assets/desktop.png',
-                 'assets/management.png', 'assets/desktop-lock.png', 'assets/children.png', 'assets/tools.png'):
+    for name in ('styles.css', 'app.js', 'assets/icon.svg'):
         (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, output / name)
     shutil.copytree(source / 'assets/beetle', output / 'assets/beetle', dirs_exist_ok=True)
@@ -177,8 +177,6 @@ def build_site(output, releases):
     (output / qr_asset).write_bytes(qr_data)
     logo = 'assets/quiettv_launcher.png'
     shutil.copyfile(ROOT / 'app/src/main/res/drawable-nodpi/quiettv_launcher.png', output / logo)
-    for name in ('desktop-settings.png', 'phone-web.png', 'media-wall.png'):
-        shutil.copyfile(ROOT / 'docs/assets' / name, output / 'assets' / name)
     index['tools'] = {}
     (output / 'tools').mkdir(exist_ok=True)
     for name in TOOLS:
@@ -190,7 +188,7 @@ def build_site(output, releases):
     html = html.replace(f'"{qr_source}"', f'"{qr_asset}?v={qr_version}"')
     prompt = (ROOT / 'docs/AGENT.md').read_text().split('```text\n', 1)[1].split('\n```', 1)[0]
     html = html.replace('<!-- install-request -->', escape(prompt))
-    html = responsive_images(html, output)
+    html = responsive_images(html, source, output)
     html = render_downloads(html, index, output)
     guide = (source / 'beetle.html').read_text()
     for page, content in (('index.html', html), ('beetle.html', guide)):
