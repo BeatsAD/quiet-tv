@@ -522,7 +522,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
                 // Keep the hardware display list for the first frame after an opaque wall.
                 // Other savers may expose the background while their media is changing.
                 boolean covered=!visible&&opaqueWall&&!BuildConfig.LEGACY_19&&list.isHardwareAccelerated();
-                if(covered!=wallCoversList){
+                if(Build.VERSION.SDK_INT>=19&&covered!=wallCoversList){
                     if(covered)beforeWallAccessibility=list.getImportantForAccessibility();
                     list.setImportantForAccessibility(covered?View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS:beforeWallAccessibility);
                     list.setAlpha(covered?0f:1f);
@@ -2053,7 +2053,7 @@ public final class HomeActivity extends androidx.activity.ComponentActivity {
         InputDiagnostics.motion(event);
         if(!waitingForUnlock)updateReminderInteraction();
         if(!waitingForUnlock&&screensaver!=null){if(event.getActionMasked()==MotionEvent.ACTION_SCROLL)cancelConfirm();if(screensaver.pointer(event))return true;screensaver.interaction();}
-        if(wallCoversList&&event.isFromSource(InputDevice.SOURCE_CLASS_POINTER))return true;
+        if(wallCoversList&&(event.getSource()&InputDevice.SOURCE_CLASS_POINTER)!=0)return true;
         return super.dispatchGenericMotionEvent(event);
     }
     private void leaveHome(Runnable launch){cancelInputWork();leaveHomePrepared(launch);}

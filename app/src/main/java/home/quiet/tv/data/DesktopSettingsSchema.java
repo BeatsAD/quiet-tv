@@ -234,7 +234,7 @@ public final class DesktopSettingsSchema {
         fields.put("showHomeQuote", field("appearance", "显示每日格言", "toggle"))
                 .put("showForecast", field("appearance", "显示预报卡片", "toggle"))
                 .put("showScreensaverQuote", field("appearance", "显示每日格言", "toggle"));
-        fields.getJSONObject("topShelf").put("supportedApps", new JSONArray(topShelfSupportedApps));
+        fields.getJSONObject("topShelf").put("supportedApps", new JSONArray(Arrays.asList(topShelfSupportedApps)));
         fields.put("showGreeting", field("greeting", "显示问候语", "toggle"))
                 .put("showAvatar", field("greeting", "显示头像", "toggle"));
         if (avatarDisabled) fields.getJSONObject("showAvatar").put("disabledReason", "请先上传头像");
