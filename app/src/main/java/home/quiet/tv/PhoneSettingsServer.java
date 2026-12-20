@@ -142,8 +142,9 @@ final class PhoneSettingsServer extends NanoHTTPD {
                 if(route.isEmpty()){
                     response=secure(settingsPage());
                 }else{
-                    CachedAsset cached=cachedAsset(route);
-                    String mime=route.endsWith(".js")?"application/javascript; charset=utf-8":route.endsWith(".png")?"image/png":route.endsWith(".webp")?"image/webp":route.endsWith(".svg")?"image/svg+xml":route.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8";
+                    String file=HolidayTheme.phoneAsset(route);
+                    CachedAsset cached=cachedAsset(file);
+                    String mime=file.endsWith(".js")?"application/javascript; charset=utf-8":file.endsWith(".png")?"image/png":file.endsWith(".webp")?"image/webp":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".wav")?"audio/wav":"text/css; charset=utf-8";
                     boolean useGzip=cached.gzipBytes!=null&&LocalHttpSupport.acceptsGzip(session);
                     String etag=useGzip?cached.gzipEtag:cached.etag;
                     String ifNoneMatch=session.getHeaders().get("if-none-match");
@@ -256,6 +257,21 @@ final class PhoneSettingsServer extends NanoHTTPD {
             if(session.getMethod()==Method.GET&&route.startsWith("api/tasks/")){
                 String id=route.substring("api/tasks/".length());if(!UUID_ID.matcher(id).matches())throw new BadInput();JSONObject task=configuration.task(id);if(!authorized(browser,expected))throw new Ended();return json(Response.Status.OK,task);
             }
+            if(session.getMethod()==Method.POST&&route.startsWith("api/media-packs/")){
+                String id=route.substring("api/media-packs/".length());
+                if(session.getHeaders().containsKey("transfer-encoding")||
+                   !"application/octet-stream".equals(session.getHeaders().get("content-type")))throw new BadInput();
+                long length;
+                try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(NumberFormatException e){throw new BadInput();}
+                if(!transferring.compareAndSet(false,true))throw new Rejected("已有文件正在传输");
+                home.quiet.components.ComponentRepository.beginForegroundTransfer();
+                try{configuration.importMedia(id,session.getInputStream(),length,active);}
+                catch(Ended|Rejected e){throw e;}
+                catch(IOException e){throw new Rejected("导入失败，请检查文件版本和电视存储空间");}
+                finally{endTransfer();}
+                if(!authorized(browser,expected))throw new Ended();
+                return json(Response.Status.OK,new JSONObject().put("installed",true));
+            }
             if(session.getMethod()==Method.POST&&route.startsWith("api/uploads/")){
                 String id=route.substring("api/uploads/".length());if(!UUID_ID.matcher(id).matches()||session.getHeaders().containsKey("transfer-encoding"))throw new BadInput();
                 long length;try{length=Long.parseLong(session.getHeaders().get("content-length"));}catch(NumberFormatException e){throw new BadInput();}if(length<1)throw new BadInput();
@@ -310,7 +326,8 @@ final class PhoneSettingsServer extends NanoHTTPD {
         }catch(Conflict conflict){return error(Response.Status.CONFLICT,conflict.getMessage());}catch(Ended ended){return error(Response.Status.GONE,ended.getMessage());}catch(Rejected rejected){return error(Response.Status.BAD_REQUEST,rejected.getMessage());}catch(BadInput|JSONException|IllegalArgumentException error){return error(Response.Status.BAD_REQUEST,"设置内容无效");}catch(IOException error){return error(Response.Status.INTERNAL_ERROR,"保存未确认，输入已保留");}
     }
     private CachedAsset cachedAsset(String name)throws IOException {
-        CachedAsset existing=assetCache.get(name);
+        boolean holiday=name.startsWith("assets/holiday-");
+        CachedAsset existing=holiday?null:assetCache.get(name);
         if(existing!=null)return existing;
         byte[] data;
         try(InputStream input=assets.open(name);ByteArrayOutputStream out=new ByteArrayOutputStream()){
@@ -332,7 +349,7 @@ final class PhoneSettingsServer extends NanoHTTPD {
             }
         }
         CachedAsset created=new CachedAsset(data,etag,gzipBytes,gzipEtag);
-        assetCache.putIfAbsent(name,created);
+        if(!holiday)assetCache.putIfAbsent(name,created);
         return created;
     }
     private Response settingsPage()throws IOException {

@@ -25,6 +25,9 @@ evidence/
 !/app/src/standard/res/
 !/app/src/standard/res/drawable-nodpi/
 !/app/src/standard/res/drawable-nodpi/*.webp
+!/app/src/legacy19/res/
+!/app/src/legacy19/res/drawable-nodpi/
+!/app/src/legacy19/res/drawable-nodpi/*.webp
 # The offline wallpaper is packaged in all compatibility profiles.
 !/app/src/main/assets/yosemite-valley.jpg
 # Historical wallpaper sources stay available; Gradle excludes them from APK assets.
@@ -249,6 +252,7 @@ __pycache__/
 !/app/src/main/assets/phone-settings/
 !/app/src/main/assets/phone-settings/*
 !/app/src/main/assets/phone-settings/assets/holiday-*.png
+!/app/src/main/assets/phone-settings/assets/holiday-*.webp
 
 # Built-in profiles for OEM settings and network entry detection.
 !/app/src/main/assets/system-entry-profiles.json
@@ -256,6 +260,7 @@ __pycache__/
 # Native V13 weather and progressive blur production shaders and textures.
 !/app/src/main/assets/weather-gpu/
 !/app/src/main/assets/weather-gpu/*
+!/app/src/main/assets/weather-gpu/moon/lroc.webp
 !/app/src/main/assets/licenses/open-water-MIT.txt
 !/app/src/main/assets/licenses/border-beam-ios-MIT.txt
 !/app/src/main/assets/licenses/quiet-weather-materials-CC0.txt
@@ -278,6 +283,7 @@ __pycache__/
 !/scripts/build_remote_core.sh
 !/app/src/main/assets/components/
 !/app/src/main/assets/components/public-key.der
+!/app/src/main/assets/components/media-public.der
 
 /remote-core/*_test.go
 

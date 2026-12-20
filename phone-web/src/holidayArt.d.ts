@@ -2,4 +2,4 @@ export const themes: ReadonlyArray<{id:string;name:string;title:string;wish:stri
 export function icon(theme:typeof themes[number]):string;
 export type GreetingPlacement={x:number;y:number;scale:number;textOffset:number};
 export function showGreeting(canvas:HTMLCanvasElement,id:string,title:string|undefined,wish:string|undefined,
-  play:boolean,bar:HTMLElement|null,placement:GreetingPlacement):()=>void;
+  play:boolean,bar:HTMLElement|null,placement:GreetingPlacement,onError?:()=>void):()=>void;

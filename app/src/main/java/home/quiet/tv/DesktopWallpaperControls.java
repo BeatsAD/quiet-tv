@@ -32,6 +32,7 @@ final class DesktopWallpaperControls {
     private final Map<String,Button> buttons=new LinkedHashMap<>();
     private LinearLayout options;
     private DisplayAppearanceChoice qualityChoice;
+    private LinearLayout soundNotice;
     private DesktopSettingsRow choose,dayNight,weatherSound,dailyDetails,city,source,sound,volume,component,staticComponent,intervalRow,rotateAll;
     private boolean componentsListening;
     private final ComponentRepository.Listener componentsChanged=this::refreshComponent;
@@ -138,6 +139,9 @@ final class DesktopWallpaperControls {
                 changed();
             }catch(IOException failure){error(failure.getMessage());}
         });
+        soundNotice=ui.column();
+        soundNotice.addView(DesktopMedia.notice(ui,"ambience"),new LinearLayout.LayoutParams(-1,ui.px(34)));
+        group.addView(soundNotice);
         city=row(tr("天气位置","Weather location"),"wall-weather-city",weatherEditor::showLocation);city.tail("arrow");
         source=row(tr("来源与服务","Sources and services"),"wall-weather-source",weatherEditor::showSources);source.tail("arrow");
         dailyDetails=row(tr("当前图片详情","Current image details"),"wall-daily-details",this::details);dailyDetails.tail("arrow");
@@ -262,6 +266,7 @@ final class DesktopWallpaperControls {
         if(components)componentLabels(selected);
         weatherSound.setVisibility("weather".equals(selected)?View.VISIBLE:View.GONE);
         weatherSound.checked(desktop.weatherSound());
+        soundNotice.setVisibility("weather".equals(selected)&&desktop.weatherSound()?View.VISIBLE:View.GONE);
         qualityChoice.refreshConfirmed();qualityChoice.available(!busy);
         for(View v:new View[]{dayNight,city,source})v.setVisibility(weather?View.VISIBLE:View.GONE);
         qualityChoice.setVisibility("weather".equals(selected)?View.VISIBLE:View.GONE);

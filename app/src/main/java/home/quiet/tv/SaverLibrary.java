@@ -145,7 +145,7 @@ final class SaverLibrary {
         Item saved=installed.get(id);
         return saved!=null&&(item==null||saved.version>item.version)?saved:item;
     }
-    // A preview never selects or downloads a pack. The first bundled card is available on a cold start.
+    // Previewing a card does not select or install a screensaver.
     String previewId(String id){
         synchronized(store){
             if(!id.isEmpty()&&(catalog==null||find(id)!=null))return id;
@@ -193,10 +193,17 @@ final class SaverLibrary {
         byte[] bytes=previews.get(item.previewHash);
         if(bytes!=null)return bytes;
         try{
-            bytes=asset(item.preview(),item.previewBytes);item.check(bytes,true);
+            String name=new File(item.preview()).getName();
+            bytes=ComponentFiles.read(home.quiet.components.MediaPacks.get(app).image("previews",name),item.previewBytes);
+            item.check(bytes,true);
         }catch(IOException missing){
-            bytes=transfer.fetch(sources(item.preview()),item.previewBytes,b->item.check(b,true),
-                new IconLibraryTransfer.Request(),false,null);
+            bytes=hdCache.thumbnail(item);
+            if(bytes==null){
+                bytes=transfer.fetch(sources(item.preview()),item.previewBytes,b->item.check(b,true),
+                    new IconLibraryTransfer.Request(),false,null);
+                SaverArtwork.checkThumbnail(bytes);
+                hdCache.saveThumbnail(item,bytes);
+            }
         }
         SaverArtwork.checkThumbnail(bytes);
         previews.put(item.previewHash,bytes);
@@ -272,7 +279,7 @@ final class SaverLibrary {
         }
     }
     void action(String command,String value)throws IOException{
-        if(command.equals("refresh")||command.equals("browse")){refresh(command.equals("refresh"));return;}
+        if(command.equals("refresh")||command.equals("browse")){DesktopMedia.use(app,"previews");refresh(command.equals("refresh"));return;}
         synchronized(store){
             ScreensaverSettings current=store.current();
             if(current==null)throw new IOException("请重新打开屏保设置");

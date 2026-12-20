@@ -112,10 +112,8 @@ final class HelpToolsSheet extends ToolSheet<AppManagementActivity> {
         qr.setScaleType(ImageView.ScaleType.FIT_CENTER);
         qr.setPadding(ui.px(9),ui.px(9),ui.px(9),ui.px(9));
         paper.addView(qr,new FrameLayout.LayoutParams(-1,-1));
-        String asset=Build.VERSION.SDK_INT<18?"about/assets/qq-group.png":"phone-settings/assets/qq-group.webp";
-        try(InputStream input=ui.getAssets().open(asset)){
-            image=BitmapFactory.decodeStream(input);
-            if(image==null)throw new IOException();
+        try{
+            image=DesktopMedia.communityCode();
             qr.setImageBitmap(image);
         }catch(IOException missing){
             TextView unavailable=ui.label("二维码暂不可用",14);

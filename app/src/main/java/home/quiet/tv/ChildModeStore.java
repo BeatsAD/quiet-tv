@@ -16,6 +16,7 @@ final class ChildModeStore {
     boolean enabled(){return preferences.getBoolean("enabled",true);}
     boolean setEnabled(boolean enabled){
         synchronized(LOCK){if(!commit(preferences.edit().putBoolean("enabled",enabled).putLong("revision",revision()+1)))return false;}
+        if(enabled)DesktopMedia.use(context,"rest");
         ChildUsageService.cancel();ChildUsageService.changed();return true;
     }
     boolean configured(){return !preferences.getString("credential","").isEmpty();}
@@ -129,7 +130,12 @@ final class ChildModeStore {
         // Only replace settings. A stale editor must not write back a stale viewing balance.
         current.settingsFrom(edited);
         if(current.roundLimit==0)current.resetRound();
-        boolean saved=save(pkg,current);if(saved)ChildUsageService.changed();return saved;
+        boolean saved=save(pkg,current);
+        if(saved){
+            if(enabled()&&current.enabled(false))DesktopMedia.use(context,"rest");
+            ChildUsageService.changed();
+        }
+        return saved;
     }}
     boolean save(String pkg,ChildModePolicy.Rule rule){
         rule.validate();synchronized(LOCK){try{

@@ -23,6 +23,7 @@ final class PhoneSettingsSession {
     private final AtomicBoolean checkPending=new AtomicBoolean(),notificationPending=new AtomicBoolean();
     private final Set<Runnable> observers=new CopyOnWriteArraySet<>(),configurationObservers=new CopyOnWriteArraySet<>(),mediaNameObservers=new CopyOnWriteArraySet<>();private volatile PhoneSettingsServer server;private volatile boolean starting;private volatile int generation;private int startRequest;private volatile String failure="",fallback="";
     private PhoneSettingsSession(Context context){
+        home.quiet.components.MediaPacks.get(context).observe(this::invalidateSnapshots);
         this.context=context;SharedPreferences preferences=context.getSharedPreferences("phone-pairing",0);
         pairing=new PhonePairing(new PhonePairing.Storage(){public String get(String key){return preferences.getString(key,"");}public boolean put(String key,String value){return preferences.edit().putString(key,value).commit();}});
         androidx.core.content.ContextCompat.registerReceiver(context,new BroadcastReceiver(){public void onReceive(Context c,Intent i){if(pairing.paired()||server!=null)start();}},new IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION),androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -87,7 +88,7 @@ final class PhoneSettingsSession {
         catch(IllegalStateException problem){throw new IOException("桌面配置不可用",problem);}
         boolean language=config.chinese;
         fallback=config.fixedGreeting?(language?"欢迎回家":"Welcome home"):"";
-        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->context.getAssets().open("phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
+        PhoneSettingsServer candidate=new PhoneSettingsServer(network,PORT,pairing,name->DesktopMedia.image(context,"phone-settings/"+name),()->new BrowserBackend(job,language),this::fire,()->handleServerBroken(job));
         candidate.listen();
         return candidate;
     }

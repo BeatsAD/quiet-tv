@@ -7,6 +7,20 @@ import java.util.concurrent.ExecutorService;
 
 /** Section entry points use the existing production tools and their retained state. */
 final class SettingsHubPanel extends SettingsListPanel {
+    private final java.util.Map<String,DesktopSettingsRow> mediaRows=new java.util.LinkedHashMap<>();
+    private DesktopSettingsRow downloadAll;
+    private void mediaStatus(){
+        home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+        boolean installed=true;
+        for(String id:mediaRows.keySet()){
+            installed&=packs.ready(id);
+            String status="failed".equals(packs.state(id))?activity.tr("未完成，重试","Retry"):packs.label(id);
+            mediaRows.get(id).value(status+"  "+DesktopMedia.size(packs.size(id)));
+        }
+        long remaining=packs.remaining();
+        downloadAll.value(remaining>0?DesktopMedia.size(remaining):installed?activity.tr("已全部安装","Installed"):activity.tr("处理中","In progress"));
+    }
+    private final Runnable mediaChanged=this::mediaStatus;
     private DesktopSettingsRow update,updateGuide,automaticUpdate,clearCache;
     private final UpdateRepository.Listener updatesChanged=this::refreshUpdate;
     private final Runnable cacheChanged=this::refreshCache;
@@ -27,6 +41,15 @@ final class SettingsHubPanel extends SettingsListPanel {
         automaticUpdate=activity.setting(activity.tr("自动更新","Automatic updates"),"refresh","help-automatic-update");
         automaticUpdate.setOnClickListener(v->repository.automaticUpdate(!repository.automaticUpdate()));
         activity.addSetting(software,automaticUpdate);rows.add(automaticUpdate);
+        gap(body,12);LinearLayout online=group(body,activity.tr("在线素材","Online media"));
+        home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(activity);
+        downloadAll=setting(online,activity.tr("全部下载","Download all"),"","media-all",()->{
+            try{if(packs.remaining()>0)packs.startAll();}
+            catch(java.io.IOException error){activity.message(error.getMessage());}
+        });
+        for(String id:DesktopMedia.IDS)if(packs.supported(id)){
+            mediaRows.put(id,setting(online,DesktopMedia.title(activity,id),"","media-"+id,()->DesktopMedia.show(activity,id,false)));
+        }
         gap(body,12);LinearLayout storage=group(body,activity.tr("存储与缓存","Storage and cache"));
         clearCache=setting(storage,activity.tr("清除缓存","Clear cache"),"","help-clear-cache",this::confirmClearCache);
         clearCache.value(activity.tr("计算中","Calculating"));
@@ -102,6 +125,7 @@ final class SettingsHubPanel extends SettingsListPanel {
     }
     @Override protected void onResume(){
         super.onResume();
+        home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
         UpdateRepository repository=UpdateRepository.get(activity);
         repository.readback();
         repository.add(updatesChanged);
@@ -110,6 +134,7 @@ final class SettingsHubPanel extends SettingsListPanel {
     }
     @Override protected void onPause(){
         openingUpdateAfterCheck=false;
+        home.quiet.components.MediaPacks.get(activity).remove(mediaChanged);
         UpdateRepository.get(activity).remove(updatesChanged);
         PhoneSettingsSession.get(activity).forgetConfiguration(cacheChanged);
         rememberFocus();

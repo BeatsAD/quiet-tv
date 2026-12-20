@@ -1,4 +1,5 @@
 import { HolidayEntry, HolidayDesktop, HolidayPreview, HolidayBuiltins, MyHolidays, HolidayEditor, type HolidayState } from './HolidaySettings';
+import { DownloadAll, MediaPackRow } from './MediaPacks';
 import { MediaRotation } from './MediaRotation';
 import { SaverContentPicker, saverArtworkName } from './SaverLibrary';
 import { AppFolderSettings, folderState } from './AppFolderSettings';
@@ -622,6 +623,7 @@ export function App(){
           onClick={()=>open({kind:'weather-component',id,title:weatherComponentTitle(id)},true)}/>)}
         {inlineControls(['dayNight'])}
         {v.weatherComponent==='weather'&&controls(['weatherQuality'])}
+        {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&!!v.weatherSound&&mediaRow('ambience')}
         {v.weatherComponent==='weather'&&metadata?.fields.weatherSound&&inlineControls(['weatherSound'])}
         <Row title="天气位置" icon="GlobeIcon" value={String(v.autoLocation?v.locatedCity||'定位待更新':v.city||'尚未选择')}
           navigate onClick={()=>open({kind:'tool',id:'weather-location',title:'天气位置'},true)}/>
@@ -718,6 +720,7 @@ export function App(){
             </>}
             {holidayState&&<HolidayEntry state={holidayState} open={openHoliday}
               expanded={holidayExpanded} toggle={()=>setHolidayExpanded(!holidayExpanded)}/>}
+            {holidayState&&holidayExpanded&&mediaRow('holiday')}
           </>}
           {metadata?.fields.homeButtons&&sectionEntry('buttons','顶部按钮','SquareMousePointerIcon',`${homeButtons.length} / 3`)}
           {desktopSection==='buttons'&&<>
@@ -1051,6 +1054,10 @@ export function App(){
       </>}
     </Group></>;}
   function tools(){return <Group title="工具">{client.frame?.domains.power && <Row title="电源" icon="PowerIcon" navigate onClick={()=>open({kind:'tool',title:'电源',id:'power'})}/>}<Row title="U 盘" icon="FolderIcon" navigate onClick={()=>open({kind:'tool',id:'files',title:FILE_TRANSFER_TITLE,keys:['usb','','direct']})}/><Row title={FILE_TRANSFER_TITLE} icon="FileIcon" value={`${((v.receivedFiles||[]) as unknown[]).length}个文件`} navigate onClick={()=>open({kind:'tool',title:FILE_TRANSFER_TITLE,id:'files'})}/>{appFolders.supported&&<Row title="应用文件夹" icon="FolderIcon" value={appFolders.enabled?`${appFolders.folders.length} 个文件夹`:'已关闭'} navigate onClick={()=>open({kind:'tool',title:'应用文件夹',id:'app-folders'})}/>}<Row title="桌面备份与恢复" icon="LayersIcon" value={<BackupSettingsStatus client={client}/>} navigate onClick={()=>open({kind:'tool',title:'桌面备份与恢复',id:'backup'})}/>{client.frame?.domains.power&&<Row title="定时开关机" icon="ClockIcon" value={String(client.frame.domains.power.timerLabel||'未开启')} navigate onClick={()=>open({kind:'power-timer',title:'定时开关机'})}/>}</Group>;}
+  function mediaRow(id:'holiday'|'rest'|'previews'|'ambience',manage=false){
+    return <MediaPackRow key={id} client={client} id={id} disabled={!canWrite||busy} manage={manage}
+      run={(action,id)=>perform('components',action,id,false)}/>;
+  }
   function help(){
     const automaticUpdate=client.frame?.domains.update?.automaticUpdate;
     return <><Group title="软件更新">
@@ -1058,6 +1065,10 @@ export function App(){
       {typeof automaticUpdate==='boolean'&&<SwitchRow title="自动更新" icon="UpdateIcon" checked={automaticUpdate} disabled={busy||!canWrite}
           onChange={()=>void perform('update','automaticUpdate',!automaticUpdate)}/>}
     </Group>
+    {client.frame?.domains.components?.mediaPacks&&<Group title="在线素材">
+      <DownloadAll client={client} disabled={!canWrite||busy} start={()=>void perform('components','startAll','media',false)}/>
+      {mediaRow('holiday',true)}{mediaRow('rest',true)}{mediaRow('previews',true)}{mediaRow('ambience',true)}
+    </Group>}
     {client.frame?.domains.cache&&<Group title="存储与缓存">
       <Row title="清除缓存" icon="TrashIcon" value={String(client.frame?.domains.cache?.label||'0.0 MB')} navigate
         onClick={()=>open({kind:'tool',title:'清除缓存',id:'cache'})}/>
@@ -1175,7 +1186,7 @@ export function App(){
       }
       const field=metadata?.fields[view.id!];if(!field?.options)return null;
       const value=client.value(view.id!)??'';
-      if(view.id==='saverContent')return <SaverContentPicker client={client} options={field.options}
+      if(view.id==='saverContent')return <SaverContentPicker media={mediaRow('previews')} client={client} options={field.options}
         disabled={busy||!!field.disabledReason||!canWrite} hint={field.disabledReason}
         onChange={value=>void selectValue('saverContent',value,true)}
         onClose={()=>{if(nav.current.trail.at(-1)===view)back();}}/>;
@@ -1267,10 +1278,10 @@ export function App(){
     }
     case 'screensaver':return <><Group>{screensaverFields()}</Group>{previewOnTv()}</>;
     case 'wallpaper':return wallpaperSettings();
-    case 'holiday-preview':return holidayState&&<HolidayPreview client={client} disabled={busy||!canWrite} run={runHoliday}/>;
+    case 'holiday-preview':return holidayState&&<>{mediaRow('holiday')}<HolidayPreview client={client} disabled={busy||!canWrite} run={runHoliday}/></>;
     case 'holiday-builtin':return holidayState&&<HolidayBuiltins state={holidayState} disabled={busy||!canWrite} run={runHoliday}/>;
     case 'holiday-mine':return holidayState&&<MyHolidays state={holidayState} open={openHoliday} disabled={busy||!canWrite}/>;
-    case 'holiday-edit':return holidayState&&<HolidayEditor key={view.id||'new'} client={client} state={holidayState} id={view.id||''} disabled={busy||!canWrite} run={runHoliday} back={back}/>;
+    case 'holiday-edit':return holidayState&&<>{mediaRow('holiday')}<HolidayEditor key={view.id||'new'} client={client} state={holidayState} id={view.id||''} disabled={busy||!canWrite} run={runHoliday} back={back}/></>;
     case 'greeting':return <Group>{inlineControls(['showGreeting','showAvatar'])}<Row title="头像" icon="ImageIcon" value={v.avatar?'已设置':'未设置'} onClick={()=>pickFile('avatar')}/><Row title="问候语内容" icon="MessageSquareTextIcon" value={String(v.greeting||'')} navigate onClick={()=>open({kind:'text',title:'问候语',id:'greeting'},true)}/></Group>;
     case 'dock':{
       const ids=(v.dockApps||[]) as string[],limit=Number(v.dockLimit);
@@ -1419,7 +1430,7 @@ export function App(){
     case 'quiz-settings':return quizDraftValue&&<QuizSettingsForm client={client} draft={quizDraftValue} setDraft={draft=>{forms.current.set('quiz:'+String(view.id||''),draft);setQuizDraftValue(draft);}} onCancel={()=>{forms.current.delete('quiz:'+String(view.id||''));back();}} onQuestions={()=>open({kind:'quiz-questions',title:'自定义题目'},true)} onSaved={()=>{forms.current.delete('quiz:'+String(view.id||''));back();}}/>;
     case 'quiz-questions':return client.childManaging?<QuizQuestions client={client} selected={quizSelected} onSelect={ids=>{forms.current.set('quiz-selection',ids);setQuizSelected(ids);}} onEdit={id=>open({kind:'quiz-edit',title:id?'编辑题目':'新增题目',id},true)} onDeleted={id=>setQuizSelected(previous=>{const ids=previous.filter(value=>value!==id);forms.current.set('quiz-selection',ids);return ids;})} onSaved={()=>{forms.current.delete('quiz-selection');back();}}/>:<Group><Row title="家长管理" navigate onClick={openChildManagement}/></Group>;
     case 'quiz-edit':return client.childManaging?<QuizQuestionEditor key={view.id||'new'} client={client} id={view.id||''} drafts={forms.current} onSaved={back} onCancel={back}/>:<Group><Row title="家长管理" navigate onClick={openChildManagement}/></Group>;
-    case 'child-rest':return <ChildRestPicker client={client} value={Number(v.restTheme)} disabled={!client.childManaging||!canWrite||busy} onChange={value=>void selectValue('restTheme',value)}/>;
+    case 'child-rest':return <>{mediaRow('rest')}<ChildRestPicker client={client} value={Number(v.restTheme)} disabled={!client.childManaging||!canWrite||busy} onChange={value=>void selectValue('restTheme',value)}/></>;
     case 'child-apps':{
       const apps=(metadata?.childApps||[]) as TvApp[];
       return apps.length?<Group>{apps.map(app=><button className="setting-row child-app-option" key={app.id} onClick={()=>{setSelectedChild(app.id);back();}}><AppImage app={app} client={client}/><span className="row-title">{app.name}</span>{app.id===(selectedChild||apps[0]?.id)&&<Icon name="CheckIcon" className="blue"/>}</button>)}</Group>
@@ -1447,7 +1458,7 @@ export function App(){
       :<EmptyState icon="FileTextIcon" title="暂无版本说明"/>;
     case 'about-license':return metadata?.license?<p className="sheet-prose">{String(metadata.license)}</p>
       :<EmptyState icon="FileTextIcon" title="许可证尚未读取"/>;
-    case 'community':return <><ResourceImage className="community-qr" src={client.resource('assets/qq-group.webp')} alt="QuietTV 交流群二维码"/><p className="sheet-intro community-number">QQ群 1126775126</p><p className="section-note community-number">入群暗号  Quiet是最好的</p></>;
+    case 'community':return <><ResourceImage className="community-qr" src={client.resource('assets/qq-group.png')} alt="QuietTV 交流群二维码"/><p className="sheet-intro community-number">QQ群 1126775126</p><p className="section-note community-number">入群暗号  Quiet是最好的</p></>;
     case 'theme':return <ChoiceList title="网页主题" options={Object.entries(themeLabels).map(([value,title])=>({value,title}))} value={theme} onChange={value=>chooseTheme(value as Theme)}/>;
     case 'sync':return <>
       {syncMessages.length>0&&<p className="section-note" role="status">{syncMessages.join('。')}</p>}

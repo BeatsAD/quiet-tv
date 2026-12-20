@@ -1,5 +1,5 @@
 import type { App, PhoneClient } from './api';
-import { EmptyState, Icon, ResourceImage } from './widgets';
+import { EmptyState, Icon, MediaThumbnail } from './widgets';
 
 export type IconTarget=App&{coverKey:string;customCover:boolean};
 type IconVariant={shape:string;form:string};
@@ -43,7 +43,7 @@ export function iconFilterChoices(catalog:IconCatalog,filters:IconFilters,key:'s
 export function IconMaterialTile({item,src,selected,disabled,onSelect,styleName}:{item:IconItem;src:string;selected:boolean;disabled:boolean;onSelect:()=>void;styleName?:string}){
   return <button type="button" className="icon-material" aria-pressed={selected}
     aria-label={[item.name,styleName,selected?'已选中':''].filter(Boolean).join('  ')} disabled={disabled} onClick={onSelect}>
-    <span className="icon-material-art"><ResourceImage src={src} alt=""/>
+    <span className="icon-material-art"><MediaThumbnail key={src} src={src}/>
       {selected&&<span className="icon-material-check"><Icon name="CheckIcon"/></span>}
     </span>
     <span>{item.name}{styleName&&<small>{styleName}</small>}</span>

@@ -315,6 +315,7 @@ final class WallpaperController implements GlassStyle.Listener {
         if(!previewOnly||videoCover||WallpaperCatalog.DEFAULT.equals(id))display(id,false);
         glassStyle.observe(this);
         home.quiet.components.ComponentRepository.get(activity).observe(componentsChanged);
+        home.quiet.components.MediaPacks.get(activity).observe(mediaChanged);
     }
     private void createGpu(){
         gpu=new WallpaperGpuView(activity,new WallpaperGpuView.Listener(){public void ready(){if(gpuRequested&&!destroyed){gpuShowing=true;updateWeatherSound();gpu.displayView().setAlpha(1f);weatherCover.setVisibility(View.GONE);ambient.setVisibility(View.INVISIBLE);updateWallpaperLayers();if(dockInvalidation!=null)notifyGlassViews();requestBackdrop();checkPreview();}}public void failed(String detail){gpuFailed();}});
@@ -605,10 +606,15 @@ final class WallpaperController implements GlassStyle.Listener {
             });
         });
     }
+    private final Runnable mediaChanged=()->{if(!destroyed)updateWeatherSound();};
     private void updateWeatherSound(){
         if(previewOnly)return;
         boolean play=!destroyed&&active&&gpuRequested&&visibleGpuWeather()&&!weatherScene.isEmpty()
             &&!overlayPaused&&picker==null&&temporaryMedia==null&&root.hasWindowFocus()&&desktopSettings.weatherSound();
+        if(play){
+            DesktopMedia.use(activity,"ambience");
+            play=home.quiet.components.MediaPacks.get(activity).ready("ambience");
+        }
         if(play){
             if(weatherAudio==null)weatherAudio=new WeatherAmbience(activity);
             weatherAudio.play(weatherScene);
@@ -1669,7 +1675,7 @@ final class WallpaperController implements GlassStyle.Listener {
     // HOME can pause a still-visible Activity; hidden() stops playback when it actually leaves.
     void pause(){pendingWeatherFrame=null;if(weatherAudio!=null)weatherAudio.stop();if(glassSurface!=null)glassSurface.suspend();setScreensaverDrift(false);video.setSound(false);video.setPaused(true);cancelPreview();recordVideoState("before_pause");active=false;previewDecoder.clear();++pickerVersion;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}main.removeCallbacks(captureBackdrop);backdropQueued=false;if(gpu!=null)gpu.active(false);main.removeCallbacks(weatherTick);staticWeather.pause();fadePending=false;wallpaperBlur.active(false);appearance.finish();leaving=false;++request;cancelCover();pendingVideoStart=null;cancelVideoFade();clearVideoTransition();daily.pause();cancelCardPress();pauseRotation();uploads.close();if(confirmation!=null)confirmation.dismiss();if(picker!=null)picker.dismiss();if(transition!=null)transition.end();}
     void hidden(){if(gpuShowing&&"weather".equals(gpuKind))showWeatherCover();hideGpu();stopVideo();}
-    void destroy(){pendingWeatherFrame=null;if(weatherAudio!=null)weatherAudio.stop();staticWeather.close();setScreensaverDrift(false);home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);glassStyle.forget(this);releaseDesktopGlass();cancelPreview();destroyed=true;previewDecoder.clear();++pickerVersion;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}if(gpu!=null)gpu.destroy();appearance.finish();wallpaperBlur.destroy();++request;pendingVideoStart=null;cancelCover();cancelVideoFade();clearVideoTransition();video.destroy();restoredCover=null;daily.destroy();uploads.destroy();decoder.shutdownNow();thumbnailDecoder.shutdownNow();glassWorker.shutdownNow();main.removeCallbacksAndMessages(null);if(transition!=null){transition.cancel();transition.removeAllUpdateListeners();}current.setImageDrawable(null);incoming.setImageDrawable(null);weatherCover.setImageDrawable(null);weatherStill=null;phonePreview.clearWeatherStill();currentBlur=null;incomingBlur=null;dockInvalidation=null;backdropInvalidation=null;posterSaved=null;liveBackdrop=null;thumbnails.evictAll();}
+    void destroy(){pendingWeatherFrame=null;if(weatherAudio!=null)weatherAudio.stop();staticWeather.close();setScreensaverDrift(false);home.quiet.components.ComponentRepository.get(activity).remove(componentsChanged);home.quiet.components.MediaPacks.get(activity).remove(mediaChanged);glassStyle.forget(this);releaseDesktopGlass();cancelPreview();destroyed=true;previewDecoder.clear();++pickerVersion;if(pendingFocusVideo!=null){main.removeCallbacks(pendingFocusVideo);pendingFocusVideo=null;}if(gpu!=null)gpu.destroy();appearance.finish();wallpaperBlur.destroy();++request;pendingVideoStart=null;cancelCover();cancelVideoFade();clearVideoTransition();video.destroy();restoredCover=null;daily.destroy();uploads.destroy();decoder.shutdownNow();thumbnailDecoder.shutdownNow();glassWorker.shutdownNow();main.removeCallbacksAndMessages(null);if(transition!=null){transition.cancel();transition.removeAllUpdateListeners();}current.setImageDrawable(null);incoming.setImageDrawable(null);weatherCover.setImageDrawable(null);weatherStill=null;phonePreview.clearWeatherStill();currentBlur=null;incomingBlur=null;dockInvalidation=null;backdropInvalidation=null;posterSaved=null;liveBackdrop=null;thumbnails.evictAll();}
 
     private TextView label(String value,int size){return ui.text(value,size);}
     private void highlight(View card,boolean focus){

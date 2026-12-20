@@ -67,7 +67,10 @@ android {
         ignoreAssetsPatterns.add('wallpapers')
         ignoreAssetsPatterns.addAll(['*.rgba', '*.rg8', 'blue.png', 'impostors.json', 'materials.json'])
         if (legacy) ignoreAssetsPatterns.add('weather-gpu')
-        if (compatibility != 'legacy14') ignoreAssetsPatterns.add('qq-group.png')
+        // Media packs stay outside the APK. Keep the signed screensaver catalog and its key.
+        ignoreAssetsPatterns.addAll(['child-rest','previews','qq-group.png','qq-group.webp','lroc.png'])
+        ignoreAssetsPatterns.addAll(fileTree('src/main/assets/phone-settings/assets')
+                .matching { include 'holiday-*' }.files.collect { it.name }.sort())
     }
     sourceSets.main.java.srcDir(legacy ? 'src/legacy19/java' : 'src/standard/java')
     sourceSets.main.java.srcDir('../home-proxy/src/contract/java')
@@ -113,6 +116,7 @@ android {
     ['debug', 'benchmark', 'release'].each { name ->
         sourceSets.getByName(name).manifest.srcFile(legacy ? 'src/legacy19/AndroidManifest.xml' : homeMode == 'standard' ? 'src/home/AndroidManifest.xml' : 'src/relay/AndroidManifest.xml')
         if (!legacy) sourceSets.getByName(name).res.srcDir('src/standard/res')
+        if (compatibility == 'legacy19') sourceSets.getByName(name).res.srcDir('src/legacy19/res')
     }
     def selectedAbi = providers.gradleProperty('quietAbi').getOrElse('universal')
     if (selectedAbi != 'universal') {
@@ -156,6 +160,19 @@ dependencies {
         exclude group: 'com.github.MuntashirAkon.spake2-java', module: 'spake2-android'
     }
 }
+
+def mediaOutput = layout.buildDirectory.dir('generated/mediaPacks')
+android.sourceSets.main.assets.srcDir(mediaOutput.map { it.dir('assets') })
+tasks.register('bundleMediaPacks', Exec) {
+    inputs.property('profile', compatibility)
+    inputs.file('../scripts/build_components.py')
+    inputs.files(fileTree('src/main/assets/phone-settings/assets') { include 'holiday-*' },
+            fileTree('src/main/assets/child-rest'), fileTree('src/main/assets/saver-library/previews'), fileTree('src/main/res/raw') { include 'weather_*.ogg' })
+    outputs.dir(mediaOutput)
+    commandLine 'python3', file('../scripts/build_components.py'), 'media', '--profile', compatibility,
+            '--output', mediaOutput.get().asFile
+}
+tasks.named('preBuild').configure { dependsOn 'bundleMediaPacks' }
 
 // The native About screen only needs the generated offline license documents.
 def aboutAssets = layout.buildDirectory.dir('generated/licenseAssets')

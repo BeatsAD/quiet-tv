@@ -37,10 +37,11 @@ final class HolidayOverlay extends View {
 
     static Media load(Context context,HolidayTheme theme){
         if(theme==null)return new Media(null,null);
+        DesktopMedia.use(context,"holiday");
         String[] files=theme.images();
         Bitmap[] pictures=new Bitmap[files.length];
         for(int i=0;i<pictures.length;i++){
-            try(InputStream input=context.getAssets().open(HolidayTheme.asset(files[i]))){
+            try(InputStream input=DesktopMedia.image(context,HolidayTheme.asset(files[i]))){
                 pictures[i]=BitmapFactory.decodeStream(input);
                 if(pictures[i]==null)return new Media(null,null);
                 pictures[i].setDensity(Bitmap.DENSITY_NONE);
@@ -71,6 +72,15 @@ final class HolidayOverlay extends View {
         end();
         int request=generation;
         Context context=getContext().getApplicationContext();
+        home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(context);
+        if(greeting.theme!=null&&!packs.ready("holiday")){
+            packs.use("holiday");
+            pendingArt=()->{
+                if(generation==request&&packs.ready("holiday"))preview(greeting,still,done);
+            };
+            packs.observe(pendingArt);
+            return;
+        }
         WORK.execute(()->{
             if(generation!=request)return;
             Media media=load(context,greeting.theme);
@@ -82,6 +92,22 @@ final class HolidayOverlay extends View {
         end();
         this.still=still;complete=done;displayed=false;
         scene=new HolidayScene(greeting,media);
+        if(media.pictures==null&&greeting.theme!=null){
+            int request=generation;
+            home.quiet.components.MediaPacks packs=home.quiet.components.MediaPacks.get(getContext());
+            pendingArt=()->{
+                if(!packs.ready("holiday"))return;
+                packs.remove(pendingArt);pendingArt=null;
+                HolidayOverlay.WORK.execute(()->{
+                    Media loaded=load(getContext(),greeting.theme);
+                    main.post(()->{
+                        if(request!=generation||loaded.pictures==null)return;
+                        scene=new HolidayScene(greeting,loaded);invalidate();
+                    });
+                });
+            };
+            packs.observe(pendingArt);
+        }
         start=SystemClock.uptimeMillis();
         setVisibility(VISIBLE);
         if(!still){
@@ -95,7 +121,12 @@ final class HolidayOverlay extends View {
         invalidate();
     }
 
+    private Runnable pendingArt;
     void end(){
+        if(pendingArt!=null){
+            home.quiet.components.MediaPacks.get(getContext()).remove(pendingArt);
+            pendingArt=null;
+        }
         generation++;
         main.removeCallbacks(finish);
         if(progress!=null)progress.animate().cancel();

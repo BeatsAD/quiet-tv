@@ -56,7 +56,9 @@ final class ChildRestView extends FrameLayout {
         parent.setCompoundDrawables(icon("lock-keyhole",parent),null,null,null);
         content.addView(leave);content.addView(parent);
         parent.setNextFocusUpId(leave.getId());parent.setNextFocusDownId(leave.getId());parent.setNextFocusLeftId(leave.getId());parent.setNextFocusRightId(leave.getId());
-        leave.requestFocus();load(ui);
+        leave.requestFocus();
+        DesktopMedia.use(ui,"rest");
+        home.quiet.components.MediaPacks.get(ui).observe(mediaReady);
     }
     boolean timed(){return timed;}
     boolean countingDown(){return remainingRest>0;}
@@ -193,7 +195,7 @@ final class ChildRestView extends FrameLayout {
         if(layoutHeight==0||nextScale!=scale){scale=nextScale;leave.setBackgroundDrawable(primary());}
         layoutWidth=w;layoutHeight=h;
         LayoutParams board=new LayoutParams(Math.round(1920*scale),Math.round(1080*scale),Gravity.CENTER);content.setLayoutParams(board);
-        place(brand,72,48,320,60,44);
+        place(brand,72,48,480,60,44);
         if(timed)placeTimer();
         else{
         eyebrow.setPadding(0,0,0,0);eyebrow.setGravity(Gravity.CENTER_VERTICAL);title.setGravity(Gravity.CENTER_VERTICAL);note.setGravity(Gravity.CENTER_VERTICAL);
@@ -208,14 +210,27 @@ final class ChildRestView extends FrameLayout {
         }
         super.onMeasure(widthSpec,heightSpec);
     }
+    private final Runnable mediaReady=this::loadWhenReady;
+    private void loadWhenReady(){
+        home.quiet.components.MediaPacks media=home.quiet.components.MediaPacks.get(getContext());
+        if(released)return;
+        if(!media.ready("rest")){
+            brand.setTextColor(muted);
+            brand.setText("downloading".equals(media.state("rest"))?"背景下载中  "+media.percent("rest")+"%":"Quiet TV");
+            return;
+        }
+        brand.setText("Quiet TV");brand.setTextColor(Color.WHITE);
+        media.remove(mediaReady);
+        load(getContext());
+    }
     private void load(Context context){
         ActivityManager memory=(ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
         boolean small=Build.VERSION.SDK_INT<=19 || memory!=null && (UiCompat.lowRam(memory) || memory.getMemoryClass()<=128);
         loader.execute(()->{
             Bitmap decoded=null;BitmapFactory.Options options=new BitmapFactory.Options();options.inScaled=false;options.inSampleSize=small?2:1;options.inPreferredConfig=Bitmap.Config.ARGB_8888;
-            try(InputStream input=context.getAssets().open("child-rest/"+ART[theme]+".webp")){decoded=BitmapFactory.decodeStream(input,null,options);}catch(IOException|OutOfMemoryError ignored){}
+            try(InputStream input=DesktopMedia.image(context,"child-rest/"+ART[theme]+".webp")){decoded=BitmapFactory.decodeStream(input,null,options);}catch(IOException|OutOfMemoryError ignored){}
             final Bitmap ready=decoded;main.post(()->{if(released){if(ready!=null)ready.recycle();return;}bitmap=ready;background.setImageBitmap(ready);});
         });
     }
-    void release(){released=true;loader.shutdownNow();background.setImageDrawable(null);if(bitmap!=null){bitmap.recycle();bitmap=null;}}
+    void release(){released=true;home.quiet.components.MediaPacks.get(getContext()).remove(mediaReady);loader.shutdownNow();background.setImageDrawable(null);if(bitmap!=null){bitmap.recycle();bitmap=null;}}
 }

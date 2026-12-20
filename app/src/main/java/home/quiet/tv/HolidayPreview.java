@@ -1,6 +1,7 @@
 package home.quiet.tv;
 
 import android.app.Dialog;
+import home.quiet.components.MediaPacks;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
@@ -77,7 +78,10 @@ final class HolidayPreview {
         controls.addView(replay,new LinearLayout.LayoutParams(-2,-1));
         ui.marginAdd(controls,larger,-2,-1,9);
         ui.emphasize(larger,true);
+        Button download=DesktopMedia.notice(ui,"holiday");
+        controls.addView(download,new LinearLayout.LayoutParams(-2,-1));
         replay.setId(androidx.core.view.ViewCompat.generateViewId());
+        download.setId(androidx.core.view.ViewCompat.generateViewId());
         for(HolidayTheme item:HolidayTheme.values()){
             Button button=ui.button(item.title(chinese),()->{
                 Button row=choices.findViewWithTag(item);
@@ -90,7 +94,33 @@ final class HolidayPreview {
             button.setOnFocusChangeListener((v,focused)->{if(focused)select(item,button,replay);});
             choices.addView(button,new LinearLayout.LayoutParams(-1,ui.px(42)));
         }
+        MediaPacks media=MediaPacks.get(ui);
+        media.use("holiday");
+        boolean[] loaded={false};
+        Runnable artwork=()->{
+            if(picker!=sheet)return;
+            boolean installed=media.ready("holiday");
+            if(loaded[0]&&installed)return;
+            if(!installed){
+                if(loaded[0])layer.end();
+                loaded[0]=false;
+                progress.setScaleX(media.percent("holiday")/100f);
+                caption.setText(tr("素材就绪后自动预览","Preview starts when ready"));
+            }
+            for(int i=0;i<choices.getChildCount();i++)
+                choices.getChildAt(i).setNextFocusRightId(installed?replay.getId():download.getId());
+            replay.setVisibility(installed?View.VISIBLE:View.GONE);
+            larger.setVisibility(installed?View.VISIBLE:View.GONE);
+            if(ready&&installed){
+                loaded[0]=true;
+                if(download.hasFocus())selected.requestFocusFromTouch();
+                caption.setText(chinese?theme.wish:theme.title(false));
+                play();thumbnails(sheet,choices,0);
+            }
+        };
+        media.observe(artwork);
         sheet.dialog.setOnDismissListener(d->{
+            media.remove(artwork);
             main.removeCallbacks(play);
             ready=false;picker=null;selected=null;caption=null;layer.end();layer=null;
             desktop.destroy();desktop=null;
@@ -101,20 +131,20 @@ final class HolidayPreview {
         sheet.show(first);desktop.resume();
         desktop.firstFrameReady(()->{
             if(picker!=sheet)return;
-            ready=true;play();
-            thumbnails(sheet,choices,0);
+            ready=true;artwork.run();
         });
     }
     private void select(HolidayTheme item,Button row,Button replay){
         if(selected==row)return;
         if(selected!=null)selected.setSelected(false);
         theme=item;selected=row;row.setSelected(true);replay.setNextFocusLeftId(row.getId());
+        if(!MediaPacks.get(ui).ready("holiday"))return;
         caption.setText(chinese?item.wish:item.title(false));
         main.removeCallbacks(play);main.postDelayed(play,200);
     }
     private void play(){
         main.removeCallbacks(play);
-        if(!ready||picker==null||fullscreen!=null)return;
+        if(!ready||picker==null||fullscreen!=null||!MediaPacks.get(ui).ready("holiday"))return;
         HolidaySettings.Greeting greeting=theme.sample(chinese);
         layer.preview(greeting,false,null);
     }
@@ -129,7 +159,7 @@ final class HolidayPreview {
             Bitmap[] images=new Bitmap[count];
             for(int i=0;i<count;i++){
                 String file=HolidayTheme.asset(themes[start+i].art());
-                try(InputStream input=ui.getAssets().open(file)){
+                try(InputStream input=DesktopMedia.image(ui,file)){
                     images[i]=BitmapFactory.decodeStream(input,null,options);
                 }catch(IOException|RuntimeException|OutOfMemoryError ignored){/* The text label remains usable. */}
             }
@@ -161,17 +191,31 @@ final class HolidayPreview {
         HomePreviewView home=new HomePreviewView(ui,chinese,fixedGreeting);
         HolidayOverlay animation=home.holidayLayer();
         host.addView(home,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
+        MediaPacks media=MediaPacks.get(ui);
+        boolean[] frame={false},started={false};
+        Runnable playFull=()->{
+            if(fullscreen==dialog&&frame[0]&&!started[0]&&(greeting.theme==null||media.ready("holiday"))){
+                started[0]=true;
+                animation.preview(greeting,false,dialog::dismiss);
+            }
+        };
+        if(greeting.theme!=null&&!media.ready("holiday")){
+            media.use("holiday");
+            Button download=DesktopMedia.notice(ui,"holiday");
+            host.addView(download,new FrameLayout.LayoutParams(-2,ui.px(38),Gravity.CENTER));
+            media.observe(playFull);
+        }
         dialog.setContentView(host);
         host.setOnClickListener(v->dialog.dismiss());
-        dialog.setOnKeyListener((d,key,event)->{if(event.getAction()==android.view.KeyEvent.ACTION_UP)dialog.dismiss();return true;});
+        dialog.setOnKeyListener((d,key,event)->{if(!started[0])return false;if(event.getAction()==android.view.KeyEvent.ACTION_UP)dialog.dismiss();return true;});
         Window window=dialog.getWindow();window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
         window.getDecorView().setSystemUiVisibility(5894);window.setLayout(-1,-1);
         dialog.setOnDismissListener(d->{
-            fullscreen=null;animation.end();home.destroy();
+            media.remove(playFull);fullscreen=null;animation.end();home.destroy();
             if(desktop!=null){desktop.resume();layer.preview(greeting,true,null);}
             if(origin!=null&&origin.isShown())origin.requestFocusFromTouch();
         });
-        home.firstFrameReady(()->{if(fullscreen==dialog)animation.preview(greeting,false,dialog::dismiss);});
+        home.firstFrameReady(()->{frame[0]=true;playFull.run();});
         dialog.show();home.resume();
     }
 

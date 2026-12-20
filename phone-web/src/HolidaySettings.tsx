@@ -1,3 +1,4 @@
+import {mediaPack} from './MediaPacks';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { PhoneClient, Value } from './api';
 import { ChoiceField, ConfirmDialog, Group, Icon, Row, SwitchRow } from './widgets';
@@ -35,6 +36,8 @@ type DesktopFrame=GreetingPlacement & {url:string;width:number;height:number};
 export function HolidayDesktop({client,theme,title,wish,play=false,replay=0}:{
   client:PhoneClient;theme?:string;title?:string;wish?:string;play?:boolean;replay?:number;
 }){
+  const artwork=mediaPack(client,'holiday')?.ready!==false;
+  const [artFailed,setArtFailed]=useState(false);
   const canvas=useRef<HTMLCanvasElement>(null),progress=useRef<HTMLSpanElement>(null);
   const [frame,setFrame]=useState<DesktopFrame>(),[failed,setFailed]=useState(false),[reload,setReload]=useState(0);
   useEffect(()=>{
@@ -63,13 +66,15 @@ export function HolidayDesktop({client,theme,title,wish,play=false,replay=0}:{
     };
   },[client,reload]);
   useEffect(()=>{
-    if(frame&&theme)return showGreeting(canvas.current!,theme,title,wish,play,progress.current,frame);
-  },[frame,theme,title,wish,play,replay]);
+    setArtFailed(false);
+    if(frame&&theme&&artwork)return showGreeting(canvas.current!,theme,title,wish,play,progress.current,frame,()=>setArtFailed(true));
+  },[frame,theme,title,wish,play,replay,artwork]);
   return <div className="tv-preview holiday-desktop" aria-label="电视首屏预览" style={frame?{aspectRatio:frame.width+'/'+frame.height}:undefined}>
     {frame?<>
       <img src={frame.url} alt="电视当前首屏"/>
       {theme&&<canvas ref={canvas} width={960} height={Math.round(960*frame.height/frame.width)} className="holiday-layer" aria-hidden="true"/>}
-      {play&&<span className="holiday-track"><span ref={progress}/></span>}
+      {artFailed&&<button type="button" className="saver-retry" style={{position:'absolute',inset:0}} onClick={()=>setReload(n=>n+1)}>重新加载祝福素材</button>}
+      {play&&artwork&&<span className="holiday-track"><span ref={progress}/></span>}
     </>:<div role="status">{failed?<>请将电视切回首屏<button type="button" className="text-action" onClick={()=>setReload(n=>n+1)}>重试</button></>:'正在读取电视首屏…'}</div>}
   </div>;
 }
@@ -95,19 +100,20 @@ export function HolidayEntry({state,open,expanded,toggle}:{state:HolidayState;op
 
 export function HolidayPreview({client,disabled,run}:{client:PhoneClient;disabled:boolean;run:Run}){
   const movie=useRef<HTMLDivElement>(null);
+  const waiting=mediaPack(client,'holiday')?.ready===false;
   const [sample,setSample]=useState(themes[0]),[replay,setReplay]=useState(0);
   return <>
     <div ref={movie} className="holiday-movie">
       <HolidayDesktop client={client} theme={sample.id} play replay={replay}/>
       <div className="holiday-actions">
-        <span>{sample.name}</span>
-        <button type="button" className="text-action" onClick={()=>setReplay(old=>old+1)}>重播</button>
-        <button type="button" className="primary-button" disabled={disabled} onClick={()=>void run('preview',sample.id)}>在电视上预览</button>
+        <span>{waiting?'素材就绪后自动预览':sample.name}</span>
+        <button type="button" className="text-action" disabled={waiting} onClick={()=>setReplay(old=>old+1)}>重播</button>
+        <button type="button" className="primary-button" disabled={disabled||waiting} onClick={()=>void run('preview',sample.id)}>在电视上预览</button>
       </div>
     </div>
     <div className="holiday-gallery">{themes.map(theme=>
       <button key={theme.id} type="button" aria-pressed={sample===theme} onClick={()=>{if(sample===theme)setReplay(n=>n+1);else setSample(theme);movie.current?.scrollIntoView({block:'nearest'});}}>
-        <img alt="" loading="lazy" decoding="async" src={icon(theme)} width="32" height="32"/>{theme.name}
+        {mediaPack(client,'holiday')?.ready!==false&&<img alt="" loading="lazy" decoding="async" src={icon(theme)} width="32" height="32"/>}{theme.name}
       </button>)}</div>
   </>;
 }
@@ -234,7 +240,7 @@ export function HolidayEditor({client,state,id,disabled,run,back}:{
       <p className="form-error" role="alert">电视上的节日设置已变化。<button type="button" className="text-action"
         onClick={()=>setEditRevision(state.revision)}>已核对，保留输入</button></p>}
     <div className="holiday-editor-actions">
-      <button type="button" className="secondary-button" disabled={disabled||!validName||!validMessage}
+      <button type="button" className="secondary-button" disabled={disabled||!validName||!validMessage||mediaPack(client,'holiday')?.ready===false}
         onClick={()=>void run('preview',{name:draft.name,message:draft.message,theme:draft.theme})}>在电视上预览</button>
       <button type="submit" className="primary-button" disabled={disabled||!isValid||conflict||unavailable}>保存</button>
     </div>

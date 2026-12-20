@@ -38,6 +38,7 @@ final class SaverLibrarySheet extends LinearLayout {
         reload.setFocusableInTouchMode(true);
         heading.addView(reload,new LayoutParams(-2,ui.px(32)));
         addView(heading,new LayoutParams(-1,ui.px(40)));
+        addView(DesktopMedia.notice(ui,"previews"),new LayoutParams(-1,ui.px(34)));
         status=ui.muted("",11);
         addView(status,new LayoutParams(-1,-2));
         grid=ui.column();grid.setClipChildren(false);
@@ -51,8 +52,10 @@ final class SaverLibrarySheet extends LinearLayout {
     }
     boolean opened(){return getVisibility()==VISIBLE;}
     void open(String id){
+        DesktopMedia.use(ui,"previews");
         focused=id;
         setVisibility(VISIBLE);
+        home.quiet.components.MediaPacks.get(ui).observe(mediaChanged);
         repository.observe(listener);
         refresh();
         if(!hasFocus())focusCard();
@@ -60,6 +63,7 @@ final class SaverLibrarySheet extends LinearLayout {
     void close(){
         if(!opened())return;
         generation++;
+        home.quiet.components.MediaPacks.get(ui).remove(mediaChanged);
         repository.forget(listener);
         // Never cancel a phone transfer, even one for the same artwork.
         if(!token.isEmpty())try{repository.action("cancel",token);}catch(IOException finished){/* Already completed. */}
@@ -204,7 +208,13 @@ final class SaverLibrarySheet extends LinearLayout {
         confirm.action(tr("删除","Delete"),()->{confirm.dialog.dismiss();save(id,true,active);});
         confirm.show(cancel);
     }
+    private final Runnable mediaChanged=this::loadPreviews;
+    private void loadPreviews(){
+        for(Tile tile:tiles.values())tile.loadPreview();
+    }
     private final class Tile {
+        final DesktopMedia.Thumbnail image;
+        boolean requested,fromPack;
         final String id;
         final LinearLayout card=ui.column();
         final TextView title=ui.label("",11),caption=ui.label("",10);
@@ -214,7 +224,7 @@ final class SaverLibrarySheet extends LinearLayout {
             ui.focusable(card,10);card.setFocusableInTouchMode(true);card.setTag("saver-art-"+id);
             int pad=ui.px(4);card.setPadding(pad,pad,pad,pad);
             SettingsTouchClick.attach(card);
-            ImageView image=new ImageView(ui){
+            image=new DesktopMedia.Thumbnail(ui){
                 @Override protected void onMeasure(int w,int h){
                     super.onMeasure(w,MeasureSpec.makeMeasureSpec(Math.round(MeasureSpec.getSize(w)*9f/16),MeasureSpec.EXACTLY));
                 }
@@ -230,8 +240,19 @@ final class SaverLibrarySheet extends LinearLayout {
             card.setOnFocusChangeListener((view,hasFocus)->{if(hasFocus){focused=id;preview.run();}});
             card.setOnClickListener(v->{choose(this,false);KeyFeedback.confirm(ui);});
             card.setOnLongClickListener(v->{manage(this);return true;});
+            loadPreview();
+        }
+        void loadPreview(){
+            home.quiet.components.MediaPacks media=home.quiet.components.MediaPacks.get(ui);
+            boolean installed=media.ready("previews");
+            if(requested&&(fromPack||!installed||image.getDrawable()!=null))return;
+            String state=media.state("previews");
+            if("queued".equals(state)||"checking".equals(state)||"downloading".equals(state)||"importing".equals(state))return;
+            requested=true;fromPack=installed;
+            image.failed(false);
             repository.thumbnail(id,bitmap->{
-                if(bitmap==null||tiles.get(id)!=this)return;
+                if(tiles.get(id)!=this||fromPack!=installed)return;
+                if(bitmap==null){image.failed(true);return;}
                 RoundedBitmapDrawable art=RoundedBitmapDrawableFactory.create(ui.getResources(),bitmap);
                 art.setCornerRadius(ui.px(5));image.setImageDrawable(art);
             });
