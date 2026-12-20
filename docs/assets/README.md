@@ -1,8 +1,31 @@
 # 展示素材来源 / Showcase provenance
 
-## 安装页首页
+## Quiet TV 2.4.0　索尼真机截图 / Sony TV captures
 
-[新版桌面](../../prototypes/install-guide/assets/desktop.png)来自 Android TV 13 模拟器，使用 2.2.0.1 本地测试构建 10657，展示常用应用栏。壁纸为 Ted Wakabayashi 的[优胜美地公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg)。[桌面管理示例](../../prototypes/install-guide/assets/management.png)来自 Android 9 模拟器的守护验证，展示测试时的桌面状态。第一排功能图沿用下节的桌面设置、手机壁纸和影视墙演示。界面随版本和设备而异，下载版本以发布页为准。
+2026 年 12 月 20 日通过局域网 ADB 从 Sony BRAVIA VH1（Android 12）直接截取，画面为 1920 × 1080。电视上已安装的 [2.4.0 正式版](https://github.com/BeatsAD/quiet-tv/releases/tag/v2.4.0)标准包（构建 10837）与发布附件的 SHA-256 一致，均为 `bbe721c611f286c128f3ff1ff35297530acfb3cefa7572e716e6ed5026e4e195`。
+
+公开图采用 WebP 压缩。部分截图仅保留相关区域，避开个人头像、天气位置和配对信息。翻页时钟与祝福屏保为预览，未更改电视原有设置。第三方应用图标、电影壁纸与海报归各自权利人所有，见[第三方声明](../../THIRD_PARTY_NOTICES.md)。
+
+Captured directly from a Sony BRAVIA VH1 on December 20, 2026. The installed standard APK matched the published 2.4.0 release. The original screens were 1920 × 1080. Public WebP copies omit private details where needed. The flip clock and birthday greeting are previews. Third-party artwork belongs to its respective owners.
+
+| 界面 / Screen | 展示范围 / Framing |
+| --- | --- |
+| [首页 / Home](../../prototypes/install-guide/assets/sony-home.webp) | 应用栏、时钟和每日电影 / Home below the profile row |
+| [应用布局 / App layout](../../prototypes/install-guide/assets/sony-layout.webp) | 全屏 / Full screen |
+| [快捷控制 / Quick Controls](../../prototypes/install-guide/assets/sony-controls.webp) | 全屏 / Full screen |
+| [影视墙 / Movie Wall](../../prototypes/install-guide/assets/sony-movies.webp) | 全屏 / Full screen |
+| [翻页时钟 / Flip clock](../../prototypes/install-guide/assets/sony-clock.webp) | 全屏 / Full screen |
+| [祝福屏保 / Greetings](../../prototypes/install-guide/assets/sony-greetings.webp) | 全屏 / Full screen |
+| [在线素材 / Online media](../../prototypes/install-guide/assets/sony-media.webp) | 全屏 / Full screen |
+| [儿童模式 / Child Mode](../../prototypes/install-guide/assets/sony-kids.webp) | 单个应用的设置 / Per-app controls |
+| [定时开关机 / Power timer](../../prototypes/install-guide/assets/sony-timer.webp) | 定时弹窗 / Timer dialog |
+| [桌面管理 / Launcher management](../../prototypes/install-guide/assets/sony-management.webp) | 桌面管理弹窗 / Launcher dialog |
+
+README 的[蓝色客厅封面](quiet-tv-banner.webp)沿用[原版品牌插画](https://github.com/BeatsAD/quiet-tv/blob/c941dd10a6f8a17ebe1fdb733ee1a6df113b9496/docs/assets/cover.png)，转为 WebP。The blue living room banner is the earlier brand illustration, re-encoded as WebP.
+
+## 历史安装页首页 / Previous installation page
+
+[2.2.0.1 桌面](../../prototypes/install-guide/assets/desktop.png)来自 Android TV 13 模拟器，使用 2.2.0.1 本地测试构建 10657，展示常用应用栏。壁纸为 Ted Wakabayashi 的[优胜美地公版照片](https://commons.wikimedia.org/wiki/File:Tunnel_view,_Yosemite.jpg)。[桌面管理示例](../../prototypes/install-guide/assets/management.png)来自 Android 9 模拟器的守护验证，展示测试时的桌面状态。第一排功能图沿用下节的桌面设置、手机壁纸和影视墙演示。界面随版本和设备而异，下载版本以发布页为准。
 
 第二排使用项目验收截图。[桌面管理](../../prototypes/install-guide/assets/desktop-lock.png)截取自 12 月 4 日构建 10650 的三行管理界面。[儿童模式](../../prototypes/install-guide/assets/children.png)和[日常工具](../../prototypes/install-guide/assets/tools.png)来自 12 月 3 日构建 10632。儿童模式仅展示应用和规则设置，未收录设备配对区域。
 

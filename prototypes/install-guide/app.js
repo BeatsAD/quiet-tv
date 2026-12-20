@@ -83,6 +83,7 @@ function wireTabs(selector) {
   const tabs = [...document.querySelectorAll(selector)];
   const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
   tabs.forEach((tab, index) => {
+    panels[index].hidden = tab.getAttribute('aria-selected') !== 'true';
     tab.addEventListener('click', () => {
       tabs.forEach((item, itemIndex) => {
         const selected = itemIndex === index;
@@ -106,6 +107,8 @@ function wireTabs(selector) {
 }
 wireTabs('[data-brand]');
 wireTabs('[data-method]');
+wireTabs('.feature-tabs [role=tab]');
+$('.feature-tabs').hidden = false;
 
 function openAdbGuide() {
   if (window.location.hash === '#adb') $('#adb').open = true;
