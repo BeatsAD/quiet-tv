@@ -19,6 +19,88 @@ async function refreshRelease() {
   }
 }
 
+const menu = $('.menu');
+menu.hidden = false;
+function closeMenu() {
+  menu.setAttribute('aria-expanded', 'false');
+}
+menu.addEventListener('click', () => {
+  menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+});
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target)) closeMenu();
+});
+document.addEventListener('focusin', event => {
+  if (!event.target.closest('.masthead')) closeMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    closeMenu();
+    menu.focus();
+  }
+});
+
+// Leave each screenshot linked to the full image for new tabs and older browsers.
+const viewer = $('#viewer');
+if (typeof viewer.showModal === 'function') {
+  const originals = [...document.querySelectorAll('a.original')];
+  const zoom = $('.zoom');
+  const photo = new Image();
+  photo.id = 'photo';
+  zoom.appendChild(photo);
+  const frame = $('.photo-frame');
+  let current = 0;
+  zoom.addEventListener('click', event => {
+    const enlarge = zoom.getAttribute('aria-pressed') !== 'true';
+    const x = event.detail ? event.offsetX / photo.clientWidth : 0.5;
+    const y = event.detail ? event.offsetY / photo.clientHeight : 0.5;
+    zoom.setAttribute('aria-pressed', String(enlarge));
+    if (enlarge) {
+      frame.scrollLeft = photo.clientWidth * x - frame.clientWidth / 2;
+      frame.scrollTop = photo.clientHeight * y - frame.clientHeight / 2;
+    }
+  });
+  function showPhoto(index) {
+    current = (index + originals.length) % originals.length;
+    const link = originals[current];
+    zoom.setAttribute('aria-pressed', 'false');
+    photo.alt = link.querySelector('img').alt;
+    photo.src = link.href;
+    $('#full-size').href = link.href;
+    $('#photo-title').textContent = link.getAttribute('aria-label').replace(/^放大/, '');
+    $('#counter').textContent = (current + 1) + ' / ' + originals.length;
+  }
+  originals.forEach((link, index) => link.addEventListener('click', event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    showPhoto(index);
+    viewer.showModal();
+  }));
+  $('.close').addEventListener('click', () => viewer.close());
+  $('.previous').addEventListener('click', () => showPhoto(current - 1));
+  $('.next').addEventListener('click', () => showPhoto(current + 1));
+  viewer.addEventListener('click', event => {
+    if (event.target === viewer) viewer.close();
+  });
+  viewer.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft') showPhoto(current - 1);
+    if (event.key === 'ArrowRight') showPhoto(current + 1);
+  });
+  let start;
+  photo.addEventListener('touchstart', event => {
+    start = event.touches.length === 1 && zoom.getAttribute('aria-pressed') === 'false'
+      ? event.touches[0] : null;
+  });
+  photo.addEventListener('touchend', event => {
+    if (!start || (window.visualViewport && window.visualViewport.scale > 1)) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(end.clientY - start.clientY)) {
+      showPhoto(current + (dx < 0 ? 1 : -1));
+    }
+  });
+}
+
 const MIRROR_TIMEOUT_MS = 30000;
 
 async function fetchMirror(url, integrity) {

@@ -9,119 +9,177 @@
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
-<body>
+<body class="landing">
   <a class="skip" href="#download">跳到下载</a>
-  <header class="masthead"><div class="wrap bar">
-    <a class="brand" href="#"><img src="assets/quiettv_launcher.webp" width="34" height="34" alt="">Quiet TV</a>
-    <nav aria-label="主导航"><a href="#features">功能</a><a href="#download">下载</a><a href="#install">安装</a><a href="#faq">常见问题</a><a href="https://github.com/BeatsAD/quiet-tv">GitHub ↗</a></nav>
-  </div></header>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="#"><img src="assets/quiettv_launcher.webp" width="30" height="30" alt="">Quiet TV</a>
+      <button class="menu" aria-expanded="false" aria-controls="navigation" aria-label="导航菜单" hidden></button>
+      <nav id="navigation" aria-label="主导航">
+        <a href="#features">功能亮点</a>
+        <a href="#install">安装指南</a>
+        <a href="#desktop">桌面设置</a>
+        <a href="#faq">常见问题</a>
+        <a href="https://github.com/BeatsAD/quiet-tv">GitHub ↗</a>
+      </nav>
+      <a class="nav-download" href="#download"><span>下载</span></a>
+    </div>
+  </header>
   <main>
-    <section class="hero">
-      <div class="wrap stage">
-        <div class="intro">
-          <p class="eyebrow">开源 Android 电视桌面</p>
-          <h1>把常用应用<br>放在第一屏</h1>
-          <p class="lead">用遥控器打开应用，用手机扫码整理桌面。<br>首页没有广告，也没有推荐流。</p>
-          <div class="actions">
-            <a class="primary" href="#download">下载 APK <span aria-hidden="true">↓</span></a>
-            <a class="secondary" href="#install">安装指南</a>
-          </div>
-          <a id="version" href="RELEASE_URL">RELEASE_TITLE ↗</a>
+    <section class="hero" aria-labelledby="headline">
+      <div class="intro">
+        <h1 id="headline">大屏幕，少打扰。</h1>
+        <p class="lead">Quiet TV，开源 Android 电视桌面。<br>无广告，无推荐流。常用应用就在眼前。</p>
+        <div class="actions">
+          <a class="primary" href="#download">下载 Quiet TV</a>
+          <a class="secondary" href="#install">安装指南</a>
         </div>
-        <figure class="tv">
+      </div>
+      <figure class="product">
+        <div class="tv">
           <a class="original" href="assets/sony-home.webp" aria-label="放大首页截图">
             <img src="assets/sony-home.webp" width="1920" height="948" fetchpriority="high" alt="索尼电视上的 Quiet TV 首页，时间、每日电影壁纸和底部常用应用栏">
           </a>
-        </figure>
-      </div>
+        </div>
+        <div class="remote" aria-hidden="true">
+          <svg class="handset" aria-hidden="true" viewBox="0 0 96 324" fill="none">
+            <defs>
+              <linearGradient id="rim">
+                <stop stop-color="#797a7c"/><stop offset=".04" stop-color="#f8f8f8"/>
+                <stop offset=".35" stop-color="#d7d7d9"/><stop offset=".88" stop-color="#aaa"/>
+                <stop offset=".96" stop-color="#ededee"/><stop offset="1" stop-color="#6e6e71"/>
+              </linearGradient>
+              <linearGradient id="aluminium" x2=".8" y2="1">
+                <stop stop-color="#f3f3f5"/><stop offset=".55" stop-color="#d4d4d7"/><stop offset="1" stop-color="#bcbdc0"/>
+              </linearGradient>
+              <linearGradient id="key" x2=".3" y2="1">
+                <stop stop-color="#424245"/><stop offset="1" stop-color="#161617"/>
+              </linearGradient>
+              <g id="round-key">
+                <circle r="15.7" cy=".9" fill="#fafafa"/><circle r="15.7" fill="url(#key)" stroke="#121212"/>
+              </g>
+            </defs>
+            <rect x=".5" y="1" width="95" height="322" rx="22" fill="url(#rim)" stroke="#8c8d8f"/>
+            <rect x="3" y="2" width="90" height="318" rx="20" fill="url(#aluminium)" stroke="white" stroke-opacity=".75"/>
+            <circle cx="48" cy="83" r="39" fill="url(#key)" stroke="#111" stroke-width="1.6"/>
+            <circle cx="48" cy="83" r="23.5" fill="#333335" stroke="#111" stroke-width="2"/>
+            <g fill="#eaeaea">
+              <circle cx="48" cy="52" r="1.6"/><circle cx="48" cy="114" r="1.6"/>
+              <circle cx="17" cy="83" r="1.6"/><circle cx="79" cy="83" r="1.6"/>
+            </g>
+            <circle cx="70" cy="23" r="11" fill="url(#key)"/>
+            <circle cx="23" cy="23" r="2" fill="#57575a"/>
+            <use href="#round-key" x="28" y="148"/><use href="#round-key" x="68" y="148"/>
+            <use href="#round-key" x="28" y="190"/><use href="#round-key" x="28" y="232"/>
+            <rect x="52" y="174" width="32" height="74" rx="16" fill="url(#key)" stroke="#151516"/>
+            <g stroke="#f6f6f7" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M70 17v6m-4-3a5.3 5.3 0 1 0 8 0" stroke-width="1.6"/>
+              <path d="M31 141l-7 7 7 7M60 147l8-7 8 7v8H60zM62 190h12m-6-6v12m-6 36h12"/>
+              <path d="M21 229h4l5-4v14l-5-4h-4zM34 230l4 4m0-4-4 4" stroke-width="1.7"/>
+            </g>
+            <path fill="#fff" d="M21 184l9 6-9 6zM32 184h2v12h-2zm4 0h2v12h-2z"/>
+          </svg>
+        </div>
+      </figure>
+      <a id="version" href="RELEASE_URL">RELEASE_TITLE ↗</a>
     </section>
-    <section class="wrap section" id="features" aria-labelledby="features-title">
-      <div class="showcase">
-        <div>
-          <h2 id="features-title">功能一览</h2>
-          <p>Quiet TV 2.4.0　索尼 BRAVIA 真机截图</p>
+    <section id="features" class="band section" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="showcase">
+          <h2 id="features-title">细看 Quiet TV</h2>
+          <a class="more" href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/USAGE.zh-CN.md">使用指南</a>
         </div>
         <div class="tabs feature-tabs" role="tablist" aria-label="功能分类" hidden>
           <button id="tab-apps" role="tab" aria-controls="view-apps" aria-selected="true">桌面操作</button>
-          <button id="tab-savers" role="tab" aria-controls="view-savers" aria-selected="false" tabindex="-1">壁纸屏保</button>
+          <button id="tab-savers" role="tab" aria-controls="view-savers" aria-selected="false" tabindex="-1">壁纸与屏保</button>
           <button id="tab-gifts" role="tab" aria-controls="view-gifts" aria-selected="false" tabindex="-1">祝福与素材</button>
           <button id="tab-family" role="tab" aria-controls="view-family" aria-selected="false" tabindex="-1">家庭使用</button>
         </div>
+        <div id="view-apps" class="features" role="tabpanel" aria-labelledby="tab-apps">
+          <article>
+            <p class="topic">应用布局</p>
+            <h3>第一屏，自己排。</h3>
+            <p>首页放 5 到 10 个常用应用。按下键查看全部应用，每行也可设为 5 到 10 个。</p>
+            <a class="original" href="assets/sony-layout.webp" aria-label="放大应用布局截图">
+              <img src="assets/sony-layout.webp" width="1920" height="1080" loading="lazy" alt="电视上调整第二屏每行应用数，右侧预览应用网格">
+            </a>
+          </article>
+          <article>
+            <p class="topic">快捷控制</p>
+            <h3>手机一扫，顺手整理。</h3>
+            <p>把信号源、立即屏保和定时开关机放进快捷控制。同一局域网内，手机扫码就能用浏览器排应用、传文件和输入中文。</p>
+            <a class="original" href="assets/sony-controls.webp" aria-label="放大快捷控制截图">
+              <img src="assets/sony-controls.webp" width="1920" height="1080" loading="lazy" alt="快捷控制的按钮顺序和面板预览">
+            </a>
+          </article>
+        </div>
+        <div id="view-savers" class="features" role="tabpanel" aria-labelledby="tab-savers">
+          <article>
+            <p class="topic">影视墙</p>
+            <h3>让电影海报铺满屏幕。</h3>
+            <p>用每日电影、照片或视频做壁纸。电视闲置时，轮播家庭片库的海报。支持飞牛影视、Jellyfin、Emby、Plex 和 NAS 共享目录。</p>
+            <a class="original" href="assets/sony-movies.webp" aria-label="放大影视墙截图">
+              <img src="assets/sony-movies.webp" width="1920" height="1080" loading="lazy" alt="屏保和壁纸设置中的影视墙预览">
+            </a>
+          </article>
+          <article>
+            <p class="topic">翻页时钟</p>
+            <h3>让时间一页页翻过。</h3>
+            <p>让电视变成一只翻页钟。也可以换成纯黑背景，按喜好搭配时钟、天气和每日格言。</p>
+            <a class="original" href="assets/sony-clock.webp" aria-label="放大翻页时钟截图">
+              <img src="assets/sony-clock.webp" width="1920" height="1080" loading="lazy" alt="黑色背景上的翻页时钟预览">
+            </a>
+          </article>
+        </div>
+        <div id="view-gifts" class="features" role="tabpanel" aria-labelledby="tab-gifts">
+          <article>
+            <p class="topic">祝福屏保</p>
+            <h3>今天，送你一整屏祝福。</h3>
+            <p>在屏保库里预览、下载喜欢的作品，再写上祝福语。首页还有 27 款节日祝福，播放时保留原来的桌面背景。</p>
+            <a class="original" href="assets/sony-greetings.webp" aria-label="放大祝福屏保截图">
+              <img src="assets/sony-greetings.webp" width="1920" height="1080" loading="lazy" alt="在线祝福屏保库中预览生日主题作品">
+            </a>
+          </article>
+          <article>
+            <p class="topic">在线素材</p>
+            <h3>想用什么，就下什么。</h3>
+            <p>节日祝福、儿童休息背景、天气音效等按需缓存。电视和手机都能查看进度、重试或一键全部下载，也能从手机离线导入。</p>
+            <a class="original" href="assets/sony-media.webp" aria-label="放大在线素材截图">
+              <img src="assets/sony-media.webp" width="1920" height="1080" loading="lazy" alt="更新与帮助中的在线素材列表和安装状态">
+            </a>
+          </article>
+        </div>
+        <div id="view-family" class="features" role="tabpanel" aria-labelledby="tab-family">
+          <article>
+            <p class="topic">儿童模式</p>
+            <h3>看一会儿，歇一会儿。</h3>
+            <p>给不同应用安排观看时段、每日上限和每次观看、休息的时长。在手机上也能调整这些规则。</p>
+            <a class="original" href="assets/sony-kids.webp" aria-label="放大儿童模式截图">
+              <img src="assets/sony-kids.webp" width="1016" height="650" loading="lazy" alt="儿童模式中单个应用的使用时长、定时答题和锁定选项">
+            </a>
+          </article>
+          <article>
+            <p class="topic">定时开关机</p>
+            <h3>困了，让电视也休息。</h3>
+            <p>设一个倒计时，或每天定时待机、关机。每日唤醒仅限支持该功能的待机设备，彻底关机或断电后需手动开机。</p>
+            <a class="original" href="assets/sony-timer.webp" aria-label="放大定时开关机截图">
+              <img src="assets/sony-timer.webp" width="1152" height="750" loading="lazy" alt="单次定时、每日定时和每日唤醒选项">
+            </a>
+          </article>
+        </div>
+        <p class="source">Quiet TV 2.4.0　索尼 BRAVIA 真机截图</p>
       </div>
-      <div id="view-apps" class="features" role="tabpanel" aria-labelledby="tab-apps">
-        <article>
-          <a class="original" href="assets/sony-layout.webp" aria-label="放大应用布局截图">
-            <img src="assets/sony-layout.webp" width="1920" height="1080" loading="lazy" alt="电视上调整第二屏每行应用数，右侧预览应用网格">
-          </a>
-          <h3>首屏和第二屏，分开排</h3>
-          <p>按遥控器下键就能从首页进入全部应用。首屏应用数和第二屏每行应用数，都能在 5 到 10 个之间独立调整。</p>
-        </article>
-        <article>
-          <a class="original" href="assets/sony-controls.webp" aria-label="放大快捷控制截图">
-            <img src="assets/sony-controls.webp" width="1920" height="1080" loading="lazy" alt="快捷控制的按钮顺序和面板预览">
-          </a>
-          <h3>把常用开关放在手边</h3>
-          <p>把信号源、立即屏保或定时开关机放进快捷控制。同一局域网内，手机扫码就能在浏览器里调整应用顺序、传文件和输入中文。</p>
-        </article>
-      </div>
-      <div id="view-savers" class="features" role="tabpanel" aria-labelledby="tab-savers">
-        <article>
-          <a class="original" href="assets/sony-movies.webp" aria-label="放大影视墙截图">
-            <img src="assets/sony-movies.webp" width="1920" height="1080" loading="lazy" alt="屏保和壁纸设置中的影视墙预览">
-          </a>
-          <h3>把家庭片库变成海报墙</h3>
-          <p>用每日电影、照片或视频做壁纸。电视闲置时，可以轮播家庭片库的海报，支持飞牛影视、Jellyfin、Emby、Plex 和 NAS 共享目录。</p>
-        </article>
-        <article>
-          <a class="original" href="assets/sony-clock.webp" aria-label="放大翻页时钟截图">
-            <img src="assets/sony-clock.webp" width="1920" height="1080" loading="lazy" alt="黑色背景上的翻页时钟预览">
-          </a>
-          <h3>闲下来，看看时间</h3>
-          <p>屏保可以单独设为翻页时钟。也可以选择纯黑背景，搭配时钟、天气或每日格言。</p>
-        </article>
-      </div>
-      <div id="view-gifts" class="features" role="tabpanel" aria-labelledby="tab-gifts">
-        <article>
-          <a class="original" href="assets/sony-greetings.webp" aria-label="放大祝福屏保截图">
-            <img src="assets/sony-greetings.webp" width="1920" height="1080" loading="lazy" alt="在线祝福屏保库中预览生日主题作品">
-          </a>
-          <h3>在电视上写一句生日祝福</h3>
-          <p>从在线屏保库预览、下载喜欢的作品，写上自己的祝福语。首页另有 27 款节日祝福，播放时保留原来的桌面背景。</p>
-        </article>
-        <article>
-          <a class="original" href="assets/sony-media.webp" aria-label="放大在线素材截图">
-            <img src="assets/sony-media.webp" width="1920" height="1080" loading="lazy" alt="更新与帮助中的在线素材列表和安装状态">
-          </a>
-          <h3>用到哪一项，就下载哪一项</h3>
-          <p>节日祝福、儿童休息背景和天气音效等素材会按需缓存。在电视或手机上都能看进度、重试或全部下载，也能从手机离线导入。</p>
-        </article>
-      </div>
-      <div id="view-family" class="features" role="tabpanel" aria-labelledby="tab-family">
-        <article>
-          <a class="original" href="assets/sony-kids.webp" aria-label="放大儿童模式截图">
-            <img src="assets/sony-kids.webp" width="1016" height="650" loading="lazy" alt="儿童模式中单个应用的使用时长、定时答题和锁定选项">
-          </a>
-          <h3>看一会儿，休息一会儿</h3>
-          <p>给不同应用安排观看时段和每日上限，也可以设置每次观看和休息的时长。家长能在手机上调整规则。</p>
-        </article>
-        <article>
-          <a class="original" href="assets/sony-timer.webp" aria-label="放大定时开关机截图">
-            <img src="assets/sony-timer.webp" width="1152" height="750" loading="lazy" alt="单次定时、每日定时和每日唤醒选项">
-          </a>
-          <h3>睡前设个倒计时</h3>
-          <p>可以单次倒计时，也可以每天定时待机或关机。每日唤醒只对支持该功能的待机设备生效，彻底关机或断电后需要手动开机。</p>
-        </article>
-      </div>
-      <a class="more" href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/USAGE.zh-CN.md">查看使用指南 ↗</a>
     </section>
-    <div class="band"><section class="wrap section split" id="download">
-      <div><h2>下载 Quiet TV</h2><p id="release-name">RELEASE_TITLE</p><a id="release-link" href="RELEASE_URL">发行说明与全部附件 ↗</a></div>
-      <div><!-- packages -->
-        <p class="note">首次安装先在电视「设置 → 关于」查看安卓版本。安卓 5.0 及以上选标准版，安卓 4.0–4.4 选兼容版。单列的安卓 4.4 包供原来使用该版本的设备升级。</p>
-      </div>
-    </section></div>
-    <section class="wrap section split" id="install">
-      <div><h2>安装指南</h2><p>先安装试用，再决定是否设为默认桌面。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/INSTALL.zh-CN.md">完整安装说明 ↗</a></div>
+    <section class="wrap section" id="download" aria-labelledby="download-title">
+      <img src="assets/quiettv_launcher.webp" width="76" height="76" alt="" loading="lazy">
+      <h2 id="download-title">下载 Quiet TV</h2>
+      <p id="release-name">RELEASE_TITLE</p>
+      <!-- packages -->
+      <p class="note">在电视「设置 → 关于」查看系统版本。首次安装，安卓 5.0 及以上选标准版，安卓 4.0–4.4 选兼容版。<br>单列的安卓 4.4 安装包仅供已使用该版本的设备升级。</p>
+      <a id="release-link" class="more" href="RELEASE_URL">发行说明与全部附件</a>
+    </section>
+    <div class="band"><section class="wrap section split" id="install">
+      <div><h2>安装指南</h2><p>选一种顺手的方式，先装上试试。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/INSTALL.zh-CN.md">完整安装说明 ↗</a></div>
       <div>
         <div class="tabs" role="tablist" aria-label="安装方式">
           <button id="method-phone" role="tab" aria-selected="true" aria-controls="phone-panel" data-method="phone">手机安装</button>
@@ -240,17 +298,17 @@
           </div>
         </details>
       </div>
-    </section>
+    </section></div>
     <section class="wrap section split" id="desktop">
-      <div><h2>选择桌面方案</h2><p>安装后，根据电视的 HOME 实际表现选择默认桌面或桌面守护。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/SETUP.md">桌面设置与恢复说明 ↗</a>
+      <div><h2>设置默认桌面</h2><p>按一下遥控器的主页键，看看回到哪个桌面，再决定是否启用桌面守护。</p><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/SETUP.md">桌面设置与恢复说明 ↗</a>
         <figure class="example"><a class="original" href="assets/sony-management.webp" aria-label="放大桌面管理示例"><img src="assets/sony-management.webp" width="1152" height="648" loading="lazy" alt="索尼电视的系统默认桌面为 Quiet TV，桌面守护已暂停"></a><figcaption>这台索尼电视的配置示例。请保留原桌面的恢复方式。</figcaption></figure>
       </div>
       <div>
         <h3>先试用，再切换</h3>
         <p>在电视上打开 Quiet TV，进入「设置 → 通用设置 → 桌面管理」。记下原桌面，确认常用应用、网络和系统设置都能打开。</p>
-        <h3>方案一｜设为默认桌面</h3>
+        <h3>设为默认桌面</h3>
         <p>电视支持更换默认桌面时，先在「Quiet TV 桌面」按提示设为默认。出现桌面选择器时选 Quiet TV 和「始终」。有锁定选项时可按需开启自动恢复。<a href="beetle.html#default-home">查看默认桌面步骤</a></p>
-        <h3>方案二｜启用桌面守护</h3>
+        <h3>启用桌面守护</h3>
         <p>电视无法更换默认桌面，或按 HOME 仍进原桌面时，可使用桌面守护，让系统打开原桌面后跳回 Quiet TV。若设置页提供「通过电脑设置与恢复」，按页面提示操作。<a href="beetle.html#guard">查看桌面守护步骤</a></p>
         <h3>检查主页键和开机表现</h3>
         <p>从其他应用按遥控器主页键，再分别测试重启和待机唤醒。即使守护显示「运行中」，也要确认实际回到哪个桌面。请保留恢复入口，避免自行停用系统桌面。</p>
@@ -272,7 +330,7 @@
     <section class="wrap band qq-community" id="contact" aria-labelledby="qq-community-title">
       <div>
         <h2 id="qq-community-title">QQ 交流群</h2>
-        <p>安装或桌面设置遇到问题，欢迎进群交流。</p>
+        <p>安装和设置遇到问题，欢迎进群交流。</p>
         <p class="qq-code-label" id="qq-code-label">入群暗号</p>
         <div class="qq-code-row" role="group" aria-labelledby="qq-code-label">
           <code id="qq-join-code" tabindex="-1">Quiet是最好的</code>
@@ -289,5 +347,20 @@
     </section>
   </main>
   <footer class="wrap"><strong>Quiet TV</strong><a href="https://github.com/BeatsAD/quiet-tv">开源项目</a><a href="https://github.com/BeatsAD/quiet-tv/issues">问题反馈</a><a href="agent.md">电脑 AI 说明</a><a href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/assets/README.md">截图来源</a></footer>
+  <dialog id="viewer" aria-labelledby="photo-title">
+    <div class="viewer-bar">
+      <p id="photo-title"></p>
+      <a id="full-size" target="_blank" rel="noopener">查看原图 ↗</a>
+      <button class="circle close" aria-label="关闭大图" autofocus></button>
+    </div>
+    <div class="photo-frame">
+      <button class="zoom" aria-pressed="false" title="点按放大或还原"></button>
+    </div>
+    <div class="viewer-controls">
+      <button class="circle previous" aria-label="上一张"></button>
+      <span id="counter" aria-live="polite"></span>
+      <button class="circle next" aria-label="下一张"></button>
+    </div>
+  </dialog>
 </body>
 </html>
