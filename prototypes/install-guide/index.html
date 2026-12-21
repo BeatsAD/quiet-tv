@@ -89,85 +89,400 @@
           <h2 id="features-title">细看 Quiet TV</h2>
           <a class="more" href="https://github.com/BeatsAD/quiet-tv/blob/main/docs/USAGE.zh-CN.md">使用指南</a>
         </div>
-        <div class="tabs feature-tabs" role="tablist" aria-label="功能分类" hidden>
-          <button id="tab-apps" role="tab" aria-controls="view-apps" aria-selected="true">桌面操作</button>
-          <button id="tab-savers" role="tab" aria-controls="view-savers" aria-selected="false" tabindex="-1">壁纸与屏保</button>
-          <button id="tab-gifts" role="tab" aria-controls="view-gifts" aria-selected="false" tabindex="-1">祝福与素材</button>
-          <button id="tab-family" role="tab" aria-controls="view-family" aria-selected="false" tabindex="-1">家庭使用</button>
+        <div class="feature-tabs" role="tablist" aria-label="使用场景" hidden>
+          <button id="tab-apps" role="tab" aria-controls="view-apps" aria-selected="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM10 24h8"/></svg>打开电视</button>
+          <button id="tab-look" role="tab" aria-controls="view-look" aria-selected="false" tabindex="-1"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM5 16h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM18 16h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2ZM20.5 3v9M16 7.5h9"/></svg>个性桌面</button>
+          <button id="tab-savers" role="tab" aria-controls="view-savers" aria-selected="false" tabindex="-1"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h18a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 20l6-6 4 4 6-7 6 7M11 9a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 1 1 2.8 0"/></svg>壁纸与屏保</button>
+          <button id="tab-family" role="tab" aria-controls="view-family" aria-selected="false" tabindex="-1"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 24S2.5 17 2.5 10A6.3 6.3 0 0 1 14 6.8 6.3 6.3 0 0 1 25.5 10C25.5 17 14 24 14 24Z"/></svg>全家使用</button>
+          <button id="tab-phone" role="tab" aria-controls="view-phone" aria-selected="false" tabindex="-1"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h10a2.5 2.5 0 0 1 2.5 2.5v19A2.5 2.5 0 0 1 19 26H9a2.5 2.5 0 0 1-2.5-2.5v-19A2.5 2.5 0 0 1 9 2ZM12 22.5h4"/></svg>手机与电视</button>
+          <button id="tab-devices" role="tab" aria-controls="view-devices" aria-selected="false" tabindex="-1"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13A11 11 0 1 1 6 22M3 6v7h7M14 7.5V14l4 2.5"/></svg>设备与备份</button>
         </div>
         <div id="view-apps" class="features" role="tabpanel" aria-labelledby="tab-apps">
-          <article>
-            <p class="topic">应用布局</p>
-            <h3>第一屏，自己排。</h3>
-            <p>首页放 5 到 10 个常用应用。按下键查看全部应用，每行也可设为 5 到 10 个。</p>
-            <a class="original" href="assets/sony-layout.webp" aria-label="放大应用布局截图">
-              <img src="assets/sony-layout.webp" width="1920" height="1080" loading="lazy" alt="电视上调整第二屏每行应用数，右侧预览应用网格">
-            </a>
-          </article>
-          <article>
-            <p class="topic">快捷控制</p>
-            <h3>手机一扫，顺手整理。</h3>
-            <p>把信号源、立即屏保和定时开关机放进快捷控制。同一局域网内，手机扫码就能用浏览器排应用、传文件和输入中文。</p>
-            <a class="original" href="assets/sony-controls.webp" aria-label="放大快捷控制截图">
-              <img src="assets/sony-controls.webp" width="1920" height="1080" loading="lazy" alt="快捷控制的按钮顺序和面板预览">
-            </a>
-          </article>
+          <details class="feature tile-A">
+            <summary aria-label="了解清爽首页，首页，只留你的常用应用。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/sony-home.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">清爽首页</span><strong>首页，只留<br>你的常用应用。</strong><span class="intro-text">没有广告，没有推荐流。按遥控器下键，其他应用也都找得到。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-A">清爽首页</h3>
+              <figure><a class="original " href="assets/sony-home.webp" aria-label="放大首页截图"><img class="" loading="lazy" src="assets/sony-home.webp" alt="首页"></a><figcaption>索尼 BRAVIA 真机截图　首屏应用栏</figcaption></figure><figure><a class="original " href="assets/feature/tv-grid.webp" aria-label="放大第二屏应用网格截图"><img class="" loading="lazy" src="assets/feature/tv-grid.webp" alt="第二屏应用网格"></a><figcaption>索尼 BRAVIA 真机截图　按遥控器下键查看第二屏</figcaption></figure>
+              <dl>
+                <div><dt>保留原来的使用习惯</dt><dd>继续打开电视里已有的应用，用原来的账号和会员观看。平时用遥控器就能完成浏览、启动和整理。</dd></div>
+                <div><dt>两屏各有用途</dt><dd>首页只放常用入口，第二屏可以隐藏重复应用。两屏分别决定放多少个应用、是否显示名称。</dd></div>
+                <div><dt>最近用过的更好找</dt><dd>第二屏可以让最近打开的应用排在前面。首页位置保持不动，切回手动排序还能找回原来的顺序。</dd></div>
+                <div><dt>回来接着找</dt><dd>从应用按返回回到桌面，可以接着上次的位置浏览。通过主页键回到 Quiet TV 时，焦点回到首屏常用应用区。</dd></div>
+                <div><dt>不联网也能用</dt><dd>本地应用的启动、排列和已导入的壁纸不依赖 Quiet TV 账号。联网内容取决于各自的服务。</dd></div>
+              </dl>
+              <p class="note">首页无内置广告，不承诺屏蔽电视固件或第三方应用里的广告。</p>
+            </div>
+          </details>
+          <details class="feature tile-B">
+            <summary aria-label="了解开机直达，按一下，就能看电视。">
+              <span class="art" aria-hidden="true"><svg viewBox="0 0 96 324">
+            <rect x=".5" y="1" width="95" height="322" rx="22" fill="url(#rim)" stroke="#8c8d8f"/>
+            <rect x="3" y="2" width="90" height="318" rx="20" fill="url(#aluminium)" stroke="white" stroke-opacity=".75"/>
+            <circle cx="48" cy="83" r="39" fill="url(#key)" stroke="#111" stroke-width="1.6"/>
+            <circle cx="48" cy="83" r="23.5" fill="#333335" stroke="#111" stroke-width="2"/>
+            <g fill="#eaeaea">
+              <circle cx="48" cy="52" r="1.6"/><circle cx="48" cy="114" r="1.6"/>
+              <circle cx="17" cy="83" r="1.6"/><circle cx="79" cy="83" r="1.6"/>
+            </g>
+            <circle cx="70" cy="23" r="11" fill="url(#key)"/>
+            <circle cx="23" cy="23" r="2" fill="#57575a"/>
+            <use href="#round-key" x="28" y="148"/><use href="#round-key" x="68" y="148"/>
+            <use href="#round-key" x="28" y="190"/><use href="#round-key" x="28" y="232"/>
+            <rect x="52" y="174" width="32" height="74" rx="16" fill="url(#key)" stroke="#151516"/>
+            <g stroke="#f6f6f7" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M70 17v6m-4-3a5.3 5.3 0 1 0 8 0" stroke-width="1.6"/>
+              <path d="M31 141l-7 7 7 7M60 147l8-7 8 7v8H60zM62 190h12m-6-6v12m-6 36h12"/>
+              <path d="M21 229h4l5-4v14l-5-4h-4zM34 230l4 4m0-4-4 4" stroke-width="1.7"/>
+            </g>
+            <path fill="#fff" d="M21 184l9 6-9 6zM32 184h2v12h-2zm4 0h2v12h-2z"/>
+            </svg></span>
+              <span class="pitch"><span class="kicker">开机直达</span><strong>按一下，<br>就能看电视。</strong><span class="intro-text">把机顶盒放上首页，<br>不用记接口编号。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-B">开机直达</h3>
+
+              <dl>
+                <div><dt>开机去向</dt><dd>在首页、指定应用和已确认的 HDMI 之间选一个。选择应用时，还可以决定待机唤醒后是否再次打开它。</dd></div>
+                <div><dt>开机与返回分开处理</dt><dd>指定应用可以等待联网再启动。平时按主页键回桌面，不会一遍遍把你送回刚才的应用。</dd></div>
+                <div><dt>固定与临时切换</dt><dd>日常用「看电视」直达机顶盒，偶尔玩游戏就从信号源菜单选游戏机。临时切换不用改掉默认入口。</dd></div>
+                <div><dt>端口识别与校正</dt><dd>重新检测可用输入，按提示试切、核对画面和声音，也能校正端口名称。部分电视需要通过原厂信号源菜单选择。</dd></div>
+                <div><dt>找不到 HDMI 时</dt><dd>可尝试电视自带的信号源面板。还可以用原遥控器配合辅助识别，保存前先确认实际端口、画面和声音。</dd></div>
+              </dl>
+              <p class="note">开机去向和 HDMI 直达取决于固件、权限和接口。待机唤醒不会主动重切 HDMI。</p>
+            </div>
+          </details>
+          <details class="feature tile-C">
+            <summary aria-label="了解快捷控制，常用的，随手可调。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/sony-controls.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">快捷控制</span><strong>常用的，随手可调。</strong><span class="intro-text">常用按钮和滑块，自己选。<br>切换信号源，调暗背景，设个定时。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-C">快捷控制</h3>
+              <figure><a class="original" href="assets/sony-controls.webp" aria-label="放大快捷控制截图"><img src="assets/sony-controls.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的快捷控制设置"></a><figcaption>索尼 BRAVIA 真机截图　快捷控制</figcaption></figure>
+              <dl>
+                <div><dt>首页按钮</dt><dd>在首页顶端最多自选 3 个按钮，支持添加、替换和排序。快捷控制入口可以一直显示，也能在聚焦时才出现。</dd></div>
+                <div><dt>快捷面板</dt><dd>保留桌面设置入口，另外选最多 8 个普通按钮。文件传输、U 盘、儿童模式、立即屏保、定时开关机都能放进来。</dd></div>
+                <div><dt>随手调节</dt><dd>最多放 2 个滑块，直接调整背景明暗、模糊度、应用栏大小或聚焦放大幅度。音量调节取决于电视的音频输出方式。</dd></div>
+                <div><dt>直达指定文件夹</dt><dd>把「孩子的动画」或「家人常用」放到首页顶端或快捷控制，选中后直接打开这一个文件夹。</dd></div>
+                <div><dt>按键音</dt><dd>木韵、电子、机械三种按键音可以试听。喜欢安静时，单独关闭 Quiet TV 的按键音就好。</dd></div>
+                <div><dt>网络与系统设置</dt><dd>从桌面打开电视的网络或系统设置。默认入口不适用时，可以测试其他可用入口，确认正常后记住选择。</dd></div>
+              </dl>
+
+            </div>
+          </details>
+        </div>
+        <div id="view-look" class="features" role="tabpanel" aria-labelledby="tab-look">
+          <details class="feature tile-F">
+            <summary aria-label="了解动态天气，窗外的天，映在桌面上。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/feature/tv-weather.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">动态天气</span><strong>窗外的天，<br>映在桌面上。</strong><span class="intro-text">云层随风移动，天色随昼夜变化。抬头看时间，也能顺便看看天气预报。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-F">动态天气</h3>
+              <figure><a class="original " href="assets/feature/tv-weather.webp" aria-label="放大动态天气桌面截图"><img class="" loading="lazy" src="assets/feature/tv-weather.webp" alt="动态天气桌面"></a><figcaption>索尼 BRAVIA 真机截图　动态天气与三天预报</figcaption></figure><figure><a class="original " href="assets/feature/tv-sky.webp" aria-label="放大静态天气桌面截图"><img class="" loading="lazy" src="assets/feature/tv-sky.webp" alt="静态天气桌面"></a><figcaption>索尼 BRAVIA 真机截图　静态天气壁纸</figcaption></figure>
+              <dl>
+                <div><dt>抬头看天</dt><dd>晴、雨、雾、雪和雷暴都能出现在桌面上。下雨时应用栏会挂上水珠，下雪时会积雪。晴夜还能看到随日期变化的月相。</dd></div>
+                <div><dt>静态天气也随时间变</dt><dd>喜欢安静的画面，可以用随天气和昼夜切换的静态天空。动态效果还可以按设备性能调整画质。</dd></div>
+                <div><dt>城市与天气来源</dt><dd>按设备能力自动定位或手动选城市，查看当前气温、天气和更新时间。可以切换可用来源或手动刷新。</dd></div>
+                <div><dt>天气预报</dt><dd>经典布局搭配天气壁纸，可选今明两天、3 天或 7 天预报。实际显示天数以天气服务提供的数据为准。</dd></div>
+                <div><dt>雨声和雷声</dt><dd>开启动态天气音效后，下雨或打雷时可以听见相应声音。默认关闭，安卓 4.x 不提供动态天气音效。</dd></div>
+                <div><dt>桌面和屏保分别显示</dt><dd>首页不想显示天气时，仍可在支持的屏保里单独开启，沿用已经设置的城市。</dd></div>
+              </dl>
+              <p class="note">动态天气需要下载组件，并满足 Android 5.0、GLES 3 和内存要求。天气更新需要网络。</p>
+            </div>
+          </details>
+          <details class="feature tile-D">
+            <summary aria-label="了解应用与图标，一眼认出自己的那一格。">
+              <span class="art" aria-hidden="true"><img class="" loading="lazy" src="assets/feature/music-square.png" alt=""><img class="" loading="lazy" src="assets/feature/cinema-square.png" alt=""><img class="" loading="lazy" src="assets/feature/photos-square.png" alt=""><img class="" loading="lazy" src="assets/feature/games-square.png" alt=""></span>
+              <span class="pitch"><span class="kicker">应用与图标</span><strong>一眼认出自己的那一格。</strong><span class="intro-text">给应用换图标、改名字，或用家里的照片做张专属封面。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-D">应用与图标</h3>
+
+              <dl>
+                <div><dt>应用文件夹</dt><dd>给追剧、运动和孩子常看的应用分组，给文件夹起名、排顺序，再把常用文件夹放上首页。</dd></div>
+                <div><dt>改名与隐藏</dt><dd>给应用换个家人一眼就懂的名字。暂时用不到的应用可以隐藏，需要时再恢复显示。</dd></div>
+                <div><dt>批量换图标</dt><dd>在线图标库按风格、形状和形式筛选。先看已有图标和替换后的对比，再决定哪些一起换、哪些沿用原样。</dd></div>
+                <div><dt>自制应用封面</dt><dd>用手机上传、裁剪一张图作为应用封面，也可以随时恢复默认。改的是 Quiet TV 里的显示，原应用保持不变。</dd></div>
+                <div><dt>文件夹封面</dt><dd>首页文件夹用里面的应用缩略图做封面。解散文件夹后，应用会回到应用页，原有数据还在。</dd></div>
+                <div><dt>图标与焦点</dt><dd>长方形、方形和圆形图标任选。遥控器移到应用上时，可以用放大或高亮描边突出当前位置。</dd></div>
+              </dl>
+
+            </div>
+          </details>
+          <details class="feature tile-E">
+            <summary aria-label="了解布局与质感，每一行，都合你意。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/sony-layout.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">布局与质感</span><strong>每一行，都合你意。</strong><span class="intro-text">首页和第二屏可以分别排布。还能选用半透明、磨砂或液态玻璃效果。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-E">布局与质感</h3>
+              <figure><a class="original" href="assets/sony-layout.webp" aria-label="放大布局与质感截图"><img src="assets/sony-layout.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的布局与质感设置"></a><figcaption>索尼 BRAVIA 真机截图　布局与质感</figcaption></figure>
+              <dl>
+                <div><dt>首页预览</dt><dd>改布局、调应用栏时，在设置里就能看到效果。隐藏整条应用栏时，固定的应用和顺序仍会保留。</dd></div>
+                <div><dt>问候语与头像</dt><dd>写一句家人熟悉的问候，或者让它随早晚变化。手机上传的头像和问候文字可以分别显示。</dd></div>
+                <div><dt>时钟与日期</dt><dd>时间可以精确到秒，日期可同时显示公历和农历。也可以把时间、日期和天气分别隐藏。</dd></div>
+                <div><dt>玻璃效果</dt><dd>半透明、磨砂玻璃、液态玻璃三种效果可选，用在应用栏、顶部按钮和弹窗上。</dd></div>
+                <div><dt>两屏独立调节</dt><dd>把首页壁纸调得清晰明亮，第二屏调暗、模糊一点，找应用时更容易看清图标。两屏的淡入时间也能分开调。</dd></div>
+                <div><dt>两屏布局</dt><dd>首页常用应用数、第二屏每行应用数可分别设为 5 到 10 个。应用栏大小、背景和名称位置都能调。</dd></div>
+                <div><dt>选中才出现的内容</dt><dd>默认关闭顶部内容预览。主动开启后，遥控器移到支持的应用上，桌面才会显示它的内容封面。</dd></div>
+              </dl>
+              <p class="note">顶部内容预览需主动开启，仅支持部分应用，内容由第三方服务提供。</p>
+            </div>
+          </details>
         </div>
         <div id="view-savers" class="features" role="tabpanel" aria-labelledby="tab-savers">
-          <article>
-            <p class="topic">影视墙</p>
-            <h3>让电影海报铺满屏幕。</h3>
-            <p>用每日电影、照片或视频做壁纸。电视闲置时，轮播家庭片库的海报。支持飞牛影视、Jellyfin、Emby、Plex 和 NAS 共享目录。</p>
-            <a class="original" href="assets/sony-movies.webp" aria-label="放大影视墙截图">
-              <img src="assets/sony-movies.webp" width="1920" height="1080" loading="lazy" alt="屏保和壁纸设置中的影视墙预览">
-            </a>
-          </article>
-          <article>
-            <p class="topic">翻页时钟</p>
-            <h3>让时间一页页翻过。</h3>
-            <p>让电视变成一只翻页钟。也可以换成纯黑背景，按喜好搭配时钟、天气和每日格言。</p>
-            <a class="original" href="assets/sony-clock.webp" aria-label="放大翻页时钟截图">
-              <img src="assets/sony-clock.webp" width="1920" height="1080" loading="lazy" alt="黑色背景上的翻页时钟预览">
-            </a>
-          </article>
-        </div>
-        <div id="view-gifts" class="features" role="tabpanel" aria-labelledby="tab-gifts">
-          <article>
-            <p class="topic">祝福屏保</p>
-            <h3>今天，送你一整屏祝福。</h3>
-            <p>在屏保库里预览、下载喜欢的作品，再写上祝福语。首页还有 27 款节日祝福，播放时保留原来的桌面背景。</p>
-            <a class="original" href="assets/sony-greetings.webp" aria-label="放大祝福屏保截图">
-              <img src="assets/sony-greetings.webp" width="1920" height="1080" loading="lazy" alt="在线祝福屏保库中预览生日主题作品">
-            </a>
-          </article>
-          <article>
-            <p class="topic">在线素材</p>
-            <h3>想用什么，就下什么。</h3>
-            <p>节日祝福、儿童休息背景、天气音效等按需缓存。电视和手机都能查看进度、重试或一键全部下载，也能从手机离线导入。</p>
-            <a class="original" href="assets/sony-media.webp" aria-label="放大在线素材截图">
-              <img src="assets/sony-media.webp" width="1920" height="1080" loading="lazy" alt="更新与帮助中的在线素材列表和安装状态">
-            </a>
-          </article>
+          <details class="feature tile-G">
+            <summary aria-label="了解壁纸与家庭相册，好照片，常见面。">
+              <span class="art" aria-hidden="true"><img class="landscape" loading="lazy" src="assets/feature/golden-gate-sunset.jpg" alt=""><span class="album"><img class="" loading="lazy" src="assets/feature/big-sur-road.jpg" alt=""><img class="" loading="lazy" src="assets/feature/big-sur-mountains.jpg" alt=""><img class="" loading="lazy" src="assets/feature/big-sur-coastline.jpg" alt=""></span></span>
+              <span class="pitch"><span class="kicker">壁纸与家庭相册</span><strong>好照片，常见面。</strong><span class="intro-text">照片和视频一起轮播，放下遥控器，客厅就有了一面照片墙。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-G">壁纸与家庭相册</h3>
+
+              <dl>
+                <div><dt>自己的素材</dt><dd>从手机上传，也可以从电视本机或 U 盘导入照片和视频。导入后使用电视里的副本，原文件保持不变。</dd></div>
+                <div><dt>自动与自选轮播</dt><dd>选择全部图片或全部视频自动轮换，也可以按顺序勾选图片和视频。混合轮播时，图片按间隔切换，视频播完再换。</dd></div>
+                <div><dt>轮播间隔与声音</dt><dd>桌面轮换间隔可从 3 秒设到 24 小时。固定视频可以开关背景声音、调整音量，桌面轮播保持静音。</dd></div>
+                <div><dt>照片墙</dt><dd>多张图片自动拼排，轮流翻换其中一格。拍得多的相册也不必手动往下翻。</dd></div>
+                <div><dt>柔和过渡</dt><dd>图片和视频轮换时有渐变衔接。桌面和屏保可以选不同内容，视频壁纸和视频屏保分别记住音量。</dd></div>
+                <div><dt>每日更新</dt><dd>每日必应、微软壁纸、每日电影三种来源可选。可以查看图片详情或手动刷新，更新失败时保留当前背景。</dd></div>
+                <div><dt>桌面信息</dt><dd>想读一句话，可以显示每日格言。用每日电影壁纸时，还可显示片名和简介，也可以只看画面。</dd></div>
+              </dl>
+              <p class="note">播放效果取决于视频格式、电视解码能力和可用空间。</p>
+            </div>
+          </details>
+          <details class="feature tile-H">
+            <summary aria-label="了解家庭影视墙，让片库铺满一面墙。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/feature/tv-wall.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">家庭影视墙</span><strong>让片库铺满一面墙。</strong><span class="intro-text">连接家里的 NAS，让收藏的电影海报轮番登场。同步后，离线也能欣赏。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-H">家庭影视墙</h3>
+              <figure><a class="original " href="assets/feature/tv-wall.webp" aria-label="放大影视墙屏保截图"><img class="" loading="lazy" src="assets/feature/tv-wall.webp" alt="影视墙屏保"></a><figcaption>索尼 BRAVIA 真机截图　影视墙屏保</figcaption></figure><figure><a class="original" href="assets/sony-movies.webp" aria-label="放大家庭影视墙截图"><img src="assets/sony-movies.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的家庭影视墙设置"></a><figcaption>索尼 BRAVIA 真机截图　家庭影视墙</figcaption></figure>
+              <dl>
+                <div><dt>媒体服务器</dt><dd>从 Jellyfin、Emby 或 Plex 选择媒体库，同步已有的影片海报。手机和电视都能配置来源。</dd></div>
+                <div><dt>NAS 共享文件夹</dt><dd>用 SMB 读取共享目录里的现成海报，包括从 Kodi 导出到影片目录的图片。</dd></div>
+                <div><dt>同步与离线</dt><dd>查看同步进度和缓存结果，片库有新内容时可以重新同步。</dd></div>
+                <div><dt>三种电影画面</dt><dd>每日电影提供桌面壁纸和影片简介。顶部预览跟随选中的视频应用。影视墙展示你自己片库里的海报。</dd></div>
+              </dl>
+              <p class="note">影视墙展示已有海报。片源和播放服务由用户自行准备。</p>
+            </div>
+          </details>
+          <details class="feature tile-I">
+            <summary aria-label="了解时钟与屏保，安静到只剩时间。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/sony-clock.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">时钟与屏保</span><strong>安静到只剩时间。</strong><span class="intro-text">双击确认键，切换到翻页钟。也能在桌面空闲时自动进入。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-I">时钟与屏保</h3>
+              <figure><a class="original" href="assets/sony-clock.webp" aria-label="放大时钟与屏保截图"><img src="assets/sony-clock.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的时钟与屏保设置"></a><figcaption>索尼 BRAVIA 真机截图　时钟与屏保</figcaption></figure>
+              <dl>
+                <div><dt>进入屏保</dt><dd>停在 Quiet TV 桌面时，可设闲置 30 秒到 30 分钟后进入屏保。也能添加立即屏保按钮，或开启双击确认键进入。</dd></div>
+                <div><dt>时钟与日历</dt><dd>数字时钟、模拟表盘和翻页时钟可选。按样式搭配圆形或方形表盘、日历、农历、秒数和翻页声。</dd></div>
+                <div><dt>纯黑背景</dt><dd>只留一只钟、一行天气或一句每日格言。支持的屏保样式还可以分别选择时钟和天气的位置。</dd></div>
+                <div><dt>壁纸墙与自选轮播</dt><dd>可以让屏保接着桌面的轮播进度播放，也能展示壁纸墙，或另选照片和视频，单独设置图片间隔、声音和音量。</dd></div>
+                <div><dt>退出时回到原处</dt><dd>按普通方向键先退出屏保，焦点回到之前的位置，避免顺手打开应用。</dd></div>
+              </dl>
+              <p class="note">自动屏保仅在 Quiet TV 桌面空闲时触发，双击功能可单独开启。</p>
+            </div>
+          </details>
         </div>
         <div id="view-family" class="features" role="tabpanel" aria-labelledby="tab-family">
-          <article>
-            <p class="topic">儿童模式</p>
-            <h3>看一会儿，歇一会儿。</h3>
-            <p>给不同应用安排观看时段、每日上限和每次观看、休息的时长。在手机上也能调整这些规则。</p>
-            <a class="original" href="assets/sony-kids.webp" aria-label="放大儿童模式截图">
-              <img src="assets/sony-kids.webp" width="1016" height="650" loading="lazy" alt="儿童模式中单个应用的使用时长、定时答题和锁定选项">
-            </a>
-          </article>
-          <article>
-            <p class="topic">定时开关机</p>
-            <h3>困了，让电视也休息。</h3>
-            <p>设一个倒计时，或每天定时待机、关机。每日唤醒仅限支持该功能的待机设备，彻底关机或断电后需手动开机。</p>
-            <a class="original" href="assets/sony-timer.webp" aria-label="放大定时开关机截图">
-              <img src="assets/sony-timer.webp" width="1152" height="750" loading="lazy" alt="单次定时、每日定时和每日唤醒选项">
-            </a>
-          </article>
+          <details class="feature tile-J">
+            <summary aria-label="了解节日与纪念日，农历的生日，也记在心上。">
+              <span class="art" aria-hidden="true"><img class="" loading="lazy" src="assets/feature/holiday-birthday-art.webp" alt=""></span>
+              <span class="pitch"><span class="kicker">节日与纪念日</span><strong>农历的生日，<br>也记在心上。</strong><span class="intro-text">写一句祝福，选好公历或农历日期。那天打开桌面，心意就在眼前。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-J">节日与纪念日</h3>
+              <figure><a class="original" href="assets/sony-greetings.webp" aria-label="放大祝福屏保截图"><img src="assets/sony-greetings.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的祝福屏保设置"></a><figcaption>索尼 BRAVIA 真机截图　祝福屏保</figcaption></figure>
+              <dl>
+                <div><dt>节日里的桌面</dt><dd>春节、中秋、元旦和圣诞节有动态效果，其他节日也有各自的图案和祝福。显示时保留原来的壁纸。</dd></div>
+                <div><dt>我的节日</dt><dd>为生日、结婚纪念日等添加专属日期，填写名称和祝福语。支持公历、农历、仅一次或每年重复。</dd></div>
+                <div><dt>播放与预览</dt><dd>选择节日、设置播放时间，在手机或电视上预览。过小年可以按家里的习惯选腊月二十三或二十四。</dd></div>
+                <div><dt>在线祝福屏保</dt><dd>在屏保库预览作品，选好后再下载，标题和祝福语都能改。下载完成的作品可以离线使用。</dd></div>
+                <div><dt>两种不同的祝福</dt><dd>首页祝福按日子和时间出现，播放后自动消失。祝福屏保则在桌面闲置时持续展示选好的作品。</dd></div>
+              </dl>
+              <p class="note">节日祝福在首页展示，不会打断正在播放的影片。</p>
+            </div>
+          </details>
+          <details class="feature tile-K">
+            <summary aria-label="了解儿童观看管理，看一会儿，歇一会儿。">
+              <span class="art" aria-hidden="true"><span class="time-ring"><b>20</b>分钟</span></span>
+              <span class="pitch"><span class="kicker">儿童观看管理</span><strong>看一会儿，歇一会儿。</strong><span class="intro-text">按应用安排观看时段，设好每天的上限和每次休息的时长。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-K">儿童观看管理</h3>
+              <figure><a class="original" href="assets/sony-kids.webp" aria-label="放大儿童观看管理截图"><img src="assets/sony-kids.webp" width="1016" height="650" loading="lazy" alt="索尼电视上的儿童观看管理设置"></a><figcaption>索尼 BRAVIA 真机截图　儿童观看管理</figcaption></figure>
+              <dl>
+                <div><dt>按应用管理</dt><dd>给不同应用分别开启儿童模式、设置应用锁或限时。关闭儿童模式总开关会暂停限制，保留已设的规则。</dd></div>
+                <div><dt>单次与循环限时</dt><dd>只给一次观看额度，或安排多轮观看和休息。退出应用、待机或关机都算休息，休息满一轮也不会把当天用量清零。</dd></div>
+                <div><dt>日期与时段</dt><dd>按每天、工作日、周末或自选星期安排日期，再限定当天可以观看的起止时间和每日上限。</dd></div>
+                <div><dt>休息倒计时</dt><dd>休息时显示森林、云朵或星空。孩子看得见还要等多久，休息结束后可以选择继续观看。</dd></div>
+                <div><dt>家长管理</dt><dd>家长验证后可以在电视或手机上查看剩余时长、修改规则。允许追加时间时，可临时增加 15 分钟、30 分钟或自定义时长。</dd></div>
+                <div><dt>休息时间接着算</dt><dd>设定每轮看 20 分钟、休息 5 分钟。看了 12 分钟退出，2 分钟后回来还剩 8 分钟。休息满 5 分钟可以开始新一轮，今天看过的 12 分钟仍算在内。</dd></div>
+              </dl>
+              <p class="note">计时需要开启「儿童模式计时」无障碍服务。应用锁主要管理 Quiet TV 内的入口，其他系统入口可能仍可访问。</p>
+            </div>
+          </details>
+          <details class="feature tile-L">
+            <summary aria-label="了解互动答题，下一题，家长出。">
+              <span class="art" aria-hidden="true"><span class="quiz"><b>7 × 8 = ?</b><span>48</span><span>56</span><span>64</span><span>72</span></span></span>
+              <span class="pitch"><span class="kicker">互动答题</span><strong>下一题，家长出。</strong><span class="intro-text">按年级选题，或在手机上出一道题，送到电视上。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-L">互动答题</h3>
+
+              <dl>
+                <div><dt>分年级选题</dt><dd>覆盖小学一年级到六年级，可以选择语文、数学、英语、科学、文化常识和益智问答。</dd></div>
+                <div><dt>定时答题</dt><dd>每隔 10、15 或 20 分钟出题。答对后可以继续观看，原定的观看总额度保持不变。各应用可以沿用默认规则或单独设置。</dd></div>
+                <div><dt>立即答题</dt><dd>孩子正在使用受管理的应用时，家长也可以从手机发起一次答题，题目显示在电视上。</dd></div>
+                <div><dt>自定义题目</dt><dd>在手机或电视上填写题干、四个选项和正确答案，指定适用年级或不限年级，再勾选想用的题目。</dd></div>
+              </dl>
+              <p class="note">定时答题和手机发起答题需要电视计时服务就绪。家长可单独管理应用规则。</p>
+            </div>
+          </details>
         </div>
-        <p class="source">Quiet TV 2.4.0　索尼 BRAVIA 真机截图</p>
+        <div id="view-phone" class="features" role="tabpanel" aria-labelledby="tab-phone">
+          <details class="feature tile-M">
+            <summary aria-label="了解手机扫码设置，手机上调，大屏上看。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/feature/tv-grid.webp" alt="" loading="lazy"></span></span><span class="handheld"><span class="phone-display"><img class="" loading="lazy" src="assets/feature/phone-layout.webp" alt=""></span></span></span>
+              <span class="pitch"><span class="kicker">手机扫码设置</span><strong>手机上调，<br>大屏上看。</strong><span class="intro-text">连上同一局域网，扫码就能调布局、排应用、换图标。无需另装应用。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-M">手机扫码设置</h3>
+              <figure><a class="original portrait" href="assets/feature/phone-layout.webp" aria-label="放大手机应用布局截图"><img class="" loading="lazy" src="assets/feature/phone-layout.webp" alt="手机应用布局"></a><figcaption>扫码设置网页　使用示例数据演示第二屏布局</figcaption></figure><figure><a class="original " href="assets/feature/tv-grid.webp" aria-label="放大电视应用布局截图"><img class="" loading="lazy" src="assets/feature/tv-grid.webp" alt="电视应用布局"></a><figcaption>索尼 BRAVIA 真机截图　每行五个应用</figcaption></figure>
+              <dl>
+                <div><dt>扫码与收藏</dt><dd>从快捷控制扫码，按提示完成配对。电视地址和浏览器授权没变时，收藏的网址下次还能直接打开。</dd></div>
+                <div><dt>拖动排序</dt><dd>在手机上拖动常用应用、调整快捷按钮顺序，也可以替换图标、编辑文件夹和预览桌面。</dd></div>
+                <div><dt>输入与上传</dt><dd>给问候语、应用名或节日祝福打字，挑一张相册里的照片当头像或壁纸，省去遥控器逐字选字。</dd></div>
+                <div><dt>从手机操作电视</dt><dd>可以在手机端请求打开应用、切换已配置的信号源或预览节日祝福。需要授权的步骤仍在电视上确认。</dd></div>
+                <div><dt>同步与配对管理</dt><dd>手机上能看保存和连接状态。同一项设置有冲突时，可核对电视上的最新内容。电视端可以解除已配对的浏览器。</dd></div>
+                <div><dt>多人使用</dt><dd>家里的手机和电脑浏览器可以分别配对。儿童规则仍需家长验证，普通连接和家长管理分开。</dd></div>
+                <div><dt>拿自家桌面预览</dt><dd>用手机预览桌面、图标和屏保。编辑节日祝福时，还能先在手机上用电视当前首页试播。</dd></div>
+              </dl>
+              <p class="note">需要手机和电视在可互通的局域网。配对码按电视提示输入。</p>
+            </div>
+          </details>
+          <details class="feature tile-N">
+            <summary aria-label="了解局域网互传，大文件，来去自如。">
+              <span class="art" aria-hidden="true"><span class="transfer"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2h10a2.5 2.5 0 0 1 2.5 2.5v19A2.5 2.5 0 0 1 19 26H9a2.5 2.5 0 0 1-2.5-2.5v-19A2.5 2.5 0 0 1 9 2ZM12 22.5h4"/></svg><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h21l-5-5M25 18H4l5 5"/></svg><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM10 24h8"/></svg></span></span>
+              <span class="pitch"><span class="kicker">局域网互传</span><strong>大文件，来去自如。</strong><span class="intro-text">手机、电脑和电视双向传文件。授权后，手机也能浏览电视上的 U 盘。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-N">局域网互传</h3>
+
+              <dl>
+                <div><dt>局域网双向传输</dt><dd>浏览已接收文件和电视授权的目录，上传图片、视频或安装包，也可以把选中的文件下载到手机或电脑。</dd></div>
+                <div><dt>本机与 U 盘</dt><dd>用遥控器浏览文件、全屏查看照片、播放视频或设为壁纸。在桌面插入 U 盘时，还可以让文件页自动打开。</dd></div>
+                <div><dt>安装应用</dt><dd>把 APK 传给电视，核对应用和版本后再按系统提示安装。文件传完不会自动安装。</dd></div>
+                <div><dt>文件也能传回来</dt><dd>把电视里选中的文件下载到手机或电脑。支持目录授权的设备还能记住上次选择的目录。</dd></div>
+                <div><dt>预览与设为壁纸</dt><dd>只想看一遍就直接打开。想留下当背景，再单独设为壁纸。导入成功后，即使拔掉 U 盘，壁纸依然可用。</dd></div>
+              </dl>
+              <p class="note">本机和 U 盘只显示获准读取的内容。安装 APK 需要在电视上确认。</p>
+            </div>
+          </details>
+          <details class="feature tile-O">
+            <summary aria-label="了解定时与电源，让电视准时休息。">
+              <span class="art" aria-hidden="true"><img src="assets/sony-timer.webp" loading="lazy" alt=""></span>
+              <span class="pitch"><span class="kicker">定时与电源</span><strong>让电视准时休息。</strong><span class="intro-text">今晚倒计时半小时，或每天定时待机。部分设备还支持定时唤醒。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-O">定时与电源</h3>
+              <figure><a class="original" href="assets/sony-timer.webp" aria-label="放大定时与电源截图"><img src="assets/sony-timer.webp" width="1152" height="750" loading="lazy" alt="索尼电视上的定时与电源设置"></a><figcaption>索尼 BRAVIA 真机截图　定时与电源</figcaption></figure>
+              <dl>
+                <div><dt>单次倒计时</dt><dd>按小时和分钟设定这一次还要看多久，到时按选择待机或关机。</dd></div>
+                <div><dt>每日定时</dt><dd>设置固定的待机或关机时间，每天按电视当地时间执行。电视端和扫码设置页都能调整。</dd></div>
+                <div><dt>每日唤醒</dt><dd>在支持的设备上单独设定每天的唤醒时间。只适用于待机，彻底关机或断电后需要手动开机。</dd></div>
+                <div><dt>即时电源操作</dt><dd>在快捷控制里添加定时开关机或关机按钮。手机端还可以按设备支持情况请求待机、关机或重启。</dd></div>
+                <div><dt>临时改变计划</dt><dd>出现执行前提醒时，可以取消这一次定时。</dd></div>
+              </dl>
+              <p class="note">待机需要桌面守护无障碍服务或本机 ADB，关机和定时唤醒需要本机 ADB 与固件支持。后台定时还可能受系统权限影响。</p>
+            </div>
+          </details>
+        </div>
+        <div id="view-devices" class="features" role="tabpanel" aria-labelledby="tab-devices">
+          <details class="feature tile-P">
+            <summary aria-label="了解电视、盒子与平板，旧设备，也有新用法。">
+              <span class="art" aria-hidden="true"><span class="set"><span class="bezel"><img src="assets/feature/tv-sky.webp" alt="" loading="lazy"></span></span></span>
+              <span class="pitch"><span class="kicker">电视、盒子与平板</span><strong>旧设备，<br>也有新用法。</strong><span class="intro-text">给旧电视换个清爽首页，让盒子直达播放器，或把闲置的安卓平板变成相框。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-P">电视、盒子与平板</h3>
+              <figure><a class="original " href="assets/feature/tv-sky.webp" aria-label="放大天气壁纸截图"><img class="" loading="lazy" src="assets/feature/tv-sky.webp" alt="天气壁纸"></a><figcaption>索尼 BRAVIA 真机截图　静态天气壁纸</figcaption></figure>
+              <dl>
+                <div><dt>不同安卓版本</dt><dd>提供标准版和旧安卓兼容包。按设备系统选包，旧设备仍可使用核心桌面功能。</dd></div>
+                <div><dt>遥控器与触摸</dt><dd>按下键进入应用网格，按返回回到首屏。横屏触摸设备可以上滑浏览、点按打开、长按拖动排序。</dd></div>
+                <div><dt>保留熟悉的按键</dt><dd>在支持的设备上，可以通过电脑辅助核对主页、菜单和信号源键实际打开的页面，能识别的按键再按机型校准。</dd></div>
+                <div><dt>不同安装方式</dt><dd>按设备条件选择 U 盘、安卓手机辅助安装或电脑 AI 引导。可以先当普通应用试用。</dd></div>
+              </dl>
+              <p class="note">适用于兼容的 Android 设备。厂商固件、硬件和授权会影响具体功能，不能仅凭品牌判断。</p>
+            </div>
+          </details>
+          <details class="feature tile-Q">
+            <summary aria-label="了解桌面管理与恢复，从哪儿开始，由你选。">
+              <span class="art" aria-hidden="true"><span><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 12 4a3 3 0 0 1 4 0l9 9m-19-3v12q0 2 2 2h4v-8h4v8h4q2 0 2-2V10"/></svg></span></span>
+              <span class="pitch"><span class="kicker">桌面管理与恢复</span><strong>从哪儿开始，由你选。</strong><span class="intro-text">先试用，再设为默认桌面。支持的机型也能开启守护，或恢复原桌面。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-Q">桌面管理与恢复</h3>
+
+              <dl>
+                <div><dt>默认桌面与守护</dt><dd>在支持的电视上选定默认桌面，按需开启锁定。若主页键仍回到原桌面，可在适配设备上启用桌面守护，也能暂停或恢复原桌面。</dd></div>
+                <div><dt>分开核对</dt><dd>确认系统选择后，分别看看实体主页键、完整开机和待机唤醒回到哪里。电视与手机设置都能查看桌面状态。</dd></div>
+                <div><dt>恢复与修复</dt><dd>需要时可尝试修复守护、暂停接管，或按保存的记录恢复原桌面。复杂机型可借助电脑继续处理。</dd></div>
+                <div><dt>应用维护</dt><dd>按用户应用、预装、隐藏、已禁用和可恢复状态筛选。根据设备授权和应用保护规则，可禁用、启用、卸载或恢复安装。恢复安装无法找回已删除的数据。</dd></div>
+                <div><dt>开机广告管理</dt><dd>仅部分已适配的小米、Redmi 机型和固件提供关闭及恢复入口，需要本机 ADB 授权。其他应用里的广告由各自应用控制。</dd></div>
+                <div><dt>电脑辅助维护</dt><dd>具备本机命令执行能力的电脑 AI 可按项目指引检查设备、选包安装、核对更新和协助恢复。关键授权与画面确认仍需本人操作。</dd></div>
+              </dl>
+              <p class="note">部分机型可用桌面锁定或守护。恢复方式因原桌面状态和授权而异。</p>
+            </div>
+          </details>
+          <details class="feature tile-R">
+            <summary aria-label="了解桌面备份，换台电视，熟悉如初。">
+              <span class="art" aria-hidden="true"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13A11 11 0 1 1 6 22M3 6v7h7M14 7.5V14l4 2.5"/></svg></span>
+              <span class="pitch"><span class="kicker">桌面备份</span><strong>换台电视，熟悉如初。</strong><span class="intro-text">把布局、头像和壁纸一起打包，带到新设备上恢复。</span></span>
+              <span class="show-more" aria-hidden="true"></span>
+            </summary>
+            <div class="story">
+              <h3 id="story-R">桌面备份</h3>
+              <figure><a class="original" href="assets/sony-media.webp" aria-label="放大在线素材截图"><img src="assets/sony-media.webp" width="1920" height="1080" loading="lazy" alt="索尼电视上的在线素材设置"></a><figcaption>索尼 BRAVIA 真机截图　在线素材</figcaption></figure>
+              <dl>
+                <div><dt>桌面备份</dt><dd>可以手动备份，也能开启自动备份。导出时选「仅配置」，或把壁纸、视频、头像和应用封面一起打包。</dd></div>
+                <div><dt>导入与恢复</dt><dd>可以先导入备份，等需要时再选择记录恢复。恢复会替换当前桌面配置，手机需要重新连接。第三方应用和账号需另行准备。</dd></div>
+                <div><dt>在线素材</dt><dd>节日图案、儿童休息背景、屏保预览图和天气音效按需下载。可查看进度、重试、全部下载，电视离线时还能从手机导入对应素材包。</dd></div>
+                <div><dt>软件更新</dt><dd>自动检查或手动查找适用版本，查看更新说明和下载进度。安装包校验通过后，在电视上确认安装。</dd></div>
+                <div><dt>存储与排查</dt><dd>查看电视型号、系统版本、内存和存储情况。可清理缓存、核对本机 ADB 连接、导出诊断日志，方便反馈问题。</dd></div>
+                <div><dt>开源和本地使用</dt><dd>桌面源码以 MIT 许可开放。日常桌面设置保存在电视上，使用本地内容无需注册 Quiet TV 账号。天气、每日壁纸和在线资源仍需要对应网络服务。</dd></div>
+              </dl>
+              <p class="note">桌面备份不包含第三方应用及其账号数据。迁移到另一台设备时，应用需要另行安装。</p>
+            </div>
+          </details>
+        </div>
+        <dialog id="feature-detail">
+          <button class="circle close" type="button" aria-label="关闭功能介绍" autofocus></button>
+        </dialog>
       </div>
     </section>
     <section class="wrap section" id="download" aria-labelledby="download-title">

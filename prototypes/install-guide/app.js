@@ -43,7 +43,8 @@ document.addEventListener('keydown', event => {
 // Leave each screenshot linked to the full image for new tabs and older browsers.
 const viewer = $('#viewer');
 if (typeof viewer.showModal === 'function') {
-  const originals = [...document.querySelectorAll('a.original')];
+  const links = [...document.querySelectorAll('a.original')];
+  const originals = links.filter((item, index) => links.findIndex(x => x.href === item.href) === index);
   const zoom = $('.zoom');
   const photo = new Image();
   photo.id = 'photo';
@@ -70,13 +71,13 @@ if (typeof viewer.showModal === 'function') {
     $('#photo-title').textContent = link.getAttribute('aria-label').replace(/^放大/, '');
     $('#counter').textContent = (current + 1) + ' / ' + originals.length;
   }
-  originals.forEach((link, index) => link.addEventListener('click', event => {
+  links.forEach((link) => link.addEventListener('click', event => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    showPhoto(index);
+    showPhoto(originals.findIndex(item => item.href === link.href));
     viewer.showModal();
   }));
-  $('.close').addEventListener('click', () => viewer.close());
+  viewer.querySelector('.close').addEventListener('click', () => viewer.close());
   $('.previous').addEventListener('click', () => showPhoto(current - 1));
   $('.next').addEventListener('click', () => showPhoto(current + 1));
   viewer.addEventListener('click', event => {
@@ -191,6 +192,33 @@ wireTabs('[data-brand]');
 wireTabs('[data-method]');
 wireTabs('.feature-tabs [role=tab]');
 $('.feature-tabs').hidden = false;
+
+// Keep native expandable sections available without dialog support.
+const featureDetail = $('#feature-detail');
+if (typeof featureDetail.showModal === 'function') {
+  let origin;
+  document.querySelectorAll('.feature summary').forEach(trigger => {
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.addEventListener('click', event => {
+      event.preventDefault();
+      origin = trigger;
+      const story = trigger.nextElementSibling;
+      featureDetail.setAttribute('aria-labelledby', story.querySelector('h3').id);
+      featureDetail.append(story);
+      featureDetail.showModal();
+      featureDetail.scrollTop = 0;
+    });
+  });
+  featureDetail.querySelector('button').addEventListener('click', () => featureDetail.close());
+  featureDetail.addEventListener('click', event => {
+    if (event.target === featureDetail) featureDetail.close();
+  });
+  featureDetail.addEventListener('close', () => {
+    origin.after(featureDetail.querySelector('.story'));
+    featureDetail.removeAttribute('aria-labelledby');
+    origin.focus({preventScroll: true});
+  });
+}
 
 function openAdbGuide() {
   if (window.location.hash === '#adb') $('#adb').open = true;

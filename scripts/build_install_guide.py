@@ -171,6 +171,7 @@ def build_site(output, releases):
         (output / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / name, output / name)
     shutil.copytree(source / 'assets/beetle', output / 'assets/beetle', dirs_exist_ok=True)
+    shutil.copytree(source / 'assets/feature', output / 'assets/feature', dirs_exist_ok=True)
     qr_source = '../about/assets/qq-group.webp'
     qr_asset = 'assets/qq-group.webp'
     qr_data = (source / qr_source).read_bytes()
