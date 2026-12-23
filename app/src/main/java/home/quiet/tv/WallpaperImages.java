@@ -120,7 +120,7 @@ final class WallpaperImages {
         Bitmap bitmap=BitmapFactory.decodeFile(input.getPath(),options);
         if(bitmap==null) throw new IOException("无法读取图片 / Cannot decode image");
         try {
-            ExifInterface exif=new ExifInterface(input); Matrix matrix=orientation(exif);
+            ExifInterface exif=readExif(input); Matrix matrix=orientation(exif);
             float scale=Math.min(1f,maximum/(float)Math.max(bitmap.getWidth(),bitmap.getHeight()));matrix.postScale(scale,scale);
             Bitmap rotated=Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),matrix,true);
             if(rotated!=bitmap){bitmap.recycle();bitmap=rotated;}
@@ -131,56 +131,264 @@ final class WallpaperImages {
             return new int[]{bitmap.getWidth(),bitmap.getHeight()};
         } finally { bitmap.recycle(); }
     }
+    static String inspectHeaderTag(File input){
+        byte[] header=new byte[16];
+        int read=0;
+        try(InputStream stream=new FileInputStream(input)){
+            while(read<header.length){
+                int count=stream.read(header,read,header.length-read);
+                if(count<=0)break;
+                read+=count;
+            }
+        }catch(IOException unavailable){return "other";}
+        if(read>=3&&(header[0]&255)==0xff&&(header[1]&255)==0xd8&&(header[2]&255)==0xff)return "jpeg";
+        if(read>=8&&(header[0]&255)==0x89&&header[1]==0x50&&header[2]==0x4e&&header[3]==0x47
+                &&header[4]==0x0d&&header[5]==0x0a&&header[6]==0x1a&&header[7]==0x0a)return "png";
+        if(read>=12&&header[0]=='R'&&header[1]=='I'&&header[2]=='F'&&header[3]=='F'
+                &&header[8]=='W'&&header[9]=='E'&&header[10]=='B'&&header[11]=='P')return "webp";
+        if(read>=6&&header[0]=='G'&&header[1]=='I'&&header[2]=='F'&&header[3]=='8'
+                &&(header[4]=='7'||header[4]=='9')&&header[5]=='a')return "gif";
+        if(read>=2&&header[0]=='B'&&header[1]=='M')return "bmp";
+        if(read>=12&&header[4]=='f'&&header[5]=='t'&&header[6]=='y'&&header[7]=='p'){
+            String brand=new String(header,8,4,Charsets.UTF_8);
+            if("avif".equals(brand)||"avis".equals(brand))return "avif";
+            if("heic".equals(brand)||"heix".equals(brand)||"hevc".equals(brand)||"hevx".equals(brand)
+                    ||"mif1".equals(brand)||"msf1".equals(brand))return "heif";
+        }
+        return "other";
+    }
+    /** 0 = static WebP, 1 = single-frame animated WebP shell, 2 = multi-frame animated WebP. */
+    static int webpAnimationState(File input){
+        byte[] header=new byte[12];
+        try(RandomAccessFile file=new RandomAccessFile(input,"r")){
+            long length=file.length();
+            if(length<12)return 0;
+            file.readFully(header);
+            if(header[0]!='R'||header[1]!='I'||header[2]!='F'||header[3]!='F'
+                    ||header[8]!='W'||header[9]!='E'||header[10]!='B'||header[11]!='P')return 0;
+            long position=12;
+            boolean hasAnim=false;
+            int frames=0;
+            while(position+8<=length){
+                file.seek(position);
+                int type=file.readInt();
+                long size=(Integer.reverseBytes(file.readInt())&0xffffffffL);
+                if(type==0x414e494d)hasAnim=true;
+                else if(type==0x414e4d46){
+                    frames++;
+                    if(frames>=2)return 2;
+                }
+                long next=position+8+size+(size&1);
+                if(next<=position||next>length)break;
+                position=next;
+            }
+            return (hasAnim||frames>0)?1:0;
+        }catch(IOException unavailable){return 0;}
+    }
+    static boolean isAnimatedGif(File input){
+        try(BufferedInputStream stream=new BufferedInputStream(new FileInputStream(input))){
+            byte[] header=new byte[6];
+            if(!readFully(stream,header,6))return false;
+            if(header[0]!='G'||header[1]!='I'||header[2]!='F'||header[3]!='8'
+                    ||(header[4]!='7'&&header[4]!='9')||header[5]!='a')return false;
+            byte[] screen=new byte[7];
+            if(!readFully(stream,screen,7))return false;
+            if((screen[4]&0x80)!=0){
+                long paletteBytes=3L*(1L<<((screen[4]&0x07)+1));
+                if(!skipFully(stream,paletteBytes))return false;
+            }
+            int frames=0;
+            while(true){
+                int marker=stream.read();
+                if(marker<0||marker==0x3b)return false;
+                if(marker==0x21){
+                    if(stream.read()<0)return false;
+                    if(!skipGifSubBlocks(stream))return false;
+                }else if(marker==0x2c){
+                    frames++;
+                    if(frames>=2)return true;
+                    byte[] descriptor=new byte[9];
+                    if(!readFully(stream,descriptor,9))return false;
+                    if((descriptor[8]&0x80)!=0){
+                        long paletteBytes=3L*(1L<<((descriptor[8]&0x07)+1));
+                        if(!skipFully(stream,paletteBytes))return false;
+                    }
+                    if(stream.read()<0)return false; // LZW minimum code size
+                    if(!skipGifSubBlocks(stream))return false;
+                }else{
+                    return false;
+                }
+            }
+        }catch(IOException unavailable){return false;}
+    }
+    private static boolean readFully(InputStream stream,byte[] buffer,int count)throws IOException{
+        int read=0;
+        while(read<count){
+            int n=stream.read(buffer,read,count-read);
+            if(n<=0)return false;
+            read+=n;
+        }
+        return true;
+    }
+    private static boolean skipFully(InputStream stream,long count)throws IOException{
+        long remaining=count;
+        while(remaining>0){
+            long skipped=stream.skip(remaining);
+            if(skipped>0){remaining-=skipped;continue;}
+            if(stream.read()<0)return false;
+            remaining--;
+        }
+        return true;
+    }
+    private static boolean skipGifSubBlocks(InputStream stream)throws IOException{
+        while(true){
+            int size=stream.read();
+            if(size<0)return false;
+            if(size==0)return true;
+            if(!skipFully(stream,size))return false;
+        }
+    }
+    private static ExifInterface readExif(File input){
+        try{return new ExifInterface(input);}
+        catch(IOException|RuntimeException unavailable){
+            DiagnosticLog.info("wallpaper.import.exif_skipped","type="+unavailable.getClass().getSimpleName());
+            return null;
+        }
+    }
+    private static int rotationDegrees(ExifInterface exif){
+        return exif==null?0:exif.getRotationDegrees();
+    }
+    private static String safeMime(String mime){
+        return mime!=null&&!mime.isEmpty()&&mime.length()<=64&&mime.matches("[A-Za-z0-9/+.\\-]+")?mime:"unknown";
+    }
     private static BitmapFactory.Options bounds(File input)throws IOException{
         BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;
         BitmapFactory.decodeFile(input.getPath(),options);
-        if(options.outWidth<=0 || options.outHeight<=0 || (long)options.outWidth*options.outHeight>40000000L
-                || options.outWidth>16384 || options.outHeight>16384
+        if(options.outWidth<=0 || options.outHeight<=0
                 || !("image/jpeg".equals(options.outMimeType)||"image/png".equals(options.outMimeType)||"image/webp".equals(options.outMimeType)))
-            throw new IOException("请选择有效的 JPG、PNG 或静态 WebP 图片（不超过 4000 万像素） / Invalid image");
-        // Reject animated WebP containers, including on systems whose decoder only reads frame one.
-        if("image/webp".equals(options.outMimeType)) try(RandomAccessFile file=new RandomAccessFile(input,"r")) {
-            file.seek(12);long position=12;
-            while(position+8<=file.length()) {
-                int type=file.readInt();long size=(Integer.reverseBytes(file.readInt()) & 0xffffffffL);
-                if(type==0x414e494d || type==0x414e4d46) throw new IOException("动态图片暂不支持，请使用 MP4 视频 / Use MP4 for animated wallpapers");
-                position+=8+size+(size&1);if(position>file.length()) break;file.seek(position);
-            }
-        }
+            throw new WallpaperImport.RejectedMedia("unsupported_format","请选择有效的 JPG、PNG 或静态 WebP 图片（不超过 4000 万像素） / Invalid image",true);
+        if((long)options.outWidth*options.outHeight>40000000L || options.outWidth>16384 || options.outHeight>16384)
+            throw new WallpaperImport.RejectedMedia("too_large","图片尺寸过大，请选择不超过 4000 万像素的图片 / Image dimensions exceed 40 megapixels",false);
+        // Reject multi-frame animated WebP containers, including on systems whose decoder only reads frame one.
+        if("image/webp".equals(options.outMimeType)&&webpAnimationState(input)>=2)
+            throw new WallpaperImport.RejectedMedia("animated_image","动态图片暂不支持，请使用 MP4 视频 / Use MP4 for animated wallpapers",false);
         return options;
     }
-    private static void validateOriginal(File input,int longEdge)throws IOException{
+    private static boolean validateOriginal(File input,int longEdge){
         // Validate decodability without allocating a full-resolution bitmap or rewriting the file.
         BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;
         while(longEdge/(options.inSampleSize*2)>=256)options.inSampleSize*=2;
         Bitmap check=BitmapFactory.decodeFile(input.getPath(),options);
-        if(check==null)throw new IOException("无法读取图片 / Cannot decode image");
+        if(check==null)return false;
         check.recycle();
+        return true;
     }
-    // Leave images within 4K byte-for-byte intact; only larger imports create an output file.
+    // Leave images within 4K byte-for-byte intact; only larger or non-native imports create an output file.
     static int[] prepareImport(File input,File output)throws IOException{
-        BitmapFactory.Options bounds=bounds(input);
-        int sourceWidth=bounds.outWidth,sourceHeight=bounds.outHeight;
-        ExifInterface exif=new ExifInterface(input);
-        boolean swap=exif.getRotationDegrees()%180!=0;
-        int longEdge=Math.max(sourceWidth,sourceHeight),shortEdge=Math.min(sourceWidth,sourceHeight);
-        if(longEdge<=IMPORT_LONG_EDGE&&shortEdge<=IMPORT_SHORT_EDGE){
-            validateOriginal(input,longEdge);
-            return swap?new int[]{sourceHeight,sourceWidth}:new int[]{sourceWidth,sourceHeight};
+        String headerTag=inspectHeaderTag(input);
+        int webpState="webp".equals(headerTag)?webpAnimationState(input):0;
+        if(webpState>=2||("gif".equals(headerTag)&&isAnimatedGif(input))){
+            DiagnosticLog.info("wallpaper.import.image_rejected","header="+headerTag+" reason=animated_image");
+            throw new WallpaperImport.RejectedMedia("animated_image","动态图片暂不支持，请使用 MP4 视频 / Use MP4 for animated wallpapers",false);
         }
-        Rect crop=importCrop(sourceWidth,sourceHeight,swap);
+        BitmapFactory.Options info=new BitmapFactory.Options();info.inJustDecodeBounds=true;
+        BitmapFactory.decodeFile(input.getPath(),info);
+        int sourceWidth=info.outWidth,sourceHeight=info.outHeight;
+        String mime=info.outMimeType;
+        if(sourceWidth>0&&sourceHeight>0&&((long)sourceWidth*sourceHeight>40000000L||sourceWidth>16384||sourceHeight>16384)){
+            DiagnosticLog.info("wallpaper.import.image_rejected","header="+headerTag+" mime="+safeMime(mime)+" size="+sourceWidth+"x"+sourceHeight+" reason=too_large");
+            throw new WallpaperImport.RejectedMedia("too_large","图片尺寸过大，请选择不超过 4000 万像素的图片 / Image dimensions exceed 40 megapixels",false);
+        }
+        if("image/webp".equals(mime)&&webpState==0){
+            webpState=webpAnimationState(input);
+            if(webpState>=2){
+                DiagnosticLog.info("wallpaper.import.image_rejected","header="+headerTag+" mime="+safeMime(mime)+" reason=animated_image");
+                throw new WallpaperImport.RejectedMedia("animated_image","动态图片暂不支持，请使用 MP4 视频 / Use MP4 for animated wallpapers",false);
+            }
+        }
+        boolean nativeStatic=("image/jpeg".equals(mime)||"image/png".equals(mime)||"image/webp".equals(mime))
+                &&!("image/webp".equals(mime)&&webpState>0);
+        ExifInterface exif=readExif(input);
+        boolean swap=rotationDegrees(exif)%180!=0;
+        if(nativeStatic&&sourceWidth>0&&sourceHeight>0){
+            int longEdge=Math.max(sourceWidth,sourceHeight),shortEdge=Math.min(sourceWidth,sourceHeight);
+            if(longEdge<=IMPORT_LONG_EDGE&&shortEdge<=IMPORT_SHORT_EDGE){
+                if(validateOriginal(input,longEdge)){
+                    return swap?new int[]{sourceHeight,sourceWidth}:new int[]{sourceWidth,sourceHeight};
+                }
+                DiagnosticLog.info("wallpaper.import.validate_fallback","header="+headerTag+" mime="+safeMime(mime)+" size="+sourceWidth+"x"+sourceHeight);
+            }else{
+                Rect crop=importCrop(sourceWidth,sourceHeight,swap);
+                int cropWidth=swap?crop.height():crop.width(),cropHeight=swap?crop.width():crop.height();
+                double scale=Math.min(1d,Math.min(IMPORT_LONG_EDGE/(double)cropWidth,IMPORT_SHORT_EDGE/(double)cropHeight));
+                int width=Math.max(1,(int)Math.round(cropWidth*scale)),height=Math.max(1,(int)Math.round(cropHeight*scale));
+                boolean cropped=crop.width()!=sourceWidth||crop.height()!=sourceHeight;
+                Bitmap prepared=Build.VERSION.SDK_INT>=28&&!cropped?Api28.scaled(input,width,height,null):null;
+                if(prepared==null)prepared=prepareSampled(input,sourceWidth,sourceHeight,crop,cropped,exif,swap,width,height);
+                try{
+                    try(FileOutputStream stream=new FileOutputStream(output)){
+                        if(!prepared.compress(Bitmap.CompressFormat.PNG,100,stream))throw new IOException("Unable to encode image");stream.getFD().sync();
+                    }
+                    return new int[]{prepared.getWidth(),prepared.getHeight()};
+                }finally{prepared.recycle();}
+            }
+        }
+        return normalizeImport(input,output,headerTag,mime,sourceWidth,sourceHeight,exif,swap);
+    }
+    private static int[] normalizeImport(File input,File output,String headerTag,String mime,
+                                         int sourceWidth,int sourceHeight,ExifInterface exif,boolean swap)throws IOException{
+        Bitmap normalized=null;
+        if(Build.VERSION.SDK_INT>=28){
+            normalized=Api28.decodeNormalized(input,IMPORT_LONG_EDGE,IMPORT_SHORT_EDGE);
+        }
+        if(normalized==null&&sourceWidth>0&&sourceHeight>0){
+            normalized=decodeNormalizedFallback(input,sourceWidth,sourceHeight,exif,swap);
+        }
+        if(normalized==null){
+            DiagnosticLog.info("wallpaper.import.image_rejected","header="+headerTag+" mime="+safeMime(mime)+" size="+sourceWidth+"x"+sourceHeight+" reason=decode_failed");
+            throw new WallpaperImport.RejectedMedia("unsupported_format","电视暂不支持此图片编码，请转为标准 JPG 或 PNG 后重试 / Unsupported image format",true);
+        }
+        try{
+            Bitmap.CompressFormat format=normalized.hasAlpha()?Bitmap.CompressFormat.PNG:Bitmap.CompressFormat.JPEG;
+            int quality=normalized.hasAlpha()?100:92;
+            try(FileOutputStream stream=new FileOutputStream(output)){
+                if(!normalized.compress(format,quality,stream))throw new IOException("Unable to encode image");stream.getFD().sync();
+            }
+            DiagnosticLog.info("wallpaper.import.image_normalized","header="+headerTag+" mime="+safeMime(mime)+" format="+(normalized.hasAlpha()?"png":"jpeg")+" size="+normalized.getWidth()+"x"+normalized.getHeight());
+            return new int[]{normalized.getWidth(),normalized.getHeight()};
+        }finally{normalized.recycle();}
+    }
+    private static Bitmap decodeNormalizedFallback(File input,int sourceWidth,int sourceHeight,ExifInterface exif,boolean swap){
+        int longEdge=Math.max(sourceWidth,sourceHeight),shortEdge=Math.min(sourceWidth,sourceHeight);
+        Rect crop=longEdge<=IMPORT_LONG_EDGE&&shortEdge<=IMPORT_SHORT_EDGE
+                ?new Rect(0,0,sourceWidth,sourceHeight):importCrop(sourceWidth,sourceHeight,swap);
         int cropWidth=swap?crop.height():crop.width(),cropHeight=swap?crop.width():crop.height();
         double scale=Math.min(1d,Math.min(IMPORT_LONG_EDGE/(double)cropWidth,IMPORT_SHORT_EDGE/(double)cropHeight));
         int width=Math.max(1,(int)Math.round(cropWidth*scale)),height=Math.max(1,(int)Math.round(cropHeight*scale));
-        boolean cropped=crop.width()!=sourceWidth||crop.height()!=sourceHeight;
-        Bitmap prepared=Build.VERSION.SDK_INT>=28&&!cropped?Api28.scaled(input,width,height,null):null;
-        if(prepared==null)prepared=prepareSampled(input,sourceWidth,sourceHeight,crop,cropped,exif,swap,width,height);
+        int rawWidth=swap?height:width,rawHeight=swap?width:height;
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inSampleSize=importSample(sourceWidth,sourceHeight,rawWidth,rawHeight,2L*width*height);
+        Bitmap source;
+        try{source=BitmapFactory.decodeFile(input.getPath(),options);}
+        catch(RuntimeException|OutOfMemoryError unavailable){return null;}
+        if(source==null)return null;
+        Bitmap prepared=null;
         try{
-            try(FileOutputStream stream=new FileOutputStream(output)){
-                if(!prepared.compress(Bitmap.CompressFormat.PNG,100,stream))throw new IOException("Unable to encode image");stream.getFD().sync();
+            boolean within4k=longEdge<=IMPORT_LONG_EDGE&&shortEdge<=IMPORT_SHORT_EDGE;
+            Rect area=within4k?new Rect(0,0,source.getWidth(),source.getHeight()):importCrop(source.getWidth(),source.getHeight(),swap);
+            Matrix matrix=orientation(exif);
+            if(!within4k||matrix.isIdentity()){
+                float fit=Math.min(1f,Math.min(rawWidth/(float)area.width(),rawHeight/(float)area.height()));
+                matrix.postScale(fit,fit);
             }
-            return new int[]{prepared.getWidth(),prepared.getHeight()};
-        }finally{prepared.recycle();}
+            prepared=Bitmap.createBitmap(source,area.left,area.top,area.width(),area.height(),matrix,true);
+            return prepared;
+        }catch(RuntimeException|OutOfMemoryError unavailable){
+            if(prepared!=null&&prepared!=source)prepared.recycle();
+            return null;
+        }finally{
+            if(prepared!=source)source.recycle();
+        }
     }
     private static Rect importCrop(int width,int height,boolean swap){
         // Decode coordinates follow the encoded axes. A 90° EXIF rotation swaps them.
@@ -206,7 +414,7 @@ final class WallpaperImages {
             options.inSampleSize=importSample(sourceWidth,sourceHeight,rawWidth,rawHeight,budget);
             source=BitmapFactory.decodeFile(input.getPath(),options);
         }
-        if(source==null)throw new IOException("无法读取图片 / Cannot decode image");
+        if(source==null)throw new WallpaperImport.RejectedMedia("decode_failed","电视无法解码这张图片，请转为标准 JPG 或 PNG 后重试 / Cannot decode image",true);
         Bitmap prepared=null;
         try{
             Rect area=importCrop(source.getWidth(),source.getHeight(),swap);
@@ -234,7 +442,7 @@ final class WallpaperImages {
         finally{if(decoder!=null)decoder.recycle();}
     }
     static Matrix orientation(ExifInterface exif){
-        Matrix matrix=new Matrix();if(exif.isFlipped())matrix.postScale(-1,1);matrix.postRotate(exif.getRotationDegrees());return matrix;
+        Matrix matrix=new Matrix();if(exif==null)return matrix;if(exif.isFlipped())matrix.postScale(-1,1);matrix.postRotate(exif.getRotationDegrees());return matrix;
     }
     static int displaySample(int width,int height,int targetWidth,int targetHeight,int memoryEdge){
         int sample=1;
@@ -252,10 +460,10 @@ final class WallpaperImages {
     }
     private static Bitmap decodeOriginal(File input,int width,int height,int limit,int memoryEdge)throws IOException{
         BitmapFactory.Options options=bounds(input);
-        ExifInterface exif=new ExifInterface(input);
+        ExifInterface exif=readExif(input);
         float fit=Math.min(1f,limit/(float)Math.max(1,Math.max(width,height)));
         int targetWidth=Math.max(1,Math.round(width*fit)),targetHeight=Math.max(1,Math.round(height*fit));
-        boolean swap=exif.getRotationDegrees()%180!=0;
+        boolean swap=rotationDegrees(exif)%180!=0;
         int orientedWidth=swap?options.outHeight:options.outWidth,orientedHeight=swap?options.outWidth:options.outHeight;
         float sourceFit=Math.min(1f,Math.min(orientedWidth/(float)targetWidth,orientedHeight/(float)targetHeight));
         targetWidth=Math.max(1,Math.round(targetWidth*sourceFit));targetHeight=Math.max(1,Math.round(targetHeight*sourceFit));
@@ -274,7 +482,7 @@ final class WallpaperImages {
             }
         }
         Bitmap source=BitmapFactory.decodeFile(input.getPath(),options);
-        if(source==null)throw new IOException("无法读取图片 / Cannot decode image");
+        if(source==null)throw new WallpaperImport.RejectedMedia("decode_failed","电视无法解码这张图片，请转为标准 JPG 或 PNG 后重试 / Cannot decode image",true);
         Bitmap display=null;
         boolean ownsSource=true;
         try {
@@ -463,6 +671,46 @@ final class WallpaperImages {
                     }
                 });
             }catch(IOException|OutOfMemoryError unavailable){return null;}
+        }
+        static Bitmap decodeNormalized(File input,int maxLongEdge,int maxShortEdge)throws WallpaperImport.RejectedMedia{
+            boolean[] animated={false},tooLarge={false};
+            try{
+                return ImageDecoder.decodeBitmap(ImageDecoder.createSource(input),(decoder,info,source)->{
+                    if(info.isAnimated()){
+                        animated[0]=true;
+                        throw new RuntimeException("animated_image");
+                    }
+                    android.util.Size size=info.getSize();
+                    int w=size.getWidth(),h=size.getHeight();
+                    if(w<=0||h<=0)throw new RuntimeException("invalid_size");
+                    if((long)w*h>40000000L||w>16384||h>16384){
+                        tooLarge[0]=true;
+                        throw new RuntimeException("too_large");
+                    }
+                    decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB));
+                    int longEdge=Math.max(w,h),shortEdge=Math.min(w,h);
+                    if(longEdge>maxLongEdge||shortEdge>maxShortEdge){
+                        Rect crop=importCrop(w,h,false);
+                        double scale=Math.min(1d,Math.min(maxLongEdge/(double)crop.width(),maxShortEdge/(double)crop.height()));
+                        int targetW=Math.max(1,(int)Math.round(crop.width()*scale));
+                        int targetH=Math.max(1,(int)Math.round(crop.height()*scale));
+                        if(crop.width()!=w||crop.height()!=h){
+                            int scaledW=Math.max(targetW,(int)Math.round(w*scale));
+                            int scaledH=Math.max(targetH,(int)Math.round(h*scale));
+                            decoder.setTargetSize(scaledW,scaledH);
+                            int left=(scaledW-targetW)/2,top=(scaledH-targetH)/2;
+                            decoder.setCrop(new Rect(left,top,left+targetW,top+targetH));
+                        }else if(scale<1d){
+                            decoder.setTargetSize(targetW,targetH);
+                        }
+                    }
+                });
+            }catch(IOException|RuntimeException|OutOfMemoryError unavailable){
+                if(animated[0])throw new WallpaperImport.RejectedMedia("animated_image","动态图片暂不支持，请使用 MP4 视频 / Use MP4 for animated wallpapers",false);
+                if(tooLarge[0])throw new WallpaperImport.RejectedMedia("too_large","图片尺寸过大，请选择不超过 4000 万像素的图片 / Image dimensions exceed 40 megapixels",false);
+                return null;
+            }
         }
     }
 }

@@ -18,13 +18,13 @@ def metadata():
                  'app/build.gradle', 'app/proguard-rules.pro', 'home-proxy/src/contract',
                  'phone-web/src', 'phone-web/public', 'phone-web/package.json', 'phone-web/package-lock.json',
                  'phone-web/index.html', 'phone-web/tsconfig.json', 'phone-web/vite.config.ts',
-                 'phone-web/build.mjs', 'phone-web/check_assets.py', 'remote-core',
+                 'phone-web/build.mjs', 'phone-web/check_assets.py',
                  'build.gradle', 'settings.gradle', 'gradle.properties',
                  'gradle/security-constraints.gradle', 'gradle/diagnostics.gradle',
                  'scripts/bundle_about.py', 'scripts/bundle_diagnostics.py', 'scripts/build_apk.py',
                  'scripts/validate_icon_library.py', 'scripts/build_icon_library.py',
                  'scripts/workspace_storage.py', 'scripts/build_independent.py',
-                 'scripts/build_components.py', 'scripts/build_remote_core.sh',
+                 'scripts/build_components.py',
                  'scripts/install_tcl.py', 'prototypes/about', 'LICENSE', 'THIRD_PARTY_NOTICES.md']
         # A cold index can make diff-index report changes for byte-identical sources.
         dirty = bool(subprocess.check_output([

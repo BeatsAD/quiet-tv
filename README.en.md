@@ -111,7 +111,6 @@ Contributions to Android features, remote navigation, translations, and device t
 | [app/](app/) | Android launcher and television features |
 | [phone-web/](phone-web/) | Browser-based phone settings bundled with the TV app |
 | [Online components](https://github.com/BeatsAD/quiet-tv-components) | Icons, screensavers, movie wallpapers, quotes and weather assets |
-| [remote-core/](remote-core/) | Legacy networking module, no longer exposed in Settings |
 | [skills/quiet-tv-switch/](skills/quiet-tv-switch/) | Desktop AI entry point for installation, upgrades, troubleshooting, and recovery |
 | [home-proxy/](home-proxy/), [coocaa-home-shim/](coocaa-home-shim/), [xiaomi-home-helper/](xiaomi-home-helper/) | HOME relay and vendor compatibility modules |
 | [scripts/](scripts/), [updates/](updates/) | Build and maintenance tools, signed update manifests |

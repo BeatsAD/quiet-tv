@@ -6,8 +6,6 @@ import org.json.JSONObject;
 /** A persistent screensaver composition, independent of the dated HOME greetings. */
 final class SaverGreeting {
     static final String[] THEMES={"wedding","birthday","anniversary","custom"};
-    static final String[] LABELS={"婚礼","生日","纪念日","自定义"};
-    static final String[] ENGLISH={"Wedding","Birthday","Anniversary","Custom"};
     static final int TITLE_LIMIT=24, MESSAGE_LIMIT=64;
     static final SaverGreeting DEFAULT=new SaverGreeting(THEMES[0],"","");
     final String theme,title,message,artwork;
@@ -46,7 +44,6 @@ final class SaverGreeting {
     }
     SaverGreeting edit(String field,String value){
         switch(field){
-            case "saverGreetingTheme":return builtin(value);
             case "saverGreetingTitle":return text(value,message);
             case "saverGreetingMessage":return text(title,value);
             default:throw new IllegalArgumentException();

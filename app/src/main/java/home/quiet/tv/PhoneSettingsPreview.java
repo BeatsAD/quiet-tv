@@ -49,7 +49,9 @@ final class PhoneSettingsPreview {
                 String artworkVersion=AppFolderStore.isFolder(entry.id)?version+"-"+folderShape:version;
                 String encoded=java.net.URLEncoder.encode(entry.id,"UTF-8");JSONObject app=new JSONObject().put("id",entry.id).put("name",entry.label)
                     .put("cover","api/resources/cover/"+encoded+"?v="+artworkVersion).put("icon","api/resources/icon/"+encoded+"?v="+artworkVersion).put("coverFit",AppFolderStore.isFolder(entry.id)||AppArtwork.displayedAsContain(context,entry.id)?"contain":"cover");
-                if(entry.info!=null){PackageInfo info=context.getPackageManager().getPackageInfo(entry.id,0);app.put("version",info.versionName==null?String.valueOf(info.versionCode):info.versionName);long size=apkSize(info.applicationInfo);if(size>=0)app.put("apkBytes",size);app.put("system",(info.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0);}
+                if(entry.info!=null){
+                    app.put("tile","api/resources/tile/"+encoded+"?v="+artworkVersion);
+                    PackageInfo info=context.getPackageManager().getPackageInfo(entry.id,0);app.put("version",info.versionName==null?String.valueOf(info.versionCode):info.versionName);long size=apkSize(info.applicationInfo);if(size>=0)app.put("apkBytes",size);app.put("system",(info.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0);}
                 out.put(app);
             }
             return out;
@@ -100,7 +102,7 @@ final class PhoneSettingsPreview {
                 cacheKey=resourceCacheKey(kind,id);
                 byte[] cached=resourceCache.get(cacheKey);if(cached!=null)return cached;
                 File file=new GreetingAvatarStore(context).existing(current);if(file==null)throw new IOException("头像不可用");image=BitmapFactory.decodeFile(file.getPath());
-            }else if("cover".equals(kind)||"icon".equals(kind)){
+            }else if("cover".equals(kind)||"tile".equals(kind)||"icon".equals(kind)){
                 cacheKey=resourceCacheKey(kind,id);
                 byte[] cached=resourceCache.get(cacheKey);if(cached!=null)return cached;
                 if(AppFolderStore.isFolder(id)){
@@ -109,7 +111,11 @@ final class PhoneSettingsPreview {
                 else{
                     if(!AppCoverStore.packageName(id))throw new PhoneSettingsServer.BadInput();
                     ApplicationInfo info=context.getPackageManager().getApplicationInfo(id,"icon".equals(kind)?HomeController.METADATA:0);
-                    if("cover".equals(kind)){android.content.pm.ResolveInfo launch=new HomeAppCatalog(context).find(id);image=launch==null?AppArtwork.load(context,id,info):AppArtwork.load(context,launch);}
+                    if(!"icon".equals(kind)){
+                        boolean useIcon="tile".equals(kind);
+                        ResolveInfo launch=new HomeAppCatalog(context).find(id);
+                        image=launch==null?AppArtwork.load(context,id,info,useIcon):AppArtwork.load(context,launch,0L,useIcon);
+                    }
                     else{Drawable icon=info.loadIcon(context.getPackageManager());image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888);Canvas canvas=new Canvas(image);icon.setBounds(0,0,96,96);icon.draw(canvas);}
                 }
             }else throw new PhoneSettingsServer.BadInput();

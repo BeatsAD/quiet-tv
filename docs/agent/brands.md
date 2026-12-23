@@ -10,6 +10,25 @@ Quiet TV 复用自己的签名 APK、权限接口和恢复记录，采用上游�
 
 这里的“解锁”指在用户自有电视、现有授权通道内打开调试、配置 HOME 和已实现的厂商路由，不指 root、解锁 Bootloader、刷机、恢复出厂或通用绕过认证。没有 ADB 时先按[连接分流](connect.md#adb开启与连接分流)指导现场授权；不是 Android 的 Tizen、webOS、Roku、SmartCast、Vega、Linux VIDAA 不进入 APK／ADB 路线。VIDAA 品牌本身不能判断操作系统。
 
+### 默认桌面与守护补充
+
+本次还对照了 [CleanYourTV 的机型排障记录](https://github.com/Gathin23/cleanyourtv/blob/2e51b2920d3c1162cdc1cbbcb760ff745a34e29a/docs/TROUBLESHOOTING.md) 和 [Quiet TV 的 INCO 反馈](https://github.com/BeatsAD/quiet-tv/issues/143)。以下限制不会增加任何机型的停用资格。
+
+| 现场证据 | 处理与复核 |
+| --- | --- |
+| 创维系统服务 `com.smartdevice.global.service` 与 Google TV 桌面共存 | 多用户或无法确认只有一个用户时保留 launcherx。单用户仍需按原有条件核对，尤其要实测设置键和信号源键。 |
+| TCL `G10_4K_US_NF`，API 34，`UTT2.250416.001 AU12` | 保留 launcherx 和设置向导，避免循环重启。英国版 AU02 不套用这条限制。 |
+| [极米 Z9X DOHKO](https://github.com/Gathin23/cleanyourtv/blob/2e51b2920d3c1162cdc1cbbcb760ff745a34e29a/docs/devices/xgimi-z9x-dohko-android14.md) 指定指纹 | 保护 `com.xgimi.home`，不新增接管路线。 |
+| 当前用户默认 HOME 或前台为 setupwraith 的 RecoveryActivity | 停止接管与重启验证。按原记录先恢复 Google TV 桌面，再恢复向导和默认值，保留 ADB 并检查画面。 |
+| CVTE 实体键同时携带 HOME 和 COMMON_HOME | 标准包与旧安卓包支持组合请求。比较报告中的 `home` 和 `commonHome`，再从其他应用按实体键。组合请求仍进原桌面时保留原包，评估守护。 |
+| 海信工厂菜单或蓝牙升级页也声明 HOME | `com.hisense.uifac` 和 `com.telink.lt` 不作为恢复或守护目标。 |
+
+选择 launcherx 守护时按实际主页组件识别。语音搜索、账号选择、系统设置和信号源需单独测试。Quiet TV 返回可见后仅短时复查一次，只有更新的原主页前台证据才允许补偿。桌面锁定自动修复后，同次开机一分钟内再丢失默认值会暂停本次开机的自动恢复。确认进入新一次开机后才解除该限制。系统已选其他桌面、写入未确认等情况仍须手动核对。
+
+小米 PatchWall 唤醒复查只采用本次唤醒后的前台记录。复查实体 HOME 时还要确认从视频、HDMI 或设置页唤醒不会被旧的主页记录带回桌面。
+
+覆盖升级前后均确认 Quiet TV 为系统 HOME 时，安装器带 HOME 类别打开并记录 `upgrade_home_tasks`。同一用户出现多个 HomeActivity 任务时保留现场，核对主页键和返回键。任务、服务绑定和用户实测结果分别记录。
+
 ## 连接前的厂商入口
 
 先检查已有连接；未开启时转[ADB开启指引](adb.md)，读取[资料表](adb-devices.md)对应品牌的全部方法。优先对应型号，匹配不到或方法无效就把同品牌其他路径列为备选，逐个指导用户尝试；缺少固件不阻塞，菜单不符就换下一种。保留各方法来源和验证状态，不把试用候选说成已适配本机。

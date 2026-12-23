@@ -6,12 +6,12 @@ import { guardSummary } from './presentation';
 type Action={revision?:string;id:string;title:string;enabled:boolean;reason:string;explanation:string};
 type DesktopRow={id:string;title:string;value:string;name?:string;status?:string;summary?:string;hint?:string;action?:Action;options?:Action[];recovery?:string;note?:string};
 type GuardCandidate={component:string;label:string;recommended?:boolean};
-type GuardSetup={original?:string;label:string;replacesRecorded?:boolean;recordedLabel?:string;candidates?:GuardCandidate[];canAutoAuthorize?:boolean;usageRequired?:boolean;usageAllowed?:boolean;accessibilityPrompt?:string;accessibilityAllowed:boolean;accessibilityBound:boolean;accessibilitySettings:boolean;notificationSupported:boolean;notificationAllowed:boolean;notificationSettings:boolean};
+type GuardSetup={original?:string;label:string;replacesRecorded?:boolean;recordedLabel?:string;candidates?:GuardCandidate[];canAutoAuthorize?:boolean;startupHint?:string;usageRequired?:boolean;usageAllowed?:boolean;accessibilityPrompt?:string;accessibilityAllowed:boolean;accessibilityBound:boolean;accessibilitySettings:boolean;notificationSupported:boolean;notificationAllowed:boolean;notificationSettings:boolean};
 type GuardRepair={canRetry:boolean;accessibilitySettings:boolean;accessibilityBound:boolean};
 type Settings={menu:DesktopRow[];rows:DesktopRow[];overview?:DesktopRow[];reason:string;firstSetup?:{revision:string;actions:Action[]};guardSetup?:GuardSetup;guardRepair?:GuardRepair};
 type GuardState={state?:string;label?:string};
 const guardTones: Readonly<Partial<Record<string,StatusTone>>> = {
-  direct:'success',running:'success',paused:'warning',authorization:'warning',review:'warning',
+  direct:'success',running:'success',connected:'success',paused:'warning',authorization:'warning',review:'warning',
   disconnected:'error',working:'progress',
   verified:'success',incomplete:'warning',pending:'warning',failed:'error',repair:'warning',limited:'warning',needs_repair:'warning',
 };
@@ -88,7 +88,8 @@ export function DesktopSwitch({client,open,run,busy,section}:{section?:string;cl
       </Group>}</>:settings&&(detail?.options||section==='quiet'||section==='guard')?<>{!setup&&<>
         {['quiet','guard','lock'].includes(section||'')&&<Group>
           {current?<StatusRow row={current}/>:<Row title="系统默认桌面" value={settings.rows[0]?.name||settings.rows[0]?.value}/>}
-          {settings.overview?.filter(row=>row.id===section).map(row=><StatusRow key={row.id} row={row}/>)}
+          {settings.overview?.filter(row=>row.id===section||section==='guard'&&['route','tcl-startup'].includes(row.id)
+            ||section==='quiet'&&['common-home','home-warning','tcl-boot'].includes(row.id)).map(row=><StatusRow key={row.id} row={row}/>)}
         </Group>}
         {section==='quiet'&&defaultConfirmed&&<p className="section-note" role="status">Quiet TV 已设为默认桌面。可以从其他应用按 HOME 键试一下。</p>}
         {selection&&!defaultConfirmed&&<p role="status" className={['failed','unknown'].includes(selection.state)||selectionUnconfirmed?'form-error':'section-note'}>
@@ -126,7 +127,7 @@ export function DesktopSwitch({client,open,run,busy,section}:{section?:string;cl
           })}
           {setup.canAutoAuthorize&&(!setup.accessibilityAllowed||!setup.accessibilityBound||(setup.usageRequired&&!setup.usageAllowed))&&
             <Row title="自动开启守护权限" value="使用已授权权限" navigate disabled={disabled}
-              onClick={()=>confirm({id:'setup-guard-authorize',title:'自动开启守护权限',enabled:true,reason:'',explanation:'将使用电视已授予的写安全设置或本机 ADB 权限，自动配置无障碍与前台检测权限。'})}/>}
+              onClick={()=>confirm({id:'setup-guard-authorize',title:'自动开启守护权限',enabled:true,reason:'',explanation:'将使用电视已授予的写安全设置或本机 ADB 权限，自动配置无障碍与前台检测权限。'+(setup.startupHint||'')})}/>}
           <Row title={setup.accessibilityAllowed?'无障碍':'在电视开启无障碍'} value={<GuardStatus state={setup.accessibilityBound&&setup.accessibilityAllowed?'direct':'pending'}
             label={setup.accessibilityBound&&setup.accessibilityAllowed?'已连接':setup.accessibilityAllowed?'等待系统连接':setup.accessibilitySettings?'待授权':'入口不可用'}/>}
             navigate={setup.accessibilitySettings} disabled={disabled} onClick={setup.accessibilitySettings?()=>void run('guard','accessibility',true):undefined}/>

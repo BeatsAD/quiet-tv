@@ -4,6 +4,7 @@ import android.content.*;
 import android.content.pm.*;
 import android.os.*;
 import home.quiet.proxy.ProxyContract;
+import java.io.IOException;
 import java.util.*;
 import org.json.*;
 
@@ -40,31 +41,69 @@ final class DesktopRoutes {
         return revision(ProxyContract.PACKAGE,false);
     }
     boolean current(){return revision().equals(prefs.getString("routeRevision",""));}
+    private DesktopRoutePolicy.RevisionCheck revisionCheck(){
+        return DesktopRoutePolicy.checkRevision(prefs.getString("routeRevision",""),revision(),legacyRevision());
+    }
+    private boolean observerSelected(){
+        return state.enabled() && "RELAY".equals(prefs.getString("routeHome",""))
+                && "OBSERVER".equals(prefs.getString("relaySource","")) && !prefs.getBoolean("directHomeKeys",false);
+    }
+    // An explicit check can renew an existing observer, never select a new HOME or helper.
+    boolean canRecheckObserver(HomeController.State home)throws Exception{
+        if(!observerSelected() || !home.known || !home.ownUsable || !home.actual.equals(state.selected())
+                || !Build.FINGERPRINT.equals(prefs.getString("firmware","")) || !state.observationReady()
+                || HomeGuardRecovery.bindingBlocked(context) || !HomeGuardRecovery.configurationProblem(context).isEmpty()
+                || prefs.getBoolean("vendorBoot",false) || prefs.getBoolean("proxyPausePending",false)
+                || new HomeProxy(context).setupPending() || new DesktopLock(context).enabled())return false;
+        SetupStore store=new SetupStore(context);
+        JSONObject takeover=store.get().optJSONObject("takeover");
+        if(!home.actual.equals(store.originalHome())
+                || takeover!=null && !Arrays.asList("restored","rolled-back").contains(takeover.optString("state")))return false;
+        return revisionCheck().versionsOnly;
+    }
+    void recheckObserver()throws Exception{
+        String saved=prefs.getString("routeRevision",""),current=revision();
+        DesktopRoutePolicy.RevisionCheck check=DesktopRoutePolicy.checkRevision(saved,current,legacyRevision());
+        if(!canRecheckObserver(new HomeController(context).inspect())
+                || !saved.equals(prefs.getString("routeRevision","")) || !current.equals(revision()))
+            throw new IOException("桌面状态已变化，请返回重新核对。");
+        if(!saveRevision(saved,current,false))throw new IOException("启动配置未保存，原记录已保留。");
+        DiagnosticLog.info("home_guard.recheck","changes="+check.changes+" scenes_require_retest");
+    }
     void restoreAfterUpgrade(){restoreAfterUpgrade(false);}
-    @android.annotation.SuppressLint("ApplySharedPref")
     void restoreAfterUpgrade(boolean lifecycleChanged){
         if(!HomeGuardState.unlocked(context))return;
         String previous=prefs.getString("routeRevision",""),current=revision();
         if(DesktopRoutePolicy.upgradeCompatible(previous,current,legacyRevision(),Build.FINGERPRINT,BuildConfig.VERSION_CODE)){
-            Map<String,?> before=prefs.getAll();List<String> changed=new ArrayList<>(Arrays.asList("routeRevision","vendorRevision",PROXY_UPGRADE,"proxyVisibleAt","proxyVisibleEpoch"));
-            SharedPreferences.Editor edit=prefs.edit().putString("routeRevision",current);
-            if(previous.equals(prefs.getString("vendorRevision","")))edit.putString("vendorRevision",current);
-            // Configuration identity and an unfinished handshake must survive the same process exit.
-            if(proxySelected() && state.automatic() && !new HomeProxy(context).setupPending() && !prefs.getBoolean("proxyPausePending",false))edit.putString(PROXY_UPGRADE,current);
-            else edit.remove(PROXY_UPGRADE);
-            for(String scene:new String[]{"home","reboot","coldBoot","wake"})for(String prefix:new String[]{"routeTest_","routeTestAt_","routeTestEvidence_"}){String key=prefix+scene;changed.add(key);edit.remove(key);}
-            edit.remove("proxyVisibleAt").remove("proxyVisibleEpoch");
-            if(!edit.commit()){
-                // SharedPreferences changes its memory map even when the disk commit fails.
-                SharedPreferences.Editor rollback=prefs.edit();
-                for(String key:changed){Object value=before.get(key);if(value instanceof String)rollback.putString(key,(String)value);else if(value instanceof Long)rollback.putLong(key,(Long)value);else rollback.remove(key);}
-                rollback.commit();state.status("升级配置未保存，原配置已保留");return;
-            }
+            if(!saveRevision(previous,current,true)){state.status("升级配置未保存，原配置已保留");return;}
             DiagnosticLog.info("home_guard.upgrade","configuration_preserved scenes_require_retest");
         }
         if(!proxyUpgradePending() || !lifecycleChanged && current.equals(attemptedProxyUpgrade))return;
         attemptedProxyUpgrade=current;
         new HomeProxy(context).restoreUpgrade(current);
+    }
+    @android.annotation.SuppressLint("ApplySharedPref")
+    private boolean saveRevision(String previous,String current,boolean upgrade){
+        Map<String,?> before=prefs.getAll();List<String> changed=new ArrayList<>();
+        changed.add("routeRevision");
+        SharedPreferences.Editor edit=prefs.edit().putString("routeRevision",current);
+        if(upgrade){
+            changed.addAll(Arrays.asList("vendorRevision",PROXY_UPGRADE,"proxyVisibleAt","proxyVisibleEpoch"));
+            if(previous.equals(prefs.getString("vendorRevision","")))edit.putString("vendorRevision",current);
+            // Configuration identity and an unfinished handshake must survive the same process exit.
+            if(proxySelected() && state.automatic() && !new HomeProxy(context).setupPending() && !prefs.getBoolean("proxyPausePending",false))edit.putString(PROXY_UPGRADE,current);
+            else edit.remove(PROXY_UPGRADE);
+            edit.remove("proxyVisibleAt").remove("proxyVisibleEpoch");
+        }
+        for(String scene:new String[]{"home","reboot","coldBoot","wake"})
+            for(String prefix:new String[]{"routeTest_","routeTestAt_","routeTestEvidence_","routeTargetRevision_"}){
+                String key=prefix+scene;changed.add(key);edit.remove(key);
+            }
+        if(edit.commit())return true;
+        // SharedPreferences changes its memory map even when the disk commit fails.
+        SharedPreferences.Editor rollback=prefs.edit();
+        for(String key:changed){Object value=before.get(key);if(value instanceof String)rollback.putString(key,(String)value);else if(value instanceof Long)rollback.putLong(key,(Long)value);else rollback.remove(key);}
+        rollback.commit();return false;
     }
     boolean proxyUpgradePending(){return proxySelected() && state.automatic() && revision().equals(prefs.getString(PROXY_UPGRADE,""));}
     private SharedPreferences.Editor edit(){
@@ -163,6 +202,7 @@ final class DesktopRoutes {
             +"\n断电开机："+bootLabel()+"  "+test("coldBoot")+"\n待机唤醒："+wakeLabel()+"  "+test("wake");}
     JSONObject snapshot() throws JSONException {
         JSONObject snapshot=new JSONObject().put("packageMode",BuildConfig.DECLARES_HOME?"standard":"relay")
+                .put("routeRevisionChanges",new JSONArray(state.automatic()?revisionCheck().changes:Collections.emptyList()))
                 .put("observationTargets",new JSONArray(state.eventHomes())).put("homeRoute",home()).put("observeHome",prefs.getBoolean("observeHome",true)).put("nativeObserverConfigured",state.nativeObserverConfigured())
                 .put("nativeObserverSelected",state.nativeObserverSelected()).put("directHomeSelected",current() && state.directHomeSelected())
                 .put("relaySource",prefs.getString("relaySource","UNKNOWN")).put("proxyPackage",new HomeProxy(context).packageName())

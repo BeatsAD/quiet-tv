@@ -20,6 +20,7 @@ final class DesktopSwitchPlan {
         default JSONObject management() throws Exception {return new JSONObject();}
         default void management(JSONObject record) throws Exception {throw new IOException("管理记录不可用");}
         default void verify(String scene,String result) throws Exception {throw new IOException("此路线不支持记录验证结果");}
+        void recheckRoute()throws Exception;
     }
     private static final String ENABLE_PACKAGE_CONNECTION="需要已授权的管理连接，且系统须支持恢复原包状态。";
     private static final String ENABLE_COMPONENT_CONNECTION="需要管理连接以启用并恢复原桌面组件。";
@@ -86,13 +87,19 @@ final class DesktopSwitchPlan {
         if(port.read().optString("home").equals(wanted))return;
         r.put("step","检查默认桌面");port.save(r);port.check();port.home(wanted,deferred);if(!deferred)require(port.read().optString("home").equals(wanted),"无法确认默认桌面是否已切换，请在系统设置里查看。");
     }
-    static boolean managementAction(String id){return Arrays.asList("stock","quiet","quiet-disable","guard-pause","guard-resume","original-enable","original-disable","quiet-then-disable-original").contains(id);}
+    static boolean managementAction(String id){return Arrays.asList("stock","quiet","quiet-disable","guard-pause","guard-resume","guard-recheck","original-enable","original-disable","quiet-then-disable-original").contains(id);}
     JSONObject manage(String id,String expected)throws Exception {
         require(managementAction(id),"管理操作无效");
         JSONObject view=state();require(expected.equals(view.optString("revision")),"桌面状态已变化，请查看最新状态后确认。");
         JSONObject selected=null;JSONArray options=view.getJSONArray("managementActions");
         for(int i=0;i<options.length();i++)if(id.equals(options.getJSONObject(i).optString("id")))selected=options.getJSONObject(i);
         require(selected!=null,"当前状态不支持此操作");require(selected.optBoolean("enabled"),selected.optString("reason"));
+        if(id.equals("guard-recheck")){
+            port.recheckRoute();
+            JSONObject updated=state();
+            require(updated.optBoolean("canVerify"),"启动配置仍待核对，请查看当前桌面状态。");
+            return updated.put("message","启动配置已核对，请用遥控器验证 HOME、开机和唤醒。");
+        }
         if(Arrays.asList("stock","quiet","quiet-disable").contains(id))return run(id,expected);
         port.check();JSONObject m=port.management(),before=port.read();
         JSONObject pending=new JSONObject().put("action",id).put("phase","running").put("message","正在读取桌面设置");

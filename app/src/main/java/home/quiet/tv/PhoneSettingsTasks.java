@@ -62,7 +62,8 @@ final class PhoneSettingsTasks {
     synchronized boolean restoring(){for(Job job:jobs.values())if(job.committed&&!job.terminal())return true;return false;}
     synchronized JSONObject activeRestore()throws JSONException{for(Job job:jobs.values())if(job.committed&&!job.terminal())return new JSONObject().put("state",job.state).put("message",job.message).put("progress",job.progress);return new JSONObject();}
     synchronized boolean cancel(String id){Job job=jobs.get(id);if(job==null)return false;synchronized(job){if(job.terminal()||!job.cancellable)return false;job.cancelled=true;job.message=job.started?"已请求取消，正在查询结果":"已取消";if(!job.started){job.state="cancelled";job.diagnostic.finish("CANCELLED","before_start");}else job.diagnostic.stage("CANCEL_REQUESTED");return true;}}
-    void fail(Job job,String message){job.state=job.cancelled||!job.authority.valid()?"cancelled":"failed";job.message=message;job.diagnostic.finish(job.state.toUpperCase(java.util.Locale.ROOT),"explicit_failure");}
+    void fail(Job job,String message){fail(job,null,message);}
+    void fail(Job job,JSONObject result,String message){synchronized(job){if(result!=null)job.result=result;job.state=job.cancelled||!job.authority.valid()?"cancelled":"failed";job.message=message;job.diagnostic.finish(job.state.toUpperCase(java.util.Locale.ROOT),"explicit_failure");}}
     void complete(Job job,JSONObject result,String message){synchronized(job){job.result=result;job.message=message;job.progress=100;job.state="completed";job.diagnostic.finish("COMPLETED","explicit_completion");}}
     void unknown(Job job,JSONObject result,String message){synchronized(job){job.result=result;job.message=message;job.state="unknown";job.diagnostic.finish("UNKNOWN","result_unconfirmed");}}
     void start(Job job,Work work){

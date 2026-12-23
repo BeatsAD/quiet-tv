@@ -10,7 +10,9 @@ final class DesktopTakeoverStatus {
     static DesktopTakeoverStatus read(Context context){
         JSONObject snapshot=DesktopSwitch.get(context).state(),guard=snapshot.optJSONObject("guard"),desktop=snapshot.optJSONObject("mainDesktop");
         if(guard==null)return repair("无法读取桌面设置，请打开桌面管理。");
-        String state=guard.optString("state"),code=state.equals("paused")?"paused":state.equals("unconfigured")?"unconfigured":state.equals("review")||state.equals("authorization")||state.equals("disconnected")?"repair":"pending";
+        String state=guard.optString("state");
+        boolean needsRepair=guard.optBoolean("routeReview")||state.equals("review")||state.equals("authorization")||state.equals("disconnected");
+        String code=state.equals("paused")?"paused":state.equals("unconfigured")?"unconfigured":needsRepair?"repair":"pending";
         return new DesktopTakeoverStatus(code,snapshot.optString("summary","桌面状态未确认"),desktop==null?guard.optString("reason"):desktop.optString("hint"));
     }
     private static DesktopTakeoverStatus repair(String next){return new DesktopTakeoverStatus("repair","需要修复",next);}

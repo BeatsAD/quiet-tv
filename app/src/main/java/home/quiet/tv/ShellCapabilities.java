@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /** Read-only help discovery, including enable-state commands on verified legacy single-user devices. */
 final class ShellCapabilities {
     static final ShellCapabilities NONE=new ShellCapabilities("","");
-    final boolean enable,disable,uninstall,defaultState;
+    final boolean enable,disable,uninstall,defaultState,resolveFlags;
     final String resolve,home,roleHome,homeSingleUser,restore,enableCommand,disableCommand,uninstallCommand,defaultStateCommand;
     private final String disableExactCommand,untilUsedCommand;
     private final java.util.Set<String> scopedCommands=new java.util.HashSet<>();
@@ -19,6 +19,7 @@ final class ShellCapabilities {
         enable=!enableCommand.isEmpty();disable=!disableCommand.isEmpty();
         uninstall=!uninstallCommand.isEmpty();defaultState=!defaultStateCommand.isEmpty();
         resolve=command(pm,cmd,"resolve-activity",false);home=command(pm,cmd,"set-home-activity",false);
+        resolveFlags=signature(resolve.startsWith("cmd ")?cmd:pm,"resolve-activity").contains("--query-flags");
         roleHome=scopedRole(role,"add-role-holder")?"cmd role add-role-holder":"";
         homeSingleUser=home.isEmpty()?unscopedCommand(pm,cmd,"set-home-activity"):"";
         restore=command(pm,cmd,"install-existing",false);
@@ -92,7 +93,7 @@ final class ShellCapabilities {
         throw new java.io.IOException("此授权命令无法核对目标用户");
     }
     private static boolean scoped(String help,String name){return signature(help,name).contains("--user");}
-    private static String signature(String help,String name){
+    static String signature(String help,String name){
         Matcher match=Pattern.compile("(?m)^([ \\t]*)(?:(?i:usage):[ \\t]*)?(?:(?:pm|appops)[ \\t]+)?"+Pattern.quote(name)+"(?=[ \\t]|$)([^\\r\\n]*)").matcher(help);
         if(!match.find())return "";
         StringBuilder signature=new StringBuilder(match.group(2));int indent=match.group(1).length();

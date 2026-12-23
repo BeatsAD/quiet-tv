@@ -221,6 +221,11 @@ class SettingsTabBar extends LinearLayout {
             setTypeface(isSelected()?selected:regular);
         }
 
+        @Override public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            if (regularLabel!=null) setTypeface(selected?selectedLabel:regularLabel);
+        }
+
         @Override protected void onMeasure(int width,int height) {
             if(regularLabel!=null && MeasureSpec.getMode(width)!=MeasureSpec.EXACTLY){
                 // Keep the toolbar stable when selection changes the font weight.
@@ -271,10 +276,9 @@ class SettingsTabBar extends LinearLayout {
             } else {
                 drawSlidingLabel(canvas,layout);
             }
-            if (underline && isSelected()) {
+            if (underline && isSelected() && bar.focusedTab!=this) {
                 float center=getWidth()/2f, height=3*bar.unit, halfWidth=9*bar.unit;
-                underlinePaint.setColor(bar.capsule.contains(getLeft()+center,getBottom()-height/2)
-                        ?UiPalette.INK:UiPalette.TEXT);
+                underlinePaint.setColor(UiPalette.TEXT);
                 int saved=canvas.save();
                 canvas.translate(getScrollX(),getScrollY());
                 underlineBounds.set(center-halfWidth,getHeight()-height,center+halfWidth,getHeight());

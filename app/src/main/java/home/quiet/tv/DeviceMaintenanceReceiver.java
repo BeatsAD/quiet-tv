@@ -149,13 +149,14 @@ public final class DeviceMaintenanceReceiver extends BroadcastReceiver {
                 HomeController controller=new HomeController(context);HomeController.State home=controller.inspect();
                 String expected=intent.getStringExtra("home");SetupStore store=new SetupStore(context);
                 if(expected==null || expected.startsWith(context.getPackageName()+"/") || !controller.component(expected,true))throw new IllegalStateException("专项原桌面不可用");
-                boolean wizard=home.known && home.actual.startsWith(HomeTakeoverPlan.SETUP+"/") && expected.startsWith(HomeTakeoverPlan.GOOGLE+"/")
-                    && store.originalHome().startsWith(HomeTakeoverPlan.SETUP+"/");
+                // A provisioning wizard may be resolved by the system but is never a restore target.
+                boolean setup=home.resolved.startsWith(HomeTakeoverPlan.SETUP+"/") && !home.resolved.endsWith(".RecoveryActivity")
+                    && expected.startsWith(HomeTakeoverPlan.GOOGLE+"/");
+                boolean wizard=setup && store.originalHome().startsWith(HomeTakeoverPlan.SETUP+"/");
                 if(!store.originalHome().isEmpty() && !store.originalHome().equals(expected) && !wizard)throw new IllegalStateException("不能覆盖历史原桌面");
-                if(!home.known || !(expected.equals(home.actual) || expected.equals(store.originalHome())
-                        || home.actual.startsWith(HomeTakeoverPlan.SETUP+"/") && expected.startsWith(HomeTakeoverPlan.GOOGLE+"/")))throw new IllegalStateException("专项原桌面与当前 HOME 不符");
+                if(!setup && (!home.known || !(expected.equals(home.actual) || expected.equals(store.originalHome()))))throw new IllegalStateException("专项原桌面与当前 HOME 不符");
                 if(wizard)store.put("baseline",store.get().getJSONObject("baseline").put("originalHome",expected).put("resolvedSetupWizard",true));
-                else store.baseline(home.actual,expected);
+                else store.baseline(home.resolved,expected);
             }else if("confirm_original".equals(operation)){
                 DesktopSwitch engine=DesktopSwitch.get(context);
                 JSONObject first=engine.state().getJSONObject("settings").getJSONObject("firstSetup");

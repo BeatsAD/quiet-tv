@@ -111,7 +111,6 @@
 | [app/](app/) | Android 桌面与电视端功能 |
 | [phone-web/](phone-web/) | 电视内置的手机扫码设置网页 |
 | [在线服务组件](https://github.com/BeatsAD/quiet-tv-components) | [在线服务首页](https://beatsad.github.io/quiet-tv-components/)，提供应用图标、屏保、电影、格言、天气和桌面素材 |
-| [remote-core/](remote-core/) | 历史组网模块源码，当前版本已移除组网入口 |
 | [skills/quiet-tv-switch/](skills/quiet-tv-switch/) | 电脑 AI 安装、升级、排查与恢复入口 |
 | [home-proxy/](home-proxy/)、[coocaa-home-shim/](coocaa-home-shim/)、[xiaomi-home-helper/](xiaomi-home-helper/) | HOME 中转及厂商适配模块 |
 | [scripts/](scripts/)、[updates/](updates/) | 构建与维护脚本、签名更新清单 |

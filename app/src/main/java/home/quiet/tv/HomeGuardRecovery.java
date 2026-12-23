@@ -330,11 +330,31 @@ final class HomeGuardRecovery {
         if(uptime<HomeGuardPolicy.BOOT_WINDOW_MS)return HomeGuardState.unlocked(c) && state.bootStockMs()==0 && !new BootAppStore(c).userNavigated();
         return state.preferences.getBoolean("homeInFront",false) && (restoredInStandby || restoredAt>=0 && uptime>=restoredAt && uptime-restoredAt<60000 || same && state.preferences.getInt("revivalCount",0)>0 && now-start<60000);
     }
-    static void launch(Context c,String reason){
+    static void launch(Context c,String reason){launch(c,reason,false);}
+    static void launch(Context c,String reason,boolean afterCover){
         HomeGuardState state=new HomeGuardState(c);DiagnosticOperation trace=diagnostic(reason,state);
         if(!state.ready()){finishDiagnostic(trace,"SKIPPED",!state.enabled()?"disabled_or_paused":!state.validSelection()?"invalid_home_or_firmware":"helper_active");return;}
         if(!HomeGuardState.canShow(c)){finishDiagnostic(trace,"SKIPPED","screen_or_unlock_unavailable");return;}
-        launch(c,reason,state,trace);
+        launch(c,reason,state,trace,state.selected(),afterCover);
+    }
+    static void launchObserved(Context c,String reason,long observedUptime,long observedWall){
+        HomeGuardState state=new HomeGuardState(c);DiagnosticOperation trace=diagnostic(reason,state);
+        if(!state.ready()){finishDiagnostic(trace,"SKIPPED",!state.enabled()?"disabled_or_paused":!state.validSelection()?"invalid_home_or_firmware":"helper_active");return;}
+        if(!HomeGuardState.canShow(c)){finishDiagnostic(trace,"SKIPPED","screen_or_unlock_unavailable");return;}
+        launch(c,reason,state,trace,state.selected(),false,observedUptime,observedWall);
+    }
+    static void stockCoverObserved(Context c,String reason,long observedUptime,long observedWall){
+        if(Looper.myLooper()!=Looper.getMainLooper()){handler.post(()->stockCoverObserved(c,reason,observedUptime,observedWall));return;}
+        if(HomeGuardService.inputTransition() || HomeGuardService.homeResumed())return;
+        if(scheduleEarlyCoverRetry(observedUptime,observedWall))
+            DiagnosticLog.info("home_guard.retry","decision=early_cover_scheduled source="+reason);
+    }
+    private static boolean scheduleEarlyCoverRetry(long observedUptime,long observedWall){
+        Handover current=handover;
+        if(current==null || current.confirmation==null || current.retries!=0 || !current.retryAllowed || current.retry!=null)return false;
+        if(!HomeGuardPolicy.coveredDuringHandover(current.requestedAt,current.wall,observedUptime,observedWall))return false;
+        retry(current,HomeGuardPolicy.COVER_RETRY_MS,true);
+        return true;
     }
     static void launchHomeAction(Context c,String reason,String observation){
         HomeGuardService.cancelInputTransition();
@@ -354,16 +374,26 @@ final class HomeGuardRecovery {
     }
     private static void launch(Context c,String reason,HomeGuardState state,DiagnosticOperation trace){launch(c,reason,state,trace,state.selected());}
     private static void launch(Context c,String reason,HomeGuardState state,DiagnosticOperation trace,String target){
+        launch(c,reason,state,trace,target,false);
+    }
+    private static void launch(Context c,String reason,HomeGuardState state,DiagnosticOperation trace,String target,boolean afterCover){
+        launch(c,reason,state,trace,target,afterCover,-1,-1);
+    }
+    private static void launch(Context c,String reason,HomeGuardState state,DiagnosticOperation trace,String target,boolean afterCover,long observedUptime,long observedWall){
         if(HomeGuardService.inputTransition()){finishDiagnostic(trace,"SKIPPED","input_transition");return;}
         if(handoverPending()){
             if(target.equals(new ComponentName(c,HomeActivity.class).flattenToString())){
                 // The explicit action upgrades this attempt's retry evidence, without a second launch.
                 handover.target=target;handover.reason=reason;handover.wall=System.currentTimeMillis();handover.retryAllowed=true;
+            }else if(scheduleEarlyCoverRetry(observedUptime,observedWall)){
+                finishDiagnostic(trace,"SKIPPED","request_pending_early_retry");return;
             }
             finishDiagnostic(trace,"SKIPPED","request_pending");return;
         }
         if(HomeGuardService.homeResumed()){finishDiagnostic(trace,"SKIPPED","home_already_resumed");return;}
-        dispatch(new Handover(c,reason,target,state,trace));
+        Handover next=new Handover(c,reason,target,state,trace);
+        next.retryAllowed=!afterCover;
+        dispatch(next);
     }
     private static void dispatch(Handover attempt){
         Context c=attempt.context;handover=attempt;attempt.visibilityExpected=true;
@@ -386,18 +416,31 @@ final class HomeGuardRecovery {
         }
     }
     private static void retry(Handover attempt){
-        if(attempt.retries!=0 || !attempt.retryAllowed)return;
+        retry(attempt,500,false);
+    }
+    private static void retry(Handover attempt,long delayMs,boolean earlyCover){
+        if(attempt.retries!=0 || !attempt.retryAllowed || attempt.retry!=null)return;
         attempt.retry=()->{
             attempt.retry=null;Context c=attempt.context;HomeGuardState state=new HomeGuardState(c);
             boolean explicit=attempt.target.equals(new ComponentName(c,HomeActivity.class).flattenToString());
             if(handover!=attempt || !attempt.retryAllowed || !attempt.selected.equals(state.selected())
                     || !(explicit?state.homeActionReady():state.ready()) || !HomeGuardService.retryAllowed(explicit,attempt.wall)){
-                DiagnosticLog.info("home_guard.retry","decision=cancelled conditions_changed");return;
+                DiagnosticLog.info("home_guard.retry","decision=cancelled conditions_changed");
+                if(earlyCover && handover==attempt && !HomeGuardService.homeResumed()){
+                    if(attempt.confirmation!=null){handler.removeCallbacks(attempt.confirmation);attempt.confirmation=null;attempt.requestedAt=0;}
+                    finishDiagnostic(attempt.trace,"CANCELLED","retry_conditions_changed");
+                    handover=null;
+                }
+                return;
             }
-            DiagnosticLog.info("home_guard.retry","decision=retry attempt=1");attempt.retries++;
+            if(attempt.confirmation!=null){
+                handler.removeCallbacks(attempt.confirmation);attempt.confirmation=null;attempt.requestedAt=0;
+                finishDiagnostic(attempt.trace,"COVERED","stock_home_covered_pending_request");
+            }
+            DiagnosticLog.info("home_guard.retry","decision=retry attempt=1 earlyCover="+earlyCover);attempt.retries++;
             attempt.trace=diagnostic(attempt.reason+"有限补偿",state,attempt.target);dispatch(attempt);
         };
-        handler.postDelayed(attempt.retry,500);
+        handler.postDelayed(attempt.retry,delayMs);
     }
     private static void startHome(Context c){
         Intent intent=HomeController.launchIntent(c);
@@ -427,6 +470,7 @@ final class HomeGuardRecovery {
         return false;
     }
     static void visible(Context c){
+        boolean canRecheck=handover!=null && handover.retryAllowed && handover.retries==0;
         cancelRetry();
         restoredInStandby=false;
         restoredAt=-1;
@@ -443,6 +487,8 @@ final class HomeGuardRecovery {
             finishDiagnostic(attempt.trace,same?"VISIBILITY_CALLBACK":"CANCELLED",same?"home_callback_not_screen_proof":"target_changed");
             attempt.visibilityExpected=false;
             if(attempt.confirmation!=null)handler.removeCallbacks(attempt.confirmation);attempt.confirmation=null;attempt.requestedAt=0;
+            if(same && canRecheck && attempt.selected.equals(state.selected()))
+                HomeGuardService.checkCoverAfterVisible(attempt.selected);
             if(same){state.status("已进入 Quiet TV");Log.i(TAG,"home visible after "+elapsed+"ms");}
         }else if(attempt!=null && attempt.visibilityExpected){attempt.visibilityExpected=false;DiagnosticLog.info("home_guard.visibility","attempt="+attempt.trace.id+" result=callback_without_pending_request causalityVerified=false screenVerified=false");}
     }

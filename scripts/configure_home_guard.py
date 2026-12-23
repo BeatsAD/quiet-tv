@@ -556,6 +556,10 @@ def configure(args, adb):
         raise ValueError("直接 HOME 补偿不能同时指定原桌面")
     port_candidate = legacy_tcp_port(args.serial, sdk) if keep_adb else None
     selected = canonical_home(args.home or "")
+    if selected:
+        from home_capabilities import real_home
+        if not real_home(selected):
+            raise ValueError("所选组件不是可用的原桌面，未配置守护")
     inspection = None
     if args.apply or direct_home or native_observer or resume or keep_adb is not None:
         # New APKs answer without changing preferences or enabling the guard. Old APKs
@@ -635,7 +639,7 @@ def configure(args, adb):
             print("本机不支持命名权限：" + operation + "；不使用数字编号替代。")
         elif before["mode"] != "allow":
             plan.append(["appops", "set", *ops_user, args.package, operation, "allow"])
-    if vendor_before and command_signature(ops_help, "write-settings"):
+    if any(optional_before[op]["mode"] != "allow" for op in vendor_before) and command_signature(ops_help, "write-settings"):
         plan.append(["appops", "write-settings"])
     # Old firmware has no cmd. Its notification list is merged by the app with its granted permission.
     if sdk >= 27:

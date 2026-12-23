@@ -78,22 +78,6 @@ android {
     sourceSets.main.java.exclude 'home/quiet/tv/DiagnosticText.java', 'home/quiet/tv/DiagnosticsActivity.java',
         'home/quiet/tv/DiagnosticsDownloadServer.java', 'home/quiet/tv/DiagnosticsRecorder.java',
         'home/quiet/tv/DiagnosticsSnapshot.java'
-    // Retired configuration tools remain as source history; no APK code or dependencies.
-    sourceSets.main.java.exclude 'home/quiet/tv/AdbConnectionPanel.java',
-        'home/quiet/tv/AdbSession.java',
-        'home/quiet/tv/AdbState.java',
-        'home/quiet/tv/AdbStateReader.java',
-        'home/quiet/tv/BootAdActivity.java',
-        'home/quiet/tv/BootAdOperations.java',
-        'home/quiet/tv/HomeGuardActivity.java',
-        'home/quiet/tv/HomeGuardPanel.java',
-        'home/quiet/tv/HomeTakeover.java',
-        'home/quiet/tv/LocalAdbDiscovery.java',
-        'home/quiet/tv/SetupActivity.java',
-        'home/quiet/tv/SetupOperations.java',
-        'home/quiet/tv/TclHomePolicy.java',
-        'home/quiet/tv/SetupFocus.java',
-        'home/quiet/tv/WirelessPairing.java'
     buildTypes {
         debug { debuggable true; buildConfigField 'String', 'UPDATE_CHANNEL', independent ? '"independent"' : launcherId == 'com.coocaa.quiettv' || homeMode == 'relay' ? '"experimental"' : '"test"' }
         benchmark {
@@ -143,7 +127,7 @@ dependencies {
         implementation 'androidx.core:core-ktx:1.12.0'
     }
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20260719'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation('com.hierynomus:smbj:0.15.0') {
         exclude group: 'org.bouncycastle', module: 'bcprov-jdk18on'

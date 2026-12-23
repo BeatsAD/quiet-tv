@@ -25,18 +25,16 @@ VIDAA = 'persist.vt.use_home_pkg'
 
 
 def validate_observation(device):
-    home = device.get('home', {})
-    if 'observation' not in home:
+    policy = device.get('home', {})
+    if 'observation' not in policy:
         return
-    observer = home['observation']
+    observer = policy['observation']
     if (not isinstance(observer, dict) or observer.get('verified') is not True
             or not str(observer.get('source', '')).startswith('https://')
             or not all(device.get(key) for key in ('brand', 'model', 'fingerprint'))
-            or not home.get('component') or type(home.get('versionCode')) is not int or home['versionCode'] < 0
-            or type(home.get('user')) is not int or home['user'] < 0 or home.get('preserveOriginal') is not True):
+            or not policy.get('component') or type(policy.get('versionCode')) is not int or policy['versionCode'] < 0
+            or type(policy.get('user')) is not int or policy['user'] < 0 or policy.get('preserveOriginal') is not True):
         raise ValueError('观察规则缺少精确身份、来源或本机验证')
-    excluded = {'com.tcl.tv', 'com.xiaomi.mitv.tvplayer', 'com.skyworth.tv', 'com.hisilicon.tvui',
-                'com.stv.appdaemon', 'com.letv.lekids', 'com.cvte.factory.at'}
     for key in ('targets', 'bootTargets'):
         targets = observer.get(key, [] if key == 'bootTargets' else None)
         if not isinstance(targets, list):
@@ -44,7 +42,7 @@ def validate_observation(device):
         for target in targets:
             component = target.get('component', '') if isinstance(target, dict) else ''
             if (not re.fullmatch(r'[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+', component)
-                    or component.split('/')[0] in excluded or type(target.get('versionCode')) is not int or target['versionCode'] < 0):
+                    or not home.real_home(component) or type(target.get('versionCode')) is not int or target['versionCode'] < 0):
                 raise ValueError('观察目标组件或版本无效')
     if type(observer.get('filterHome', False)) is not bool:
         raise ValueError('HOME 按键过滤开关无效')
@@ -145,6 +143,8 @@ def prepare(adb, user, journal, route, path=CATALOG):
     setter, homes = boot.home_commands(adb, device['sdk'], user)
     actual = component(adb.shell(*resolver(adb, device['sdk'], user)))
     original = guard.canonical_home(snapshot.get('originalHome', '')) or actual
+    if home.google_recovery(actual):
+        raise ValueError(home.RECOVERY_WARNING)
     if original.startswith(SETUP + '/'):
         alternatives = [h for h in homes if h.startswith(GOOGLE + '/')]
         if len(alternatives) != 1:
@@ -276,9 +276,20 @@ def apply_plan(adb, device, snapshot, plan, setter, journal):
             elif step['kind'] == 'package':
                 adb.shell(*maintenance.command(adb, device['sdk'], device['user'], 'disable-user', step['key']))
             else:
-                adb.shell(*setter, HOME)
-            actual = read_step(adb, device, step)
+                # Disabling the stock package can itself resolve HOME to Quiet TV or the chooser.
+                before = read_step(adb, device, step)
+                if home.google_recovery(before):
+                    raise ValueError(home.RECOVERY_WARNING)
+                if not before:
+                    raise ValueError('执行期间无法唯一确认当前 HOME，停止写入并保留恢复记录')
+                if before not in (HOME, step['before'], plan['original'], boot.CHOOSER):
+                    raise ValueError('执行期间 HOME 已切换，未覆盖新选择')
+                _, actual = boot.write_checked(adb, device, setter, step, before, HOME, journal)
+            if step['kind'] != 'home':
+                actual = read_step(adb, device, step)
             journal.event('adaptation_takeover_result', index=i, actual=actual)
+            if step['kind'] == 'home' and home.google_recovery(actual):
+                raise ValueError(home.RECOVERY_WARNING)
             if actual != step['after']:
                 raise ValueError('专项步骤未读回，停止后续修改')
             step['verified'] = True
@@ -288,11 +299,15 @@ def apply_plan(adb, device, snapshot, plan, setter, journal):
         boot.ensure_boot_entry(adb, device, journal, required=bool(targets))
         if any(read_step(adb, device, s) != s['after'] for s in plan['steps']):
             raise ValueError('核对启动入口后接管状态变化，保留未完成记录')
+        if GOOGLE in targets:
+            home.check_recovery(HOME, home.recovery_windows(adb), device['user'])
         plan['state'] = 'applied'
         save()
     except (ValueError, OSError, subprocess.TimeoutExpired, KeyboardInterrupt):
         plan['state'] = 'incomplete'
         journal.event('adaptation_takeover_incomplete', plan=plan)
+        if GOOGLE in targets:
+            print('Google TV 接管未完成，请勿重启，先按记录恢复原桌面和设置向导。', file=sys.stderr)
         # Never reconnect or replay writes here. The app's last durable attempted record
         # and the computer journal are sufficient for the existing restore command.
         raise

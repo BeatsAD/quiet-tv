@@ -660,7 +660,6 @@ abstract class ManagementUi extends androidx.activity.ComponentActivity implemen
             Button tab=managementTabs[i];
             if(tab.isSelected()==(i==selected))continue;
             tab.setSelected(i==selected);
-            tab.setTypeface(navigationTypeface(i==selected));
         }
     }
     ImageView icon(android.graphics.drawable.Drawable art,int size){ImageView image=new SurfaceCorners.Image(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);image.setBackgroundDrawable(surface(UiPalette.CONTROL,UiPalette.CONTROL,0,size*.24f));UiCompat.clipOutline(image);image.setImageDrawable(art);image.setLayoutParams(new LinearLayout.LayoutParams(px(size),px(size)));return image;}

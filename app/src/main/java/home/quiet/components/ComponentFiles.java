@@ -34,7 +34,6 @@ public final class ComponentFiles {
         verifyFormat(directory,artifact);
     }
     private static void verifyFormat(File directory,ComponentManifest.Artifact artifact)throws IOException{
-        if(artifact.id.equals("tailscale"))verifyCore(new File(directory,"libquietremote.so"));
         if(artifact.id.equals(ComponentManifest.WEATHER_STATIC)){
             StaticWeatherPack.read(new FileInputStream(new File(directory,"index.json")),artifact.version,artifact.files.keySet());
             for(String name:artifact.files.keySet())if(name.endsWith(".jpg"))verifyStaticJpeg(new File(directory,name));
@@ -116,7 +115,6 @@ public final class ComponentFiles {
     }
     static void requireChild(File parent,File child)throws IOException{if(!child.getCanonicalFile().equals(new File(parent.getCanonicalFile(),child.getName())))throw new IOException("天气资源路径无效，卸载未完成");}
     private static void removeWeatherFile(File parent,File file)throws IOException{requireChild(parent,file);if(file.exists()&&!file.delete())throw new IOException("部分天气资源未能移除，请重试卸载");}
-    private static void verifyCore(File file)throws IOException{byte[] header=new byte[20];try(DataInputStream in=new DataInputStream(new FileInputStream(file))){in.readFully(header);}if(header[0]!=127||header[1]!='E'||header[2]!='L'||header[3]!='F'||header[4]!=2||header[5]!=1||header[16]!=3||header[17]!=0||(header[18]&255)!=183||header[19]!=0)throw new IOException("组网组件不是可加载的ARM64库");}
     public static byte[] read(InputStream in,int limit)throws IOException{try(InputStream input=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[8192];int n;while((n=input.read(b))!=-1){if(out.size()+n>limit)throw new IOException("响应大小超限");out.write(b,0,n);}return out.toByteArray();}}
     private static MessageDigest digest(){try{return MessageDigest.getInstance("SHA-256");}catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     public static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte b:bytes)s.append(String.format(java.util.Locale.ROOT,"%02x",b&255));return s.toString();}

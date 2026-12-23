@@ -100,13 +100,24 @@ final class AdbController implements Closeable {
             if(actual!=expectedUser || expectedUser!=android.os.Process.myUid()/100000){failure=Failure.USER;disconnect();throw new IOException("当前用户已改变，请重新连接");}
         }
     }
+    static int parseShellUser(String output) throws IOException {
+        int uid=AdbIdentity.uid(output);
+        if(uid<0)throw new IOException("无法核对当前用户");
+        return uid/100000;
+    }
+    static boolean legacySingleUserApi(int sdk,int expectedUser){
+        return sdk>=19 && sdk<=23 && expectedUser==0;
+    }
     private int currentUser() throws Exception {
         if(Build.VERSION.SDK_INT>=24)return Integer.parseInt(shell("am get-current-user").trim());
         // Lightweight user check without full dumpsys activity output.
-        return Integer.parseInt(shell("id -u").trim())/100000;
+        String output;boolean usedFallback=false;
+        try{output=shell("id -u");}catch(CommandFailure unsupported){output=shell("id");usedFallback=true;}
+        if(!usedFallback && AdbIdentity.uid(output)<0)output=shell("id");
+        return parseShellUser(output);
     }
     private boolean legacySingleUser(int expectedUser) throws Exception {
-        if(Build.VERSION.SDK_INT<21 || Build.VERSION.SDK_INT>23 || expectedUser!=0)return false;
+        if(!legacySingleUserApi(Build.VERSION.SDK_INT,expectedUser))return false;
         try{return ShellCapabilities.onlySystemUser(shell("pm list users"));}
         catch(SocketTimeoutException e){throw e;}
         catch(IOException unavailable){return false;}

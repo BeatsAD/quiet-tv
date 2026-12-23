@@ -374,7 +374,7 @@ final class WallpaperStore {
     }
     synchronized void checkCapacity() throws IOException {
         long available=directory.getUsableSpace();StorageEvidence.record("internal_wallpaper","image_admission",-1,available,30L*1024*1024,-1,-1,-1);
-        if(available<30L*1024*1024) throw new IOException("电视存储空间不足 / Not enough TV storage");
+        if(available<30L*1024*1024) throw new WallpaperImport.RejectedMedia("storage_low","电视存储空间不足 / Not enough TV storage",false);
     }
     long videoCapacity(){long available=directory.getUsableSpace(),maximum=Math.max(0,available-32L*1024*1024);StorageEvidence.record("internal_wallpaper","video_admission",-1,available,32L*1024*1024,-1,-1,maximum);return maximum;}
     synchronized void checkVideoCapacity(long incoming) throws IOException {

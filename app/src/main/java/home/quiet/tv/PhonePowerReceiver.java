@@ -202,7 +202,14 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
                     if (shutdown) {
                         if (!Boolean.TRUE.equals(manager.shutdownAvailable())) throw new PhoneSettingsServer.Rejected("当前电视无法确认支持彻底关机");
                         if (!manager.adb.shell("svc power shutdown").trim().isEmpty()) throw new PhoneSettingsServer.Rejected("关机未完成，请检查系统权限");
-                    } else if ("standby".equals(field)) standby(c, manager.adb); else manager.adb.shell("reboot");
+                    } else if ("standby".equals(field)) standby(c, manager.adb);
+                    else {
+                        checkRestart(c, manager.adb);
+                        manager.adb.validateUser();
+                        if (!active.valid() || manager.paused() || Thread.currentThread().isInterrupted())
+                            throw new PhoneSettingsServer.Ended();
+                        manager.adb.shell("reboot");
+                    }
                     return null;
                 });
                 try { task.get(8, TimeUnit.SECONDS); }
@@ -215,6 +222,16 @@ public final class PhonePowerReceiver extends BroadcastReceiver {
             }
             return new JSONObject().put("message", message);
         } catch (JSONException error) { throw new IOException(error); }
+    }
+    private static void checkRestart(Context c, AdbController adb) throws Exception {
+        try {
+            c.getPackageManager().getApplicationInfo(HomeTakeoverPlan.SETUP, HomeController.METADATA);
+        } catch (android.content.pm.PackageManager.NameNotFoundException absent) {
+            return;
+        }
+        if (HomeController.googleRecovery(new HomeController(c).inspect().resolved)
+                || HomeController.googleRecovery(AdbHomeGuardPolicy.focused(adb.shell(DesktopLock.FOCUS), adb.user)))
+            throw new PhoneSettingsServer.Rejected(HomeController.RECOVERY_WARNING);
     }
     private static boolean interactive(Context c) {
         PowerManager pm = (PowerManager)c.getSystemService(Context.POWER_SERVICE);

@@ -59,16 +59,18 @@ function FolderFocusOutline({geometry}:{geometry:FolderOutlineGeometry}){
 
 export function dockGeometry(count:number,v:Record<string,Value>){
   const aspect=v.iconShape==='rectangle'?16/9:1,scale=Math.max(70,Math.min(130,Number(v.dockScale??100)));
-  if(!count){const width=151.2*scale/100,height=width*203/360;const top=404+151.2*203/360-height;return{left:(960-width)/2,top,focusedTop:top,width,height,cardWidth:width,cardHeight:height,gap:0,padding:0,maximum:130};}
-  const capacity=(864-2*16.75-8*Math.max(0,count-1))/count;
-  const base=Math.min(144,capacity);
-  const heightLimit=(540-32.4-(v.appNames==='top-left'?344:280)-2*16.75-(v.appNames==='below'?25.6:0))*aspect;
+  if(!count){const width=151.2*scale/100,height=width*203/360;const top=404+151.2*203/360-height;return{left:(960-width)/2,top,focusedTop:top,width,height,cardWidth:width,cardHeight:height,gap:0,padding:0,radius:height*.22,maximum:130};}
+  const padding=16.75,labels=v.appNames==='below'?25.6:0;
+  const capacity=(864-2*padding-8*Math.max(0,count-1))/count;
+  const base=Math.min(aspect===1?96:144,capacity);
+  const heightLimit=(540-32.4-(v.appNames==='top-left'?344:280)-2*padding-labels)*aspect;
   const maximum=Math.max(70,Math.min(130,5*Math.floor((Math.min(capacity,heightLimit)/base*100+.001)/5)));
-  const cardWidth=base*Math.min(scale,maximum)/100,cardHeight=cardWidth/aspect,gap=count<2?0:Math.max(8,Math.min(14,(864-2*16.75-cardWidth*count)/(count-1)));
-  const width=cardWidth*count+gap*(count-1)+2*16.75,height=cardHeight+(v.appNames==='below'?25.6:0)+2*16.75;
-  const top=540-32.4-height,zoom=v.dockMagnify?Math.min(Number(v.dockMagnification||100)/100,heightLimit/cardWidth):1;
+  const cardWidth=base*Math.min(scale,maximum)/100,cardHeight=cardWidth/aspect,gap=count<2?0:Math.max(8,Math.min(20,(864-2*padding-cardWidth*count)/(count-1)));
+  const width=cardWidth*count+gap*(count-1)+2*padding,height=cardHeight+2*padding;
+  const radius=v.iconShape==='circle'?height/2:cardHeight*(aspect===1?.26:.22)+padding;
+  const top=540-32.4-height-labels,zoom=v.dockMagnify?Math.min(Number(v.dockMagnification||100)/100,heightLimit/cardWidth):1;
   const focusedTop=top-cardHeight*(zoom-1);
-  return{left:(960-width)/2,top,focusedTop,width,height,cardWidth,cardHeight,gap,padding:16.75,maximum};
+  return{left:(960-width)/2,top,focusedTop,width,height,cardWidth,cardHeight,gap,padding,radius,maximum};
 }
 function previewMovie(values:Record<string,Value>){
   const daily=values.dailyWallpaper as {cached?:boolean;sourceId?:string;movie?:{title?:string;summary?:string}}|undefined;
@@ -149,7 +151,8 @@ export function Preview({client,page,suspended=false,children,weatherMirror,show
   const geometry=dockGeometry(count,v),unit=(n:number)=>`${n/9.6}cqw`,x=(n:number)=>`${n/9.6}%`,y=(n:number)=>`${n/5.4}%`;
   // Match the second screen's 960 × 540 layout and include the last partially visible row.
   const columns=Number(v.secondColumns??v.dockLimit??5),gridAspect=v.iconShape==='rectangle'?16/9:1;
-  const gridCardHeight=(864/columns-16)/gridAspect;
+  const available=864/columns-16,gridCardWidth=gridAspect===1?Math.min(96,available):available;
+  const gridCardHeight=gridCardWidth/gridAspect;
   const gridRows=Math.ceil((540-24)/(gridCardHeight+42));
   const outline=v.appFocusStyle==='outline';
   const progressive=!second&&v.homeBlurMode==='progressive';
@@ -175,19 +178,26 @@ export function Preview({client,page,suspended=false,children,weatherMirror,show
   const week=days.length>3;
   const quoteTop=gallery&&quote?y(Math.min(v.showTime?75:97,Math.max(8,applicationTop-258))):undefined;
   const folderOutlines=client.metadata?.folderFocusOutlines as Record<string,FolderOutlineGeometry>|undefined;
+  const clipId=useId().replace(/:/g,'');
+  const squarePath=v.iconShape==='square'?String(client.metadata?.squareIconPath||''):'';
+  const squareClip=squarePath?{clipPath:`url(#${clipId})`,borderRadius:0}:undefined;
   function art(app:App|undefined,height:number,outline=false){
-    if(!app)return <div className="tv-app" style={{'--preview-card-radius':v.iconShape==='circle'?'50%':unit(height*.22)} as CSSProperties}>
-      <div className="tv-cover tv-dock-slot" aria-label="待添加" style={{fontSize:unit(height*.55)}}>+</div>
+    const radius=v.iconShape==='circle'?'50%':unit(height*(v.iconShape==='square'?.26:.22));
+    if(!app)return <div className="tv-app" style={{'--preview-card-radius':radius} as CSSProperties}>
+      <div className="tv-cover tv-dock-slot" aria-label="待添加" style={{fontSize:unit(height*.55),...(squareClip?{...squareClip,border:0}:{})}}>+</div>
+      {squarePath&&<svg className="tv-folder-focus-outline" viewBox="0 0 1 1" aria-hidden="true"><path d={squarePath} fill="none" stroke="#ffffffd9" strokeWidth={2/height} strokeDasharray={`${5/height} ${4/height}`}/></svg>}
       {v.appNames==='below'&&<span className="tv-app-name">待添加</span>}
     </div>;
     const folderOutline=outline&&app.id.startsWith('quiet:folder:')?folderOutlines?.[String(v.iconShape)]:undefined;
+    const focusPath=folderOutline||(outline&&squarePath?{width:1,height:1,parts:[squarePath]}:undefined);
     const circle=v.iconShape==='circle';
-    return <div className={`tv-app ${circle?'round-icon':''} ${outline&&!folderOutline?'tv-app-focus-outline':''}`}
-      style={{'--preview-card-radius':circle?'50%':unit(height*.22)} as CSSProperties}>
-      <div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`}>
-        {app.cover&&<ResourceImage src={client.resource(app.cover)} alt={app.name}/>}
+    const artwork=v.iconShape==='rectangle'?app.cover:app.tile||app.cover;
+    return <div className={`tv-app ${circle?'round-icon':''} ${outline&&!focusPath?'tv-app-focus-outline':''}`}
+      style={{'--preview-card-radius':radius} as CSSProperties}>
+      <div className={`tv-cover has-custom-cover ${app.coverFit==='contain'?'library-cover':''}`} style={app.coverFit==='contain'?undefined:squareClip}>
+        {artwork&&<ResourceImage key={artwork} src={client.resource(artwork)} alt={app.name}/>}
       </div>
-      {folderOutline&&<FolderFocusOutline geometry={folderOutline}/>}
+      {focusPath&&<FolderFocusOutline geometry={focusPath}/>}
       {(second?v.secondNames:v.appNames==='below')&&<span className="tv-app-name">{app.name}</span>}
     </div>;
   }
@@ -195,6 +205,9 @@ export function Preview({client,page,suspended=false,children,weatherMirror,show
   const buttonIds=[...((v.homeButtons||[]) as string[]).filter(id=>id!=='settings'&&id!=='control'),...(v.quickControlVisibility==='focus'?[]:['control'])];
   const quickCatalog=(client.metadata?.quickCatalog||[]) as QuickItem[],quickIcons=client.metadata?.quickIcons as QuickIcons|undefined;
   return <><div className={`tv-preview ${second?'second-preview':''} ${gallery?'gallery-layout':''} ${movie?'has-movie-info':''}`} style={{'--movie-offset':unit(galleryOffset)} as CSSProperties} data-glass-style={glassStyle} data-testid="desktop-preview" data-scene={page} data-focus-style={outline?"outline":undefined}>
+    {squarePath&&<svg width="0" height="0" style={{position:'absolute'}} aria-hidden="true"><defs>
+      <clipPath id={clipId} clipPathUnits="objectBoundingBox"><path d={squarePath}/></clipPath>
+    </defs></svg>}
     <DynamicBackground weatherMirror={weatherMirror} client={client} v={v} suspended={suspended} onProblem={setProblem} retry={retry} filter={`brightness(${brightness}) blur(${unit(progressive?0:blur*.48)})`}/>
     {progressive&&blur>0&&<div className="tv-progressive-blur" style={{backdropFilter:`blur(${unit(blur*.54)})`}}/>}
     {movie&&<div className="tv-movie-info" role="group" aria-label="影片信息"><strong className="tv-movie-title">{movie.title}</strong><p className="tv-movie-summary">{movie.summary}</p></div>}
@@ -227,10 +240,10 @@ export function Preview({client,page,suspended=false,children,weatherMirror,show
     </>}
     {!second&&v.homeApps&&v.appNames==='top-left'&&selected.length>0&&<div className="tv-app-title" style={{top:y(titleTop(geometry.top))}}>{selected[0].name}</div>}
     {second?<div className="tv-app-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>
-      {selected.slice(0,columns*gridRows).map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:gridAspect}}>
+      {selected.slice(0,columns*gridRows).map((app,i)=><div className="tv-grid-cell" key={app.id} style={{aspectRatio:gridAspect,...(gridAspect===1?{width:unit(gridCardWidth),justifySelf:'center'}:{})}}>
         {art(app,gridCardHeight,outline&&i===0)}
       </div>)}
-    </div>:v.homeApps&&count>0&&<div className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height)}}>{v.dockBackground&&glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive ? .54 : .48)} suspended={suspended}/>}{Array.from({length:count},(_,i)=><div className="tv-dock-cell" key={selected[i]?.id??i} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(selected[i],geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!count&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}>{glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive?.54:.48)} suspended={suspended} surface="card"/>}<span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}
+    </div>:v.homeApps&&count>0&&<div className={`tv-dock ${v.dockBackground?'with-dock-background':''}`} style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),'--rim-radius':unit(geometry.radius),...(v.dockBackground?{'--app-name-gap':unit(geometry.padding+6)}:{})} as CSSProperties}>{v.dockBackground&&glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive ? .54 : .48)} suspended={suspended}/>}{Array.from({length:count},(_,i)=><div className="tv-dock-cell" key={selected[i]?.id??i} style={{left:`${(geometry.padding+i*(geometry.cardWidth+geometry.gap))/geometry.width*100}%`,top:`${geometry.padding/geometry.height*100}%`,width:`${geometry.cardWidth/geometry.width*100}%`,height:`${geometry.cardHeight/geometry.height*100}%`}}>{art(selected[i],geometry.cardHeight,outline&&i===0)}</div>)}</div>}{!second&&!!v.homeApps&&!count&&<div className="tv-empty-card" style={{left:x(geometry.left),top:y(geometry.top),width:x(geometry.width),height:y(geometry.height),gap:unit(24*geometry.width/360)}}>{glassStyle==='liquid'&&<LiquidGlassLens brightness={brightness} blur={blur*(progressive?.54:.48)} suspended={suspended} surface="card"/>}<span className="tv-empty-symbol" style={{width:unit(76*geometry.width/360),height:unit(76*geometry.width/360)}}><Icon name="PlusIcon"/></span><span className="tv-empty-title" style={{fontSize:unit(33*geometry.width/360)}}>添加常用应用</span></div>}
     {children}
   </div>{dockHint&&!problem&&<p className="preview-status" data-warning={folded>0&&!restored} role="status">{dockHint}</p>}
   {problem&&<p className="preview-status" role="status">{problem}<button className="text-action" onClick={()=>setRetry(value=>value+1)}>重试预览</button></p>}</>;

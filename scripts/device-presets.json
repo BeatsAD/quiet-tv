@@ -315,6 +315,26 @@
   ],
   "references": [
     {
+      "model": "XGIMI Z9X DOHKO v6.15.62",
+      "match": {
+        "fingerprint": "XGIMI/Product_dapeng/horse_popular:14/UQ1A.240105.004.A1/v6.15.62:user/test-keys"
+      },
+      "source": "https://github.com/Gathin23/cleanyourtv/blob/2e51b2920d3c1162cdc1cbbcb760ff745a34e29a/docs/devices/xgimi-z9x-dohko-android14.md",
+      "preservePackages": [
+        "com.xgimi.home"
+      ],
+      "limitations": "该固件依赖极米原桌面，保留原包，禁止自动停用。未验证接管或恢复。",
+      "validation": {
+        "install": "unverified",
+        "home": "unverified",
+        "localAdb": "unverified",
+        "disable": "unverified",
+        "restore": "unverified"
+      },
+      "os": "Android 14 / API34",
+      "role": "investigation-and-preservation-only"
+    },
+    {
       "area": "bootAds",
       "brands": ["Xiaomi", "Redmi"],
       "model": "Xiaomi L43M7-EA / MiTV-ANTL0, firmware 23.2.4.2225, PatchWall 3.38.1017",

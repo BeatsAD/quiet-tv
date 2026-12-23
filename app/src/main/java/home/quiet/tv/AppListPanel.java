@@ -177,7 +177,7 @@ final class AppListPanel extends ManagementPanel {
             requestedPicker=state.getBoolean("app-open-picker",false);
         }
         if(!cache.available()){
-            for(int i=0;i<filterButtons.size();i++){filterButtons.get(i).setSelected(i==filter);filterButtons.get(i).setTypeface(activity.navigationTypeface(i==filter));}
+            for(int i=0;i<filterButtons.size();i++)filterButtons.get(i).setSelected(i==filter);
             updateEmpty();
         }
         if(cache.available()){readCache();namesChanged();applyFilter();}
@@ -278,7 +278,6 @@ final class AppListPanel extends ManagementPanel {
             Button button=filterButtons.get(i);
             button.setText(showCounts?FILTERS[i]+" ("+counts[i]+")":FILTERS[i]);
             button.setSelected(i==filter);
-            button.setTypeface(activity.navigationTypeface(i==filter));
         }
         if(position(selected)<0)selected=filtered.isEmpty()?"":filtered.get(Math.min(Math.max(0,previousPosition),filtered.size()-1)).pkg;
         DiffUtil.calculateDiff(new DiffUtil.Callback(){public int getOldListSize(){return before.size();}public int getNewListSize(){return filtered.size();}public boolean areItemsTheSame(int old,int next){return before.get(old).pkg.equals(filtered.get(next).pkg);}public boolean areContentsTheSame(int old,int next){return keepDetails&&before.get(old).same(filtered.get(next));}}).dispatchUpdatesTo(adapter);
@@ -704,9 +703,10 @@ final class AppListPanel extends ManagementPanel {
             Bitmap existing=artworkCache.get(request);
             if(existing!=null){show(existing,value.pkg);return;}
             String pkg=value.pkg;
+            boolean useIcon=!"rectangle".equals(shape);
             Runnable decode=()->{
                 Bitmap ready=null;
-                try{Drawable sourceIcon=value.icon!=null?value.icon:repository.loadIcon(value);ready=AppArtwork.thumbnail(activity,pkg,sourceIcon,android.os.Build.VERSION.SDK_INT<=19?160:320);}
+                try{Drawable sourceIcon=value.icon!=null?value.icon:repository.loadIcon(value);ready=AppArtwork.thumbnail(activity,pkg,sourceIcon,android.os.Build.VERSION.SDK_INT<=19?160:320,useIcon);}
                 catch(RuntimeException|OutOfMemoryError unavailable){}
                 Bitmap bitmap=ready;
                 activity.runOnUiThread(()->{

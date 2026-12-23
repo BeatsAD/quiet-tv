@@ -3,7 +3,7 @@ import type { FormDrafts } from './formDraft';
 import { useOperationFeedback } from './OperationFeedback';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, PhoneClient, UploadError } from './api';
-import { mediaLabel, staticWallpaperAccept, wallpaperAccept, wallpaperProblem } from './media';
+import { inspectWallpaperImage, isVideoWallpaperFile, mediaLabel, staticWallpaperAccept, transcodeWallpaperToJpeg, wallpaperAccept, wallpaperProblem } from './media';
 import { fileSize } from './widgets';
 
 type Item={invalid:boolean;file:File;name:string;state:'ready'|'uploading'|'saved'|'failed'|'cancelled'|'unknown';percent:number;message:string};
@@ -40,15 +40,51 @@ export function WallpaperUpload({files,client,target,wallMode,drafts,actionsHost
         const item=items[index];if(stopped.current)break;if(!retryable(item))continue;
         const name=`${index+1}/${items.length}  ${item.file.name}`;
         update(index,{state:'uploading',percent:0,message:'正在上传'});onProgress({name,percent:0,message:'正在上传'});
+        const maxImageBytes=(client.metadata?.uploadLimits as Record<string,number>|undefined)?.wallpaper||0;
+        const isVideo=isVideoWallpaperFile(item.file);
+        let payload=item.file,transcoded=false,attemptingTranscode=false;
+        const shouldRetryWithTranscode=(error:unknown)=>{
+          if(isVideo||transcoded||!(error instanceof UploadError)||error.task.state!=='failed')return false;
+          if(error.task.result?.reencodeRecommended===true)return true;
+          return !error.task.result?.reason&&/文件格式|无法读取|解码/.test(error.task.message||'');
+        };
+        const uploadOne=(fileToSend:File)=>client.upload(fileToSend,'wallpaper',!wall&&apply&&index===selected,wall?'':target,(percent,message)=>{update(index,{percent,message});onProgress({name,percent,message});},value=>{cancel.current=value;},item.name.trim());
         try{
-          const task=await client.upload(item.file,'wallpaper',!wall&&apply&&index===selected,wall?'':target,(percent,message)=>{update(index,{percent,message});onProgress({name,percent,message});},value=>{cancel.current=value;},item.name.trim());
+          if(!isVideo){
+            const inspection=await inspectWallpaperImage(item.file);
+            if(inspection==='animated'){
+              failed++;update(index,{state:'failed',message:'动态图片暂不支持，请使用 MP4 视频'});continue;
+            }
+            if(inspection==='transcode'){
+              update(index,{percent:0,message:'正在转换图片格式'});onProgress({name,percent:0,message:'正在转换图片格式'});
+              attemptingTranscode=true;
+              payload=await transcodeWallpaperToJpeg(item.file);transcoded=true;attemptingTranscode=false;
+              if(maxImageBytes>0&&payload.size>maxImageBytes){
+                failed++;update(index,{state:'failed',message:'文件超过大小上限或电视可用空间'});continue;
+              }
+            }
+          }
+          let task;
+          try{
+            task=await uploadOne(payload);
+          }catch(firstError){
+            if(!shouldRetryWithTranscode(firstError))throw firstError;
+            update(index,{percent:0,message:'正在转换兼容格式重试'});onProgress({name,percent:0,message:'正在转换兼容格式重试'});
+            attemptingTranscode=true;
+            const converted=await transcodeWallpaperToJpeg(item.file);transcoded=true;attemptingTranscode=false;
+            if(maxImageBytes>0&&converted.size>maxImageBytes){
+              throw new ApiError(400,'文件超过大小上限或电视可用空间');
+            }
+            task=await uploadOne(converted);
+          }
           saved++;if(task.result?.requiresReview)review++;update(index,{state:'saved',percent:100,message:task.result?.requiresReview?'已保存，应用结果待核对':task.result?.applied?'已保存并使用':'已保存到素材库'});
         }catch(error){
           const known=error instanceof UploadError&&['failed','cancelled'].includes(error.task.state)||error instanceof ApiError&&error.status>=400&&error.status<500&&![403,408,409,410].includes(error.status);
+          const localReject=attemptingTranscode&&!(error instanceof UploadError)&&!(error instanceof ApiError);
           const message=error instanceof Error?error.message:'上传结果待核对';
           if(error instanceof UploadError&&error.task.result?.saved){saved++;review++;update(index,{state:'saved',percent:100,message:'已保存，应用结果待核对'});stopped.current=true;}
           else if(error instanceof UploadError&&error.task.state==='cancelled'){cancelled++;update(index,{state:'cancelled',message});}
-          else if(known){failed++;update(index,{state:'failed',message});}
+          else if(known||localReject){failed++;update(index,{state:'failed',message});}
           else{unknown++;update(index,{state:'unknown',message:`结果待核对：${message}`});stopped.current=true;}
         }finally{cancel.current=null;}
       }

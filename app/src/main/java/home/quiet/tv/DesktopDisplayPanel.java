@@ -302,7 +302,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         desktop.setClipChildren(false);
         desktop.setClipToPadding(false);
         pageRoot.addView(desktop,new LinearLayout.LayoutParams(-1,-1));
-        int inset=px(12.36f), top=px(11.88f), headerHeight=px(27), headerGap=px(5);
+        int inset=px(12.36f), top=px(9), headerHeight=px(AppManagementActivity.FILTER_TAB_HEIGHT), headerGap=px(8);
         LinearLayout left=column();
         left.setClipChildren(false);
         LinearLayout.LayoutParams leftPosition=new LinearLayout.LayoutParams(px(286),-1);
@@ -315,6 +315,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         desktop.addView(left,leftPosition);
         LinearLayout.LayoutParams tabsPosition=new LinearLayout.LayoutParams(-1,headerHeight);
         tabsPosition.setMargins(inset,top,inset,0);
+        MarginLayoutParamsCompat.setMarginStart(tabsPosition,inset-px(AppManagementActivity.FILTER_TAB_LABEL_INSET));
         left.addView(makeSectionTabs(),tabsPosition);
 
         desktopScroll=activity.settingsScroll();
@@ -365,10 +366,7 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
     }
     private View makeSectionTabs(){
         FrameLayout bar=new FrameLayout(activity);
-        bar.setBackgroundDrawable(surface(0x1affffff,0x10ffffff,UiPalette.EDGE,999));
-        activity.settingsGlass(bar,999,LiquidGlassLens.Surface.SETTINGS);
-        int inset=px(2),hintWidth=px(SECTION_TAB_HINT_WIDTH);
-        bar.setPadding(inset,inset,inset,inset);
+        int hintWidth=px(SECTION_TAB_HINT_WIDTH);
         tabScroll=new HorizontalScrollView(activity){
             @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
                 super.onLayout(changed,l,t,r,b);
@@ -390,16 +388,12 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
         tabScroll.addView(strip,new FrameLayout.LayoutParams(-2,-1));
         Section[] sections=Section.values();
         for(Section category:sections){
-            SettingsTabBar.Tab tab=activity.settingsTab(strip,tr(category.chineseTitle,category.englishTitle),()->{
+            String tag="desktop-section-"+category.name().toLowerCase(Locale.ROOT);
+            SettingsTabBar.Tab tab=filterTab(strip,tr(category.chineseTitle,category.englishTitle),tag,()->{
                 strip.requestKeyFocus(sectionTabs.get(category),true);
                 selectSection(category);
                 revealSection();
             });
-            tab.setTag("desktop-section-"+category.name().toLowerCase(Locale.ROOT));
-            tab.setId(androidx.core.view.ViewCompat.generateViewId());
-            tab.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,px(11));
-            tab.setPadding(px(3),0,px(3),0);
-            tab.setFocusableInTouchMode(true);
             tab.setSelected(category==section);
             tab.setOnFocusChangeListener((view,focused)->{if(focused){selectSection(category);revealSection();}});
             tab.setOnKeyListener((view,key,event)->{
@@ -407,7 +401,6 @@ final class DesktopDisplayPanel extends ManagementPanel implements SharedPrefere
                 if(event.getAction()==KeyEvent.ACTION_DOWN)enterSection(view);
                 return true;
             });
-            strip.addView(tab,new LinearLayout.LayoutParams(-2,-1,1));
             sectionTabs.put(category,tab);
         }
         for(int i=0;i<sections.length;i++){

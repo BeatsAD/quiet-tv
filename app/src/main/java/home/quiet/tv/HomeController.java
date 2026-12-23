@@ -16,7 +16,7 @@ final class HomeController {
     }
     static final int METADATA=Build.VERSION.SDK_INT>=24?PackageManager.MATCH_DISABLED_COMPONENTS|PackageManager.MATCH_UNINSTALLED_PACKAGES:PackageManager.GET_DISABLED_COMPONENTS|PackageManager.GET_UNINSTALLED_PACKAGES;
     static final class State {
-        String actual="",original="",reason="默认桌面状态未确认",resolved="";
+        String actual="",original="",reason="默认桌面状态未确认",resolved="",commonResolved=null;
         final List<String> claimants=new ArrayList<>();
         boolean known,ownUsable,roleAvailable,connected;
         boolean isProxy(Context context){return known && new HomeProxy(context).isComponent(actual);}
@@ -27,6 +27,7 @@ final class HomeController {
     final SetupPresets presets;
     HomeController(Context context){this(context,SetupPresets.load(context));}
     HomeController(Context context,SetupPresets presets){this.context=context;pm=context.getPackageManager();this.presets=presets;}
+    static final String COMMON_HOME="android.intent.category.COMMON_HOME";
     static Intent homeIntent(){return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);}
     static Intent launchIntent(Context context){
         ResolveInfo home=context.getPackageManager().resolveActivity(homeIntent(),PackageManager.MATCH_DEFAULT_ONLY);
@@ -43,7 +44,8 @@ final class HomeController {
         }catch(PackageManager.NameNotFoundException|SecurityException failure){return false;}
     }
     boolean component(String flattened,boolean requireEnabled){
-        ComponentName name=ComponentName.unflattenFromString(flattened);if(name==null)return false;
+        ComponentName name=ComponentName.unflattenFromString(flattened);
+        if(name==null || HomeGuardPolicy.placeholder(name.getPackageName(),name.getClassName()))return false;
         try{
             ActivityInfo activity=pm.getActivityInfo(name,METADATA);
             if(!activity.exported)return false;
@@ -68,6 +70,12 @@ final class HomeController {
             if(name!=null && component(name.flattenToString(),true)){state.actual=name.flattenToString();state.known=true;}
             if(name!=null)state.resolved=name.flattenToString();
         }
+        // Our own filter matches on all devices. Only report a second route with vendor evidence.
+        if(BuildConfig.DECLARES_HOME && commonHomeDevice(state.claimants)){
+            ResolveInfo common=pm.resolveActivity(homeIntent().addCategory(COMMON_HOME),PackageManager.MATCH_DEFAULT_ONLY);
+            state.commonResolved=common==null || common.activityInfo==null?""
+                :new ComponentName(common.activityInfo.packageName,common.activityInfo.name).flattenToString();
+        }
         if(state.known){
             String label="其他桌面";try{label=pm.getActivityInfo(ComponentName.unflattenFromString(state.actual),0).loadLabel(pm).toString();}catch(PackageManager.NameNotFoundException ignored){}
             state.reason=state.isProxy(context)?"系统 HOME 已指向 Quiet TV 中转助手":state.isOwn(context)?"系统 HOME 已指向 Quiet TV":"当前系统 HOME："+label;
@@ -77,7 +85,24 @@ final class HomeController {
         if(!state.ownUsable)state.reason="Quiet TV 启动组件不可用";
         return state;
     }
-    static String parseComponent(String output){for(String line:output.split("\\r?\\n")){String value=line.trim();if(value.matches("(?:android|[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+)/[A-Za-z0-9_.$]+"))return value;}return "";}
+    private static boolean commonHomeDevice(List<String> candidates){
+        for(String home:candidates)if(home.startsWith("com.cvte."))return true;
+        return CommonHomeProperty.enabled;
+    }
+    private static final class CommonHomeProperty {
+        private static final String flag=CoocaaHomeRoutes.read("ro.CVT_EN_COMMON_HOME_INTENT");
+        static final boolean enabled="1".equals(flag) || "true".equalsIgnoreCase(flag);
+    }
+    static String parseComponent(String output){
+        String component="";
+        for(String line:output.split("\\r?\\n")){
+            String value=line.trim();
+            if(!value.matches("(?:android|[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+)/[A-Za-z0-9_.$]+"))continue;
+            if(!component.isEmpty())return "";
+            component=value;
+        }
+        return component;
+    }
     static String parseSettingValue(String output){
         if(output==null)return "";
         for(String line:output.split("\\r?\\n")){
@@ -94,7 +119,8 @@ final class HomeController {
     }
     private static String shellQuote(String value){return "'"+value.replace("'","'\\''")+"'";}
     static void applyTclBootLauncher(Context context,AdbController adb,SetupStore store) throws Exception {
-        if(adb==null || !adb.connected())return;
+        if(adb==null || !adb.connected() || adb.user!=0 || !TclStartup.vendor(Build.BRAND,Build.MANUFACTURER))return;
+        adb.validateUser();
         String origComp,origMode="";
         try{
             origComp=parseSettingValue(adb.shell("settings get system boot_app_componentname"));
@@ -117,9 +143,7 @@ final class HomeController {
             throw new IOException("TCL 开机进入设置写入校验失败，已尝试还原原厂值");
         }
         store.tclBootActive(true);
-        for(String op:new String[]{"APP_AUTO_START","APP_ASSOC_START"}){
-            try{adb.shell("appops set "+context.getPackageName()+" "+op+" allow");}catch(IOException ignored){}
-        }
+        TclStartup.configure(context,adb,store,false);
     }
     static boolean restoreTclBootLauncher(AdbController adb,SetupStore store) throws Exception {
         org.json.JSONObject tcl=store.tclBoot();
@@ -134,8 +158,13 @@ final class HomeController {
         store.tclBootActive(false);
         return true;
     }
+    static final String RECOVERY_WARNING="Google TV 进入恢复页，请勿重启，先按记录恢复原桌面和设置向导。此固件需单独适配。";
+    static boolean googleRecovery(String component){
+        return component.startsWith(HomeTakeoverPlan.SETUP+"/") && component.endsWith(".RecoveryActivity");
+    }
     static String homeProblem(String component){
         if(component.startsWith("android/"))return "系统尚未选定默认桌面，请在电视确认；不会自动禁用候选应用";
+        if(googleRecovery(component))return RECOVERY_WARNING;
         if(component.startsWith("com.google.android.tungsten.setupwraith/"))return "Google TV 设置向导正在接管 HOME；当前固件需单独适配，不会自动禁用";
         return "";
     }

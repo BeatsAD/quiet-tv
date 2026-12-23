@@ -18,7 +18,6 @@ Quiet TV 基于 [cleanyourtv](https://github.com/Gathin23/cleanyourtv)（原名 
 | SLF4J（JmDNS、SMBJ 日志接口） | MIT，[许可原文](app/src/main/assets/licenses/slf4j-MIT.txt) |
 | desugar_jdk_libs 2.1.5（旧安卓 Java API 兼容） | GPL-2.0 with Classpath Exception，[许可原文](app/src/main/assets/licenses/desugar-jdk-libs-LICENSE.txt)，[对应源码](https://github.com/google/desugar_jdk_libs/tree/73170c345e6a) |
 | React、React DOM（手机扫码设置） | MIT，[许可原文](app/src/main/assets/licenses/phone-react-MIT.txt) |
-| Radix Icons（手机扫码设置） | MIT，[许可原文](app/src/main/assets/licenses/phone-radix-icons-MIT.txt) |
 | Google Material Symbols（APK 图标） | Apache-2.0，[许可原文](app/src/main/assets/licenses/libadb-Apache-2.0.txt)，[来源与转换说明](app/src/main/assets/licenses/material-symbols-NOTICE.txt) |
 | Pictogrammers Material Design Icons（图片文件图标） | Apache-2.0，[许可原文](app/src/main/assets/licenses/libadb-Apache-2.0.txt)，[来源与转换说明](app/src/main/assets/licenses/mdi-file-image-NOTICE.txt) |
 | Phosphor Icons（既有资源） | MIT，Copyright (c) 2023 Phosphor Icons，[许可原文](app/src/main/assets/licenses/Phosphor-LICENSE.txt) |
@@ -46,10 +45,6 @@ Quiet TV 基于 [cleanyourtv](https://github.com/Gathin23/cleanyourtv)（原名 
 电影资料通过 TMDB API 自动获取，TMDB 蓝色短版标识来自 [官方标识页面](https://www.themoviedb.org/about/logos-attribution)，标识与影片图片版权归各自权利人。电影详情保留 TMDB 来源和评分来源，不把剧情简介标记为影评或电影台词。
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
-
-## 可选组网组件
-
-Tailscale核心固定为v1.104.4，使用Go 1.27.3构建。ARM64原生核心按需下载，基础APK不包含该原生库；完整依赖及Go运行时许可随应用离线提供，见`app/src/main/assets/licenses/remote-core-THIRD-PARTY.txt`，具体依赖见`remote-core/go.mod`和`remote-core/go.sum`。
 
 ## 原创音效
 
