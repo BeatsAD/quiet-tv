@@ -86,7 +86,7 @@
     "public/assets/weather-openweather.png": "370868075e3351aab295dc52f684694f5f7b815ab00897ddbb14c6fe9bb6d158",
     "public/assets/weather-qweather.png": "a8cfd68af24cda3a2292378653b2ca4b3c3164b46ce1bf997e961395553926c0",
     "public/assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
-    "public/release-notes.txt": "4d64ccaa3c3e12a814c98d2ed04379b31a5ec9bf5472dcf7a96ee832e46b25e6",
+    "public/release-notes.txt": "62c75a9519279b2c497f19f9d2724d2822ea3d62e6851430167cf3e7c5d2ce72",
     "public/tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   },
   "assets": {
@@ -237,7 +237,7 @@
     "assets/weather-qweather.png": "a8cfd68af24cda3a2292378653b2ca4b3c3164b46ce1bf997e961395553926c0",
     "assets/weather-uapi.png": "06a87512e04cb01e98d570b4f95de089bacf0a32f7c785cf0cf9ba9c98084cd4",
     "index.html": "54f5d26ac41eff580c0385419293f2b62a77a0ea9210eb23f21a713c89657b03",
-    "release-notes.txt": "4d64ccaa3c3e12a814c98d2ed04379b31a5ec9bf5472dcf7a96ee832e46b25e6",
+    "release-notes.txt": "62c75a9519279b2c497f19f9d2724d2822ea3d62e6851430167cf3e7c5d2ce72",
     "styles.css": "1fc849aa1dd62bceaf8979d3ac27db2647d112e3fa77699e0c3d827ea4e68099",
     "tmdb.svg": "8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c"
   }
