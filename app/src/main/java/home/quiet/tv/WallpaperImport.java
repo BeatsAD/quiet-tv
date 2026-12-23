@@ -8,6 +8,21 @@ import android.os.Bundle;
 
 /** The same bounded import and admission path for selected files and LAN uploads. */
 final class WallpaperImport {
+    static final class RejectedMedia extends IOException {
+        final String reason;
+        final boolean reencodeRecommended;
+        RejectedMedia(String reason, String message, boolean reencodeRecommended) {
+            super(message);
+            this.reason = reason;
+            this.reencodeRecommended = reencodeRecommended;
+        }
+        String zhMessage() {
+            String msg = getMessage();
+            if (msg == null || msg.isEmpty()) return "图片无法导入，请换一张重试";
+            int sep = msg.indexOf(" / ");
+            return sep > 0 ? msg.substring(0, sep) : msg;
+        }
+    }
     static boolean video(String name,String mime){return mime!=null&&mime.startsWith("video/")||name.toLowerCase(Locale.ROOT).matches(".*\\.(mp4|mov|mkv|webm|m4v|3gp|3g2|ts|m2ts|mts|mpg|mpeg|vob|flv)$");}
     static boolean media(String name){return name.toLowerCase(Locale.ROOT).matches(".*\\.(jpg|jpeg|png|webp|mp4|mov|mkv|webm|m4v|3gp|3g2|ts|m2ts|mts|mpg|mpeg|vob|flv)$");}
     static long copy(InputStream input,OutputStream output,long length,long maximum,WallpaperUploadServer.Active active)throws IOException{

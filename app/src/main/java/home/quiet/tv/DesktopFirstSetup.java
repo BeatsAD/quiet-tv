@@ -127,7 +127,9 @@ final class DesktopFirstSetup {
             if(!target.isEmpty()&&(!connected||writable)){
                 add(actions,connected?"adb":"connect",system?"通过 ADB 设置默认桌面":"设为默认桌面",
                         note+(connected?"通过已授权的本机 ADB 设置 Quiet TV，并读回系统默认桌面。":
-                        "请在电视上允许本机 ADB 调试，连接后将自动设置并核对默认桌面。"),target);
+                        "请在电视上允许本机 ADB 调试，连接后将自动设置并核对默认桌面。")
+                        +(TclStartup.vendor(android.os.Build.BRAND,android.os.Build.MANUFACTURER)
+                            ?"检测到有效开机组件时会保存原值、修改开机进入并核对启动权限。":""),target);
             }
         }
         if(choose){

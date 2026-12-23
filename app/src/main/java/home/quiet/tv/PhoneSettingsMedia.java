@@ -123,7 +123,18 @@ final class PhoneSettingsMedia {
             tasks.complete(job,result,message);changed.run();return tasks.receipt(job);
         }catch(JSONException e){tasks.fail(job,"素材结果无法读取，请核对电视状态");throw new IOException(e);}
         catch(AppCoverPolicy.ShapeChanged conflict){tasks.fail(job,conflict.getMessage());throw new PhoneSettingsServer.Rejected(conflict.getMessage());}
-        catch(IOException|OutOfMemoryError e){if(committing||"file".equals(upload.kind)&&job.progress==100)tasks.unknown(job,new JSONObject(Collections.singletonMap("requiresReview",true)),"保存结果待核对，请重新读取电视设置");else tasks.fail(job,job.cancelled?"已取消上传":"上传未完成，请核对文件格式、电视支持情况和存储空间");throw new IOException("上传未确认，请查询任务结果",e);}
+        catch(IOException|OutOfMemoryError e){
+            WallpaperImport.RejectedMedia rejected=e instanceof WallpaperImport.RejectedMedia?(WallpaperImport.RejectedMedia)e:null;
+            DiagnosticLog.error("phone.upload.failed","kind="+upload.kind+" stage="+(committing?"commit":"prepare")+(rejected!=null?" reason="+rejected.reason:" type="+e.getClass().getSimpleName()),e);
+            if(committing||"file".equals(upload.kind)&&job.progress==100)tasks.unknown(job,new JSONObject(Collections.singletonMap("requiresReview",true)),"保存结果待核对，请重新读取电视设置");
+            else if(job.cancelled)tasks.fail(job,"已取消上传");
+            else if(rejected!=null){
+                JSONObject detail=null;
+                try{detail=new JSONObject().put("reason",rejected.reason).put("reencodeRecommended",rejected.reencodeRecommended);}catch(JSONException ignored){}
+                tasks.fail(job,detail,rejected.zhMessage());
+            }else tasks.fail(job,"上传未完成，请核对文件格式、电视支持情况和存储空间");
+            throw new IOException("上传未确认，请查询任务结果",e);
+        }
         finally{
             receiving.set(false);synchronized(tickets){tickets.remove(id);}
             if(prepared!=null&&!"unknown".equals(job.state))prepared.discard();

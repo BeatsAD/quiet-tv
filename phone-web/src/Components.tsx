@@ -6,7 +6,7 @@ import { ConfirmDialog, FormDialog, Group, Icon, Row, SettingStatus, fileSize } 
 export type WeatherComponentId="weather"|"weather-static";
 export const weatherComponents:WeatherComponentId[]=["weather","weather-static"];
 export function weatherComponentTitle(id:WeatherComponentId){return id==="weather"?"动态天气壁纸组件":"静态天气壁纸组件";}
-type Status={preferred?:boolean;applyWhenReady?:boolean;updateAvailable?:boolean;version?:string;supported?:boolean;ready?:boolean;canUninstall?:boolean;uninstallSupported?:boolean;updatePending?:boolean;reason?:string;state?:string;message?:string;downloadedBytes?:number;totalBytes?:number;silentCheckedAt?:number;silentMessage?:string};
+type Status={preferred?:boolean;applyWhenReady?:boolean;updateAvailable?:boolean;version?:string;supported?:boolean;ready?:boolean;canUninstall?:boolean;uninstallSupported?:boolean;reason?:string;state?:string;message?:string;downloadedBytes?:number;totalBytes?:number;silentCheckedAt?:number;silentMessage?:string};
 export function weatherComponent(client:PhoneClient,id:WeatherComponentId):Status{return client.frame?.domains.components?.[id] as Status||{};}
 export function preferredWeatherComponent(client:PhoneClient):WeatherComponentId{
   return !weatherComponent(client,"weather-static").preferred&&weatherComponent(client,"weather").supported?"weather":"weather-static";
@@ -54,7 +54,7 @@ export function WeatherComponent({client,id,run,apply,disabled,actionsHost,offer
   const busy=['checking','downloading','verifying'].includes(state),removing=state==='removing',removeFailed=state==='remove_failed';
   const total=Number(s.totalBytes||0),done=Number(s.downloadedBytes||0);
   const resourceStatus=removing||removeFailed?weatherResourceStates[state]:
-    s.reason||(state==='ready'&&s.updateAvailable?'有可用更新':s.updatePending?'重启应用后生效':weatherResourceStates[state]||(s.ready?'已下载':'未下载'));
+    s.reason||(state==='ready'&&s.updateAvailable?'有可用更新':weatherResourceStates[state]||(s.ready?'已下载':'未下载'));
   const selected=client.frame?.domains.wallpaper?.weatherComponent===id;
   const canApply=s.ready&&s.supported&&!selected&&!busy&&!removing&&!removeFailed
     &&(id==='weather-static'||preferredWeatherComponent(client)==='weather');

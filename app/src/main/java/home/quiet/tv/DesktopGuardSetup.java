@@ -123,6 +123,8 @@ final class DesktopGuardSetup {
                 .put("accessibilityPrompt", permissionPrompt(context, "accessibility"))
                 .put("preferGuard", preferGuard)
                 .put("canAutoAuthorize", HomeGuardRecovery.writeAllowed(context) || managementConnected)
+                .put("startupHint", managementConnected && TclStartup.vendor(Build.BRAND, Build.MANUFACTURER)
+                        ? "同时放行本机支持的自启动和关联启动权限。" : "")
                 .put("usageRequired", HomeGuardService.usageRequired(context))
                 .put("usageAllowed", HomeGuardService.usageAllowed(context))
                 .put("notificationSupported", notification)
@@ -225,6 +227,7 @@ final class DesktopGuardSetup {
                 if (needUsage) adb.shell("appops set" + userOpt + " " + pkg + " GET_USAGE_STATS allow");
                 if (needOverlay) adb.shell("appops set" + userOpt + " " + pkg + " SYSTEM_ALERT_WINDOW allow");
             }
+            TclStartup.configure(context, adb, new SetupStore(context), false);
         }
         if (HomeGuardRecovery.writeAllowed(context)) {
             HomeGuardRecovery.enableAccessibilityWithWrite(context);
@@ -243,9 +246,11 @@ final class DesktopGuardSetup {
         for (int i = 0; i < 10 && !HomeGuardService.connected(); i++) {
             SystemClock.sleep(150);
         }
-        return HomeGuardService.connected()
-                ? "守护权限已配置且无障碍已连接，请继续点击「启用桌面守护」。"
-                : "守护权限已写入，等待系统连接无障碍服务。";
+        String message = HomeGuardService.connected()
+                ? "无障碍已连接，请继续点击「启用桌面守护」。"
+                : "无障碍已配置，等待系统连接。";
+        String startup = guard.preferences.getString("tclPolicyStatus", "");
+        return startup.isEmpty() ? message : message + "  TCL 启动权限" + startup + "。";
     }
 
     void enable(String expected) throws Exception {

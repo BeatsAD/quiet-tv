@@ -52,6 +52,13 @@ final class HomeGuardState {
     String selected(){return preferences.getString("home","");}
     boolean protects(String pkg){return protects(pkg,SetupPresets.load(context));}
     boolean protects(String pkg,SetupPresets rules){
+        if(HomeGuardPolicy.retainFirmwareHome(pkg,Build.VERSION.SDK_INT,Build.PRODUCT,Build.DEVICE,Build.DISPLAY,Build.FINGERPRINT))return true;
+        // An ordinary TV app cannot enumerate all Android users. Only the computer or phone
+        // can establish the single-user precondition for this key service.
+        if(HomeTakeoverPlan.GOOGLE.equals(pkg) || HomeTakeoverPlan.SETUP.equals(pkg)){
+            try{pm.getApplicationInfo("com.smartdevice.global.service",HomeController.METADATA);return true;}
+            catch(PackageManager.NameNotFoundException absent){}catch(SecurityException unknown){return true;}
+        }
         ComponentName name=ComponentName.unflattenFromString(selected()),fallback=ComponentName.unflattenFromString(preferences.getString("proxyOriginal",""));boolean selected=name!=null && name.getPackageName().equals(pkg);
         if(enabled() && rules.observation()!=null)for(String target:protectedHomes())if(!target.equals(selected()) && target.startsWith(pkg+"/"))return true;
         ComponentName windowHome=ComponentName.unflattenFromString(LegacyWindowHomeGuard.original(context));
@@ -61,9 +68,9 @@ final class HomeGuardState {
     @android.annotation.SuppressLint("ApplySharedPref")
     boolean pause(String reason){
         Map<String,?> previous=preferences.getAll();
-        if(!preferences.edit().remove("lockStock").remove("lockFirmware").remove("lockBoot").remove("lockHold").remove("lockVerifiedBoot").putString("mode","OFF").putBoolean("enabled",false).putBoolean("adbGuardEnabled",false).putString("status",reason).remove("originalVisitBoot").remove(DesktopRoutes.PROXY_UPGRADE).commit()){
+        if(!preferences.edit().remove("lockStock").remove("lockFirmware").remove("lockBoot").remove("lockHold").remove("lockVerifiedBoot").remove("lockRepairBoot").remove("lockRepairAt").putString("mode","OFF").putBoolean("enabled",false).putBoolean("adbGuardEnabled",false).putString("status",reason).remove("originalVisitBoot").remove(DesktopRoutes.PROXY_UPGRADE).commit()){
             SharedPreferences.Editor rollback=preferences.edit();
-            for(String key:new String[]{"mode","enabled","adbGuardEnabled","status","originalVisitBoot","lockStock","lockFirmware","lockBoot","lockHold","lockVerifiedBoot",DesktopRoutes.PROXY_UPGRADE}){Object value=previous.get(key);if(value instanceof Boolean)rollback.putBoolean(key,(Boolean)value);else if(value instanceof Integer)rollback.putInt(key,(Integer)value);else if(value instanceof String)rollback.putString(key,(String)value);else rollback.remove(key);}
+            for(String key:new String[]{"mode","enabled","adbGuardEnabled","status","originalVisitBoot","lockStock","lockFirmware","lockBoot","lockHold","lockVerifiedBoot","lockRepairBoot","lockRepairAt",DesktopRoutes.PROXY_UPGRADE}){Object value=previous.get(key);if(value instanceof Boolean)rollback.putBoolean(key,(Boolean)value);else if(value instanceof Integer)rollback.putInt(key,(Integer)value);else if(value instanceof Long)rollback.putLong(key,(Long)value);else if(value instanceof String)rollback.putString(key,(String)value);else rollback.remove(key);}
             rollback.commit();DiagnosticLog.info("home_guard.pause_failed","preferences unchanged");return false;
         }
         if(unlocked(context))new BootAppStore(context).userAction("guard_paused");DiagnosticLog.info("home_guard.pause",reason);HomeGuardForceStopDetector.clear(this);HomeGuardWake.cancel(context);LegacyAdbHomeGuard.stop(context);HomeGuardRecovery.cancel();HomeGuardService.cancelPending();HomeGuardSync.pause(context);HomeGuardUsageService.pause(context);DesktopRoutes.disableVendor(context);if(!new HomeProxy(context).pause())status(reason+"；代理暂停回执待确认，主程序启动入口已关闭");cachedCandidates=null;cachedCandidatesAt=0L;return true;
@@ -153,10 +160,10 @@ final class HomeGuardState {
     private boolean systemHomeActivity(ActivityInfo info){
         return info!=null && !context.getPackageName().equals(info.packageName)
                 && info.applicationInfo!=null && (info.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0
-                && !"android".equals(info.packageName) && !HomeGuardPolicy.excludedHome(info.packageName) && !info.name.endsWith("FallbackHome");
+                && !HomeGuardPolicy.placeholder(info.packageName,info.name);
     }
     private boolean observationActivity(String component,long version){
-        ComponentName name=ComponentName.unflattenFromString(component);if(name==null || context.getPackageName().equals(name.getPackageName()) || HomeGuardPolicy.excludedHome(name.getPackageName()))return false;
+        ComponentName name=ComponentName.unflattenFromString(component);if(name==null || context.getPackageName().equals(name.getPackageName()) || HomeGuardPolicy.placeholder(name.getPackageName(),name.getClassName()))return false;
         try{
             ActivityInfo info=pm.getActivityInfo(name,0);PackageInfo pkg=pm.getPackageInfo(name.getPackageName(),0);
             long code=Build.VERSION.SDK_INT>=28?pkg.getLongVersionCode():pkg.versionCode;
@@ -177,6 +184,8 @@ final class HomeGuardState {
         Set<String> homes=new LinkedHashSet<>();if(!validSelection())return homes;
         if(observationActivity(selected(),-1))homes.add(selected());
         String alias=resolveEventHome(selected());if(observationActivity(alias,-1))homes.add(alias);
+        for(String companion:HomeGuardPolicy.companionEventHomes(selected()))
+            if(observationActivity(companion,-1))homes.add(companion);
         addObservationTargets(homes,observationRules(),"targets");return homes;
     }
     boolean patchwallRecovery(){return HomeGuardPolicy.patchwallRecovery(Build.MANUFACTURER,Build.BRAND,Build.MODEL,Build.DEVICE,Build.VERSION.SDK_INT,BuildConfig.LEGACY_19,selected());}
@@ -283,7 +292,8 @@ final class HomeGuardState {
     @android.annotation.SuppressLint("ApplySharedPref")
     String enable(){if(new DesktopRoutes(context).proxySelected() && !new HomeProxy(context).pause())return "代理暂停回执待确认，请先恢复原桌面";preferences.edit().remove("guardBindingChanged").putString("mode","AUTO").putBoolean("configured",true).commit();configure();new DesktopRoutes(context).observe();HomeGuardSync.refresh(context);HomeGuardAdb.ensure(context);HomeGuardRecovery.ensureBinding(context,"用户启用");return enableProblem();}
     // A boot-only entry does not establish that pressing HOME can be redirected.
-    boolean observationReady(){return ready() && (serviceEnabled() && HomeGuardService.connected() || HomeGuardUsageService.connected());}
+    boolean observationConnected(){return serviceEnabled() && HomeGuardService.connected() || HomeGuardUsageService.connected();}
+    boolean observationReady(){return ready() && observationConnected();}
     boolean compatibleReady(){return new HomeProxy(context).ready() || observationReady();}
     String summary(){
         if(!enabled())return preferences.getString("status","未配置");

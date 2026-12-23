@@ -92,7 +92,7 @@ final class AppFolderArtwork {
             for(String pkg:folder.apps){
                 HomeAppCatalog.Entry app=choices.get(pkg);
                 if(app==null)continue;
-                Bitmap icon=AppArtwork.load(context,app.info);
+                Bitmap icon=AppArtwork.load(context,app.info,0L,shape!=Shape.RECTANGLE);
                 if(icon!=null)icons.add(icon);
                 if(icons.size()==3)break;
             }

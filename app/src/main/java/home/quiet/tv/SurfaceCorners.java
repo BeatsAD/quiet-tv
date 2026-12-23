@@ -20,7 +20,24 @@ final class SurfaceCorners {
         float logical=requested/unit;
         return (logical<=8?CONTROL:logical<=16?CARD:PANEL)*unit;
     }
-    static float artworkRadius(float width,float height){return Math.min(width,height)*.22f;}
+    // Calibrated against the square app icon grid with our continuous cubic curve.
+    static float artworkRadius(float width,float height){
+        return Math.min(width,height)*(Math.abs(width-height)<1f?.26f:.22f);
+    }
+    // Record the same normalized curve for both phone previews, without sampling it.
+    static String squareIconPath(){
+        StringBuilder svg=new StringBuilder();
+        Path recorder=new Path(){
+            @Override public void moveTo(float x,float y){svg.append('M').append(x).append(' ').append(y);}
+            @Override public void lineTo(float x,float y){svg.append('L').append(x).append(' ').append(y);}
+            @Override public void cubicTo(float x1,float y1,float x2,float y2,float x3,float y3){
+                svg.append('C').append(x1).append(' ').append(y1).append(' ').append(x2).append(' ').append(y2).append(' ').append(x3).append(' ').append(y3);
+            }
+            @Override public void close(){svg.append('Z');}
+        };
+        path(recorder,new RectF(0,0,1,1),artworkRadius(1,1));
+        return svg.toString();
+    }
     static void artworkEdge(Canvas canvas,RectF bounds,float radius,float width,int color,Paint paint,RectF rim){
         rim.set(bounds);rim.inset(width/2,width/2);
         paint.setColor(color);paint.setStrokeWidth(width);paint.setStyle(Paint.Style.STROKE);

@@ -22,11 +22,10 @@ import org.json.*;
 
 /** Opt-in resources, each with a separately verified receipt and release history. */
 public final class ComponentRepository {
-    public static final String INDEX="https://github.com/BeatsAD/quiet-tv/releases/download/v2.0.0/QuietTV_components.json";
     public static final String WEATHER_INDEX="https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-v2.0.0/QuietTV_components.json";
     public static final String WEATHER_STATIC_INDEX="https://raw.githubusercontent.com/BeatsAD/quiet-tv-components/main/feeds/weather-static.json";
     private static final String WEATHER_STATIC_FIRST_RELEASE="https://github.com/BeatsAD/quiet-tv-components/releases/download/weather-static-v1.1.0/QuietTV_components.json";
-    private static final String[] IDS={"weather",WEATHER_STATIC,"tailscale"};
+    private static final String[] IDS={"weather",WEATHER_STATIC};
     private static final long IDLE_CHECK_MS=60_000L;
     private static final AtomicInteger foregroundTransfers=new AtomicInteger();
     private static volatile long foregroundQuietAfter;
@@ -43,8 +42,8 @@ public final class ComponentRepository {
     private final Map<String,File> ready=new HashMap<>();private final Map<String,ComponentManifest.Artifact> installed=new HashMap<>();
     private final Map<File,Integer> resourceUsers=new HashMap<>();
     private final Map<String,Long> records=new HashMap<>();private final Set<String> restoring=new HashSet<>();
-    private final Map<String,ComponentManifest> catalogs=new HashMap<>();private String loadedHash="";
-    private final Set<String> refreshing=new HashSet<>(),refreshed=new HashSet<>();
+    private final Map<String,ComponentManifest> catalogs=new HashMap<>();
+    private boolean refreshing,refreshed;
     private final Runnable staticCheck=this::queueStaticCheck;
     private final long earliestStaticCheck=SystemClock.elapsedRealtime()+IDLE_CHECK_MS;
     private SSLSocketFactory compatibleTls;
@@ -66,14 +65,27 @@ public final class ComponentRepository {
     public void add(Listener listener){observe(listener);refresh();}
     public void observe(Listener listener){listeners.add(listener);listener.changed();}
     public void remove(Listener listener){listeners.remove(listener);}
-    private String indexUrl(String id){return id.equals("weather")?WEATHER_INDEX:INDEX;}
     private long minimumRevision(String id){return preferences.getLong(id+".revision",WEATHER_STATIC.equals(id)?0:preferences.getLong("revision",0));}
     public static boolean isWeather(String id){return "weather".equals(id)||WEATHER_STATIC.equals(id);}
-    public synchronized void refresh(){for(String id:new String[]{"weather","tailscale"}){if(refreshing.contains(id)||refreshed.contains(id)||!reason(id).isEmpty())continue;refreshing.add(id);worker.execute(()->{try{ComponentManifest found=ComponentManifest.verify(fetchIndex(id,transfer(id,null)),key(),minimumRevision(id));synchronized(this){catalogs.put(id,found);}}catch(IOException e){State s=states.get(id);if(s.state.equals("missing"))s.message=e.getMessage();}finally{synchronized(this){refreshing.remove(id);refreshed.add(id);}notifyChanged();}});}}
+    public synchronized void refresh(){
+        String id="weather";
+        if(refreshing||refreshed||!reason(id).isEmpty())return;
+        refreshing=true;
+        worker.execute(()->{
+            try{
+                ComponentManifest found=ComponentManifest.verify(fetchIndex(id,transfer(id,null)),key(),minimumRevision(id));
+                synchronized(this){catalogs.put(id,found);}
+            }catch(IOException e){
+                synchronized(this){State s=states.get(id);if(s.state.equals("missing"))s.message=e.getMessage();}
+            }finally{
+                synchronized(this){refreshing=false;refreshed=true;}
+                notifyChanged();
+            }
+        });
+    }
     private void notifyChanged(){main.post(()->{for(Listener listener:listeners)listener.changed();});}
     public String reason(String id){
-        if(!isWeather(id)&&!id.equals("tailscale"))return "不支持的组件";
-        if(id.equals("tailscale")){if(Build.VERSION.SDK_INT<26)return "需要64位安卓8及以上系统";if(!android.os.Process.is64Bit()||!Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))return "需要ARM64应用运行环境";return "";}
+        if(!isWeather(id))return "不支持的组件";
         if(!target.equals("tv"))return "天气资源保存在电视";
         if(WEATHER_STATIC.equals(id))return Build.VERSION.SDK_INT>=19?"":"需要安卓4.4及以上系统";
         if(Build.VERSION.SDK_INT<21)return "当前系统不支持动态天气";
@@ -117,11 +129,6 @@ public final class ComponentRepository {
         }
     }
     public synchronized Resources resources(String id)throws IOException{if(!isReady(id))throw new IOException("需要先下载资源才能使用");File directory=ready.get(id);Integer users=resourceUsers.get(directory);resourceUsers.put(directory,users==null?1:users+1);return new Resources(this,directory,installed.get(id));}
-    public synchronized File file(String id,String name)throws IOException{
-        ComponentManifest.Artifact a=installed.get(id);File directory=ready.get(id);
-        if(directory==null||a==null||!a.files.containsKey(name))throw new IOException("需要先下载组件才能使用");File f=new File(directory,name);
-        if(!f.isFile()||f.length()!=a.files.get(name).bytes)throw new IOException("组件文件不完整，请重新下载");return f;
-    }
     public synchronized JSONObject state(String id){
         State s=states.get(id);if(s==null)throw new IllegalArgumentException("component");String reason=reason(id);ComponentManifest catalog=catalogs.get(id);ComponentManifest.Artifact local=installed.get(id),a=catalog==null?local:catalog.select(target,id);
         boolean staticWeather=WEATHER_STATIC.equals(id),uninstall=isWeather(id)&&target.equals("tv");
@@ -130,7 +137,7 @@ public final class ComponentRepository {
             .put("state",reason.isEmpty()||s.uninstallPending?s.state:"unsupported").put("message",s.message).put("taskId",s.task).put("ready",isReady(id)).put("version",shown==null?"":shown.version)
             .put("updateAvailable",isWeather(id)&&a!=null&&local!=null&&!a.sha256.equals(local.sha256))
             .put("uninstallSupported",uninstall).put("canUninstall",uninstall&&(s.uninstallPending||ready.containsKey(id)||(staticWeather?ComponentFiles.hasStaticWeather(root):ComponentFiles.hasWeather(root))))
-            .put("downloadedBytes",s.received).put("totalBytes",s.total>0?s.total:a==null?0:a.bytes).put("expandedBytes",a==null?0:a.expandedBytes).put("updatePending",id.equals("tailscale")&&!loadedHash.isEmpty()&&installed.get(id)!=null&&!loadedHash.equals(installed.get(id).sha256));
+            .put("downloadedBytes",s.received).put("totalBytes",s.total>0?s.total:a==null?0:a.bytes).put("expandedBytes",a==null?0:a.expandedBytes);
             if(staticWeather)result.put("silentCheckedAt",Math.max(preferences.getLong(id+".silentCheckAt",0),preferences.getLong(id+".silentAttemptAt",0)))
                 .put("silentUpdatedAt",preferences.getLong(id+".silentUpdatedAt",0))
                 .put("silentRetryAt",preferences.getLong(id+".silentRetryAt",0))
@@ -138,7 +145,7 @@ public final class ComponentRepository {
             return result;
         }catch(JSONException e){throw new IllegalStateException(e);}
     }
-    public synchronized JSONObject snapshot(){try{return new JSONObject().put("hostApi",1).put("weather",state("weather")).put(WEATHER_STATIC,state(WEATHER_STATIC)).put("tailscale",state("tailscale"));}catch(JSONException e){throw new IllegalStateException(e);}}
+    public synchronized JSONObject snapshot(){try{return new JSONObject().put("hostApi",1).put("weather",state("weather")).put(WEATHER_STATIC,state(WEATHER_STATIC));}catch(JSONException e){throw new IllegalStateException(e);}}
     private static boolean busy(State s){return "checking".equals(s.state)||"downloading".equals(s.state)||"verifying".equals(s.state);}
     public synchronized String start(String id)throws IOException{
         if(!reason(id).isEmpty())throw new IOException(reason(id));State s=states.get(id);
@@ -183,7 +190,7 @@ public final class ComponentRepository {
 
     static boolean mediaIdle(){return foregroundTransfers.get()==0&&SystemClock.elapsedRealtime()>=foregroundQuietAfter;}
     private synchronized boolean staticIdle(){
-        if(foregroundTransfers.get()>0||SystemClock.elapsedRealtime()<foregroundQuietAfter||!refreshing.isEmpty())return false;
+        if(foregroundTransfers.get()>0||SystemClock.elapsedRealtime()<foregroundQuietAfter||refreshing)return false;
         for(String id:IDS){
             State state=states.get(id);
             if("removing".equals(state.state)||!state.silent&&busy(state))return false;
@@ -306,15 +313,11 @@ public final class ComponentRepository {
         try{ComponentFiles.retireStaticWeather(root,directory,artifact.sha256,leased,false);}
         catch(IOException error){android.util.Log.w("QuietTVComponents","静态天气旧资源暂未移除",error);}
     }
-    public synchronized void loadCore()throws IOException{
-        if(!loadedHash.isEmpty())return;if(!isReady("tailscale"))throw new IOException("需要先下载组网组件");File library=file("tailscale","libquietremote.so");
-        try{System.load(library.getAbsolutePath());loadedHash=installed.get("tailscale").sha256;}catch(UnsatisfiedLinkError|SecurityException e){throw new IOException("组网组件无法在此设备加载，请重新下载",e);}
-    }
     private byte[] key()throws IOException{return ComponentFiles.read(context.getAssets().open("components/public-key.der"),4096);}
     private byte[] fetchIndex(String id,ComponentTransfer transfer)throws IOException{
         byte[] publicKey=key();long revision=minimumRevision(id);
         ComponentTransfer.Verifier verifier=bytes->ComponentManifest.verify(bytes,publicKey,revision).revision;
-        if(!WEATHER_STATIC.equals(id))return transfer.manifest(indexUrl(id),ComponentManifest.MAX_BYTES,verifier);
+        if(!WEATHER_STATIC.equals(id))return transfer.manifest(WEATHER_INDEX,ComponentManifest.MAX_BYTES,verifier);
         try{return transfer.manifest(WEATHER_STATIC_INDEX,ComponentManifest.MAX_BYTES,verifier);}
         catch(InterruptedIOException cancelled){throw cancelled;}
         catch(IOException error){

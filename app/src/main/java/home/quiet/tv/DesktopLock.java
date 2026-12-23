@@ -18,7 +18,18 @@ final class DesktopLock {
     }
     String stock(){return prefs.getString("lockStock","");}
     boolean enabled(){return !stock().isEmpty();}
-    String hold(){return prefs.getString("lockHold","");}
+    static final String REPEATED_LOSS="一分钟内默认桌面再次被清除，已暂停自动恢复。可手动检查或改用桌面守护。";
+    static String activeHold(String reason,String repairedBoot,String currentBoot){
+        // Only expire the repeat limit. Unconfirmed writes and explicit HOME changes stay on hold.
+        if(REPEATED_LOSS.equals(reason) && !currentBoot.isEmpty() && !repairedBoot.isEmpty()
+                && !repairedBoot.equals(currentBoot))return "";
+        return reason;
+    }
+    String hold(){
+        String reason=prefs.getString("lockHold","");
+        return REPEATED_LOSS.equals(reason)
+                ?activeHold(reason,prefs.getString("lockRepairBoot",""),BootAppStore.bootId(context)):reason;
+    }
     boolean sameDevice(){return Build.FINGERPRINT.equals(prefs.getString("lockFirmware",""));}
     private int boot(){
         if(Build.VERSION.SDK_INT<24)return -1;
@@ -35,10 +46,10 @@ final class DesktopLock {
     }
     void enable(String stock)throws IOException{
         save(prefs.edit().putString("lockStock",stock).putString("lockFirmware",Build.FINGERPRINT)
-                .putInt("lockBoot",boot()).remove("lockHold").remove("lockVerifiedBoot"));
+                .putInt("lockBoot",boot()).remove("lockHold").remove("lockVerifiedBoot").remove("lockRepairBoot").remove("lockRepairAt"));
     }
     void disable()throws IOException{
-        save(prefs.edit().remove("lockStock").remove("lockFirmware").remove("lockBoot").remove("lockHold").remove("lockVerifiedBoot"));
+        save(prefs.edit().remove("lockStock").remove("lockFirmware").remove("lockBoot").remove("lockHold").remove("lockVerifiedBoot").remove("lockRepairBoot").remove("lockRepairAt"));
     }
     void hold(String reason)throws IOException{
         SharedPreferences.Editor edit=prefs.edit().putString("lockHold",reason);
@@ -46,19 +57,33 @@ final class DesktopLock {
         save(edit);
     }
 
-    void verified()throws IOException{save(prefs.edit().putInt("lockVerifiedBoot",boot()));}
+    void verified()throws IOException{save(prefs.edit().putInt("lockVerifiedBoot",boot()).remove("lockRepairAt"));}
+    static boolean repeatedLoss(String boot,String previous,long now,long then){
+        return !boot.isEmpty() && boot.equals(previous) && then>=0 && now>=then && now-then<60000;
+    }
+    boolean lostAgain(){
+        return repeatedLoss(BootAppStore.bootId(context),prefs.getString("lockRepairBoot",""),
+                android.os.SystemClock.elapsedRealtime(),prefs.getLong("lockRepairAt",-1));
+    }
+    void repaired()throws IOException{
+        save(prefs.edit().remove("lockHold").putString("lockRepairBoot",BootAppStore.bootId(context))
+                .putLong("lockRepairAt",android.os.SystemClock.elapsedRealtime()));
+    }
 
     // Keep every history boundary and the first intent, including non-HOME intents. Otherwise
     // a link picker could be paired with a later task's HOME intent. Do not log this output.
     static final String CHOOSER_RECORDS="dumpsys activity activities | grep -Eo '^[[:space:]]*("
             +"(mResumedActivity:|topResumedActivity=|Resumed:|([*][[:space:]]*)?Hist[[:space:]]+#).*"
-            +"|Intent [{]( act=android[.]intent[.]action[.]MAIN cat=[[]android[.]intent[.]category[.]HOME[]])?)'";
+            +"|Intent [{]( act=android[.]intent[.]action[.]MAIN cat=[[][A-Za-z_., ]+[]])?)'";
     // Android 9 prints focus under windows, newer releases under displays.
     static final String FOCUS="dumpsys window | grep mCurrentFocus";
     private static final Pattern RESUMED=Pattern.compile("^(mResumedActivity:|topResumedActivity=|Resumed:)\\s*(ActivityRecord\\{[^}]+\\})$");
     private static final Pattern HISTORY=Pattern.compile("^(?:\\*\\s*)?Hist\\s+#\\d+:\\s*(.*)$");
     private static final Pattern RECORD_COMPONENT=Pattern.compile("^ActivityRecord\\{\\S+\\s+u(\\d+)\\s+(\\S+)\\s+");
-    static boolean foregroundHomeChooser(String dump,int user){
+    private static final Pattern HOME_INTENT=Pattern.compile(
+            "^Intent \\{ act=android\\.intent\\.action\\.MAIN cat=\\[(?:android\\.intent\\.category\\.HOME"
+            +"(?:,\\s*android\\.intent\\.category\\.COMMON_HOME)?|android\\.intent\\.category\\.COMMON_HOME,\\s*android\\.intent\\.category\\.HOME)\\](?: |$)");
+    static String foregroundHomeCategory(String dump,int user){
         String record=null;
         HashSet<String> labels=new HashSet<>();
         String[] lines=dump.split("\\n");
@@ -67,27 +92,33 @@ final class DesktopLock {
             if(!resumed.matches())continue;
             String candidate=resumed.group(2);
             // Modern systems can print the same record under both task and display headings.
-            if(!labels.add(resumed.group(1))||record!=null&&!record.equals(candidate))return false;
+            if(!labels.add(resumed.group(1))||record!=null&&!record.equals(candidate))return "";
             record=candidate;
         }
-        if(record==null)return false;
+        if(record==null)return "";
         Matcher component=RECORD_COMPONENT.matcher(record);
-        if(!component.find()||Integer.parseInt(component.group(1))!=user||!DesktopFirstSetup.isChooser(component.group(2)))return false;
+        if(!component.find()||Integer.parseInt(component.group(1))!=user||!DesktopFirstSetup.isChooser(component.group(2)))return "";
         boolean current=false;
         for(String line:lines){
             String row=line.trim();
             Matcher history=HISTORY.matcher(row);
             if(history.matches())current=record.equals(history.group(1));
             else if(current&&row.startsWith("Intent {"))
-                return (row+" ").startsWith("Intent { act=android.intent.action.MAIN cat=[android.intent.category.HOME] ");
+                return !HOME_INTENT.matcher(row).find()?"":row.contains(HomeController.COMMON_HOME)?HomeController.COMMON_HOME:Intent.CATEGORY_HOME;
         }
-        return false;
+        return "";
     }
     static boolean action(String id){return "lock-on".equals(id)||"lock-off".equals(id)||"lock-check".equals(id)
             ||"lock-verify".equals(id)||"lock-reapply".equals(id)||"lock-default".equals(id);}
     static boolean allowed(boolean declaresHome,boolean guardConfigured,boolean guardPaused,
                            boolean proxyPausePending,boolean proxySelected,boolean legacyGuard){
-        return declaresHome&&!proxyPausePending&&!proxySelected&&!legacyGuard&&!(guardConfigured&&guardPaused);
+        return allowed(declaresHome,guardConfigured,guardPaused,proxyPausePending,proxySelected,legacyGuard,false);
+    }
+    static boolean allowed(boolean declaresHome,boolean guardConfigured,boolean guardPaused,
+                           boolean proxyPausePending,boolean proxySelected,boolean legacyGuard,
+                           boolean observerRelayWithoutLock){
+        return declaresHome&&!proxyPausePending&&!proxySelected&&!legacyGuard
+                &&!(guardConfigured&&guardPaused)&&!observerRelayWithoutLock;
     }
     static boolean canRepair(String resolved,String saved,String available,boolean writable,boolean held){
         return DesktopFirstSetup.isChooser(resolved)&&!saved.isEmpty()&&saved.equals(available)&&writable&&!held;

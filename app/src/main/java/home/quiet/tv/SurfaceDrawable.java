@@ -16,6 +16,14 @@ final class SurfaceDrawable extends GradientDrawable {
     private int fill,edge,opacity=255;
     private float radius,stroke;
     private PathEffect dash;
+    private boolean squareIcon;
+    static GradientDrawable iconSlot(String shape){
+        if(!"square".equals(shape))return new GradientDrawable();
+        SurfaceDrawable slot=new SurfaceDrawable(1);
+        slot.squareIcon=true;
+        return slot;
+    }
+    private float corner(){return squareIcon?SurfaceCorners.artworkRadius(area.width(),area.height()):SurfaceCorners.radius(area,radius,unit);}
     SurfaceDrawable(float unit){this(unit,Orientation.TOP_BOTTOM,null);}
     SurfaceDrawable(float unit,Orientation orientation,int[] colors){this.unit=unit;this.orientation=orientation;this.colors=colors==null?null:colors.clone();}
     @Override public void setColor(int color){super.setColor(color);fill=color;colors=null;gradient=null;invalidateSelf();}
@@ -23,9 +31,9 @@ final class SurfaceDrawable extends GradientDrawable {
     @Override public void setStroke(int width,int color){setStroke(width,color,0,0);}
     @Override public void setStroke(int width,int color,float dashWidth,float dashGap){super.setStroke(width,color,dashWidth,dashGap);stroke=width;edge=color;dash=dashWidth>0&&dashGap>0?new DashPathEffect(new float[]{dashWidth,dashGap},0):null;invalidateSelf();}
     @Override protected void onBoundsChange(Rect bounds){super.onBoundsChange(bounds);gradient=null;}
-    void path(Path target){area.set(getBounds());SurfaceCorners.path(target,area,SurfaceCorners.radius(area,radius,unit));}
+    void path(Path target){area.set(getBounds());SurfaceCorners.path(target,area,corner());}
     @Override public void draw(Canvas canvas){
-        area.set(getBounds());float corner=SurfaceCorners.radius(area,radius,unit);
+        area.set(getBounds());float corner=corner();
         if(colors!=null&&gradient==null){
             boolean horizontal=orientation==Orientation.LEFT_RIGHT||orientation==Orientation.TL_BR;
             gradient=new LinearGradient(area.left,area.top,horizontal?area.right:area.left,orientation==Orientation.LEFT_RIGHT?area.top:area.bottom,colors,null,Shader.TileMode.CLAMP);

@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 import configure_home_guard as guard
+import configure_boot_home as boot
+import home_capabilities
 import install_tcl as tcl
 from verify_install import component, help_text, resolver
 
@@ -95,11 +97,31 @@ def command(adb, sdk, user, action, value):
         except ValueError:
             continue
     if action == "set-home-activity":
-        import home_capabilities
         role_cmd = home_capabilities.role_home_command(adb, sdk, user)
         if role_cmd:
             return [*role_cmd, value.split("/")[0]]
     raise ValueError("固件未提供可核对的命令：" + action)
+
+
+def restore_home_commands(adb, sdk, user, original):
+    if not home_capabilities.real_home(original):
+        raise ValueError("原桌面恢复目标无效")
+    primary = command(adb, sdk, user, "set-home-activity", original)
+    if "add-role-holder" in primary:
+        return {"package": None, "role": primary[:-1]}
+    return {"package": primary[:-1], "role": home_capabilities.role_home_command(adb, sdk, user)}
+
+
+def write_original_home(adb, sdk, snapshot, setter, before, original, journal):
+    # The original may only become available after re-enabling the recorded package.
+    device = boot.identity(adb, snapshot["user"])
+    if device["sdk"] != sdk or device["fingerprint"] != snapshot["fingerprint"]:
+        raise ValueError("设备或固件已改变，停止恢复 HOME")
+    step = {"kind": "home"}
+    if not before or boot.read_step(adb, step, device) != before:
+        raise ValueError("恢复期间默认桌面已变化或无法确认，未覆盖")
+    _, actual = boot.write_checked(adb, device, setter, step, before, original, journal)
+    return actual
 
 
 def same_scope(before, after):
@@ -217,7 +239,7 @@ def restore_takeover(args, adb, journal, sdk, snapshot):
         elif kind == "home":
             if desired != original or key != own:
                 raise ValueError("HOME 恢复步骤无效")
-            prepared[step["index"]] = command(adb, sdk, args.user, "set-home-activity", original)
+            prepared[step["index"]] = restore_home_commands(adb, sdk, args.user, original)
         else:
             raise ValueError("未知专项恢复步骤")
     journal.event("takeover_restore_plan", scope=snapshot, plan=plan, commands=prepared)
@@ -265,21 +287,25 @@ def restore_takeover(args, adb, journal, sdk, snapshot):
             allowed = {original, own, step["before"], step.get("observed", "")}
             # Enabling the recorded HOME packages may clear Android's preferred activity.
             chooser = actual.startswith("android/") and actual.endswith("ResolverActivity")
-            if actual and actual not in allowed and actual.split("/")[0] not in known_packages and not chooser:
-                raise ValueError("当前 HOME 已被其他操作改变")
+            restored_packages = {s["key"] for s in steps if s["kind"] == "package"}
+            if not actual or (actual not in allowed and actual.split("/")[0] not in restored_packages and not chooser):
+                raise ValueError("当前 HOME 已被其他操作改变或无法确认")
         elif actual not in (desired, step["after"]):
             raise ValueError("状态被其他操作改变，停止覆盖：" + step["key"])
         if actual != desired or step["kind"] == "home":
             journal.event("takeover_restore_attempt", step=step, actual=actual, desired=desired)
             failure = None
-            try:
-                if step["kind"] == "preference":
-                    inspect(adb, args.package, args.user, "takeover_preference", extras={"revision":plan["revision"], "index":step["index"]})
-                else:
-                    adb.shell(*prepared[step["index"]])
-            except ValueError as error:
-                failure = error
-            after = read(step)
+            if step["kind"] == "home":
+                after = write_original_home(adb, sdk, snapshot, prepared[step["index"]], actual, desired, journal)
+            else:
+                try:
+                    if step["kind"] == "preference":
+                        inspect(adb, args.package, args.user, "takeover_preference", extras={"revision":plan["revision"], "index":step["index"]})
+                    else:
+                        adb.shell(*prepared[step["index"]])
+                except ValueError as error:
+                    failure = error
+                after = read(step)
             journal.event("takeover_restore_result", index=step["index"], actual=after, error=str(failure) if failure else None)
             if after != desired or failure:
                 raise ValueError("恢复未确认；保留记录，不重复修改：" + step["key"])
@@ -532,7 +558,7 @@ def restore_home(args, adb, journal, sdk, snapshot):
     recorded_proxy = (proxy.get("selected") or proxy.get("pending") or proxy.get("pausePending")) and proxy.get("available") and proxy.get("component") == current
     if current not in (own, original) and not recorded_proxy:
         raise ValueError("当前 HOME 不是本次 Quiet TV 路线，需先核对其他桌面改动")
-    mutation = None if current == original else command(adb, sdk, args.user, "set-home-activity", original)
+    mutation = None if current == original else restore_home_commands(adb, sdk, args.user, original)
     journal.event("restore_plan", before=snapshot, command=mutation)
     print("计划：暂停接管；" + ("保留当前原桌面。" if mutation is None else "恢复系统 HOME 为 " + original))
     if not args.apply:
@@ -544,9 +570,9 @@ def restore_home(args, adb, journal, sdk, snapshot):
     if not paused.get("paused"):
         raise ValueError("暂停未确认，未切换 HOME")
     if mutation:
-        unchanged_user(adb, args.user)
-        adb.shell(*mutation)
-    actual = component(adb.shell(*resolver(adb, sdk, args.user)))
+        actual = write_original_home(adb, sdk, snapshot, mutation, current, original, journal)
+    else:
+        actual = component(adb.shell(*resolver(adb, sdk, args.user)))
     journal.event("restore_result", actual=actual, expected=original)
     if actual != original:
         raise ValueError("原桌面 HOME 恢复未确认；守护保持暂停")

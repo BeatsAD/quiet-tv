@@ -1,14 +1,14 @@
 # 按需组件
 
-QuietTV 2.0 基础 APK 保留天气渲染代码及必要的组件入口，不包含天气大体积纹理或 Tailscale 原生核心。下载不会切换壁纸、开启节点、登录或绑定。
+Quiet TV 基础 APK 保留天气渲染代码及组件入口，天气纹理按需下载。下载本身不会切换壁纸。
 
-| 入口 | 动态天气壁纸组件 | Tailscale 组网 |
-| --- | --- | --- |
-| 电视设置 | 桌面显示 → 桌面背景 → 动态天气壁纸，下载到当前电视 | 已移除组网入口，保留已有组件和数据 |
-| 手机助手工具 → 通用设置 | 通过已核对的 ADB 连接下载到目标电视 | 手机与电视核心分别下载 |
-| 扫码设置网页通用设置 | 通过当前有效会话下载到电视 | 无组网入口 |
+| 入口 | 动态天气壁纸组件 |
+| --- | --- |
+| 电视设置 | 桌面显示 → 桌面背景 → 动态天气壁纸，下载到当前电视 |
+| 手机助手工具 → 通用设置 | 通过已核对的 ADB 连接下载到目标电视 |
+| 扫码设置网页通用设置 | 通过当前有效会话下载到电视 |
 
-选择“随天气变化”时，支持动态渲染的电视可先下载动态组件，下载完成后再选择天气壁纸。动态组件要求 Android 5.0、GLES3 和非低内存设备。设备不支持、动态组件首次下载失败或动态渲染失败时，电视和手机设置可提示下载静态天气壁纸。组网要求电视和手机均为 ARM64 应用进程、Android 8/API26 及以上。
+选择“随天气变化”时，支持动态渲染的电视可先下载动态组件，下载完成后再选择天气壁纸。动态组件要求 Android 5.0、GLES3 和非低内存设备。设备不支持、动态组件首次下载失败或动态渲染失败时，电视和手机设置可提示下载静态天气壁纸。
 
 Quiet TV 2.2.2 使用天气组件 2.0.0，新增月面纹理。已有 1.0.0 资源仍可使用，电视和扫码页均可更新。旧主程序继续读取 1.0.0 的历史目录。雨雪、月食和 Dock 动画由主程序绘制，需要升级主程序。
 
@@ -37,19 +37,16 @@ APK 内的 `assets/media-packs.json` 固定初始包的文件名、大小和 SHA
 
 ## 构建
 
-基础 APK 沿用现有构建命令，无需 Go/NDK。手机仓库独立构建和签名。以下命令在电视仓库执行，SDK 需包含 NDK 30.0.16248370，Go 固定 1.27.3，依赖由 `remote-core/go.mod` 和 `go.sum` 固定。
+以下命令在电视仓库执行。手机助手独立构建和签名。
 
 ```sh
-ANDROID_SDK_ROOT=<SDK路径> sh scripts/build_remote_core.sh
 python3 scripts/build_components.py pack --kind weather --target tv --version 2.0.0 --release-tag weather-v2.0.0 --output <本地输出目录>
-python3 scripts/build_components.py pack --kind tailscale --target tv --version <组件版本> --core output/components-core/arm64-v8a/libquietremote.so --output <本地输出目录>
 python3 scripts/build_components.py index --artifact <电视天气.json> --revision <天气递增修订号> --key <外部签名私钥路径> --output <天气输出目录>/QuietTV_components.json
-python3 scripts/build_components.py index --artifact <电视核心.json> --artifact <手机仓库生成的手机核心.json> --revision <组网递增修订号> --key <外部签名私钥路径> --output <组网输出目录>/QuietTV_components.json
 ```
 
-`pack` 独占创建 ZIP、逐文件清单和 SHA-256，保留历史产物。手机核心由手机仓库自身脚本生成，这里只把公开清单汇入目录，不建立源码或构建依赖。组件版本独立于 APK 软件版本。
+`pack` 独占创建 ZIP、逐文件清单和 SHA-256，保留历史产物。组件版本独立于 APK 软件版本。
 
-天气目录地址在电视端 `ComponentRepository.WEATHER_INDEX`，目标为独立仓库 [quiet-tv-components](https://github.com/BeatsAD/quiet-tv-components) 的 `weather-v2.0.0` Release 中的 `QuietTV_components.json`，仅含电视天气资源。主程序仓库继续管理 APK；组网仍使用 `ComponentRepository.INDEX` 指定的原仓库 `v2.0.0` 地址，两者分别记录清单修订号。
+天气目录地址在电视端 `ComponentRepository.WEATHER_INDEX`，目标为独立仓库 [quiet-tv-components](https://github.com/BeatsAD/quiet-tv-components) 的 `weather-v2.0.0` Release 中的 `QuietTV_components.json`，仅含电视天气资源。主程序仓库继续管理 APK。
 
 ## 静态天气壁纸
 
@@ -59,7 +56,7 @@ Android 4.4 及以上电视支持独立图包 `weather-static`。在“随天气
 
 纯天空图包由独立生成的图片构成，随组件 ZIP 分发。打包和签名命令见 [静态天气壁纸组件说明](https://github.com/BeatsAD/quiet-tv-components#静态天气壁纸)。客户端从组件仓库 `main` 的 `feeds/weather-static.json` 读取独立签名清单，首版备用地址指向 `weather-static-v1.1.0` 的 `QuietTV_components.json`。已安装的电视每 24 小时在空闲时检查更新。更新失败保留现有资源，成功后在下次天气刷新或重新进入桌面时切换。
 
-首次发布必须先完成 Release 审核与授权，工具不会自行上传。未发布时界面提示尚未发布。迁移后的电视测试包读取新仓库；原仓库的历史天气 Release 保留，旧包继续使用原地址。客户端同时允许两个明确仓库地址，恢复旧签名回执和已有资源；沿用原信任根，天气清单修订号递增为 5。手机通过电视 Provider 发起天气下载，无需改动手机端组网地址。后续组件内容升级使用新的组件版本和标签，并同步调整电视下载入口。
+首次发布必须先完成 Release 审核与授权，工具不会自行上传。未发布时界面提示尚未发布。迁移后的电视测试包读取新仓库；原仓库的历史天气 Release 保留，旧包继续使用原地址。客户端同时允许两个明确仓库地址，恢复旧签名回执和已有资源；沿用原信任根，天气清单修订号递增为 5。手机通过电视 Provider 发起天气下载。后续组件内容升级使用新的组件版本和标签，并同步调整电视下载入口。
 
 ## 运行约定
 
@@ -68,10 +65,8 @@ Android 4.4 及以上电视支持独立图包 `weather-static`。在“随天气
 - 电视天气组件弹窗左侧提供“卸载”，扫码网页和手机助手也可发起。未下载时禁用；下载或校验中先取消并等待停止。确认卸载后，优先使用剩余的天气组件，没有可用组件时切回固定背景，位置、来源、昼夜设置及其他组件保留。
 - 卸载先阻止新资源引用，等待桌面和预览渲染器释放，再移除天气安装凭据、资源版本和下载缓存。中断或部分失败保持不可用并允许重试；重新下载沿用签名及修订防回退。只有有明确天气归属的文件会移除，历史无归属 `pending-UUID` 目录保留。
 - 页面关闭不取消下载；进程被系统终止后下次提示重新下载，不承诺后台常驻或断点续传。用户可取消和重新下载。
-- 天气渲染持有同一资源版本，避免更新期间混用文件。原生核心在首次明确操作前从已验证私有路径加载；加载中的核心更新后提示重启生效。
+- 天气渲染持有同一资源版本，避免更新期间混用文件。
 - 手机通过已核对包签名、UID、版本、设备和用户的 ADB 会话控制电视组件。Provider 只允许 shell、root 或应用自身调用，不接收任意下载 URL、文件路径或桥接端口。网页组件写接口只接受天气的开始、取消和卸载。
-- 节点只由用户开启，前台通知可暂停，不自动开机入网。节点状态、绑定凭据和证书私钥采用 Keystore 包装密钥及认证加密保护，不写入诊断日志。
-- 短时绑定二维码要求手机签名证明和电视明确批准。撤销绑定会关闭相应活动通道。通道只转发经协议识别的本机 adbd，手机仍独立完成 ADB 授权。
 
 许可随 APK 离线提供，见[第三方声明](../THIRD_PARTY_NOTICES.md)。宿主所需资源发生变化时，须同步生成和验证新的组件版本。
 

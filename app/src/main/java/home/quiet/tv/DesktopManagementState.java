@@ -10,6 +10,7 @@ final class DesktopManagementState {
     }
     static String disableProblem(JSONObject e) {
         if(e.optBoolean("externalHelper"))return "当前由独立中转助手接管，请打开原助手查看设置。";
+        if(e.optBoolean("disableRetestRequired"))return "此固件停用原桌面仍待复验，请保留原桌面。";
         if(e.optBoolean("dependsOnStock"))return "当前接管依赖原桌面，需要保持启用。";
         if(!e.optBoolean("disableAllowed"))return "尚未确认这台电视能否禁用原桌面，请通过电脑检查。";
         if(!e.optBoolean("canDisable")||!e.optBoolean("canRestorePackage")||!e.optBoolean("canRestoreComponent"))
@@ -26,6 +27,9 @@ final class DesktopManagementState {
         boolean paused=runtime.optBoolean("paused"),needed=runtime.optBoolean("guardNeeded"),ready=runtime.optBoolean("guardReady");
         boolean own=runtime.optBoolean("homeOwn"),stock=e.optBoolean("stockEnabled");
         boolean privateHomeGuard=runtime.optBoolean("privateHomeGuard");
+        boolean showRoute=runtime.has("guardConnected")&&needed&&!paused&&!operationIncomplete
+                &&!runtime.optBoolean("proxyPausePending")&&"quiet".equals(phase);
+        boolean routeReview=showRoute&&!runtime.optBoolean("routeValid");
         String desktop="unknown";
         if(!incomplete&&!runtime.optBoolean("proxyPausePending")){
             if(own)desktop="quiet";
@@ -37,7 +41,11 @@ final class DesktopManagementState {
         JSONObject repair=!operationIncomplete&&"quiet".equals(phase)&&!paused&&!runtime.optBoolean("proxyPausePending")
                 &&!e.optString("original").isEmpty()?runtime.optJSONObject("guardRepair"):null;
         String state,label;
-        if(incomplete||runtime.optBoolean("proxyPausePending")){
+        if(routeReview){
+            if(runtime.optBoolean("guardConnected")){state="connected";label="已连接";}
+            else if(!runtime.optBoolean("authorized")){state="authorization";label="待电视授权";}
+            else{state="disconnected";label="未连接";}
+        }else if(incomplete||runtime.optBoolean("proxyPausePending")){
             state="review";
             label=operationIncomplete||runtime.optBoolean("proxyPausePending")?"结果未确认":repair!=null?"需要修复":"无法确认";
         }else if(paused){state="paused";label="已暂停";}
@@ -74,6 +82,10 @@ final class DesktopManagementState {
             }
         }
         String blocked=incomplete?"上次操作结果未确认，请先查看当前桌面和恢复记录。":problem;
+        boolean recheck=routeReview&&runtime.optBoolean("canRecheckRoute")&&runtime.optBoolean("guardConnected")
+                &&problem.isEmpty()&&stock&&e.optBoolean("homeKnown")&&e.optString("home").equals(e.optString("original"));
+        if(recheck)actions.put(action("guard-recheck","重新核对启动配置","",
+                "核对后更新守护记录，保留系统默认桌面和授权。HOME、开机和唤醒需重新验证。","guard"));
         if(needed&&!paused){
             String reason=!blocked.isEmpty()?blocked:runtime.optBoolean("externalHelper")?"请通过原助手管理当前接管。":"";
             actions.put(action("guard-pause","暂停守护",reason,"暂停自动接管，系统默认桌面与个性化设置保留。","guard"));
@@ -92,7 +104,7 @@ final class DesktopManagementState {
             actions.put(action("original-disable","禁用原桌面",reason,"仅禁用当前用户的原桌面，保留安装和数据。","original"));
             JSONObject baseline=record==null?null:record.optJSONObject("baseline");
             if("original".equals(desktop)&&"stock".equals(phase)&&baseline!=null){
-                reason=!originalProblem.isEmpty()?originalProblem:disableProblem(baseline);
+                reason=!originalProblem.isEmpty()?originalProblem:disableProblem(e.optBoolean("disableRetestRequired")?e:baseline);
                 boolean canReturn=false;if(old!=null)for(int i=0;i<old.length();i++)if(old.getJSONObject(i).optString("id").equals("quiet")&&old.getJSONObject(i).optBoolean("enabled"))canReturn=true;
                 if(reason.isEmpty()&&!canReturn)reason="切回 Quiet TV 的配置尚未就绪。";
                 actions.put(action("quiet-then-disable-original","切回 Quiet TV 后禁用原桌面",reason,"先将 Quiet TV 设为默认桌面，成功后再禁用原桌面。","original"));
@@ -104,6 +116,11 @@ final class DesktopManagementState {
         String currentName=own?"Quiet TV":"unknown".equals(desktop)?"":desktopLabel;
         String currentStatus=currentName.isEmpty()?"无法确认":(own||"quiet".equals(desktop))&&!quietUsable?"不可用":"已启用";
         JSONObject settings=settings(actions,desktop,currentName,currentStatus,originalName,originalStatus,state,label,phase,runtime,problem);
+        if(routeReview){
+            hint=recheck?"请在管理桌面守护中重新核对启动配置。":"请通过电脑核对原桌面和守护配置。";
+            if(recheck)settings.put("recovery","").put("reason","");
+            else settings.put("recovery","computer").put("reason",hint);
+        }
         settings.put("guardRepair",repair);
         JSONObject first=!incomplete&&"quiet".equals(phase)&&(record==null||"quiet".equals(record.optString("phase")))
                 ?runtime.optJSONObject("firstSetup"):null;
@@ -164,6 +181,21 @@ final class DesktopManagementState {
         JSONArray overview=new JSONArray().put(systemDefault)
                 .put(setting("guard","桌面守护",guardPending?"待开启":"unconfigured".equals(state)?"未开启":label,null)
                         .put("status",guardPending?"pending":"direct".equals(state)?"neutral":state));
+        if(showRoute&&(routeReview||!incomplete))overview.put(setting("route","启动配置",routeReview?"待核对":"已匹配",null)
+                .put("status",routeReview?"pending":"neutral"));
+        String warning=runtime.optString("homeWarning");
+        if(!warning.isEmpty()){
+            overview.put(setting("home-warning","系统主页",warning,null).put("status","failed"));
+            hint=warning;
+        }
+        if(runtime.has("commonHome")){
+            boolean same=own && !runtime.optString("systemHome").isEmpty() && runtime.optString("systemHome").equals(runtime.optString("commonHome"));
+            overview.put(setting("common-home","CVTE 主页键",same?"已指向 Quiet TV  待实测":"待核对组合 HOME",null).put("status","pending"));
+            if(!same && own)hint+="  组合 HOME 未确认，请检查实体主页键和守护。";
+        }
+        String startup=runtime.optString("tclPolicyStatus");
+        if(!startup.isEmpty())overview.put(setting("tcl-startup","TCL 启动权限",startup,null)
+                .put("status","已读回".equals(startup)||"已恢复".equals(startup)?"neutral":"pending"));
         if(tclBootActive)overview.put(setting("tcl-boot","开机进入","已改写  卸载前须先恢复原桌面",null).put("status","direct"));
         if(lock!=null&&lock.optBoolean("active")){
             String value=lock.optString("value");
@@ -171,12 +203,25 @@ final class DesktopManagementState {
             if("pending".equals(lockStatus))value=lock.optBoolean("needsCheck")?"待核对":"待重启验证";
             overview.put(setting("lock","桌面锁定",value,null).put("status",lockStatus));
         }
+        if(verification.length()>0 && (needed || own)){
+            int passed=0;boolean failed=false;
+            for(String scene:new String[]{"home","reboot","coldBoot","wake"}){
+                String result=verification.optString(scene);
+                if("通过".equals(result))passed++;
+                if("失败".equals(result))failed=true;
+            }
+            String value=failed?"有失败  通过 "+passed+"/4":passed==0?"待验证":"已通过 "+passed+"/4";
+            overview.put(setting("verification","实机验证",value,null)
+                    .put("status",failed?"failed":passed==4?"direct":"pending"));
+        }
         settings.put("overview",overview).put("menu",menu(settings,own,state,runtime.optBoolean("guardSupported",true)));
         String summary=own&&privateHomeGuard?"Quiet TV  待开启守护":"direct".equals(state)?"Quiet TV 已设为默认":desktopLabel+"  "+label;
+        if(routeReview)summary="守护"+label+"  启动配置待核对";
         return out.put("presentationVersion",2).put("systemDefault",systemDefault)
             .put("mainDesktop",new JSONObject().put("id",desktop).put("label",desktopLabel).put("hint",hint)
                 .put("systemHome",runtime.optString("systemHome")).put("source","system_and_route"))
-            .put("guard",new JSONObject().put("state",state).put("label",label).put("needed",needed).put("reason",runtime.optString("problem")))
+            .put("guard",new JSONObject().put("state",state).put("label",label).put("needed",needed)
+                .put("routeReview",routeReview).put("reason",runtime.optString("problem")))
             .put("desktops",entries).put("managementActions",actions).put("primaryAction",primary).put("settings",settings)
             .put("summary",summary).put("mode",desktopLabel).put("verification",verification)
             .put("canVerify",runtime.optBoolean("canVerify")&&!incomplete).put("systemSelection",runtime.optBoolean("systemSelection"))
@@ -229,8 +274,13 @@ final class DesktopManagementState {
         String stock=original.optString("name"),status=original.optString("value");
         if(!"已启用".equals(status)||stock.isEmpty())stock=stock.isEmpty()?status:stock+"  "+status;
 
+        boolean pausedWithoutResume="paused".equals(guardState)&&guardActions.length()==0;
+        boolean guardHelp=!freshGuard&&"computer".equals(recovery)
+                &&(!reason.isEmpty()||"unconfigured".equals(guardState)||pausedWithoutResume);
+        boolean hideDuplicateQuiet=guardHelp&&!"unconfigured".equals(guardState);
+
         JSONArray result=new JSONArray();
-        if(quietActions.length()>0||!own&&!recovery.isEmpty()){
+        if(quietActions.length()>0||!own&&!recovery.isEmpty()&&!hideDuplicateQuiet){
             JSONObject quiet=destination("quiet",hasDefaultAction||"system".equals(recovery)?"设为系统默认桌面":"Quiet TV 桌面","",quietActions);
             if(hasDefaultAction||"system".equals(recovery))quiet.put("hint","由电视系统直接打开 Quiet TV");
             if(fallback!=null||system!=null||"system".equals(recovery))
@@ -241,9 +291,6 @@ final class DesktopManagementState {
             }
             result.put(quiet);
         }
-        boolean pausedWithoutResume="paused".equals(guardState)&&guardActions.length()==0;
-        boolean guardHelp=!freshGuard&&"computer".equals(recovery)
-                &&(!reason.isEmpty()||"unconfigured".equals(guardState)||pausedWithoutResume);
         if(freshGuard||guardActions.length()>0||repair||guardHelp){
             JSONObject guardRow=destination("guard",freshGuard?"启用桌面守护":"管理桌面守护","",guardActions);
             if(freshGuard)guardRow.put("hint",own&&"unconfigured".equals(guardState)?"检测到厂商私有主页，启用后按 HOME 自动返回 Quiet TV":"direct".equals(guardState)?"按 HOME 键仍回原桌面时可启用":"检测到电视原桌面时返回 Quiet TV");
@@ -289,7 +336,8 @@ final class DesktopManagementState {
         if(toQuiet!=null&&restoreDisabled!=null&&(restoreDisabled.optBoolean("enabled")||!toQuiet.optBoolean("enabled"))){
             toQuiet=restoreDisabled;
         }
-        JSONObject guard=find(actions,"guard-resume");
+        JSONObject guard=find(actions,"guard-recheck");
+        if(guard==null)guard=find(actions,"guard-resume");
         if(guard==null)guard=find(actions,"guard-pause");
 
         JSONArray rows=new JSONArray()

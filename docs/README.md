@@ -25,7 +25,6 @@
 | --- | --- |
 | [app/src/main](../app/src/main/) | Android 生产源码、资源与许可证 / Production code, resources and licenses |
 | [phone-web](../phone-web/) | 随电视 APK 发布的扫码设置网页 / Phone settings bundled with the TV APK |
-| [remote-core](../remote-core/) | 可选 Tailscale 组网核心的源码 / Optional Tailscale core source |
 | [skills/quiet-tv-switch](../skills/quiet-tv-switch/) | 电脑 AI 安装、维护和恢复入口 / Desktop AI setup, maintenance and recovery |
 | [home-proxy](../home-proxy/) | HOME 请求的可选中转组件 / Optional HOME request relay |
 | [coocaa-home-shim](../coocaa-home-shim/) | 酷开 HOME 兼容组件 / Coocaa HOME compatibility component |

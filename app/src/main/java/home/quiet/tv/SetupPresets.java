@@ -80,6 +80,16 @@ final class SetupPresets {
     boolean homeIdentityMatches(long version,int user){JSONObject value=device==null?null:device.optJSONObject("home");return value!=null && (!value.has("versionCode") || value.optLong("versionCode",-1)==version) && (!value.has("user") || value.optInt("user",-1)==user);}
     boolean homeAllows(String capability){JSONObject value=device==null?null:device.optJSONObject("home");return value!=null && value.optBoolean(capability)
             && !(value.optBoolean("preserveOriginal") && ("disableVerified".equals(capability) || "uninstallVerified".equals(capability)));}
+    // This restricts new disables only. Historical recovery must still read disableVerified.
+    boolean disableRetestRequired(){
+        JSONObject home=device==null?null:device.optJSONObject("home");
+        if(home==null)return false;
+        if(home.has("disableRetestRequired"))return home.optBoolean("disableRetestRequired",true);
+        // The frozen APK catalog and earlier saved copies predate this flag.
+        String fp=device.optString("fingerprint");
+        return "Xiaomi/xmen/xmen:6.0.1/MHC19J/2035:user/release-keys".equals(fp)
+                || "Xiaomi/darkknight/darkknight:14/UD2A.240505.001.W1/OS2.0.23.0.UZFAABX:user/release-keys".equals(fp);
+    }
     boolean directTakeover(long version,int user){return homeAllows("directTakeover") && homeAllows("disableVerified") && homeIdentityMatches(version,user);}
     boolean protectedHomePackage(String pkg){
         JSONObject home=device==null?null:device.optJSONObject("home");if(home==null)return false;
@@ -130,7 +140,7 @@ final class SetupPresets {
     private static void validateTargets(JSONArray targets) throws JSONException {
         for(int i=0;i<targets.length();i++){
             JSONObject target=targets.getJSONObject(i);String component=target.getString("component");Object version=target.opt("versionCode");
-            if(!component.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+") || HomeGuardPolicy.excludedHome(component.split("/",2)[0])
+            if(!component.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+") || HomeGuardPolicy.invalidObservationPackage(component.split("/",2)[0])
                     || !(version instanceof Integer || version instanceof Long) || target.optLong("versionCode",-1)<0)throw new JSONException("原桌面观察目标或版本无效");
         }
     }

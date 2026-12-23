@@ -7,12 +7,32 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
-from configure_home_guard import ComputerAdb, CommandFailure, ERROR_OUTPUT, canonical_home, user_options
+from configure_home_guard import ComputerAdb, CommandFailure, ERROR_OUTPUT, canonical_home, command_signature, user_options
 from install_tcl import Journal, PACKAGE
 
 HOME_ARGS = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
 HOME = PACKAGE + "/home.quiet.tv.HomeActivity"
 GUARD = PACKAGE + "/home.quiet.tv.HomeGuardService"
+COMMON_HOME = "android.intent.category.COMMON_HOME"
+RECOVERY_WARNING = "检测到 Google TV 恢复页，请勿重启，先按记录恢复 Google TV 原桌面和设置向导"
+
+
+def google_recovery(value):
+    return bool(value and value.startswith("com.google.android.tungsten.setupwraith/")
+                and value.endswith(".RecoveryActivity"))
+
+
+def recovery_windows(adb):
+    # Only record live recovery rows, never the full activity/task history.
+    return adb.shell("sh", "-c", "dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity|mFocusedActivity' "
+                     "| grep 'setupwraith.*RecoveryActivity' || true")
+
+
+def check_recovery(actual, activities, user):
+    # Ignore historical tasks, including the wizard that ran at provisioning.
+    resumed = re.findall(r"(?m)^\s*(?:topResumedActivity|mResumedActivity|mFocusedActivity|mCurrentFocus)\s*[:=].*?\bu(\d+)\s+([\w.]+/[\w.$]+)", activities)
+    if google_recovery(actual) or any(int(u) == user and google_recovery(c) for u, c in resumed):
+        raise ValueError(RECOVERY_WARNING)
 
 
 def help_text(adb, *tool):
@@ -26,8 +46,11 @@ def resolver(adb, sdk, user):
     failures = []
     for tool in (("cmd", "package"), ("pm",)):
         try:
-            options = user_options(help_text(adb, *tool), "resolve-activity", sdk, user)
-            return [*tool, "resolve-activity", "--brief", *options, *HOME_ARGS]
+            usage = help_text(adb, *tool)
+            options = user_options(usage, "resolve-activity", sdk, user)
+            # Match PackageManager.MATCH_DEFAULT_ONLY when supported by the shell.
+            flags = ["--query-flags", "65536"] if "--query-flags" in command_signature(usage, "resolve-activity") else []
+            return [*tool, "resolve-activity", "--brief", *options, *flags, *HOME_ARGS]
         except ValueError as error:
             failures.append(' '.join((*tool, 'resolve-activity')) + ': ' + str(error))
             continue
@@ -125,6 +148,8 @@ def collect(adb, user, journal, physical_home=False):
               "homeFocused": focused if focus else None,
               "physicalHome": focused if physical_home and focus else None,
               "reboot": "未执行", "coldBoot": "未执行", "standbyWake": "未执行"}
+    if google_recovery(result["systemHome"]) or any(google_recovery(c) for c in target):
+        result["warning"] = RECOVERY_WARNING
     journal.event("acceptance", **result)
     print("\n分项结果：" + json.dumps(result, ensure_ascii=False), flush=True)
     if not physical_home:

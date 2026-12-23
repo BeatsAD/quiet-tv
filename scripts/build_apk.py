@@ -51,8 +51,7 @@ def source_digest():
     paths += [ROOT / name for name in ['app/build.gradle', 'app/proguard-rules.pro', 'build.gradle', 'settings.gradle',
               'gradle.properties', 'gradle/security-constraints.gradle', 'gradle/diagnostics.gradle', 'scripts/bundle_diagnostics.py', 'scripts/bundle_about.py', 'scripts/validate_icon_library.py', 'scripts/build_icon_library.py', 'scripts/build_apk.py', 'scripts/workspace_storage.py', 'scripts/build_independent.py', 'scripts/install_tcl.py',
               'LICENSE', 'THIRD_PARTY_NOTICES.md']]
-    paths += [p for p in (ROOT / 'remote-core').glob('*') if p.is_file() and p.suffix in ('.go', '.mod', '.sum', '.c') and not p.name.endswith('_test.go')]
-    paths += [ROOT / 'scripts/build_components.py', ROOT / 'scripts/build_remote_core.sh']
+    paths += [ROOT / 'scripts/build_components.py']
     digest = hashlib.sha256()
     for path in sorted(set(paths)):
         digest.update(str(path.relative_to(ROOT)).encode() + b'\0' + path.read_bytes() + b'\0')

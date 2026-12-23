@@ -49,7 +49,7 @@ final class DesktopGuardSheet extends ToolSheet<ManagementUi> {
     static void guardStatus(DesktopSettingsRow row,String label,String status){
         String tone;
         switch(status){
-            case "direct":case "running":tone="success";break;
+            case "direct":case "running":case "connected":tone="success";break;
             case "working":tone="progress";break;
             case "authorization":case "pending":case "review":tone="warning";break;
             case "disconnected":case "failed":tone="error";break;
@@ -202,8 +202,13 @@ final class DesktopGuardSheet extends ToolSheet<ManagementUi> {
             block(statuses,8,0);
             status(statuses,state.optJSONObject("systemDefault"));
             JSONArray overview=settings.optJSONArray("overview");
-            if(guard)status(statuses,overview.optJSONObject(1));
-            if(lock)status(statuses,overview.optJSONObject(2));
+            for(int i=0;overview!=null&&i<overview.length();i++){
+                JSONObject item=overview.optJSONObject(i);
+                if(item==null)continue;
+                String id=item.optString("id");
+                if(screen.equals(id)||guard&&("route".equals(id)||"tcl-startup".equals(id))
+                        ||quiet&&("common-home".equals(id)||"home-warning".equals(id)||"tcl-boot".equals(id)))status(statuses,item);
+            }
         }
         if(entry==null&&!awaitingSelection)return;
         LinearLayout group=ui.listGroup();block(group,12,0);
@@ -253,8 +258,9 @@ final class DesktopGuardSheet extends ToolSheet<ManagementUi> {
         if(setup.optBoolean("replacesRecorded"))
             originalRow.description("将替换旧记录  "+setup.optString("recordedLabel"));
         if(canAuto&&(!allowed||!bound||needUsage)){
-            row(group,working?"正在配置守护权限":"自动开启守护权限","使用已授权权限","guard-auto-authorize",
+            DesktopSettingsRow authorize=row(group,working?"正在配置守护权限":"自动开启守护权限","使用已授权权限","guard-auto-authorize",
                     ()->execute("setup-guard-authorize",revision),available);
+            if(!setup.optString("startupHint").isEmpty())authorize.description(setup.optString("startupHint"));
         }
         DesktopSettingsRow accessibility=row(group,allowed?"无障碍":"开启无障碍权限","",
                 "guard-accessibility",setup.optBoolean("accessibilitySettings")?()->permission("accessibility"):null,available);

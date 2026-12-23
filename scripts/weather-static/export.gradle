@@ -1,0 +1,7 @@
+gradle.beforeProject { project ->
+    if (project.path != ':app') return
+    project.plugins.withId('com.android.application') {
+        project.android.defaultConfig.testInstrumentationRunner = 'home.quiet.tv.StaticWeatherExport'
+        project.android.sourceSets.androidTest.java.srcDir(project.rootProject.file('scripts/weather-static'))
+    }
+}

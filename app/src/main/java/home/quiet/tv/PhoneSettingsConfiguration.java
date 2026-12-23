@@ -124,6 +124,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
             JSONObject metadata=new JSONObject().put("device",new JSONObject().put("name",android.os.Build.MODEL).put("version",BuildConfig.VERSION_NAME).put("build",BuildConfig.VERSION_CODE).put("sdk",android.os.Build.VERSION.SDK_INT).put("channel",BuildConfig.UPDATE_CHANNEL))
                 .put("fields",fields).put("wallpapers",library(catalog)).put("uploadLimits",media.limits()).put("homeApps",preview.entries(folders.project(choices))).put("folderApps",preview.folderApps(folders.enabled?choices:Collections.emptyList())).put("apps",applications.entries()).put("childApps",children.apps(launchable.values())).put("quickCatalog",quickCatalog).put("quickIcons",quickIcons).put("homeButtonCatalog",buttonCatalog)
                 .put("iconLibrary",icons.metadata()).put("dailyWallpaper",dailyInfo(catalog)).put("actions",new JSONObject().put("backup.list",true).put("diagnostics.export",true).put("guard.open",true).put("bootAds.open",true).put("inputs.open",true).put("quick.run",true).put("quick.reset",true).put("quick.add",true).put("wallpaper.daily",true).put("files.preview",true)).put("pollIntervalMs",2500);
+            metadata.put("squareIconPath",SurfaceCorners.squareIconPath());
             metadata.put("folderFocusOutlines",AppFolderArtwork.focusOutlines());
             JSONObject extra=help.metadata();
             for(Iterator<String> keys=extra.keys();keys.hasNext();){
@@ -269,7 +270,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
     static JSONObject saverValues(ScreensaverSettings saver,WallpaperCatalog catalog)throws JSONException{
         return new JSONObject().put("saverBuiltinHidden",catalog.saverBuiltinHidden).put("idle",saverIdleValue(saver.idleSeconds)).put("saverDoubleOk",saver.doubleOk).put("saverContent",saver.mode)
             .put("saverGreetingArtwork",saver.greeting.artwork)
-            .put("saverGreetingTheme",saver.greeting.theme).put("saverGreetingTitle",saver.greeting.title)
+            .put("saverGreetingTitle",saver.greeting.title)
             .put("saverGreetingMessage",saver.greeting.message).put("saverClock",saver.showTime).put("saverWeather",saver.showWeather).put("saverSound",saver.sound).put("saverSoundActive",saver.sound&&saver.hasVideo(catalog)).put("saverFlipSeconds",saver.flipShowSeconds).put("saverFlipSound",saver.flipSound).put("saverMedia",saver.customMediaId(catalog)).put("saverClockPosition",saver.timePosition).put("saverWeatherPosition",saver.weatherPosition)
             .put("saverTimePlacement",saver.showTime?saver.timePosition:"off")
             .put("saverWeatherPlacement",saver.showWeather?saver.weatherPosition:"off")
@@ -399,7 +400,7 @@ final class PhoneSettingsConfiguration implements PhoneSettingsState.Source {
                 catch(IOException e){throw new PhoneSettingsServer.Rejected(e.getMessage());}
                 return new PhoneSettingsState.Result(read("components"));
             }
-            if(!(value instanceof String)||!home.quiet.components.ComponentRepository.isWeather((String)value))throw new PhoneSettingsServer.Rejected("组网功能请在手机助手App中使用");
+            if(!(value instanceof String)||!home.quiet.components.ComponentRepository.isWeather((String)value))throw new PhoneSettingsServer.Rejected("不支持的天气组件");
             String id=(String)value;
             home.quiet.components.ComponentRepository repository=home.quiet.components.ComponentRepository.get(context);
             if(field.equals("start"))repository.start(id);

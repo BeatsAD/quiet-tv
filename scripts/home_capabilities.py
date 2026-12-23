@@ -3,7 +3,8 @@
 import re
 import subprocess
 
-from verify_install import HOME, HOME_ARGS, component, help_text, resolver
+from verify_install import (HOME, HOME_ARGS, COMMON_HOME, RECOVERY_WARNING, google_recovery,
+                            check_recovery, recovery_windows, component, help_text, resolver)
 import configure_home_guard as guard
 
 PROPERTIES = {'brand': 'ro.product.brand', 'manufacturer': 'ro.product.manufacturer',
@@ -20,7 +21,10 @@ def real_home(value):
         return False
     package, activity = value.split('/', 1)
     return (package not in ('android', SETUP, 'com.android.settings', 'com.android.tv.settings',
-                            'com.android.provision', 'com.jmgo.tv', 'com.jmgo.fallbackhome')
+                            'com.android.provision', 'com.jmgo.tv', 'com.jmgo.fallbackhome',
+                            'com.hisense.uifac', 'com.telink.lt', 'com.xiaomi.mitv.tvplayer',
+                            'com.tcl.tv', 'com.skyworth.tv', 'com.hisilicon.tvui', 'com.stv.appdaemon',
+                            'com.letv.lekids', 'com.cvte.factory.at')
             and not activity.endswith(('FallbackHome', 'RecoveryActivity', 'ResolverActivity'))
             and not re.search(r'(?i)factory|production|(?:^|\.)fac(?:\.|$)', package))
 
@@ -40,6 +44,20 @@ def preserve_reason(identity, packages, original, references, selected=None):
     exact = policy.get('disableVerified') and guard.canonical_home(policy.get('component', '')) == original
     if any(name.startswith('com.cvte.') for name in packages) and not exact:
         return '检测到 CVTE 平台且无本固件精确禁用规则；保留原桌面，先验证默认 HOME 和冷启动'
+    return ''
+
+
+def launcherx_blocker(identity, packages, read, user):
+    # Only the US AU12 build is known to loop. GB AU02 must stay eligible.
+    build = identity['display'] + ' ' + identity['fingerprint']
+    if (identity['sdk'] == 34 and 'G10_4K_US_NF' in (identity['product'], identity['device'])
+            and re.search(r'\bUTT2\.250416\.001[ /]+AU12\b', build)):
+        return 'TCL G10 美版 AU12 停用 Google TV 桌面有循环重启风险，保留原桌面并使用守护'
+    if 'com.smartdevice.global.service' in packages:
+        raw = read('userCount', 'sh', '-c', "pm list users | sed 's/:[^}]*}/:}/'")
+        ids = re.findall(r'(?m)^\s*UserInfo\{(\d+):[^\n]*\}', raw)
+        if ids != [str(user)] or raw.count('UserInfo{') != 1:
+            return '创维服务存在多用户启动风险，未确认只有一个系统用户，保留 Google TV 桌面'
     return ''
 
 
@@ -98,7 +116,8 @@ def collect(adb, device, references=(), selected=None):
     if not homes:
         unknown['homeCandidates'] = '未取得当前用户的 HOME 候选'
     try:
-        resolved = read('resolvedHome', *resolver(adb, device['sdk'], device['user']))
+        resolve = resolver(adb, device['sdk'], device['user'])
+        resolved = read('resolvedHome', *resolve)
         actual = component(resolved)
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         actual = ''
@@ -112,6 +131,16 @@ def collect(adb, device, references=(), selected=None):
     native = bool(setter and HOME in homes and real_home(actual))
     risks = matching_references(references, identity)
     reason = preserve_reason(identity, packages, actual, references, selected)
+    launcherx = launcherx_blocker(identity, packages, read, device['user']) if GOOGLE[0] in packages or any(
+        h.startswith(GOOGLE[0] + '/') for h in homes) else ''
+    if google_recovery(actual):
+        reason = RECOVERY_WARNING
+    elif actual.split('/')[0] in (GOOGLE[0], SETUP):
+        reason = reason or launcherx
+    cvte = any(name.startswith('com.cvte.') for name in packages)
+    common = None
+    if cvte and actual:
+        common = component(read('commonHome', *resolve, '-c', COMMON_HOME))
     wifi = read('wifi', 'dumpsys', 'wifi') if any(h.startswith(SETUP + '/') for h in homes) else ''
     setup_blocker = setup_wifi_blocker(wifi) if any(h.startswith(SETUP + '/') for h in homes) else ''
     vendor = set((identity['brand'] + ' ' + identity['manufacturer']).lower().split())
@@ -153,7 +182,7 @@ def collect(adb, device, references=(), selected=None):
     return dict(schemaVersion=1, identity=identity, user=device['user'], home=actual, preferStockGuard=stock_guard,
                 tclPowerOn=tcl_power_on,
                 homeCandidates=sorted(homes), realHome=real_home(actual), setter=setter,
-                cvte=any(name.startswith('com.cvte.') for name in packages),
+                cvte=cvte, commonHome=common, launcherxBlocker=launcherx,
                 routes=routes, preserveOriginalReason=reason, setupWifiBlocker=setup_blocker,
                 knownRisks=risks, unknown=unknown, requiredChecks=list(CHECKS),
                 next='沿用有效路线；检测到当前小米 PatchWall 时优先守护；其他设备有标准 HOME 时优先使用；专项单独核对',
@@ -167,6 +196,10 @@ def check_stock_change(adb, device, selected, references, original, targets):
         raise ValueError(advice['unknown']['packages'])
     reason = preserve_reason(advice['identity'], ['com.cvte.'] if advice['cvte'] else [],
                              original, references, selected)
+    if GOOGLE[0] in targets:
+        reason = reason or advice['launcherxBlocker']
+        if not reason:
+            check_recovery(advice['home'], recovery_windows(adb), device['user'])
     if reason:
         raise ValueError('原桌面须保留：' + reason)
     if not real_home(original):

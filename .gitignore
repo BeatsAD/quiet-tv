@@ -240,10 +240,6 @@ __pycache__/
 !/scripts/bluetooth_diagnostics.py
 !/scripts/bundle_diagnostics.py
 
-# Browser client required by the native file-transfer tab.
-!/app/src/main/assets/file-transfer/
-!/app/src/main/assets/file-transfer/*
-
 # Original interaction sounds required by the shared TV UI.
 !/app/src/main/res/raw/key_move.wav
 !/app/src/main/res/raw/key_confirm.wav
@@ -287,12 +283,14 @@ __pycache__/
 
 # Optional-component production build inputs.
 !/scripts/build_components.py
-!/scripts/build_remote_core.sh
+!/scripts/export_static_weather.py
+!/scripts/weather-static/
+!/scripts/weather-static/export.gradle
+!/scripts/weather-static/StaticWeatherExport.java
 !/app/src/main/assets/components/
 !/app/src/main/assets/components/public-key.der
 !/app/src/main/assets/components/media-public.der
 
-/remote-core/*_test.go
 
 !/docs/OPTIONAL_COMPONENTS.md
 !/docs/DESKTOP_SWITCH.md

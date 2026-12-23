@@ -208,7 +208,7 @@ final class DockAppsSheet {
             art.setAlpha(index>=limit?.6f:1f);
             if(empty){
                 folder=false;
-                GradientDrawable border=new GradientDrawable();
+                GradientDrawable border=SurfaceDrawable.iconSlot(shape);
                 border.setCornerRadius(p(12));
                 if("circle".equals(shape))border.setShape(GradientDrawable.OVAL);
                 border.setStroke(Math.max(1,p(1.2f)),0xc0ffffff,p(4),p(3));

@@ -16,7 +16,7 @@ import device_adaptation as adaptation
 import device_maintenance as maintenance
 import computer_resources as resources
 import install_tcl as tcl
-from verify_install import HOME, collect, component, help_text, resolver
+from verify_install import HOME, HOME_ARGS, COMMON_HOME, collect, component, help_text, resolver
 
 INDEX = "https://beatsad.github.io/quiet-tv/latest.json"
 RELEASES = "https://github.com/BeatsAD/quiet-tv/releases/download/"
@@ -153,6 +153,42 @@ def configured_stock_guard(snapshot):
             and routes.get('automatic') is True and not snapshot.get('paused'))
 
 
+def home_tasks(text, user):
+    # Repeated activity records within a single task are not duplicate desktop tasks.
+    tasks = {}
+    for line in text.splitlines():
+        task = re.search(r'\bTask(?:Record)?\{[^}]*?#(\d+)\b[^}]*?\btype=(home|standard)\b', line)
+        if task:
+            tasks[task[1]] = task[2]
+    ids = {task for owner, value, task in re.findall(r'\bActivityRecord\{\S+\s+u(\d+)\s+([\w.]+/[\w.$]+)\s+t(\d+)\b', text)
+           if int(owner) == user and guard.canonical_home(value) == HOME}
+    return {task: tasks.get(task, "unknown") for task in sorted(ids)}
+
+
+def launch_installed(adb, sdk, user, original, standard, journal):
+    # Keep the existing home task on upgrades. Never send an implicit HOME to a chooser.
+    as_home = (standard and original == HOME
+               and component(adb.shell(*resolver(adb, sdk, user))) == HOME)
+    intent = HOME_ARGS if as_home else ()
+    unchanged_user(adb, user)
+    output = adb.shell("am", "start", "--user", user, "-W", *intent, "-n", HOME)
+    journal.event("launch", output=output, asHome=as_home)
+    if "Status: ok" not in output or guard.ERROR_OUTPUT.search(output):
+        raise ValueError("未确认应用启动：" + output)
+    if as_home:
+        try:
+            # Keep only task ids/types and Quiet TV activity records in the local journal.
+            rows = adb.shell("sh", "-c", "dumpsys activity activities | grep -Eo "
+                             "'Task(Record)?[{][^}]*#[0-9]+[^}]*type=(standard|home)|"
+                             "ActivityRecord[{][^ ]+ u[0-9]+ home[.]quiet[.]tv/[^ ]+ t[0-9]+' || true")
+            tasks = home_tasks(rows, user)
+            journal.event("upgrade_home_tasks", tasks=tasks)
+            if len(tasks) > 1:
+                print("检测到多个 Quiet TV 桌面任务，请核对返回和主页键。已保留现场。", flush=True)
+        except ValueError as error:
+            journal.event("upgrade_home_tasks_unavailable", error=str(error))
+
+
 def run_install(args, adb, tools, journal):
     if getattr(args, "native_observer", False) and (args.goal != "takeover" or getattr(args, "adaptation_route", None)):
         raise ValueError("原桌面观察仅用于标准接管，不能同时选择专项 HOME 路线")
@@ -243,7 +279,9 @@ def run_install(args, adb, tools, journal):
         journal.event("keep_adb_unsupported")
         print("保持 ADB：当前档位未支持；独立安装／HOME 步骤继续，整体常开目标仍未完成。", flush=True)
     if args.goal == "takeover":
-        if not original or "ResolverActivity" in original or not tcl.usable(tcl.user_state(stock_dump, args.user)):
+        wizard = (getattr(args, "adaptation_route", None) == "google"
+                  and original.startswith(adaptation.SETUP + "/") and not adaptation.home.google_recovery(original))
+        if (not wizard and not adaptation.home.real_home(original)) or not tcl.usable(tcl.user_state(stock_dump, args.user)):
             raise ValueError("原桌面或恢复基线未确认；Agent 须先核对原记录并继续只读检测，未执行安装及接管")
     same = installed is not None and installed["sha256"] == metadata["sha256"]
     if same and args.goal == "update":
@@ -326,11 +364,7 @@ def run_install(args, adb, tools, journal):
         raise ValueError("已安装 APK 与目标文件不一致，未启动或配置桌面")
     journal.event("installed_apk_verified", actual=actual)
     # Baseline exists before the first launch, which can trigger app recovery of existing settings.
-    unchanged_user(adb, args.user)
-    output = adb.shell("am", "start", "--user", args.user, "-W", "-n", HOME)
-    journal.event("launch", output=output)
-    if "Status: ok" not in output:
-        raise ValueError("未确认应用启动：" + output)
+    launch_installed(adb, sdk, args.user, original, metadata["home_mode"] == "standard", journal)
     if args.goal != "takeover":
         try:
             after_home = adb.shell(*resolver(adb, sdk, args.user))
@@ -355,11 +389,11 @@ def run_install(args, adb, tools, journal):
             raise ValueError('系统 HOME 已变化，请重新核对，未继续接管')
         if baseline.get('routes', {}).get('relaySource') == 'PROXY':
             raise ValueError('已有 HOME 代理配置，请沿用原维护流程')
-        if not baseline.get("originalHome") and original != HOME:
+        if not baseline.get("originalHome") and original != HOME and not wizard:
             unchanged_user(adb, args.user)
             baseline = maintenance.remember_home(adb, tcl.PACKAGE, args.user, original)
         journal.event("app_recovery_baseline", snapshot=baseline)
-        if not baseline.get("originalHome"):
+        if not baseline.get("originalHome") and not wizard:
             print("应用内原桌面记录缺失，请保留历史电脑安装记录用于恢复。", flush=True)
         if "adaptation-rules-v1" in baseline.get("capabilities", []):
             adaptation.sync_rules(adb, args.user, journal, apply=True)
@@ -401,6 +435,14 @@ def run_install(args, adb, tools, journal):
             record=journal.directory / "guard-before.json")
         guard.configure(guard_args, adb)
     journal.event("desktop_configured", route="native_observer" if observer else "native" if native else "guard", keep_adb_requested=keep_adb)
+    if native and advice.get("cvte"):
+        try:
+            common = component(adb.shell(*resolver(adb, sdk, args.user), "-c", COMMON_HOME))
+        except ValueError:
+            common = ""
+        journal.event("cvte_common_home", component=common, physicalHome=None)
+        if common != HOME:
+            print("CVTE 组合 HOME 未确认指向 Quiet TV，请核对实体主页键和守护。", flush=True)
     if args.keep_adb and not keep_adb:
         raise ValueError("安装／桌面步骤已执行，但当前档位不支持 ADB 保持，未满足重启常开目标")
     print("桌面配置已执行；实体 HOME、开机、唤醒和 ADB 重连等待分别验收。", flush=True)

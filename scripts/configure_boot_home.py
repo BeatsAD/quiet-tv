@@ -212,6 +212,28 @@ def write_step(adb, setter, step, value, use_role=False):
     return adb.shell(*setter, value)
 
 
+def write_checked(adb, device, setter, step, before, desired, journal):
+    """One role attempt only after a definite package rejection or unchanged HOME."""
+    can_fallback = (step['kind'] == 'home' and before and before != desired and isinstance(setter, dict)
+                    and setter.get('package') and setter.get('role'))
+    try:
+        output = write_step(adb, setter, step, desired)
+    except guard.CommandFailure as error:
+        if not can_fallback:
+            raise
+        output = error.output
+    # A transport error, timeout or ambiguous response must never trigger a second write.
+    actual = read_step(adb, step, device)
+    if can_fallback and actual == before:
+        check_device(adb, device)
+        actual = read_step(adb, step, device)
+        if actual == before:
+            journal.event('home_role_attempt', previous=before, desired=desired, packageOutput=output)
+            output = write_step(adb, setter, step, desired, use_role=True)
+            actual = read_step(adb, step, device)
+    return output, actual
+
+
 def check_device(adb, expected):
     if identity(adb, expected['user']) != expected:
         raise ValueError('设备、用户或固件与记录不一致，未继续修改')
@@ -251,36 +273,17 @@ def apply_plan(adb, plan, setter, journal):
             raise ValueError('配置状态变化，已执行部分请按记录核对')
         journal.event('boot_write_pending', index=index)
         try:
-            output = write_step(adb, setter, step, step['after'])
+            output, actual = write_checked(adb, device, setter, step, step['before'], step['after'], journal)
         except guard.CommandFailure as error:
-            # A rejected HOME command can be a safe fallback, a timeout or disconnect cannot.
-            if step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
-                try:
-                    output = write_step(adb, setter, step, step['after'], use_role=True)
-                except guard.CommandFailure as role_error:
-                    error = role_error
-                    output = None
-            else:
-                output = None
-            if output is None:
-                if (plan['route'] != 'native-home' or len(plan['steps']) != 1 or step['kind'] != 'home'
-                        or not re.search(r'(?im)SecurityException\b|^\s*(?:Error:\s*)?Permission Denial\b',
-                                         error.output)):
-                    raise
-                check_device(adb, device)
-                actual = read_step(adb, step, device)
-                journal.event('boot_write_result', index=index, output=error.output, actual=actual)
-                if actual == step['before']:
-                    raise NoNativeRoute('固件拒绝设置默认 HOME，读回确认原桌面未变化，可使用兼容守护') from error
-                raise ValueError('固件拒绝设置默认 HOME，但读回状态已变化，请按原记录核对') from error
-        actual = read_step(adb, step, device)
-        if actual != step['after'] and step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
-            try:
-                role_output = write_step(adb, setter, step, step['after'], use_role=True)
-                output = (output + '\n' + role_output).strip() if output else role_output
-                actual = read_step(adb, step, device)
-            except guard.CommandFailure:
-                pass
+            if (plan['route'] != 'native-home' or len(plan['steps']) != 1 or step['kind'] != 'home'
+                    or not re.search(r'(?im)SecurityException\b|^\s*(?:Error:\s*)?Permission Denial\b', error.output)):
+                raise
+            check_device(adb, device)
+            actual = read_step(adb, step, device)
+            journal.event('boot_write_result', index=index, output=error.output, actual=actual)
+            if actual == step['before']:
+                raise NoNativeRoute('固件拒绝设置默认 HOME，读回确认原桌面未变化，可使用兼容守护') from error
+            raise ValueError('固件拒绝设置默认 HOME，但读回状态已变化，请按原记录核对') from error
         journal.event('boot_write_result', index=index, output=output, actual=actual)
         if actual != step['after']:
             if (plan['route'] == 'native-home' and len(plan['steps']) == 1
@@ -330,7 +333,7 @@ def restore(adb, user, path, journal, apply=False):
         if stock != plan.get('confirmedStock'):
             raise ValueError('原桌面恢复记录不一致')
         print('原先未选定 HOME。若已切到 Quiet TV，恢复将明确选择 ' + stock + ' 为默认桌面。')
-    if stock not in homes or 'ResolverActivity' in stock:
+    if stock not in homes or not real_home(stock):
         raise ValueError('原 HOME 已不可用，未恢复')
     steps = plan['steps']
     if len(steps) > 2:
@@ -373,21 +376,7 @@ def restore(adb, user, path, journal, apply=False):
         if current != step['after']:
             raise ValueError('恢复过程中状态改变，停止覆盖')
         journal.event('boot_restore_pending', index=index)
-        try:
-            output = write_step(adb, setter, step, step['before'])
-        except guard.CommandFailure:
-            if step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
-                output = write_step(adb, setter, step, step['before'], use_role=True)
-            else:
-                raise
-        after = read_step(adb, step, plan['device'])
-        if after != step['before'] and step['kind'] == 'home' and isinstance(setter, dict) and setter.get('package') and setter.get('role'):
-            try:
-                role_output = write_step(adb, setter, step, step['before'], use_role=True)
-                output = (output + '\n' + role_output).strip() if output else role_output
-                after = read_step(adb, step, plan['device'])
-            except guard.CommandFailure:
-                pass
+        output, after = write_checked(adb, plan['device'], setter, step, current, step['before'], journal)
         journal.event('boot_restore_result', index=index, output=output, actual=after)
         if after != step['before']:
             raise ValueError('恢复未读回，保留记录继续核对')

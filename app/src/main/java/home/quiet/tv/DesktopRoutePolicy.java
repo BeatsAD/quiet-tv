@@ -1,7 +1,51 @@
 package home.quiet.tv;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /** A transport error or cancellation never proves that the firmware refused HOME. */
 final class DesktopRoutePolicy {
+    // Fingerprints contain colons. Old records omit the proxy package before its version.
+    private static final Pattern REVISION=Pattern.compile("(.+):([0-9]+):(true|false):([^:]*):(-?[0-9]+):(-?[0-9]+):(?:([^:]+):)?(-?[0-9]+)");
+    private static final String[] FIELDS={"firmware","build","declaresHome","homeComponent","homeVersion","vendorVersion","proxyPackage","proxyVersion"};
+
+    static final class RevisionCheck {
+        final List<String> changes=new ArrayList<>();
+        final boolean versionsOnly;
+
+        RevisionCheck(String saved,String current){
+            if(saved.equals(current)){versionsOnly=false;return;}
+            Matcher before=REVISION.matcher(saved),now=REVISION.matcher(current);
+            if(!before.matches()||!now.matches()){
+                changes.add(saved.isEmpty()?"missing":"unreadable");
+                versionsOnly=false;
+                return;
+            }
+            boolean compatible=true;
+            for(int i=1;i<=FIELDS.length;i++){
+                String field=FIELDS[i-1],old=before.group(i),value=now.group(i);
+                boolean same=old==null?value==null:old.equals(value);
+                if(!same)changes.add(field);
+                if("build".equals(field)||"homeVersion".equals(field)){
+                    try{
+                        long previous=Long.parseLong(old),next=Long.parseLong(value);
+                        compatible&=previous>0 && (same||next>previous);
+                    }catch(NumberFormatException invalid){compatible=false;}
+                }else if(!same)compatible=false;
+            }
+            versionsOnly=compatible&&!changes.isEmpty();
+        }
+    }
+
+    static RevisionCheck checkRevision(String saved,String current,String legacyCurrent){
+        RevisionCheck direct=new RevisionCheck(saved,current);
+        if(direct.versionsOnly || saved.equals(current) || legacyCurrent==null || legacyCurrent.isEmpty())return direct;
+        RevisionCheck legacy=new RevisionCheck(saved,legacyCurrent);
+        return legacy.versionsOnly?legacy:direct;
+    }
+
     /** Only our increasing build number may change; firmware, HOME and helper identities must match. */
     static boolean upgradeCompatible(String previous,String current,String fingerprint,long build){
         String prefix=fingerprint+":";

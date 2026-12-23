@@ -12,7 +12,7 @@ import time
 import device_maintenance as maintenance
 import configure_home_guard as guard
 import install_tcl as tcl
-from verify_install import component, resolver
+from verify_install import component, resolver, check_recovery, recovery_windows
 
 
 class TestAdb(maintenance.RecordedAdb):
@@ -179,6 +179,16 @@ class SelfTest:
         if not re.fullmatch(r'[0-9a-f-]{36}', before):
             self.check('reboot', 'SKIP', '无法读取启动标识，不能证明整机重启')
             return
+        sdk = self.report['sdk']
+        actual = ''
+        try:
+            query = resolver(self.adb, sdk, self.args.user)
+        except ValueError:
+            self.journal.event('reboot_home_query_unavailable')
+        else:
+            actual = component(self.adb.shell(*query))
+        check_recovery(actual, recovery_windows(self.adb), self.args.user)
+        self.scope()
         self.journal.event('reboot_attempt', bootId=before)
         self.adb.run('reboot')  # Issued once, never replayed after a connection error.
         deadline = time.monotonic() + 150

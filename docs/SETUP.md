@@ -27,7 +27,9 @@ AI 按 [Agent 安装说明](AGENT_INSTALL.zh-CN.md)使用统一安装入口完�
 
 电脑恢复同样先暂停，按已保存的原组件及实际系统能力切换 HOME 并读回。历史专项接管或已禁用原桌面由工具核对原记录后恢复对应变更，保留已选择的 ADB 保持；不把当前 Quiet TV HOME 写成原桌面，也不覆盖既有基线。新安装接管前把原组件同步到应用内恢复记录；旧 APK 缺接口时保留电脑记录并明确提示。
 
-针对 TCL / 雷鸟（如 CyberUI 固件）的 `system` 命名空间 `boot_app_componentname` 设置：电视与手机扫码设置页共用 `DesktopSwitch` 引擎，在通过本机 ADB 将 Quiet TV 设为默认桌面后会自动保存原厂基线并写入 `boot_app_mode=boot_launcher` 与 `boot_app_componentname`（同时尝试放行 `APP_AUTO_START` / `APP_ASSOC_START`）；切回或恢复原桌面时会优先还原 `boot_app_componentname` 并回读确认。**已改写开机进入设置时，卸载 Quiet TV 前必须先在电视／手机端恢复原桌面，或运行 `scripts/tcl_setup.py restore` 回读确认还原，否则可能开机黑屏或卡 Logo。**
+在 TCL / 雷鸟等 CyberUI 固件上，电视和手机扫码设置页共用 `DesktopSwitch`。主用户通过本机 ADB 设置默认桌面且存在有效开机组件时，先保存原值，再写入并读回 `boot_app_mode=boot_launcher` 与 `boot_app_componentname`。启动权限按固件支持的名称探测，包含 `APP_AUTO_START`、`AUTO_START`、`APP_ASSOC_START` 和 `ASSOC_START`。只改动原值明确且尚未允许的权限。桌面管理单独显示启动权限结果，开机仍需验证。
+
+**已改写开机进入设置时，卸载前须先恢复原桌面并核对开机组件，避免开机黑屏或卡 Logo。** 电视或扫码页配置的权限由电视端结合原记录恢复，请保留本机 ADB。使用 `scripts/tcl_setup.py configure` 时，另行保存同名的 `.startup.jsonl` 权限记录，恢复时与基线文件一并保留。
 
 ## 桌面守护（实验）
 
